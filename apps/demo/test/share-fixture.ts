@@ -77,6 +77,7 @@ export const VIEW: ClientView = {
   reviewWindowHours: RECORD.reviewWindowHours,
   reviewExtended: false,
   commentsPaused: false,
+  signOff: null,
   expiresAt: RECORD.expiresAt,
 };
 

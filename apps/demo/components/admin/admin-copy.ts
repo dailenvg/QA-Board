@@ -542,6 +542,8 @@ export const ADMIN_COPY = {
     actor: "Done by",
     everyone: "Anyone",
     squint: "Squint",
+    /** Who a guest's sign-off is by: a client of the workspace, with no account. */
+    client: "Client",
     squintNote: "Squint (automatic)",
     unknownPerson: (id: string) => `Unknown account ${id}`,
     action: "Action",
@@ -637,6 +639,7 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   "share.review_extended": "Extended review window",
   "share.comments_paused": "Paused review link comments",
   "share.comments_resumed": "Resumed review link comments",
+  "share.signed_off": "Client finished the review",
   "admin.workspace_quota_changed": "Changed workspace storage quota",
   "admin.owner_reset_link_created": "Made password reset link for owner",
   "admin.workspace_suspended": "Suspended workspace",

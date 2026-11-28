@@ -7,6 +7,7 @@ import * as captureRoute from "@/app/api/s/[token]/capture/route";
 import * as commentRoute from "@/app/api/s/[token]/comments/[commentId]/route";
 import * as repliesRoute from "@/app/api/s/[token]/comments/[commentId]/replies/route";
 import * as commentsRoute from "@/app/api/s/[token]/comments/route";
+import * as signOffRoute from "@/app/api/s/[token]/sign-off/route";
 import * as unlockRoute from "@/app/api/s/[token]/unlock/route";
 import SharedReviewPage, { generateMetadata } from "@/app/s/[token]/page";
 import { ShareGate } from "@/components/share/ShareGate";
@@ -156,6 +157,14 @@ function guest(token: string, cookie: string | null = null) {
         request("/capture", { method: "POST", body: JSON.stringify({ width: 800 }) }),
         params({ token }),
       ),
+    signOff: () =>
+      signOffRoute.POST(
+        request("/sign-off", {
+          method: "POST",
+          body: JSON.stringify({ id: crypto.randomUUID(), name: "Cleo" }),
+        }),
+        params({ token }),
+      ),
     logo: (version: string) =>
       logoRoute.GET(request(`/brand/logo?v=${version}`), params({ token })),
     unlock: (password: unknown, init: RequestInit = {}, url?: string) =>
@@ -185,6 +194,8 @@ async function statuses(g: Guest) {
     edit: (await g.edit()).status,
     reply: (await g.reply()).status,
     capture: (await g.capture()).status,
+    // Last: a sign-off closes the link to the writes above.
+    signOff: (await g.signOff()).status,
   };
 }
 
@@ -212,6 +223,7 @@ describe("a password-protected review link", () => {
       edit: 401,
       reply: 401,
       capture: 401,
+      signOff: 401,
     });
     const view = await g.view();
     expect(view.headers.get("cache-control")).toBe("no-store");
@@ -231,6 +243,7 @@ describe("a password-protected review link", () => {
       edit: 404,
       reply: 404,
       capture: 201,
+      signOff: 201,
     });
     const view = (await (await guest(created.token, cookie).view()).json()) as {
       project: { name: string };
@@ -321,6 +334,7 @@ describe("a password-protected review link", () => {
       edit: 404,
       reply: 404,
       capture: 201,
+      signOff: 201,
     });
     // A password set again doesn't bring the old passes back.
     await setPassword("p1", PASSWORD);

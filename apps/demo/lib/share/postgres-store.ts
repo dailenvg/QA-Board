@@ -4,6 +4,7 @@ import { brandColor, SQUINT_BRAND } from "./brand";
 import type { Queryable } from "./migrate";
 import { lockShare } from "./share-lock";
 import { sameShareKey, SHARE_PERSON_KEY, shareAvatarVersion, sharePersonKey } from "./share-people";
+import { signOffLink, toSignOff } from "./sign-offs";
 import type { ShareStore } from "./store";
 import { hashesMatch } from "./tokens";
 import type {
@@ -41,6 +42,13 @@ interface ShareRow {
   /** Both null on a link never extended or paused (058). */
   review_ends_at: string | number | null;
   comments_paused_at: string | number | null;
+  /** The open sign-off's (059), all null while the link has none. */
+  signoff_id: string | null;
+  signoff_name: string | null;
+  signoff_note: string | null;
+  signoff_comments: string | number | null;
+  signoff_open: string | number | null;
+  signoff_at: Date | string | null;
 }
 
 interface ItemRow<T> {
@@ -64,11 +72,27 @@ const SHARE_COLUMNS =
   "id, token_hash, owner_key_hash, project, created_at, updated_at, expires_at, review_window_hours";
 
 /**
- * What a read selects: a new share has no password, client name or workspace,
- * so `create` writes none of them.
+ * What a read selects, from `READ_FROM`: a new share has no password, client
+ * name or workspace, so `create` writes none of them; and its open sign-off.
  */
-const READ_COLUMNS = `${SHARE_COLUMNS}, password_hash, password_set_at, client_name, workspace_id,
-  review_ends_at, comments_paused_at`;
+const READ_COLUMNS = `${[
+  ...SHARE_COLUMNS.split(", "),
+  "password_hash",
+  "password_set_at",
+  "client_name",
+  "workspace_id",
+  "review_ends_at",
+  "comments_paused_at",
+]
+  .map((column) => `squint_shares.${column}`)
+  .join(", ")},
+  signoff.id AS signoff_id, signoff.signer_name AS signoff_name, signoff.note AS signoff_note,
+  signoff.comment_count AS signoff_comments, signoff.open_count AS signoff_open,
+  signoff.signed_at AS signoff_at`;
+
+/** The share with its open sign-off (059), when it has one: what `closure` needs. */
+const READ_FROM = `squint_shares LEFT JOIN review_signoffs AS signoff
+  ON signoff.share_id = squint_shares.id AND signoff.reopened_at IS NULL`;
 
 /** The share's workspace project is in the trash (024) or archived (015). */
 const PROJECT_CLOSED = `EXISTS (
@@ -200,7 +224,20 @@ function toRecord(row: ShareRow): ShareRecord {
     ...(row.comments_paused_at === null || row.comments_paused_at === undefined
       ? {}
       : { commentsPausedAt: Number(row.comments_paused_at) }),
+    ...(row.signoff_id ? { signOff: signOffOf(row) } : {}),
   };
+}
+
+/** The open sign-off `READ_COLUMNS` joined in, on a row that has one. */
+function signOffOf(row: ShareRow) {
+  return toSignOff({
+    id: row.signoff_id ?? "",
+    signer_name: row.signoff_name ?? "",
+    note: row.signoff_note,
+    comment_count: row.signoff_comments ?? 0,
+    open_count: row.signoff_open ?? 0,
+    signed_at: row.signoff_at ?? new Date(0),
+  });
 }
 
 function toSequenced<T>(row: ItemRow<T>): Sequenced<T> {
@@ -348,7 +385,8 @@ const canTransact = (db: Queryable | Database): db is Database =>
 export function createPostgresStore(db: Queryable | Database, inTransaction = false): ShareStore {
   const one = async (where: string, value: string) => {
     const { rows } = await db.query<ShareRow>(
-      `SELECT ${READ_COLUMNS} FROM squint_shares WHERE ${where} = $1 AND ${SHARE_ANSWERS}`,
+      `SELECT ${READ_COLUMNS} FROM ${READ_FROM}
+       WHERE squint_shares.${where} = $1 AND ${SHARE_ANSWERS}`,
       [value],
     );
     return rows[0] ? toRecord(rows[0]) : null;
@@ -410,7 +448,8 @@ export function createPostgresStore(db: Queryable | Database, inTransaction = fa
     byTokenHash: (tokenHash) => one("token_hash", tokenHash),
     async pausedByTokenHash(tokenHash) {
       const { rows } = await db.query<ShareRow>(
-        `SELECT ${READ_COLUMNS} FROM squint_shares WHERE token_hash = $1 AND ${SHARE_PAUSED}`,
+        `SELECT ${READ_COLUMNS} FROM ${READ_FROM}
+         WHERE squint_shares.token_hash = $1 AND ${SHARE_PAUSED}`,
         [tokenHash],
       );
       return rows[0] ? toRecord(rows[0]) : null;
@@ -695,11 +734,14 @@ export function createPostgresStore(db: Queryable | Database, inTransaction = fa
       });
     },
     async withReviewLock(id, run) {
-      // FOR SHARE: a Pause or Extend (an UPDATE of the row) waits for this transaction, and one
-      // already under way is waited for and its result read, so the write sees the newest state.
+      // FOR SHARE: a Pause, Extend, Reopen or Finish (each locks the row FOR NO KEY UPDATE)
+      // waits for this transaction, and one already under way is waited for. The share is then
+      // read in a statement of its own: its snapshot starts after that wait, so it sees a
+      // sign-off the Finish inserted, which the locking statement's older snapshot wouldn't.
       const locked = async (tx: Queryable, inner: ShareStore) => {
+        await tx.query("SELECT 1 FROM squint_shares WHERE id = $1 FOR SHARE", [id]);
         const { rows } = await tx.query<ShareRow>(
-          `SELECT ${READ_COLUMNS} FROM squint_shares WHERE id = $1 FOR SHARE`,
+          `SELECT ${READ_COLUMNS} FROM ${READ_FROM} WHERE squint_shares.id = $1`,
           [id],
         );
         return run(rows[0] ? toRecord(rows[0]) : null, inner);
@@ -709,6 +751,11 @@ export function createPostgresStore(db: Queryable | Database, inTransaction = fa
         return locked(db, this);
       }
       return db.transaction((tx) => locked(tx, createPostgresStore(tx, true)));
+    },
+    async signOff(id, input, now) {
+      if (canTransact(db)) return db.transaction((tx) => signOffLink(tx, id, input, now));
+      if (!inTransaction) throw new Error("signOff needs a Database or a transaction.");
+      return signOffLink(db, id, input, now);
     },
     async teamOnlyIds(id) {
       const { rows } = await db.query<{ kind: "comment" | "reply"; id: string }>(TEAM_ONLY_IDS, [

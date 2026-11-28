@@ -202,6 +202,13 @@ export interface ShareRecord {
    */
   commentsPausedAt?: number;
   /**
+   * The link's open client sign-off (059): a guest finished the review, and
+   * the team hasn't reopened it. Missing while there's none. Only a
+   * workspace's link is ever signed off. Server-side only: guests read it as
+   * `ClientSignOff`, without its id.
+   */
+  signOff?: SignOff;
+  /**
    * The link's password (036), or null when it's open. Only a workspace's link
    * ever has one. Server-side only: never sent to an owner or a guest.
    */
@@ -218,6 +225,52 @@ export interface ShareRecord {
    */
   workspaceId?: string;
 }
+
+/**
+ * A guest's finished review on a link (client sign-off, 059): who, when
+ * (epoch ms), their note, and the link's visible client comments then, any
+ * status, with how many were still open. Replies and the team's comments
+ * don't count. Its id is the one the guest's browser made for that Finish.
+ */
+export interface SignOff {
+  id: string;
+  name: string;
+  at: number;
+  note: string | null;
+  commentCount: number;
+  openCount: number;
+}
+
+/** A link's open sign-off as a guest reads it: never its id. */
+export interface ClientSignOff {
+  name: string;
+  /** When they finished (epoch ms). */
+  at: number;
+  /** Missing without one. */
+  note?: string;
+  commentCount: number;
+  openCount: number;
+}
+
+/** What a guest's Finish asks for: the id their browser made for that press, a name, a note. */
+export interface SignOffInput {
+  id: string;
+  name: string;
+  note: string | null;
+}
+
+/**
+ * What became of a guest's Finish (`ShareStore.signOff`): `added`, a new
+ * sign-off; `same`, this id is this link's open sign-off already (a retry of
+ * the same press got through); `taken`, the link is already signed off, or
+ * the id is another link's or a reopened one, with the link's open sign-off
+ * when it has one; `missing`, no such link, or an anonymous one, which has no
+ * team to tell.
+ */
+export type SignOffOutcome =
+  | { kind: "added" | "same"; signOff: SignOff }
+  | { kind: "taken"; signOff: SignOff | null }
+  | { kind: "missing" };
 
 /** A review link's password as stored: its Argon2id hash, and when it was set (epoch ms). */
 export interface SharePassword {
@@ -297,6 +350,8 @@ export interface ClientView {
   reviewExtended: boolean;
   /** The team has paused comments: clients can read but not add (never who paused, or when). */
   commentsPaused: boolean;
+  /** A guest finished the review (client sign-off), until the team reopens it; null: not finished. */
+  signOff: ClientSignOff | null;
   /** When the share is deleted for good (epoch ms); null when it never expires on its own. */
   expiresAt: number | null;
 }

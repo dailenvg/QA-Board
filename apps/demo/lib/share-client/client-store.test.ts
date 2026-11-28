@@ -45,6 +45,7 @@ describe("client store", () => {
       reviewWindowHours: VIEW.reviewWindowHours,
       reviewExtended: false,
       commentsPaused: false,
+      signOff: null,
       expiresAt: VIEW.expiresAt,
     };
     const { data, project } = toViewerData(

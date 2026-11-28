@@ -151,6 +151,7 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   // A client's reply in a comment's thread, while the comment is active and the window open.
   "/api/s/:token/comments/:commentId/replies": { POST: GUEST },
   "/api/s/:token/capture": { POST: GUEST },
+  "/api/s/:token/sign-off": { POST: GUEST },
   "/api/s/:token/blobs/:key": { GET: GUEST },
   "/api/s/:token/brand/icon": { GET: GUEST },
   "/api/s/:token/brand/logo": { GET: GUEST },
