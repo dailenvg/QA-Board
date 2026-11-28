@@ -126,19 +126,25 @@ describe("the review window", () => {
     expect(store.getSnapshot().reviewClosed).toBe(false);
   });
 
-  it("forgets a refusal once comments are paused or resumed, even with the same deadline", () => {
+  it("lets the next view say whether comments are paused, and a pause or resume reopens a closed refusal", () => {
     const store = createClientStore(VIEW, anonymous());
-    store.markReviewClosed();
     store.markCommentsPaused();
+    expect(store.getSnapshot().commentsPaused).toBe(true);
+    // Resumed before this tab ever saw the pause: the view says comments are taken.
     store.setView({ ...VIEW, comments: [] });
-    expect(store.getSnapshot()).toMatchObject({ reviewClosed: true, commentsPaused: true });
-    // Paused since: the view itself says so now.
+    expect(store.getSnapshot().commentsPaused).toBe(false);
+
+    store.markReviewClosed();
+    store.setView({ ...VIEW, comments: [] });
+    expect(store.getSnapshot().reviewClosed).toBe(true);
+    // Paused, deadline unchanged: the view decides again.
     store.setView({ ...VIEW, commentsPaused: true });
     expect(store.getSnapshot()).toMatchObject({ reviewClosed: false, commentsPaused: false });
-    store.markCommentsPaused();
-    // Resumed, deadline unchanged: the tab takes comments again without a reload.
+    expect(store.getSnapshot().view.commentsPaused).toBe(true);
+    store.markReviewClosed();
+    // Resumed, deadline unchanged: the tab takes comments again without a reload (A13).
     store.setView({ ...VIEW, commentsPaused: false });
-    expect(store.getSnapshot()).toMatchObject({ reviewClosed: false, commentsPaused: false });
+    expect(store.getSnapshot().reviewClosed).toBe(false);
   });
 });
 

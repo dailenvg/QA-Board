@@ -28,8 +28,9 @@ export interface ClientState {
    */
   reviewClosed: boolean;
   /**
-   * The server refused an addition because comments are paused, until a
-   * refresh brings the link's state again (paused, or resumed).
+   * The server refused an addition because comments are paused, until the
+   * next view from the server, which then says whether they still are (no
+   * clock to disagree with, unlike `reviewClosed`).
    */
   commentsPaused: boolean;
   /**
@@ -51,8 +52,9 @@ export interface ClientStore {
   /** The state the server rendered with (the link's remembered name included), for hydration. */
   getServerSnapshot: () => ClientState;
   /**
-   * The server's latest view. A change to whether the link takes comments (a
-   * new deadline, a pause or resume) clears what a refusal said, so the view decides again.
+   * The server's latest view: it says whether comments are paused. A change
+   * to whether the link takes comments (a new deadline, a pause or resume)
+   * also clears a closed window's refusal, so the view decides again.
    */
   setView: (view: ClientView) => void;
   /**
@@ -122,7 +124,7 @@ export function createClientStore(
       set(
         view.reviewEndsAt === state.view.reviewEndsAt &&
           view.commentsPaused === state.view.commentsPaused
-          ? { view }
+          ? { view, commentsPaused: false }
           : { view, reviewClosed: false, commentsPaused: false },
       ),
     addComment(comment, editKey) {

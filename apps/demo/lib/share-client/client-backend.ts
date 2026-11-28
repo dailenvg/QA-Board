@@ -189,6 +189,12 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
 
   const refused = (error: string, final: boolean): EditOutcome => ({ ok: false, error, final });
 
+  /** Refused for paused comments: closed here at once, and the link read again to say how it stands. */
+  const pausedHere = () => {
+    store.markCommentsPaused();
+    void refresh();
+  };
+
   /**
    * Why a reply wasn't sent. A comment resolved or deleted meanwhile isn't
    * read again here: the box keeps the words to copy until the next refresh
@@ -210,7 +216,7 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
       return REPLY_CLOSED;
     }
     if (result.error === "comments-paused") {
-      store.markCommentsPaused();
+      pausedHere();
       return REPLY_PAUSED;
     }
     if (result.status === 409 && result.error === "locked") return REPLY_RESOLVED;
@@ -287,7 +293,7 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
         return { ok: false, error: REVIEW_CLOSED };
       }
       if (result.error === "comments-paused") {
-        store.markCommentsPaused();
+        pausedHere();
         return { ok: false, error: COMMENTS_PAUSED };
       }
       if (result.error === "share-full") return { ok: false, error: SHARE_FULL };
@@ -326,7 +332,7 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
         return refused(EDIT_CLOSED, true);
       }
       if (result.error === "comments-paused") {
-        store.markCommentsPaused();
+        pausedHere();
         return refused(EDIT_PAUSED, true);
       }
       if (result.status === 404) {
@@ -397,7 +403,7 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
         return { ok: false, message: CAPTURE_CLOSED };
       }
       if (result.error === "comments-paused") {
-        store.markCommentsPaused();
+        pausedHere();
         return { ok: false, message: CAPTURE_PAUSED };
       }
       if (result.error === "share-full") return { ok: false, message: SNAPSHOTS_FULL };
