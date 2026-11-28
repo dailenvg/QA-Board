@@ -265,6 +265,31 @@ describe("Finish review", () => {
     expect(await signOffRows(db)).toEqual([id]);
   });
 
+  it("refuses an id that's still open on another link, leaving both as they were", async () => {
+    const setup_ = await setup();
+    const { db, b, services } = setup_;
+    const id = randomUUID();
+    await finish(setup_, { id });
+    await addFolder(db, b.workspaceId);
+    await createProject(db, b.workspaceId, URL_PROJECT("q1"), NOW);
+    const other = await createShare(services, { ...STATE, replies: [] }, NOW);
+    const proof = { shareId: other.shareId, token: other.token, ownerKey: other.ownerKey };
+    await db.transaction((tx) =>
+      attachShare(tx, b.workspaceId, "q1", proof, NOW, TEST_AUTH_SECRET),
+    );
+    const otherShare = await clientShare(services.store, other.token, NOW + HOUR);
+    if (!otherShare) throw new Error("no share");
+    const input = { id, name: "Ana", note: null };
+    expect(await signOffReview(services, otherShare, input, NOW + HOUR)).toEqual({
+      ok: false,
+      status: 409,
+      error: "signed-off",
+      signOff: null,
+    });
+    expect((await clientShare(services.store, other.token, NOW + HOUR))?.signOff).toBeUndefined();
+    expect((await setup_.guestShare())?.signOff).toMatchObject({ id, name: "Ana" });
+  });
+
   it("answers 404 on an anonymous link, which has no team to tell", async () => {
     const services: ShareServices = { store: createMemoryStore(), blobs: inlineBackend };
     const created = await createShare(services, STATE, NOW);
