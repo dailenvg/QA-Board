@@ -9,14 +9,22 @@ import { shareServices } from "../share/server";
 import { lockShare } from "../share/share-lock";
 import type { BlobLocation } from "../share/types";
 import { isExpired } from "../share/retention";
-import { reviewDeadline, windowHours } from "../share/review-window";
+import { closure } from "../share/review-state";
+import {
+  effectiveDeadline,
+  extendedDeadline,
+  windowHours,
+  type Extension,
+} from "../share/review-window";
 import { secretMatches } from "../share/tokens";
 import { openSecret, sealSecret } from "./sealed-secrets";
 import type { ShareAttach, ShareSettings, ShareSync } from "./schemas";
 import { toDate, toMs, toMsOrNull } from "./times";
 import { done, refuse, type QueryResult } from "./query-result";
 import type {
+  LinkReviewState,
   OwnerShareLink,
+  ReviewControlsState,
   ReviewWindowState,
   SharePasswordState,
   ShareSettingsState,
@@ -44,12 +52,56 @@ interface LinkRow {
   last_synced_at: Date | null;
   share_created_at: string | number;
   review_window_hours: number | null;
+  review_ends_at: string | number | null;
+  comments_paused_at: string | number | null;
   password_set_at: Date | null;
 }
 
-/** A link's review window as the API sends it, counted from the share's creation. */
-export function reviewWindowState(createdAt: number, hours: number | null): ReviewWindowState {
-  return { reviewWindowHours: hours, reviewEndsAt: reviewDeadline(createdAt, hours) };
+/** A link's review window and controls as stored (022, 035, 058). */
+export interface ReviewControls {
+  createdAt: number;
+  hours: number | null;
+  extendedUntil: number | null;
+  commentsPausedAt: number | null;
+}
+
+/** `ReviewControls` from a row's columns (bigints come back as strings). */
+export function reviewControls(
+  createdAt: string | number,
+  hours: number | null,
+  extendedUntil: string | number | null,
+  commentsPausedAt: string | number | null,
+): ReviewControls {
+  return {
+    createdAt: Number(createdAt),
+    hours: hours === null ? null : Number(hours),
+    extendedUntil: extendedUntil === null ? null : Number(extendedUntil),
+    commentsPausedAt: commentsPausedAt === null ? null : Number(commentsPausedAt),
+  };
+}
+
+/**
+ * A link's review window as the API sends it: counted from the share's
+ * creation, or to where an Extend moved it, and since when comments are
+ * paused.
+ */
+export function reviewWindowState(
+  controls: ReviewControls,
+): ReviewWindowState & ReviewControlsState {
+  const { createdAt, hours, extendedUntil, commentsPausedAt } = controls;
+  return {
+    reviewWindowHours: hours,
+    reviewEndsAt: effectiveDeadline(createdAt, hours, extendedUntil),
+    extendedUntil,
+    commentsPausedAt,
+  };
+}
+
+/** `reviewWindowState` with whether the link takes comments at `now`. */
+function linkReviewState(controls: ReviewControls, now: number): LinkReviewState {
+  const state = reviewWindowState(controls);
+  const commentsPaused = state.commentsPausedAt !== null;
+  return { ...state, closure: closure({ reviewEndsAt: state.reviewEndsAt, commentsPaused }, now) };
 }
 
 /** Whether a link has a password, from when it was set (null without one). */
@@ -67,7 +119,7 @@ export async function getShareLink(
   const { rows } = await db.query<LinkRow>(
     `SELECT link.share_id, link.token_sealed, link.owner_key_sealed, link.cursor,
        link.last_synced_at, share.created_at AS share_created_at, share.review_window_hours,
-       share.password_set_at
+       share.review_ends_at, share.comments_paused_at, share.password_set_at
      FROM project_share_links AS link
      JOIN projects AS project
        ON project.workspace_id = link.workspace_id AND project.id = link.project_id
@@ -89,7 +141,14 @@ export async function getShareLink(
     createdAt,
     cursor: Number(row.cursor),
     ...(row.last_synced_at ? { lastSyncedAt: toMs(row.last_synced_at) } : {}),
-    ...reviewWindowState(createdAt, row.review_window_hours),
+    ...reviewWindowState(
+      reviewControls(
+        createdAt,
+        row.review_window_hours,
+        row.review_ends_at,
+        row.comments_paused_at,
+      ),
+    ),
     ...passwordState(row.password_set_at),
   };
 }
@@ -227,7 +286,9 @@ export async function syncShareLink(
  * it's for (`clientName`, cleaned; null clears it). Records who changed what:
  * the fields, and the new window, never the client's name. Shortened past the
  * time already gone, the review closes at once; lengthened, a closed review
- * opens again. Only a workspace's link has these settings. Null without a link.
+ * opens again. A window chosen replaces any extension (D37): it counts from
+ * the link's creation again. Paused comments stay paused. Only a workspace's
+ * link has these settings. Null without a link.
  */
 export async function changeShareSettings(
   db: Database,
@@ -242,17 +303,21 @@ export async function changeShareSettings(
     const { rows } = await tx.query<{
       created_at: string | number;
       review_window_hours: number | null;
+      review_ends_at: string | number | null;
+      comments_paused_at: string | number | null;
       client_name: string | null;
     }>(
       `UPDATE squint_shares AS share SET
          review_window_hours = CASE WHEN $3::boolean THEN $4::integer ELSE share.review_window_hours END,
+         review_ends_at = CASE WHEN $3::boolean THEN NULL ELSE share.review_ends_at END,
          client_name = CASE WHEN $5::boolean THEN $6::text ELSE share.client_name END
        FROM project_share_links AS link
        JOIN projects AS project
          ON project.workspace_id = link.workspace_id AND project.id = link.project_id
        WHERE share.id = link.share_id AND link.workspace_id = $1 AND link.project_id = $2
          AND project.deleted_at IS NULL
-       RETURNING share.created_at, share.review_window_hours, share.client_name`,
+       RETURNING share.created_at, share.review_window_hours, share.review_ends_at,
+         share.comments_paused_at, share.client_name`,
       [
         workspaceId,
         projectId,
@@ -280,9 +345,141 @@ export async function changeShareSettings(
       now,
     );
     return {
-      ...reviewWindowState(Number(row.created_at), row.review_window_hours),
+      ...reviewWindowState(
+        reviewControls(
+          row.created_at,
+          row.review_window_hours,
+          row.review_ends_at,
+          row.comments_paused_at,
+        ),
+      ),
       clientName: row.client_name,
     };
+  });
+}
+
+interface ControlsRow {
+  share_id: string;
+  created_at: string | number;
+  review_window_hours: number | null;
+  review_ends_at: string | number | null;
+  comments_paused_at: string | number | null;
+}
+
+/**
+ * The review controls of a live project's link, its row locked for the change
+ * that follows: the share's lock first (`lockShare`), as every change of a
+ * link's rows takes it, then the row. Null without a link (or one replaced
+ * since). Run inside a transaction.
+ */
+async function lockedControls(
+  tx: Queryable,
+  workspaceId: string,
+  projectId: string,
+): Promise<{ shareId: string; controls: ReviewControls } | null> {
+  const shareId = await linkedShareId(tx, workspaceId, projectId);
+  if (!shareId) return null;
+  await lockShare(tx, shareId);
+  const { rows } = await tx.query<ControlsRow>(
+    `SELECT share.id AS share_id, share.created_at, share.review_window_hours,
+       share.review_ends_at, share.comments_paused_at
+     FROM squint_shares AS share
+     JOIN project_share_links AS link ON link.share_id = share.id
+     JOIN projects AS project
+       ON project.workspace_id = link.workspace_id AND project.id = link.project_id
+     WHERE share.id = $1 AND link.workspace_id = $2 AND link.project_id = $3
+       AND project.deleted_at IS NULL
+     FOR NO KEY UPDATE OF share`,
+    [shareId, workspaceId, projectId],
+  );
+  const row = rows[0];
+  if (!row) return null;
+  const { created_at, review_window_hours, review_ends_at, comments_paused_at } = row;
+  return {
+    shareId,
+    controls: reviewControls(created_at, review_window_hours, review_ends_at, comments_paused_at),
+  };
+}
+
+/**
+ * Extends a live project's review link by `by` (D17): from the later of now
+ * and the window's current end, kept as its own end (`review_ends_at`), so a
+ * closed review opens again. Paused comments stay paused (an Extend never
+ * resumes them). Audited with how much (`share.review_extended`). Refused
+ * (`no-limit`) on a link without a limit, which has nothing to extend.
+ */
+export async function extendReview(
+  db: Database,
+  actor: { userId: string; workspaceId: string },
+  projectId: string,
+  by: Extension,
+  now: number,
+): Promise<QueryResult<LinkReviewState>> {
+  const { workspaceId } = actor;
+  return db.transaction(async (tx) => {
+    const link = await lockedControls(tx, workspaceId, projectId);
+    if (!link) return refuse("not-found");
+    const { controls } = link;
+    const endsAt = reviewWindowState(controls).reviewEndsAt;
+    if (endsAt === null) return refuse("no-limit");
+    const extendedUntil = extendedDeadline(endsAt, now, by);
+    await tx.query("UPDATE squint_shares SET review_ends_at = $2 WHERE id = $1", [
+      link.shareId,
+      extendedUntil,
+    ]);
+    await audit(
+      tx,
+      {
+        actorUserId: actor.userId,
+        workspaceId,
+        action: "share.review_extended",
+        target: { type: "project", id: projectId },
+        fields: ["reviewEndsAt"],
+        meta: { extendBy: by },
+      },
+      now,
+    );
+    return done(linkReviewState({ ...controls, extendedUntil }, now));
+  });
+}
+
+/**
+ * Pauses (`paused`) or resumes comments on a live project's review link:
+ * while paused, guests can read but can't comment, reply, edit or take
+ * snapshots, whatever the window says. Pausing again keeps when it began.
+ * Audited when it changes (`share.comments_paused` / `share.comments_resumed`).
+ */
+export async function setCommentsPaused(
+  db: Database,
+  actor: { userId: string; workspaceId: string },
+  projectId: string,
+  paused: boolean,
+  now: number,
+): Promise<QueryResult<LinkReviewState>> {
+  const { workspaceId } = actor;
+  return db.transaction(async (tx) => {
+    const link = await lockedControls(tx, workspaceId, projectId);
+    if (!link) return refuse("not-found");
+    const { controls } = link;
+    if ((controls.commentsPausedAt !== null) === paused)
+      return done(linkReviewState(controls, now));
+    const commentsPausedAt = paused ? now : null;
+    await tx.query("UPDATE squint_shares SET comments_paused_at = $2 WHERE id = $1", [
+      link.shareId,
+      commentsPausedAt,
+    ]);
+    await audit(
+      tx,
+      {
+        actorUserId: actor.userId,
+        workspaceId,
+        action: paused ? "share.comments_paused" : "share.comments_resumed",
+        target: { type: "project", id: projectId },
+        fields: ["commentsPaused"],
+      },
+      now,
+    );
+    return done(linkReviewState({ ...controls, commentsPausedAt }, now));
   });
 }
 

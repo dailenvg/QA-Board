@@ -15,6 +15,7 @@ const STATUS: Record<Refusal, number> = {
   "unknown-folder": 422,
   "unknown-parent": 422,
   "unknown-surface": 422,
+  "no-limit": 422,
   quota: 413,
   "too-large": 413,
   "wrong-kind": 415,

@@ -12,7 +12,8 @@ export type Refusal =
   | "too-large"
   | "wrong-kind"
   | "not-uploaded"
-  | "has-client-replies";
+  | "has-client-replies"
+  | "no-limit";
 
 export type QueryResult<T> = { ok: true; value: T } | { ok: false; reason: Refusal };
 

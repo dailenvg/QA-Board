@@ -8,7 +8,7 @@ import { pagesByProject, replacePages } from "./pages";
 import type { ProjectCreate, ProjectPatch, SourceInput } from "./schemas";
 import { toDate, toMs, toMsOrNull } from "./times";
 import { done, refuse, type QueryResult } from "./query-result";
-import { passwordState, reviewWindowState } from "./share-links";
+import { passwordState, reviewControls, reviewWindowState } from "./share-links";
 import type { TrashedProject, WorkspaceProject } from "./types";
 
 interface ProjectRow {
@@ -29,6 +29,8 @@ interface ProjectRow {
   share_cursor: string | number | null;
   share_synced_at: Date | null;
   share_review_window_hours: number | null;
+  share_review_ends_at: string | number | null;
+  share_comments_paused_at: string | number | null;
   share_password_set_at: Date | null;
   share_client_name: string | null;
   share_invited_count: number | null;
@@ -39,6 +41,8 @@ const SELECT = `SELECT project.id, project.folder_id, project.name, project.sour
     project.stage, project.stage_changed_at, project.archived_at, project.delete_after, project.created_at, project.updated_at, project.deleted_at,
     link.share_id, share.created_at AS share_created_at, link.cursor AS share_cursor,
     link.last_synced_at AS share_synced_at, share.review_window_hours AS share_review_window_hours,
+    share.review_ends_at AS share_review_ends_at,
+    share.comments_paused_at AS share_comments_paused_at,
     share.password_set_at AS share_password_set_at, share.client_name AS share_client_name,
     share.invited_count AS share_invited_count
   FROM projects AS project
@@ -83,7 +87,14 @@ function toProject(row: ProjectRow, pages: Map<string, Page[]>): WorkspaceProjec
       createdAt,
       cursor: Number(row.share_cursor),
       ...(row.share_synced_at ? { lastSyncedAt: toMs(row.share_synced_at) } : {}),
-      ...reviewWindowState(createdAt, row.share_review_window_hours),
+      ...reviewWindowState(
+        reviewControls(
+          createdAt,
+          row.share_review_window_hours,
+          row.share_review_ends_at,
+          row.share_comments_paused_at,
+        ),
+      ),
       ...passwordState(row.share_password_set_at),
       clientName: row.share_client_name,
       invitedCount: Number(row.share_invited_count ?? 0),

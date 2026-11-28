@@ -8,7 +8,12 @@ import type { CronRunStatus } from "@/lib/cron/cron-runs";
 import type { CronTrigger, ExpiryStep } from "@/lib/cron/expiry-steps";
 import type { CRON_SCHEDULE } from "@/lib/cron/schedule";
 import type { MemberSwitch } from "@/lib/auth/permissions";
-import { REVIEW_WINDOW_LABELS, type ReviewWindowChoice } from "@/lib/share/review-window";
+import {
+  EXTENSION_LABELS,
+  REVIEW_WINDOW_LABELS,
+  type Extension,
+  type ReviewWindowChoice,
+} from "@/lib/share/review-window";
 import { STAGE_LABEL } from "@/lib/store/stage";
 import type { ProjectStage } from "@/lib/store/types";
 import { MEMBERS_COPY } from "../account/members-copy";
@@ -135,6 +140,8 @@ export const FIELD_LABELS: Readonly<Record<string, string>> = {
   brandColor: "brand color",
   senderName: "email sender name",
   reviewWindow: "review window",
+  reviewEndsAt: "review window end",
+  commentsPaused: "paused comments",
   clientName: "client name",
   stage: "stage",
   "archive-expired": "archive period ended",
@@ -569,6 +576,8 @@ export const ADMIN_COPY = {
     /** "Changed: name, brand color". */
     fields: (names: readonly string[]) => `Changed: ${names.map(fieldLabel).join(", ")}`,
     reviewWindow: (choice: ReviewWindowChoice) => `Review window: ${REVIEW_WINDOW_LABELS[choice]}`,
+    /** "Extended by 3 days". */
+    extendBy: (by: Extension) => `Extended by ${EXTENSION_LABELS[by]}`,
     /** "Stage: On hold", or "Stage: none" once cleared. */
     stage: (stage: ProjectStage | null) => `Stage: ${stage ? STAGE_LABEL[stage] : "none"}`,
     viaInvite: "Joined from an invite",
@@ -625,6 +634,9 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   "share.password_set": "Set review link password",
   "share.password_removed": "Removed review link password",
   "share.invites_sent": "Sent review link invitations",
+  "share.review_extended": "Extended review window",
+  "share.comments_paused": "Paused review link comments",
+  "share.comments_resumed": "Resumed review link comments",
   "admin.workspace_quota_changed": "Changed workspace storage quota",
   "admin.owner_reset_link_created": "Made password reset link for owner",
   "admin.workspace_suspended": "Suspended workspace",

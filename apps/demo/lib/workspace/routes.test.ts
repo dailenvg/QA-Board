@@ -162,6 +162,10 @@ describe("request bodies", () => {
     ["PUT", "/projects/p1/share-link/password", { password: "x".repeat(129) }, "password"],
     ["PUT", "/projects/p1/share-link/password", { password: 12345678 }, "password"],
     ["PUT", "/projects/p1/share-link/password", {}, "password"],
+    ["POST", "/projects/p1/share-link/extend", { by: "48h" }, "by"],
+    ["POST", "/projects/p1/share-link/extend", {}, "by"],
+    ["PUT", "/projects/p1/share-link/pause", { paused: "yes" }, "paused"],
+    ["PUT", "/projects/p1/share-link/pause", {}, "paused"],
     ["POST", "/blobs/commit", { projectId: "p1", key: "../../etc" }, "key"],
     ["POST", "/blobs/token", { type: "blob.other" }, "type"],
     ["POST", "/import", { folders: [] }, "projects"],
@@ -331,6 +335,8 @@ describe("happy paths", () => {
     expect(await changed.json()).toEqual({
       reviewWindowHours: null,
       reviewEndsAt: null,
+      extendedUntil: null,
+      commentsPausedAt: null,
       clientName: null,
     });
     const { rows: entries } = await db.query("SELECT action, target_id, meta FROM audit_log");
@@ -376,6 +382,8 @@ describe("happy paths", () => {
     expect(await named.json()).toEqual({
       reviewWindowHours: null,
       reviewEndsAt: null,
+      extendedUntil: null,
+      commentsPausedAt: null,
       clientName: "Bravo Studio",
     });
     const cleared = await call("PATCH", `${link}/settings`, {
@@ -516,6 +524,63 @@ describe("happy paths", () => {
     expect((await call("PUT", unlinked, { cookie: a.cookie, body: password })).status).toBe(404);
     expect((await call("DELETE", unlinked, { cookie: a.cookie, body: {} })).status).toBe(404);
     const theirs = await call("PUT", `${link}/password`, { cookie: b.cookie, body: password });
+    expect(theirs.status).toBe(404);
+  });
+
+  it("extends and pauses a link for members with the review-links switch, audited as them", async () => {
+    vi.stubEnv("AUTH_SECRET", TEST_AUTH_SECRET);
+    const created = await createShare(
+      { store: createPostgresStore(db), blobs: inlineBackend },
+      STATE,
+      NOW,
+    );
+    const link = `/api/w/${a.workspaceId}/projects/p1/share-link`;
+    const proof = { shareId: created.shareId, token: created.token, ownerKey: created.ownerKey };
+    await call("PUT", link, { cookie: a.cookie, body: proof });
+    const extended = await call("POST", `${link}/extend`, { cookie: a.cookie, body: { by: "7d" } });
+    expect(extended.status).toBe(200);
+    const state = (await extended.json()) as { reviewEndsAt: number; extendedUntil: number };
+    expect(state).toMatchObject({ reviewWindowHours: 72, commentsPausedAt: null, closure: "open" });
+    expect(state.extendedUntil).toBe(state.reviewEndsAt);
+    expect(state.reviewEndsAt).toBeGreaterThanOrEqual(NOW + 240 * HOUR);
+    const paused = await call("PUT", `${link}/pause`, { cookie: a.cookie, body: { paused: true } });
+    expect(await paused.json()).toMatchObject({ closure: "comments-paused" });
+    // The workspace's read carries both, for every member's Share window.
+    const read = await call("GET", `/api/w/${a.workspaceId}/projects/p1`, { cookie: a.cookie });
+    expect(await read.json()).toMatchObject({
+      share: { extendedUntil: state.extendedUntil, commentsPausedAt: expect.any(Number) as number },
+    });
+    // Without the switch, neither: the route says which switch it takes.
+    const member = await memberSeat(db, a.workspaceId, []);
+    const refused = await call("PUT", `${link}/pause`, {
+      cookie: member.cookie,
+      body: { paused: false },
+    });
+    expect(refused.status).toBe(403);
+    const { rows } = await db.query("SELECT actor_user_id, action FROM audit_log ORDER BY id");
+    expect(rows).toEqual([
+      { actor_user_id: a.userId, action: "share.review_extended" },
+      { actor_user_id: a.userId, action: "share.comments_paused" },
+    ]);
+    // No limit: nothing to extend.
+    await call("PATCH", `${link}/settings`, { cookie: a.cookie, body: { reviewWindow: "none" } });
+    const unlimited = await call("POST", `${link}/extend`, {
+      cookie: a.cookie,
+      body: { by: "24h" },
+    });
+    expect(unlimited.status).toBe(422);
+    expect(await unlimited.json()).toEqual({ error: "no-limit" });
+    // Without a link, or in another workspace, there's nothing to change.
+    await createProject(db, a.workspaceId, URL_PROJECT("p2"), NOW);
+    const unlinked = `/api/w/${a.workspaceId}/projects/p2/share-link`;
+    const by = { by: "24h" };
+    expect((await call("POST", `${unlinked}/extend`, { cookie: a.cookie, body: by })).status).toBe(
+      404,
+    );
+    const theirs = await call("PUT", `${link}/pause`, {
+      cookie: b.cookie,
+      body: { paused: false },
+    });
     expect(theirs.status).toBe(404);
   });
 

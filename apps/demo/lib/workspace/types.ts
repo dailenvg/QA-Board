@@ -1,4 +1,5 @@
 import type { MembershipRole } from "../auth/memberships";
+import type { Closure } from "../share/review-state";
 import type { MemberSwitch } from "../auth/permissions";
 import type { Comment, Folder, ProjectSource, ProjectStage, Reply, Snapshot } from "../store/types";
 
@@ -12,8 +13,28 @@ import type { Comment, Folder, ProjectSource, ProjectStage, Reply, Snapshot } fr
 export interface ReviewWindowState {
   /** Hours from the link's creation (24, 72 or 168); null for no limit. */
   reviewWindowHours: number | null;
-  /** When the window closes (epoch ms, from the server's creation time); null: never. */
+  /**
+   * When the window closes (epoch ms, from the server's creation time), an
+   * Extend included; null: never.
+   */
   reviewEndsAt: number | null;
+}
+
+/** A link's hand controls beside its window (058). */
+export interface ReviewControlsState {
+  /** When an Extend says the window closes; null while it counts from the link's creation. */
+  extendedUntil: number | null;
+  /** Since when the team has paused comments; null while the link takes them. */
+  commentsPausedAt: number | null;
+}
+
+/**
+ * A link's review state as `POST .../share-link/extend` and `PUT
+ * .../share-link/pause` answer it: its window and controls, and whether it
+ * takes comments at the moment of the answer (`closure`).
+ */
+export interface LinkReviewState extends ReviewWindowState, ReviewControlsState {
+  closure: Closure;
 }
 
 /** A link's settings as `PATCH .../share-link/settings` answers them. */
@@ -26,7 +47,8 @@ export interface ShareSettingsState extends ReviewWindowState {
  * A project's review link, without its secrets (those come from `share-link`
  * alone), with whether it asks guests for a password.
  */
-export interface WorkspaceShareSummary extends ShareSettingsState, SharePasswordState {
+export interface WorkspaceShareSummary
+  extends ShareSettingsState, ReviewControlsState, SharePasswordState {
   id: string;
   createdAt: number;
   cursor: number;
