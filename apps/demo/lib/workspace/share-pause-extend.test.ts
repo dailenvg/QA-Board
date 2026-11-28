@@ -8,9 +8,10 @@ import {
   URL_PROJECT,
 } from "@/test/workspace-fixture";
 import type { Database } from "../db/database";
-import { inlineBackend } from "../share/blob-backend";
+import { inlineBackend, type BlobBackend } from "../share/blob-backend";
 import { createPostgresStore } from "../share/postgres-store";
 import type { ShareServices } from "../share/server";
+import type { BlobLocation } from "../share/types";
 import {
   addClientComment,
   addClientReply,
@@ -237,6 +238,30 @@ describe("Pause", () => {
     expect(await addClientReply(services, resumed, reply("r-1", "k-1"), NOW + 4)).toMatchObject({
       ok: true,
     });
+  });
+
+  it("never shows a comment whose crop was still uploading when the Pause came in", async () => {
+    const { db, actor, services, guestShare } = await setup();
+    const share = await guestShare();
+    const discarded: BlobLocation[] = [];
+    // The Pause commits while the crop is stored: after the claim, before the confirm.
+    const pausingBackend: BlobBackend = {
+      ...inlineBackend,
+      async save(shareId, key, bytes, contentType, signal) {
+        await setCommentsPaused(db, actor, "p1", true, NOW + 1);
+        return inlineBackend.save(shareId, key, bytes, contentType, signal);
+      },
+      discard: (locations) => {
+        discarded.push(...locations);
+        return Promise.resolve();
+      },
+    };
+    const uploading = { store: services.store, blobs: pausingBackend };
+    expect(await addClientComment(uploading, share, cropped("k-1"), JPEG, NOW + 2)).toEqual(PAUSED);
+    expect(await services.store.comments(share.id, { includePending: true })).toEqual([]);
+    const keys = (await services.store.blobSizes(share.id)).map((blob) => blob.key);
+    expect(keys.filter((key) => key.startsWith("crop:"))).toEqual([]);
+    expect(discarded).toEqual([{ kind: "inline", bytes: JPEG }]);
   });
 
   it("refuses a write whose request read the link before the Pause", async () => {
