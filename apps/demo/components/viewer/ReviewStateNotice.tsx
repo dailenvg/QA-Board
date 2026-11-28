@@ -1,6 +1,6 @@
 "use client";
 
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import { useState, type MouseEvent } from "react";
 import { can } from "@/lib/auth/permissions";
 import { focusHeading } from "@/lib/focus-heading";
@@ -34,6 +34,8 @@ const COPY = {
  */
 export function ReviewStateNotice({ project }: { project: Project }) {
   const variants = useRevealVariants();
+  // Reduced motion: the bar takes its new height at once (the note still fades).
+  const reduce = useReducedMotion() ?? false;
   const signOff = project.share?.signOff;
   return (
     <motion.section
@@ -42,7 +44,7 @@ export function ReviewStateNotice({ project }: { project: Project }) {
       initial="hidden"
       animate="visible"
       exit="exit"
-      layout
+      layout={!reduce}
       data-testid="review-state-notice"
       data-state={signOff ? "finished" : "paused"}
       className="shrink-0 rounded-panel bg-panel"
