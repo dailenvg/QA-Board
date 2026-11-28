@@ -60,18 +60,18 @@ describe("the review controls' words", () => {
   const end = NOW + 54 * HOUR + 30 * 60_000;
 
   it("says where an Extend moved the end, and that a pause holds", () => {
-    expect(extendedStatus(end, false)).toBe("Extended to Sat, Nov 14 · 3:30 PM");
+    expect(extendedStatus(end, false)).toBe("Extended until Sat, Nov 14 · 3:30 PM.");
     expect(extendedStatus(end, true)).toBe(
-      "Extended to Sat, Nov 14 · 3:30 PM. Comments are still paused.",
+      "Extended until Sat, Nov 14 · 3:30 PM. Comments are still paused.",
     );
   });
 
   it("warns before a window replaces an extension", () => {
     expect(replaceExtensionNote("3 days", end)).toBe(
-      "Choosing 3 days replaces the extension to Sat, Nov 14 · 3:30 PM, and Undo won't bring it back.",
+      "Choosing 3 days replaces the extension until Sat, Nov 14 · 3:30 PM, which you can't restore.",
     );
     expect(closesExtensionNote(end)).toBe(
-      "It also replaces the extension to Sat, Nov 14 · 3:30 PM, and Undo won't bring it back.",
+      "It also replaces the extension until Sat, Nov 14 · 3:30 PM, which you can't restore.",
     );
   });
 

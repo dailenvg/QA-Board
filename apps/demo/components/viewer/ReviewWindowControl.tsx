@@ -24,7 +24,7 @@ interface ReviewWindowControlProps {
    * sent to a link on its way out. The choices stay visible, dimmed.
    */
   disabled?: boolean;
-  /** The row's last result ("Extended to …", "Extension replaced"), said for a moment; empty otherwise. */
+  /** The row's last result ("Extended until …", "Extension replaced"), said for a moment; empty otherwise. */
   status?: string;
   /** Under the choices: the extension question (D37) and Extend. */
   children?: ReactNode;

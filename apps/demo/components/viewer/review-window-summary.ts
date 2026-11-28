@@ -50,8 +50,8 @@ export function reviewWindowSummary(
 
 /** What the row says for a moment after an Extend, by whether comments are still paused. */
 export function extendedStatus(endsAt: number, paused: boolean): string {
-  const extended = `Extended to ${openUntil(endsAt)}`;
-  return paused ? `${extended}. Comments are still paused.` : extended;
+  const extended = `Extended until ${openUntil(endsAt)}.`;
+  return paused ? `${extended} Comments are still paused.` : extended;
 }
 
 /**
@@ -59,12 +59,12 @@ export function extendedStatus(endsAt: number, paused: boolean): string {
  * (D37): the window then counts from the link's creation again.
  */
 export function replaceExtensionNote(choice: string, extendedUntil: number): string {
-  return `Choosing ${choice} replaces the extension to ${openUntil(extendedUntil)}, and Undo won't bring it back.`;
+  return `Choosing ${choice} replaces the extension until ${openUntil(extendedUntil)}, which you can't restore.`;
 }
 
 /** The sentence "Close the review now?" adds while the link is extended. */
 export function closesExtensionNote(extendedUntil: number): string {
-  return `It also replaces the extension to ${openUntil(extendedUntil)}, and Undo won't bring it back.`;
+  return `It also replaces the extension until ${openUntil(extendedUntil)}, which you can't restore.`;
 }
 
 /** The Pause row's summary: what clients can do now, and since when comments are paused. */

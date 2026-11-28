@@ -273,7 +273,7 @@ test("extending a closed link opens it to the guest, and a window chosen after a
   await expect(dialog.getByTestId("review-window")).toContainText(
     /^Extended until .+\. Clients can comment for (1 day|23 hours)/,
   );
-  await expect(dialog.getByTestId("review-window-status")).toContainText(/^Extended to /);
+  await expect(dialog.getByTestId("review-window-status")).toContainText(/^Extended until /);
 
   // The guest's next refresh opens the review: their comment goes through.
   await refreshUntil(guest, "open");
@@ -286,7 +286,9 @@ test("extending a closed link opens it to the guest, and a window chosen after a
   });
   await dialog.getByTestId("review-window-7d").click();
   const tile = dialog.getByTestId("replace-extension");
-  await expect(tile).toContainText(/^Choosing 7 days replaces the extension to .+, and Undo/);
+  await expect(tile).toContainText(
+    /^Choosing 7 days replaces the extension until .+, which you can't restore\./,
+  );
   await expect(dialog.getByTestId("review-window-7d")).toHaveAttribute("aria-checked", "true");
   await tile.getByRole("button", { name: "Keep extension" }).click();
   await expect(tile).toHaveCount(0);

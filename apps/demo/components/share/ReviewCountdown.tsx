@@ -30,7 +30,7 @@ const TONE = {
 const ANNOUNCEMENT = {
   closed: "The review window has closed. You can still read every comment.",
   paused: "Comments are paused. You can still read every comment.",
-  resumed: "Comments are open again. You can comment.",
+  resumed: "Comments are open. You can comment again.",
 } as const;
 
 /**
