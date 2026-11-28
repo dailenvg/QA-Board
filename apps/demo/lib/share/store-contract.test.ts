@@ -70,6 +70,21 @@ describe.each(stores)("%s share store", (_name, make) => {
     expect(await store.byId(RECORD.id)).toMatchObject({ project, updatedAt: 9, expiresAt: 12 });
   });
 
+  it("reads a new share as neither extended nor paused, and writes under its review lock", async () => {
+    const store = await make();
+    await store.create(RECORD);
+    const share = await store.byId(RECORD.id);
+    expect(share).not.toHaveProperty("extendedUntil");
+    expect(share).not.toHaveProperty("commentsPausedAt");
+    const inserted = await store.withReviewLock(RECORD.id, async (current, locked) => {
+      // Postgres reads the row as it stands; the memory store has nothing newer to say.
+      expect(current === null || current.id === RECORD.id).toBe(true);
+      return locked.insertComment(RECORD.id, COMMENT, "client");
+    });
+    expect(inserted).toBe(true);
+    expect((await store.comments(RECORD.id)).map((row) => row.item.id)).toEqual([COMMENT.id]);
+  });
+
   it.each([24, 72, 168, null])("keeps a review window of %s hours", async (hours) => {
     const store = await make();
     await store.create({ ...RECORD, reviewWindowHours: hours });

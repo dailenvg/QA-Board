@@ -14,6 +14,7 @@ import {
   clientShare,
   clientView,
   createShare,
+  editClientComment,
   ownerShare,
   pullChanges,
   applyChanges,
@@ -565,6 +566,43 @@ describe("review window", () => {
       expect(view.comments.map((comment) => comment.id)).toEqual(["c-1"]);
       expect(view.snapshots.map((snapshot) => snapshot.id)).toEqual(["snap-1"]);
     });
+  });
+
+  it("ends where an Extend moved it, past the window counted from the link's creation", async () => {
+    const { services, share } = await shared();
+    const extended = { ...share, extendedUntil: 100 + 100 * HOUR };
+    const late = 100 + 80 * HOUR;
+    expect(await clientView(services.store, extended, GUEST_TOKEN)).toMatchObject({
+      reviewEndsAt: 100 + 100 * HOUR,
+      reviewWindowHours: 72,
+      reviewExtended: true,
+    });
+    expect(
+      await addClientComment(services, extended, clientComment("k-1"), null, late),
+    ).toMatchObject({ ok: true });
+    expect(
+      await addClientComment(services, extended, clientComment("k-2"), null, 100 + 100 * HOUR),
+    ).toMatchObject(closed);
+  });
+
+  it("refuses every client write while comments are paused, before and after the deadline", async () => {
+    const { services, share } = await shared();
+    const paused = { ...share, commentsPausedAt: 150 };
+    const refused = { ok: false, status: 403, error: "comments-paused" };
+    for (const at of [200, 100 + 72 * HOUR]) {
+      expect(await addClientComment(services, paused, clientComment("k-1"), null, at)).toEqual(
+        refused,
+      );
+      const reply = { id: "r-1", commentId: "c-1", body: "Yes", author: "Cleo" };
+      expect(await addClientReply(services, paused, reply, at)).toEqual(refused);
+      expect(await editClientComment(services, paused, "c-1", "x".repeat(43), "No", at)).toEqual(
+        refused,
+      );
+      expect(await captureForClient(services, paused, 1024, capture, at)).toEqual(refused);
+    }
+    const view = await clientView(services.store, paused, GUEST_TOKEN);
+    expect(view).toMatchObject({ commentsPaused: true, reviewExtended: false });
+    expect(JSON.stringify(view)).not.toContain('"commentsPausedAt"');
   });
 
   it("never closes without a limit", async () => {

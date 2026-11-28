@@ -38,6 +38,9 @@ interface ShareRow {
   client_name: string | null;
   /** Null on an anonymous share (022). */
   workspace_id: string | null;
+  /** Both null on a link never extended or paused (058). */
+  review_ends_at: string | number | null;
+  comments_paused_at: string | number | null;
 }
 
 interface ItemRow<T> {
@@ -64,7 +67,8 @@ const SHARE_COLUMNS =
  * What a read selects: a new share has no password, client name or workspace,
  * so `create` writes none of them.
  */
-const READ_COLUMNS = `${SHARE_COLUMNS}, password_hash, password_set_at, client_name, workspace_id`;
+const READ_COLUMNS = `${SHARE_COLUMNS}, password_hash, password_set_at, client_name, workspace_id,
+  review_ends_at, comments_paused_at`;
 
 /** The share's workspace project is in the trash (024) or archived (015). */
 const PROJECT_CLOSED = `EXISTS (
@@ -190,6 +194,12 @@ function toRecord(row: ShareRow): ShareRecord {
         : null,
     clientName: row.client_name ?? null,
     ...(row.workspace_id ? { workspaceId: row.workspace_id } : {}),
+    ...(row.review_ends_at === null || row.review_ends_at === undefined
+      ? {}
+      : { extendedUntil: Number(row.review_ends_at) }),
+    ...(row.comments_paused_at === null || row.comments_paused_at === undefined
+      ? {}
+      : { commentsPausedAt: Number(row.comments_paused_at) }),
   };
 }
 
@@ -683,6 +693,22 @@ export function createPostgresStore(db: Queryable | Database, inTransaction = fa
         await lockShare(tx, id);
         return run(createPostgresStore(tx, true));
       });
+    },
+    async withReviewLock(id, run) {
+      // FOR SHARE: a Pause or Extend (an UPDATE of the row) waits for this transaction, and one
+      // already under way is waited for and its result read, so the write sees the newest state.
+      const locked = async (tx: Queryable, inner: ShareStore) => {
+        const { rows } = await tx.query<ShareRow>(
+          `SELECT ${READ_COLUMNS} FROM squint_shares WHERE id = $1 FOR SHARE`,
+          [id],
+        );
+        return run(rows[0] ? toRecord(rows[0]) : null, inner);
+      };
+      if (!canTransact(db)) {
+        if (!inTransaction) throw new Error("withReviewLock needs a Database or a transaction.");
+        return locked(db, this);
+      }
+      return db.transaction((tx) => locked(tx, createPostgresStore(tx, true)));
     },
     async teamOnlyIds(id) {
       const { rows } = await db.query<{ kind: "comment" | "reply"; id: string }>(TEAM_ONLY_IDS, [

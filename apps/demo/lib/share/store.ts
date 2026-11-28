@@ -220,6 +220,21 @@ export interface ShareStore {
    */
   withShareLock<T>(id: string, run: (locked: ShareStore) => Promise<T>): Promise<T>;
   /**
+   * Runs `run` in one transaction holding a share lock on the share's row
+   * (`FOR SHARE`), with the share as it stands then and a store bound to that
+   * transaction: a guest's write checks the link still takes comments and
+   * writes under it. A Pause or Extend, which update the row, waits for it to
+   * commit, and one committed first is what it reads, so no write lands that
+   * a Pause didn't see. Null when there's nothing newer than what the caller
+   * read: always in the memory store, whose records only change through
+   * `create` and `setProject`, and in Postgres once the row is gone (the write
+   * then finds no share).
+   */
+  withReviewLock<T>(
+    id: string,
+    run: (current: ShareRecord | null, locked: ShareStore) => Promise<T>,
+  ): Promise<T>;
+  /**
    * What the share's project keeps to its team (057), by id: its team-only
    * comments, and every reply that's team only or under one. Read under
    * `withShareLock` so a team-only change can't slip in between. Empty for a
