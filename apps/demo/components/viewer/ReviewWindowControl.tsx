@@ -112,10 +112,13 @@ export function ReviewWindowControl({
         <FieldError id={errorId} message={error} />
       </div>
       {children}
-      {/* Always present and empty until a result, so each one is heard. */}
+      {/* Always present and empty until a result, so each one is heard. Empty, it's sr-only, not
+          hidden: display:none would take the region out of the accessibility tree, and it would
+          then arrive with its text already in it (often not announced). Out of the flex flow,
+          it adds no gap. */}
       <p
         role="status"
-        className="text-meta text-muted empty:hidden"
+        className="text-meta text-muted empty:sr-only"
         data-testid="review-window-status"
       >
         {status}

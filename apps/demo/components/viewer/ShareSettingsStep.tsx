@@ -9,7 +9,7 @@ import { useNow } from "@/lib/use-now";
 import { ExtendReviewGroup } from "./ExtendReviewGroup";
 import { ReplaceExtensionTile } from "./ReplaceExtensionTile";
 import { ReviewWindowControl } from "./ReviewWindowControl";
-import { reviewWindowSummary } from "./review-window-summary";
+import { replaceExtensionNote, reviewWindowSummary } from "./review-window-summary";
 import type { SettingsFocus, ShareReview } from "./share-review";
 import { SharePasswordControl } from "./SharePasswordControl";
 import { SharePauseControl } from "./SharePauseControl";
@@ -103,6 +103,13 @@ export function ShareSettingsStep({
           disabled={revoking}
           layoutId="share-review-window-thumb"
         >
+          {/* Always present (sr-only, out of the row's flex flow), so the tile's question is heard
+              when it arrives and again for each choice arrowed to (D37, U22). */}
+          <p role="status" className="sr-only" data-testid="replace-extension-status">
+            {pending && share.extendedUntil !== undefined
+              ? replaceExtensionNote(REVIEW_WINDOW_LABELS[pending], share.extendedUntil)
+              : ""}
+          </p>
           <AnimatePresence initial={false}>
             {pending && share.extendedUntil !== undefined ? (
               <ReplaceExtensionTile

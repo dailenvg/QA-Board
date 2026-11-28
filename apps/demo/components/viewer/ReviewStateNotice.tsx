@@ -98,8 +98,10 @@ export function ReviewStateNotice({ project }: { project: Project }) {
             </>
           ) : (
             "."
-          )}{" "}
-          {COPY.readable}
+          )}
+          {/* Beside Resume on phones there's no room to show it, so it's only read out there and
+              the bar stays two lines (ArchivedBanner's way). Without Resume it has the room. */}
+          <span className={canManage ? "max-sm:sr-only" : undefined}> {COPY.readable}</span>
         </p>
         {canManage ? (
           <Button

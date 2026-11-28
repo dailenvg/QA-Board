@@ -51,7 +51,9 @@ export function ExtendReviewGroup({
         <p id={labelId} className="text-meta font-semibold text-ink-2">
           Extend by
         </p>
-        <div className="flex gap-2">
+        {/* One row at 375 (about 256 of 311px); wraps rather than overflowing at 320px, at
+            200% text, or while one reads "Extending…" (WCAG 1.4.10). */}
+        <div className="flex flex-wrap gap-2">
           {EXTENSIONS.map((by) => (
             <Button
               key={by}

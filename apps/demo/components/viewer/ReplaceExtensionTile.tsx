@@ -19,7 +19,8 @@ interface ReplaceExtensionTileProps {
  * Asked in place, under the window's choices, before a window replaces an
  * extension (D37): Undo can't bring the extension back. Nothing is sent
  * until Replace; Keep, or Escape inside it, puts the window back. Its words
- * are a polite status, so arrowing to another choice is heard. A keyed
+ * are said by a polite status that's always there (in the Settings step), so
+ * the tile's arrival and each choice arrowed to are heard. A keyed
  * motion element: it enters and leaves in its parent's AnimatePresence.
  */
 export function ReplaceExtensionTile({
@@ -43,7 +44,9 @@ export function ReplaceExtensionTile({
       className="flex flex-col gap-3 rounded-tile bg-warning-soft px-4 py-3 text-meta text-warning-text"
       data-testid="replace-extension"
     >
-      <p role="status" className="flex items-start gap-2">
+      {/* Not a live region itself: one mounted with its text is often not announced. The
+          Settings step's persistent status says it (ShareSettingsStep). */}
+      <p className="flex items-start gap-2">
         <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
         <span>{replaceExtensionNote(choice, extendedUntil)}</span>
       </p>
