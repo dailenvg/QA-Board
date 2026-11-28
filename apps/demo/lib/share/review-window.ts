@@ -46,6 +46,41 @@ export function reviewDeadline(createdAt: number, hours: number | null): number 
   return hours === null ? null : createdAt + hours * HOUR;
 }
 
+/**
+ * When a link stops taking client comments (epoch ms), Extend included: the
+ * end an Extend set (`extendedUntil`, 058), else `hours` from `createdAt`.
+ * Null when it never does. Choosing a window again clears the extension.
+ */
+export function effectiveDeadline(
+  createdAt: number,
+  hours: number | null,
+  extendedUntil: number | null,
+): number | null {
+  return extendedUntil ?? reviewDeadline(createdAt, hours);
+}
+
+/** How much an Extend adds, as the API names it, shortest first. */
+export const EXTENSIONS = ["24h", "72h", "7d"] as const;
+export type Extension = (typeof EXTENSIONS)[number];
+
+const EXTENSION_HOURS: Record<Extension, number> = { "24h": 24, "72h": 72, "7d": 168 };
+
+/** How each Extend button reads ("24 hours", "3 days", "7 days"), as the windows do. */
+export const EXTENSION_LABELS: Record<Extension, string> = {
+  "24h": REVIEW_WINDOW_LABELS["24h"],
+  "72h": REVIEW_WINDOW_LABELS["72h"],
+  "7d": REVIEW_WINDOW_LABELS["7d"],
+};
+
+/**
+ * The end after extending a review that ends at `endsAt` by `by` (D17): from
+ * the later of `now` and that end, so a closed review gets the whole `by`
+ * from now, and an open one keeps the time it had left.
+ */
+export function extendedDeadline(endsAt: number, now: number, by: Extension): number {
+  return Math.max(endsAt, now) + EXTENSION_HOURS[by] * HOUR;
+}
+
 /** Whether a review ending at `endsAt` (null: never) is over at `now`. */
 export function reviewClosed(endsAt: number | null, now: number): boolean {
   return endsAt !== null && now >= endsAt;
