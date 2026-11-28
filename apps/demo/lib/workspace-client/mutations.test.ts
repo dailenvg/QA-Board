@@ -463,7 +463,7 @@ describe("review window writes", () => {
 
   it("sends nothing to put back a window the server already has", () => {
     expect(writes({ type: "share/window-restore", id: "p3", hours: 24 })).toEqual([]);
-    const review = { id: "p3", hours: 24, extendedUntil: 9, commentsPausedAt: 8 };
+    const review = { id: "p3", hours: 24, extendedUntil: 9, commentsPausedAt: 8, signOff: null };
     expect(writes({ type: "share/review", ...review })).toEqual([]);
   });
 

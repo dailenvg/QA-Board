@@ -14,6 +14,7 @@ const WINDOW = { reviewWindowHours: 24, reviewEndsAt: 3 + 24 * 3_600_000 };
 const NO_PASSWORD = { hasPassword: false, passwordSetAt: null };
 const NO_CONTROLS = { extendedUntil: null, commentsPausedAt: null };
 const NO_INVITES = { clientName: null, invitedCount: 0 };
+const NO_SIGN_OFF = { signOff: null, signOffCount: 0 };
 
 const project = (id: string, folderId: string | null, share = false): WorkspaceProject => ({
   id,
@@ -38,6 +39,7 @@ const project = (id: string, folderId: string | null, share = false): WorkspaceP
           ...NO_PASSWORD,
           ...NO_CONTROLS,
           ...NO_INVITES,
+          ...NO_SIGN_OFF,
         },
       }
     : {}),
@@ -112,6 +114,18 @@ describe("toSquintData", () => {
     expect(locked.projects[0]?.share).toMatchObject({ passwordSetAt: 9 });
     const open = toSquintData(workspace([shared]), links);
     expect(open.projects[0]?.share).not.toHaveProperty("passwordSetAt");
+  });
+
+  it("carries the link's open sign-off and the project's count, and nothing before the first", () => {
+    const shared = project("p2", "older", true);
+    const signOff = { id: "s1", name: "Ana", at: 9, note: null, commentCount: 3, openCount: 1 };
+    const share = shared.share && { ...shared.share, signOff, signOffCount: 2 };
+    const links = new Map([[LINK.id, LINK]]);
+    const finished = toSquintData(workspace([{ ...shared, share }]), links);
+    expect(finished.projects[0]?.share).toMatchObject({ signOff, signOffCount: 2 });
+    const none = toSquintData(workspace([shared]), links).projects[0]?.share;
+    expect(none).not.toHaveProperty("signOff");
+    expect(none).not.toHaveProperty("signOffCount");
   });
 });
 

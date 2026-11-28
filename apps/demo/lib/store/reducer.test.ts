@@ -318,7 +318,14 @@ describe("sharing in the reducer", () => {
 
   it("takes an Extend and a Pause as the server answered them", () => {
     const review = (extendedUntil: number | null, commentsPausedAt: number | null) =>
-      ({ type: "share/review", id: "site", hours: 72, extendedUntil, commentsPausedAt }) as const;
+      ({
+        type: "share/review",
+        id: "site",
+        hours: 72,
+        extendedUntil,
+        commentsPausedAt,
+        signOff: null,
+      }) as const;
     const extended = reduce(shared(), review(500 * 3_600_000, 9));
     expect(extended.projects.find((p) => p.id === "site")?.share).toMatchObject({
       reviewWindowHours: 72,
@@ -333,6 +340,23 @@ describe("sharing in the reducer", () => {
     expect(share).not.toHaveProperty("commentsPausedAt");
   });
 
+  it("takes the open sign-off from the server's answer, and drops it once reopened", () => {
+    const signOff = { id: "s1", name: "Ana", at: 9, note: null, commentCount: 1, openCount: 0 };
+    const review = (open: typeof signOff | null) =>
+      ({
+        type: "share/review",
+        id: "site",
+        hours: 72,
+        extendedUntil: null,
+        commentsPausedAt: null,
+        signOff: open,
+      }) as const;
+    const finished = reduce(shared(), review(signOff));
+    expect(finished.projects.find((p) => p.id === "site")?.share?.signOff).toEqual(signOff);
+    const reopened = reduce(finished, review(null));
+    expect(reopened.projects.find((p) => p.id === "site")?.share).not.toHaveProperty("signOff");
+  });
+
   it("replaces an extension with a window chosen again, but keeps it on a restore and keeps a pause", () => {
     const extended = reduce(shared(), {
       type: "share/review",
@@ -340,6 +364,7 @@ describe("sharing in the reducer", () => {
       hours: 72,
       extendedUntil: 500 * 3_600_000,
       commentsPausedAt: 9,
+      signOff: null,
     });
     const restored = reduce(extended, { type: "share/window-restore", id: "site", hours: 72 });
     expect(restored.projects.find((p) => p.id === "site")?.share).toMatchObject({
