@@ -134,6 +134,31 @@ describe.skipIf(!TEST_DATABASE_URL)("Finish review racing on Postgres", () => {
     expect(await onLink()).toEqual([]);
   });
 
+  it("refuses a Pause that waits on a Finish still committing (409 signed-off)", async () => {
+    const { shareId, projectId, actor } = await linked("pause-waits");
+    // The Finish holds the row and has inserted, not yet committed. The Pause takes the advisory
+    // lock, waits for the row, and must read the sign-off only once it has the row.
+    const finishing = await fresh.pool.connect();
+    await finishing.query("BEGIN");
+    await finishing.query("SELECT 1 FROM squint_shares WHERE id = $1 FOR NO KEY UPDATE", [shareId]);
+    await finishing.query(
+      `INSERT INTO review_signoffs
+         (id, workspace_id, project_id, share_id, signer_name, comment_count, open_count)
+       SELECT $2, workspace_id, project_id, id, 'Ana', 0, 0 FROM squint_shares WHERE id = $1`,
+      [shareId, randomUUID()],
+    );
+    const pausing = setCommentsPaused(db, actor, projectId, true, NOW + 1);
+    await waitingForLock(1);
+    await finishing.query("COMMIT");
+    finishing.release();
+    expect(await pausing).toEqual({ ok: false, reason: "signed-off" });
+    const { rows } = await db.query<{ paused: unknown }>(
+      "SELECT comments_paused_at AS paused FROM squint_shares WHERE id = $1",
+      [shareId],
+    );
+    expect(rows[0]?.paused).toBeNull();
+  });
+
   it("lets a Finish wait until a write already under way is in, and counts it", async () => {
     const { share, shareId, finish, onLink } = await linked("write-first");
     let entered = () => {};
