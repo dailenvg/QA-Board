@@ -54,6 +54,17 @@ describe("a review window's summary", () => {
       "No time limit. Comments stay paused until you resume them.",
     );
   });
+
+  it("says who finished first, then only the date, paused or not (W12)", () => {
+    const end = NOW + 54 * HOUR + 30 * 60_000;
+    const finished = { endsAt: end, extended: true, paused: true, finishedBy: "Ana" };
+    expect(reviewWindowSummary(finished, NOW)).toBe(
+      "Finished by Ana. It stays finished until you reopen it. Extended until Sat, Nov 14 · 3:30 PM.",
+    );
+    expect(reviewWindowSummary({ ...finished, endsAt: NOW - 1, paused: false }, NOW)).toBe(
+      "Finished by Ana. It stays finished until you reopen it. Review window closed.",
+    );
+  });
 });
 
 describe("the review controls' words", () => {
@@ -63,6 +74,9 @@ describe("the review controls' words", () => {
     expect(extendedStatus(end, false)).toBe("Extended until Sat, Nov 14 · 3:30 PM.");
     expect(extendedStatus(end, true)).toBe(
       "Extended until Sat, Nov 14 · 3:30 PM. Comments are still paused.",
+    );
+    expect(extendedStatus(end, true, true)).toBe(
+      "Extended until Sat, Nov 14 · 3:30 PM. The review stays finished until you reopen it.",
     );
   });
 
@@ -80,5 +94,9 @@ describe("the review controls' words", () => {
     expect(pauseSummary(end)).toBe(
       "Paused since Sat, Nov 14 · 3:30 PM. Clients can read but can't comment or reply.",
     );
+    expect(pauseSummary(undefined, true)).toBe(
+      "The review is finished, so there's nothing to pause. Reopen it first.",
+    );
+    expect(pauseSummary(end, true)).toBe("Paused. Reopening the review resumes comments.");
   });
 });

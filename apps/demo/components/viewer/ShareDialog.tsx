@@ -6,7 +6,12 @@ import { useSwapVariants } from "@/lib/motion";
 import { clientNameError, storedClientName } from "@/lib/share/client-name";
 import { inviteMessage, type InviteDetails } from "@/lib/share/invite-copy";
 import { closure } from "@/lib/share/review-state";
-import { INVITE_CLOSED, INVITE_PAUSED, type InviteResult } from "@/lib/share-client/invites";
+import {
+  INVITE_CLOSED,
+  INVITE_FINISHED,
+  INVITE_PAUSED,
+  type InviteResult,
+} from "@/lib/share-client/invites";
 import type { SyncStatus } from "@/lib/share-client/owner-sync";
 import type { Result } from "@/lib/store/store";
 import type { ProjectShare } from "@/lib/store/types";
@@ -41,6 +46,8 @@ interface ShareDialogProps {
   review: ShareReview;
   /** Sets the link's password, or with null removes it; resolves with the server's answer. */
   onPasswordChange: (password: string | null) => Promise<Result>;
+  /** The project's id, for the Settings step's sign-off history. */
+  projectId: string;
   /** The project's name, as the invitation names it. */
   projectName: string;
   /** The company guests see (the workspace's name), as the invitation names it. */
@@ -56,7 +63,7 @@ interface ShareDialogProps {
    * and opens again after it: the control the question came from, which gets
    * focus back rather than the Close button.
    */
-  returnFocus?: "window" | "revoke" | null;
+  returnFocus?: "window" | "revoke" | "reopen" | "signoff" | null;
   onCreate: () => void;
   onRetry: () => void;
   onRevoke: () => void;
@@ -83,16 +90,36 @@ const readOnly = (owner: string) => ({
   gone: `This project's share link no longer works. It was revoked, or the server no longer has it. Ask ${owner} to create a new one.`,
   closed: `The review window has closed, so clients can't comment. Ask ${owner} to reopen it.`,
   paused: `Comments are paused, so clients can't comment. Ask ${owner} to resume them.`,
+  finished: `This review is finished, so clients can't comment. Ask ${owner} to reopen it.`,
 });
 const REFUSED = "You can no longer create or change share links.";
 const NAME_SAVE_FAILED = "The client name didn't save. Check your connection and try again.";
 /** How long "Saved" stands in for "Optional" beside the client's name. */
 const NAME_SAVED_MS = 3000;
 
+/** Why invites can't go while the link doesn't take comments, and which setting puts it right. */
+const BLOCKED = {
+  open: null,
+  closed: { message: INVITE_CLOSED, focus: "extend" },
+  "comments-paused": { message: INVITE_PAUSED, focus: "pause" },
+  "signed-off": { message: INVITE_FINISHED, focus: "reopen" },
+} as const satisfies Record<string, { message: string; focus: SettingsFocus } | null>;
+
 /** Phones: a bottom sheet with tabs. */
 const PHONE = "(max-width: 39.999rem)";
 
 const RADIO = '[role="radiogroup"] [role="radio"][tabindex="0"]';
+
+/**
+ * Where focus goes back to inside the link view after a question: the window's choice; Reopen,
+ * when "Reopen the review" was cancelled; after a Reopen, the history's disclosure where there
+ * is one (U24), else the window's choice (`querySelector` takes the first in the page's order).
+ */
+const RETURN_TARGETS = {
+  window: RADIO,
+  reopen: "[data-reopen]",
+  signoff: `[data-testid="sign-off-history-toggle"], ${RADIO}`,
+} as const;
 
 /**
  * The Share window. Opening it makes the link, so it opens on the link's
@@ -116,6 +143,7 @@ export function ShareDialog({
   error,
   review,
   onPasswordChange,
+  projectId,
   projectName,
   company,
   onClientNameChange,
@@ -238,9 +266,9 @@ export function ShareDialog({
   useEffect(() => {
     if (!open || !returnFocus) return;
     const target =
-      returnFocus === "window"
-        ? linkedView.current?.querySelector<HTMLElement>(RADIO)
-        : revokeButton.current;
+      returnFocus === "revoke"
+        ? revokeButton.current
+        : linkedView.current?.querySelector<HTMLElement>(RETURN_TARGETS[returnFocus]);
     target?.focus();
   }, [open, returnFocus]);
 
@@ -254,11 +282,15 @@ export function ShareDialog({
     setSettingsFocus(target);
   };
 
-  // Paused wins over a closed window: resuming comes first, and Extend never resumes. `now` is 0
-  // before the browser has a clock: never closed then.
+  // Finished wins over paused, and paused over a closed window: Reopen resumes and extends too,
+  // and Extend never resumes. `now` is 0 before the browser has a clock: never closed then.
   const notTaking = share
     ? closure(
-        { reviewEndsAt: share.reviewEndsAt, commentsPaused: share.commentsPausedAt !== undefined },
+        {
+          reviewEndsAt: share.reviewEndsAt,
+          commentsPaused: share.commentsPausedAt !== undefined,
+          signedOff: share.signOff !== undefined,
+        },
         now,
       )
     : "open";
@@ -294,13 +326,7 @@ export function ShareDialog({
           error: nameState.error,
         }}
         invites={invites}
-        blocked={
-          notTaking === "comments-paused"
-            ? { message: INVITE_PAUSED, focus: "pause" }
-            : notTaking === "closed"
-              ? { message: INVITE_CLOSED, focus: "extend" }
-              : null
-        }
+        blocked={BLOCKED[notTaking]}
         onOpenSettings={openSettings}
         message={inviteMessage(details)}
         url={url}
@@ -314,6 +340,7 @@ export function ShareDialog({
     share ? (
       <ShareSettingsStep
         step={step}
+        projectId={projectId}
         share={share}
         review={review}
         onPasswordChange={onPasswordChange}
@@ -329,7 +356,13 @@ export function ShareDialog({
         message={inviteMessage(details)}
         url={url}
         closed={
-          notTaking === "comments-paused" ? ask.paused : notTaking === "closed" ? ask.closed : null
+          notTaking === "signed-off"
+            ? ask.finished
+            : notTaking === "comments-paused"
+              ? ask.paused
+              : notTaking === "closed"
+                ? ask.closed
+                : null
         }
         owner={ownerLabel(ownerName)}
         share={share}

@@ -37,6 +37,7 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Icon } from "../ui/Icon";
 import { useToast, type ToastInput } from "../ui/ToastProvider";
 import { createsOnOpen, makeShareLink } from "./make-share-link";
+import { ReopenReviewDialog, type ReopenOutcome } from "./ReopenReviewDialog";
 import { closesExtensionNote } from "./review-window-summary";
 import { shareButtonState } from "./share-button-state";
 import type { ShareReview } from "./share-review";
@@ -148,7 +149,11 @@ export function ShareControl({ data, project }: ShareControlProps) {
   const [pendingWindow, setPendingWindow] = useState<ReviewWindowChoice | null>(null);
   const controls = useReviewControls(project.id, setWindowError);
   /** Which of the dialog's controls asked a question, so focus goes back to it after. */
-  const [returnFocus, setReturnFocus] = useState<"window" | "revoke" | null>(null);
+  const [returnFocus, setReturnFocus] = useState<"window" | "revoke" | "reopen" | "signoff" | null>(
+    null,
+  );
+  /** "Reopen the review", for which the dialog steps aside. */
+  const [reopening, setReopening] = useState(false);
   const { share } = project;
   const state = useMemo(
     () =>
@@ -231,6 +236,18 @@ export function ShareControl({ data, project }: ShareControlProps) {
     if (createsOnOpen(canManage, Boolean(share), status.phase === "gone", creating)) void create();
   };
 
+  /**
+   * Back from Reopen: focus goes to the sign-off history (U24), and the row says what came of
+   * it once the dialog is back and focus has moved, so the status region is there to speak.
+   */
+  const reopened = (outcome: ReopenOutcome) => {
+    setReturnFocus("signoff");
+    setReopening(false);
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() => controls.flashSignOff(outcome.message)),
+    );
+  };
+
   const close = () => {
     setOpen(false);
     setError(null);
@@ -306,6 +323,12 @@ export function ShareControl({ data, project }: ShareControlProps) {
     pauseStatus: controls.pauseStatus,
     pauseError: controls.pauseError,
     onPause: controls.setPaused,
+    onReopen: () => {
+      // Cancelled, focus goes back to Reopen and nothing is said.
+      setReturnFocus("reopen");
+      setReopening(true);
+    },
+    signOffStatus: controls.signOffStatus,
   };
   return (
     <>
@@ -348,7 +371,7 @@ export function ShareControl({ data, project }: ShareControlProps) {
         <span className="max-sm:sr-only">Share</span>
       </Button>
       <ShareDialog
-        open={open && !confirming && !shortening.asking}
+        open={open && !confirming && !shortening.asking && !reopening}
         onClose={close}
         share={share}
         url={url}
@@ -359,6 +382,7 @@ export function ShareControl({ data, project }: ShareControlProps) {
         error={error}
         review={review}
         onPasswordChange={(password) => setSharePassword(project.id, password)}
+        projectId={project.id}
         projectName={project.name}
         company={company}
         onClientNameChange={(name) => setShareClientName(project.id, name)}
@@ -378,6 +402,16 @@ export function ShareControl({ data, project }: ShareControlProps) {
           setConfirming(true);
         }}
       />
+      {share ? (
+        <ReopenReviewDialog
+          open={reopening}
+          onClose={() => setReopening(false)}
+          projectId={project.id}
+          share={share}
+          onReopened={reopened}
+          testId="share-reopen-dialog"
+        />
+      ) : null}
       <ConfirmDialog
         open={confirming}
         onClose={() => setConfirming(false)}

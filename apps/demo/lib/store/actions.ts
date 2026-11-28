@@ -17,7 +17,9 @@ import {
 } from "../workspace-client/mutations";
 import { notAllowedMessage, notAllowedPermission } from "../workspace-client/permission-copy";
 import type { Extension } from "../share/review-window";
-import type { LinkReviewState, SharePasswordState } from "../workspace/types";
+import { call } from "../share-client/api";
+import { connectedWorkspaceId } from "../workspace-client/workspace-store";
+import type { LinkReviewState, SharePasswordState, SignOffHistoryEntry } from "../workspace/types";
 import {
   askContext,
   dispatch,
@@ -702,6 +704,19 @@ export async function reopenReview(id: string, extend?: Extension): Promise<Reop
   }
   applyReviewState(id, result.value);
   return { ok: true, value: result.value };
+}
+
+/**
+ * The project's earlier client sign-offs, newest first (at most 5), for the
+ * Share window's history: read when it's opened, never kept in the store.
+ */
+export async function loadSignOffHistory(id: string): Promise<Result<SignOffHistoryEntry[]>> {
+  const workspaceId = connectedWorkspaceId();
+  if (!workspaceId) return { ok: false, error: "disconnected" };
+  const result = await call<SignOffHistoryEntry[]>(
+    `/api/w/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(id)}/share-link/sign-offs`,
+  );
+  return result.ok ? { ok: true, value: result.value } : { ok: false, error: result.error };
 }
 
 /**

@@ -24,11 +24,16 @@ export interface ReviewControls {
   /** The Pause row's last result ("Paused", "Resumed"), said for a moment. */
   pauseStatus: string;
   setPaused: (paused: boolean) => void;
+  /** The Client sign-off row's last result (a Reopen), said for a moment. */
+  signOffStatus: string;
+  /** Says a result in the Client sign-off row. */
+  flashSignOff: (text: string) => void;
 }
 
 /**
  * The Share window's Extend and Pause, for one project's link: each waits
  * for the server and says its result in its row, or why it failed under it.
+ * The Client sign-off row's status lives here too, for a Reopen to say.
  * `onNoLimit` takes an Extend's refusal for No limit, which belongs to the
  * window's choices rather than to Extend (it leaves with them).
  */
@@ -42,6 +47,7 @@ export function useReviewControls(
   const [pausing, setPausing] = useState(false);
   const [pauseError, setPauseError] = useState<string | null>(null);
   const [pauseStatus, flashPause, clearPause] = useFlashStatus();
+  const [signOffStatus, flashSignOff] = useFlashStatus();
 
   const extend = async (by: Extension) => {
     if (extending) return "refused";
@@ -51,9 +57,11 @@ export function useReviewControls(
     const result = await extendReview(projectId, by);
     setExtending(null);
     if (result.ok) {
-      const { reviewEndsAt, commentsPausedAt } = result.value;
-      if (reviewEndsAt !== null)
-        flashWindow(extendedStatus(reviewEndsAt, commentsPausedAt !== null));
+      const { reviewEndsAt, commentsPausedAt, signOff } = result.value;
+      if (reviewEndsAt !== null) {
+        // A server from before sign-offs (mid-deploy) sends none.
+        flashWindow(extendedStatus(reviewEndsAt, commentsPausedAt !== null, Boolean(signOff)));
+      }
       return "done";
     }
     if ("noLimit" in result) {
@@ -86,5 +94,7 @@ export function useReviewControls(
     pauseError,
     pauseStatus,
     setPaused,
+    signOffStatus,
+    flashSignOff,
   };
 }

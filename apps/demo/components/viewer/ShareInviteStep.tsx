@@ -40,6 +40,7 @@ interface ShareInviteStepProps {
 const REFUSAL_FOCUS: Partial<Record<string, SettingsFocus>> = {
   "review-closed": "extend",
   "comments-paused": "pause",
+  "signed-off": "reopen",
 };
 
 /** Why Send is off, read with it. */

@@ -13,10 +13,12 @@ import { replaceExtensionNote, reviewWindowSummary } from "./review-window-summa
 import type { SettingsFocus, ShareReview } from "./share-review";
 import { SharePasswordControl } from "./SharePasswordControl";
 import { SharePauseControl } from "./SharePauseControl";
+import { ShareSignOffControl } from "./ShareSignOffControl";
 import { ShareStep } from "./ShareStep";
 
 interface ShareSettingsStepProps {
   step: number | null;
+  projectId: string;
   share: ProjectShare;
   review: ShareReview;
   onPasswordChange: (password: string | null) => Promise<Result>;
@@ -39,15 +41,19 @@ const FOCUS_TARGETS: Record<SettingsFocus, readonly string[]> = {
   // A closed link always has a limit, so Extend is there; the window's choice stands in.
   extend: ["[data-extend]", SELECTED_WINDOW],
   pause: ['[data-testid="share-pause-switch"]'],
+  // A finished review always has its Reopen, in the first row.
+  reopen: ["[data-reopen]"],
 };
 
 /**
- * Step 2: the link's settings, as rows: its review window (with Extend, and
- * the question before a window replaces an extension), Pause, and its
- * password. Each row says what the link does now, paused or not.
+ * Step 2: the link's settings, as rows (U9): the client's sign-off (while a
+ * client has finished, or there's history), its review window (with Extend,
+ * and the question before a window replaces an extension), Pause, and its
+ * password. Each row says what the link does now: finished, paused or not.
  */
 export function ShareSettingsStep({
   step,
+  projectId,
   share,
   review,
   onPasswordChange,
@@ -60,6 +66,8 @@ export function ShareSettingsStep({
   /** Asks for the window's selected choice to take focus once it has rendered (the tile, No limit). */
   const [windowFocus, setWindowFocus] = useState(0);
   const paused = share.commentsPausedAt !== undefined;
+  const finishedBy = share.signOff?.name ?? null;
+  const signOffs = Boolean(share.signOff) || (share.signOffCount ?? 0) > 0;
   const pending = review.pendingWindow;
 
   // Runs on mount too, so a phone's Settings tab takes focus once its panel exists, after the
@@ -86,13 +94,27 @@ export function ShareSettingsStep({
     // display: contents: only a handle for finding what to focus; the step lays out as before.
     <div ref={root} className="contents">
       <ShareStep step={step} title="Settings" testId="share-settings-step">
+        {signOffs ? (
+          <ShareSignOffControl
+            projectId={projectId}
+            share={share}
+            status={review.signOffStatus}
+            onReopen={review.onReopen}
+            disabled={revoking}
+          />
+        ) : null}
         <ReviewWindowControl
           value={review.window}
           onChange={review.onWindowChange}
           summary={
             <span data-testid="review-window">
               {reviewWindowSummary(
-                { endsAt: share.reviewEndsAt, extended: share.extendedUntil !== undefined, paused },
+                {
+                  endsAt: share.reviewEndsAt,
+                  extended: share.extendedUntil !== undefined,
+                  paused,
+                  finishedBy,
+                },
                 now,
               )}
             </span>
@@ -141,6 +163,7 @@ export function ShareSettingsStep({
         </ReviewWindowControl>
         <SharePauseControl
           pausedAt={share.commentsPausedAt}
+          finished={finishedBy !== null}
           saving={review.pausing}
           status={review.pauseStatus}
           error={review.pauseError}
