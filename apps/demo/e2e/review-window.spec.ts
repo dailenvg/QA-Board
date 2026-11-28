@@ -47,7 +47,10 @@ function windowSaved(page: Page) {
 }
 
 /** The guest's link refreshes on focus: until `state` shows on the countdown. */
-async function refreshUntil(guest: Page, state: "open" | "closed" | "paused"): Promise<void> {
+async function refreshUntil(
+  guest: Page,
+  state: "open" | "closed" | "paused" | "finished",
+): Promise<void> {
   await expect(async () => {
     await guest.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(guest.getByTestId("review-countdown")).toHaveAttribute("data-state", state, {
@@ -296,5 +299,82 @@ test("extending a closed link opens it to the guest, and a window chosen after a
   await expect(dialog.getByTestId("review-window-72h")).toBeFocused();
   expect(windowChanges).toBe(0);
   await expect(dialog.getByTestId("review-window")).toContainText(/^Extended until/);
+  await context.close();
+});
+
+test("a guest finishes the review, the team sees it, approves and reopens it, and the guest comments again", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const link = await shareImageProject(page, "sign-off-review.png");
+  const { context, guest } = await openAsGuest(browser, link, baseURL);
+  await expect(guest.getByRole("img", { name: /the image under review/ })).toBeVisible();
+  expect(await guestPosts(guest, "One thing to fix")).toBe(201);
+
+  // The guest finishes, as the name their comment used, with a note.
+  await guest.getByRole("button", { name: "Finish review" }).click();
+  const finishing = guest.getByTestId("finish-review-dialog");
+  await expect(finishing).toContainText("Reviewers left 1 comment, still open.");
+  await expect(finishing.getByTestId("finish-review-as")).toContainText("Finishing as Cleo");
+  await finishing.getByLabel("Note (optional)").fill("Looks good apart from that.");
+  const signing = guest.waitForResponse((response) => response.url().endsWith("/sign-off"));
+  await finishing.getByTestId("finish-review-submit").click();
+  expect((await signing).status()).toBe(201);
+  await expect(finishing).toHaveCount(0);
+  const chip = guest.getByTestId("review-countdown");
+  await expect(chip).toHaveCount(1);
+  await expect(chip).toHaveAttribute("data-state", "finished");
+  await expect(chip).toHaveText("Review finished");
+  await expect(guest.getByRole("button", { name: "Finish review" })).toHaveCount(0);
+  await expect(guest.getByTestId("mode-comment")).toHaveAttribute("aria-disabled", "true");
+  await expect(guest.getByTestId("review-countdown-status")).toHaveText(
+    "You finished the review. You can still read every comment.",
+  );
+
+  // The team's next read brings it: the bar, the Share button, and the Share window's row.
+  await page.reload();
+  const bar = page.getByTestId("review-state-notice");
+  await expect(bar).toHaveAttribute("data-state", "finished");
+  await expect(bar).toContainText("Cleo finished the review");
+  await expect(bar).toContainText("1 comment, 1 open");
+  // Phones keep the note behind its toggle; wider screens show it.
+  const showNote = bar.getByRole("button", { name: "Show note" });
+  if (await showNote.isVisible()) await showNote.click();
+  await expect(bar.getByTestId("sign-off-note")).toHaveText(
+    "\u201cLooks good apart from that.\u201d",
+  );
+  await bar.getByRole("button", { name: "Mark as Approved" }).click();
+  await expect(page.getByText("Stage set to Approved")).toBeVisible();
+  await expect(bar.getByRole("button", { name: "Mark as Approved" })).toHaveCount(0);
+  await expect(page.getByTestId("share-button")).toHaveAccessibleName(/review finished/);
+
+  await page.getByTestId("share-button").click();
+  const dialog = page.getByTestId("share-dialog");
+  await showShareTab(dialog, "settings");
+  const row = dialog.getByTestId("share-sign-off-row");
+  await expect(row).toContainText("Cleo finished the review on");
+  await expect(row).toContainText("1 comment, 1 open");
+  await expect(dialog.getByTestId("share-pause-state")).toContainText("Reopen it first.");
+  await row.getByRole("button", { name: "Reopen" }).click();
+  const reopen = page.getByTestId("share-reopen-dialog");
+  await expect(reopen).toContainText("Clients with the link can comment again.");
+  const reopening = page.waitForResponse((response) =>
+    response.url().endsWith("/share-link/reopen"),
+  );
+  await reopen.getByRole("button", { name: "Reopen review" }).click();
+  expect((await reopening).status()).toBe(200);
+  await expect(dialog.getByTestId("share-sign-off-status")).toContainText(
+    /^Review reopened\. Clients can comment until /,
+  );
+  await expect(dialog.getByTestId("sign-off-history-toggle")).toBeFocused();
+  await expect(dialog.getByTestId("share-sign-off-state")).toHaveText(
+    "Not finished. Clients can finish the review from the link.",
+  );
+
+  // The guest's next refresh takes comments again.
+  await refreshUntil(guest, "open");
+  await expect(guest.getByRole("button", { name: "Finish review" })).toBeVisible();
+  expect(await guestPosts(guest, "After the reopen")).toBe(201);
   await context.close();
 });
