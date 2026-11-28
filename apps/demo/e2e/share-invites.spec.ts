@@ -145,7 +145,7 @@ test("Messages carries the invitation message, and Copy link copies the link", a
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`${baseURL}/s/${token}`);
 });
 
-test("a closed review holds Send, and Go to settings takes the keyboard to the review window", async ({
+test("a closed review holds Send, and Go to settings takes the keyboard to Extend", async ({
   page,
 }) => {
   const { projectId } = await shareWorkspaceProject(page, PROJECT);
@@ -169,13 +169,12 @@ test("a closed review holds Send, and Go to settings takes the keyboard to the r
   await expect(dialog.getByTestId("invite-chip")).toHaveCount(1);
   expect(sends).toBe(0);
 
-  // On a phone the Settings tab opens first; the window's chosen length takes focus once it's there.
+  // On a phone the Settings tab opens first; the first Extend button takes focus once it's there.
   const goTo = error.getByRole("button", { name: "Go to settings" });
   await goTo.focus();
   await page.keyboard.press("Enter");
-  const chosen = dialog.getByTestId("share-settings-step").getByTestId("review-window-72h");
-  await expect(chosen).toBeFocused();
-  await expect(chosen).toHaveAttribute("aria-checked", "true");
+  const extend = dialog.getByTestId("share-settings-step").getByTestId("extend-review-24h");
+  await expect(extend).toBeFocused();
   expect(
     await page.evaluate(() =>
       Boolean(document.activeElement?.closest('[data-testid="share-dialog"]')),
