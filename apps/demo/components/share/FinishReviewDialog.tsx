@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import type { FinishOutcome } from "@/lib/share-client/finish-review";
+import { newSignOffId, type FinishOutcome } from "@/lib/share-client/finish-review";
 import { SHARE_LIMITS } from "@/lib/share/limits";
 import { FormAlert } from "../auth/FormAlert";
 import { Button } from "../ui/Button";
@@ -106,7 +106,7 @@ function FinishForm({
     }
     const last = failedTry.current;
     const retry = last && last.name === name && last.note === note;
-    const input = { id: retry ? last.id : crypto.randomUUID(), name, note };
+    const input = { id: retry ? last.id : newSignOffId(), name, note };
     setSending(true);
     setFailure(null);
     const outcome = await onFinish(input);

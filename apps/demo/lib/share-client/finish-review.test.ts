@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { namesInMemory, VIEW } from "@/test/share-fixture";
 import { createClientStore } from "./client-store";
-import { finishReview } from "./finish-review";
+import { finishReview, newSignOffId } from "./finish-review";
+import { signOffSchema } from "../share/schemas";
 import { linkSignOffs } from "./own-sign-off";
 
 const TOKEN = "t".repeat(43);
@@ -28,6 +29,20 @@ function setup(answers: Array<() => Response>) {
 
 const finish = (store: ReturnType<typeof setup>["store"], note = "") =>
   finishReview(TOKEN, store, { id: ID, name: " Ana ", note });
+
+describe("newSignOffId", () => {
+  it("makes a new uuid the server takes, also without randomUUID", () => {
+    const first = newSignOffId();
+    expect(first).not.toBe(newSignOffId());
+    expect(signOffSchema.safeParse({ id: first, name: "Ana" }).success).toBe(true);
+    vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) });
+    const fallback = newSignOffId();
+    expect(fallback).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
+    expect(signOffSchema.safeParse({ id: fallback, name: "Ana" }).success).toBe(true);
+  });
+});
 
 describe("finishReview", () => {
   it("sends the press's id, the name trimmed and a note only when there's one", async () => {
