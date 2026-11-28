@@ -143,6 +143,28 @@ describe("Extend", () => {
     expect(named).toMatchObject({ extendedUntil: NOW + 48 * HOUR });
   });
 
+  it("is replaced by a window sent when the link is attached again, and kept without one", async () => {
+    const { db, a, actor, created } = await setup();
+    const proof = { shareId: created.shareId, token: created.token, ownerKey: created.ownerKey };
+    const attach = (input: Parameters<typeof attachShare>[3]) =>
+      db.transaction((tx) => attachShare(tx, a.workspaceId, "p1", input, NOW, TEST_AUTH_SECRET));
+    await extendReview(db, actor, "p1", "7d", NOW + HOUR);
+    await setCommentsPaused(db, actor, "p1", true, NOW + 2);
+    // A retried attach without a window keeps the extension.
+    expect(await attach(proof)).toMatchObject({ ok: true });
+    expect(await getShareLink(db, a.workspaceId, "p1", TEST_AUTH_SECRET)).toMatchObject({
+      extendedUntil: NOW + 240 * HOUR,
+    });
+    // With one, the window counts from the link's creation again; the pause stays.
+    expect(await attach({ ...proof, reviewWindow: "24h" })).toMatchObject({ ok: true });
+    expect(await getShareLink(db, a.workspaceId, "p1", TEST_AUTH_SECRET)).toMatchObject({
+      reviewWindowHours: 24,
+      reviewEndsAt: NOW + 24 * HOUR,
+      extendedUntil: null,
+      commentsPausedAt: NOW + 2,
+    });
+  });
+
   it("finds no link on a project without one, in the trash, or of another workspace", async () => {
     const { db, a, b, actor } = await setup();
     const theirs = { userId: b.userId, workspaceId: b.workspaceId };

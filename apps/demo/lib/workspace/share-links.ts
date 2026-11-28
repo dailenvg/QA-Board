@@ -194,7 +194,8 @@ interface AttachExtras {
  * caller proves it owns the share with its owner key (checked against
  * `owner_key_hash`) and token; a share made without signing in then joins the
  * workspace and stops deleting itself after 30 days. With a `reviewWindow`
- * the link takes it; without one it keeps the window it has. A share already
+ * the link takes it, which replaces any extension (D37), as choosing one in
+ * Settings does; without one it keeps the window it has. A share already
  * in another workspace, or on another project, answers like an unknown one.
  * It's the first moment the share has a project, so the owner's rows of
  * anything the project keeps to its team go (D41, layer 3): an older browser
@@ -230,7 +231,8 @@ export async function attachShare(
   await tx.query(
     `UPDATE squint_shares SET workspace_id = $2, project_id = $3, expires_at = NULL,
        invited_by_user_id = COALESCE(invited_by_user_id, $4::uuid),
-       review_window_hours = CASE WHEN $5::boolean THEN $6::integer ELSE review_window_hours END
+       review_window_hours = CASE WHEN $5::boolean THEN $6::integer ELSE review_window_hours END,
+       review_ends_at = CASE WHEN $5::boolean THEN NULL ELSE review_ends_at END
      WHERE id = $1`,
     [
       input.shareId,
