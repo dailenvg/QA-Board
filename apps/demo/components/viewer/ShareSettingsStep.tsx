@@ -33,11 +33,12 @@ interface ShareSettingsStepProps {
 
 const SELECTED_WINDOW = '[role="radiogroup"] [role="radio"][tabindex="0"]';
 
-const FOCUS_TARGET: Record<SettingsFocus, string> = {
-  window: SELECTED_WINDOW,
+/** What each focus asks for, in order: the first one on screen takes it. */
+const FOCUS_TARGETS: Record<SettingsFocus, readonly string[]> = {
+  window: [SELECTED_WINDOW],
   // A closed link always has a limit, so Extend is there; the window's choice stands in.
-  extend: `[data-extend], ${SELECTED_WINDOW}`,
-  pause: '[data-testid="share-pause-switch"]',
+  extend: ["[data-extend]", SELECTED_WINDOW],
+  pause: ['[data-testid="share-pause-switch"]'],
 };
 
 /**
@@ -65,7 +66,10 @@ export function ShareSettingsStep({
   // Invite tab's exit, with or without reduced motion.
   useEffect(() => {
     if (!focus) return;
-    root.current?.querySelector<HTMLElement>(FOCUS_TARGET[focus])?.focus();
+    const targets = FOCUS_TARGETS[focus].map((selector) =>
+      root.current?.querySelector<HTMLElement>(selector),
+    );
+    targets.find(Boolean)?.focus();
     onFocused();
   }, [focus, onFocused]);
 
