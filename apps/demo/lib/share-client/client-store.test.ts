@@ -125,6 +125,21 @@ describe("the review window", () => {
     store.setView({ ...VIEW, reviewEndsAt: null, reviewWindowHours: null });
     expect(store.getSnapshot().reviewClosed).toBe(false);
   });
+
+  it("forgets a refusal once comments are paused or resumed, even with the same deadline", () => {
+    const store = createClientStore(VIEW, anonymous());
+    store.markReviewClosed();
+    store.markCommentsPaused();
+    store.setView({ ...VIEW, comments: [] });
+    expect(store.getSnapshot()).toMatchObject({ reviewClosed: true, commentsPaused: true });
+    // Paused since: the view itself says so now.
+    store.setView({ ...VIEW, commentsPaused: true });
+    expect(store.getSnapshot()).toMatchObject({ reviewClosed: false, commentsPaused: false });
+    store.markCommentsPaused();
+    // Resumed, deadline unchanged: the tab takes comments again without a reload.
+    store.setView({ ...VIEW, commentsPaused: false });
+    expect(store.getSnapshot()).toMatchObject({ reviewClosed: false, commentsPaused: false });
+  });
 });
 
 describe("the password", () => {

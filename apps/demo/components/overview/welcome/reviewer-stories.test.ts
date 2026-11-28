@@ -27,6 +27,21 @@ describe("reviewer stories", () => {
     expect(story?.body).not.toMatch(/countdown/i);
   });
 
+  it("say until when once the link is extended, and that comments are paused", () => {
+    const until = new Date(2026, 10, 14, 15, 30).getTime();
+    const extended = reviewerStories(72, { extendedUntil: until, paused: false }).at(-1);
+    expect(extended?.title).toBe("Send feedback until Sat, Nov 14 · 3:30 PM");
+    expect(extended?.body).not.toMatch(/countdown/i);
+    const paused = reviewerStories(72, { extendedUntil: null, paused: true }).at(-1);
+    expect(paused?.title).toBe("Send feedback within 3 days");
+    expect(paused?.body).toBe(
+      "Comments are paused right now. You can still browse and read every comment.",
+    );
+    expect(reviewerStories(null, { extendedUntil: null, paused: true }).at(-1)?.body).toMatch(
+      /^Comments are paused right now\./,
+    );
+  });
+
   it("count down within the link's own window, like the guest's chip", () => {
     expect(storyTimeLeft(24)).toBe("23h 12m left");
     expect(storyTimeLeft(72)).toBe("2d 23h 12m left");

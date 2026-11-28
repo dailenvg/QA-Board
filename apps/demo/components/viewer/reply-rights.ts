@@ -52,18 +52,21 @@ export function canReply(viewer: CommentViewer, comment: Pick<Comment, "status">
 /** Said to a guest who can't reply, where the box would be. */
 export const REPLY_CLOSED_NOTE = {
   windowClosed: "The review window has closed, so you can't reply.",
+  commentsPaused: "Comments are paused, so you can't reply.",
   resolved: "The team resolved this, so it's closed for replies.",
 } as const;
 
 /**
  * Why `viewer` has no reply box under `comment`, or null when they have one
- * (or are on the team, who always do). A closed window comes first: it
- * closes every thread, whatever their status.
+ * (or are on the team, who always do). A closed review comes first (its
+ * window, or paused comments: `closedNote`): it closes every thread,
+ * whatever their status.
  */
 export function replyClosedNote(
   viewer: CommentViewer,
   comment: Pick<Comment, "status">,
 ): string | null {
   if (canReply(viewer, comment)) return null;
-  return viewer.reviewOpen === false ? REPLY_CLOSED_NOTE.windowClosed : REPLY_CLOSED_NOTE.resolved;
+  if (viewer.reviewOpen !== false) return REPLY_CLOSED_NOTE.resolved;
+  return viewer.closedNote ?? REPLY_CLOSED_NOTE.windowClosed;
 }
