@@ -10,7 +10,7 @@ import {
   URL_PROJECT,
 } from "@/test/workspace-fixture";
 import type { Database } from "../db/database";
-import { inlineBackend } from "../share/blob-backend";
+import { inlineBackend, type BlobBackend } from "../share/blob-backend";
 import { createMemoryStore } from "../share/memory-store";
 import { createPostgresStore } from "../share/postgres-store";
 import type { ShareServices } from "../share/server";
@@ -158,6 +158,28 @@ describe("Finish review", () => {
     expect(await captureForClient(services, finished, 1280, capture, at)).toEqual(SIGNED_OFF);
     // A request that read the link before the Finish is refused under the lock all the same.
     expect(await addClientComment(services, share, comment("k-3"), null, at)).toEqual(SIGNED_OFF);
+  });
+
+  it("never shows a comment whose crop was still uploading when another guest finished", async () => {
+    const setup_ = await setup();
+    const { services, guestShare } = setup_;
+    const share = await guestShare();
+    // Another guest's Finish commits while the crop is stored: after the claim, before the confirm.
+    const finishingBackend: BlobBackend = {
+      ...inlineBackend,
+      async save(shareId, key, bytes, contentType, signal) {
+        await finish(setup_);
+        return inlineBackend.save(shareId, key, bytes, contentType, signal);
+      },
+    };
+    const uploading = { store: services.store, blobs: finishingBackend };
+    expect(await addClientComment(uploading, share, cropped("k-1"), JPEG, NOW + 2)).toEqual(
+      SIGNED_OFF,
+    );
+    const rows = await services.store.comments(share.id, { includePending: true });
+    expect(rows.map((row) => row.item.id)).not.toContain("k-1");
+    // The pending comment wasn't counted either.
+    expect((await guestShare()).signOff).toMatchObject({ commentCount: 0 });
   });
 
   it("tells guests who finished, when and the counts, never the sign-off's id", async () => {
