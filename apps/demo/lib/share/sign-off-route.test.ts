@@ -106,7 +106,7 @@ describe("POST /api/s/:token/sign-off", () => {
     const signed = (await first.json()) as Record<string, unknown>;
     expect(signed).toEqual({
       name: "Ana",
-      at: expect.any(Number),
+      at: expect.any(Number) as number,
       note: "All good.",
       commentCount: 0,
       openCount: 0,
@@ -125,7 +125,7 @@ describe("POST /api/s/:token/sign-off", () => {
     expect(again.status).toBe(409);
     expect(await again.json()).toEqual({
       error: "signed-off",
-      signOff: { name: "Ana", at: expect.any(Number), commentCount: 0, openCount: 0 },
+      signOff: { name: "Ana", at: expect.any(Number) as number, commentCount: 0, openCount: 0 },
     });
   });
 

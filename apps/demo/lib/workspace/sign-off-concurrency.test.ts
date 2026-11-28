@@ -97,7 +97,7 @@ describe.skipIf(!TEST_DATABASE_URL)("Finish review racing on Postgres", () => {
         ok: false,
         status: 409,
         error: "signed-off",
-        signOff: expect.objectContaining({ name: winner }),
+        signOff: expect.objectContaining({ name: winner }) as unknown,
       },
     ]);
     expect(await openSignOffs(shareId)).toEqual([winner]);
