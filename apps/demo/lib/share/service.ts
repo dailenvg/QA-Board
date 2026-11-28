@@ -902,9 +902,10 @@ export async function addClientReply(
 /**
  * Captures the shared project's own address (never one the client sends) and
  * adds it as a snapshot every viewer of the share can comment on. Refused once
- * the review window is over and while comments are paused, also when that
- * happens during the capture. A partial capture is stored like any other;
- * only the answer says it's partial.
+ * the review window is over and while comments are paused. A pause during the
+ * capture refuses it too; a window that ends meanwhile doesn't, since the
+ * check keeps the request's start time. A partial capture is stored like any
+ * other; only the answer says it's partial.
  */
 export async function captureForClient(
   services: ShareServices,
