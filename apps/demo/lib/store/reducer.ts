@@ -558,7 +558,9 @@ export function reduce(data: SquintData, action: Action): SquintData {
           reviewWindowHours: action.hours,
           reviewEndsAt: effectiveDeadline(share.createdAt, action.hours, action.extendedUntil),
           ...(action.extendedUntil === null ? {} : { extendedUntil: action.extendedUntil }),
-          ...(action.commentsPausedAt === null ? {} : { commentsPausedAt: action.commentsPausedAt }),
+          ...(action.commentsPausedAt === null
+            ? {}
+            : { commentsPausedAt: action.commentsPausedAt }),
         }),
       );
     case "share/password":
