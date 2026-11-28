@@ -13,7 +13,10 @@ export type Refusal =
   | "wrong-kind"
   | "not-uploaded"
   | "has-client-replies"
-  | "no-limit";
+  | "no-limit"
+  | "signed-off"
+  | "not-signed-off"
+  | "needs-extension";
 
 export type QueryResult<T> = { ok: true; value: T } | { ok: false; reason: Refusal };
 

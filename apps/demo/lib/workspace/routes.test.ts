@@ -16,7 +16,7 @@ import type { Database } from "../db/database";
 import { STATE } from "@/test/share-fixture";
 import { inlineBackend } from "../share/blob-backend";
 import { createPostgresStore } from "../share/postgres-store";
-import { createShare } from "../share/service";
+import { clientShare, createShare, signOffReview } from "../share/service";
 import { createProject, trashProject } from "./projects";
 
 const HOUR = 60 * 60 * 1000;
@@ -166,6 +166,7 @@ describe("request bodies", () => {
     ["POST", "/projects/p1/share-link/extend", {}, "by"],
     ["PUT", "/projects/p1/share-link/pause", { paused: "yes" }, "paused"],
     ["PUT", "/projects/p1/share-link/pause", {}, "paused"],
+    ["POST", "/projects/p1/share-link/reopen", { extend: "48h" }, "extend"],
     ["POST", "/blobs/commit", { projectId: "p1", key: "../../etc" }, "key"],
     ["POST", "/blobs/token", { type: "blob.other" }, "type"],
     ["POST", "/import", { folders: [] }, "projects"],
@@ -582,6 +583,52 @@ describe("happy paths", () => {
       body: { paused: false },
     });
     expect(theirs.status).toBe(404);
+  });
+
+  it("reopens a finished review for members with the review-links switch; any member reads the history", async () => {
+    vi.stubEnv("AUTH_SECRET", TEST_AUTH_SECRET);
+    const services = { store: createPostgresStore(db), blobs: inlineBackend };
+    const created = await createShare(services, STATE, Date.now());
+    const link = `/api/w/${a.workspaceId}/projects/p1/share-link`;
+    const proof = { shareId: created.shareId, token: created.token, ownerKey: created.ownerKey };
+    await call("PUT", link, { cookie: a.cookie, body: proof });
+    const member = await memberSeat(db, a.workspaceId, []);
+    // Before any sign-off: an empty history, and nothing to reopen.
+    const empty = await call("GET", `${link}/sign-offs`, { cookie: member.cookie });
+    expect(empty.status).toBe(200);
+    expect(await empty.json()).toEqual([]);
+    const early = await call("POST", `${link}/reopen`, { cookie: a.cookie, body: {} });
+    expect(early.status).toBe(409);
+    expect(await early.json()).toEqual({ error: "not-signed-off" });
+    const share = await clientShare(services.store, created.token, Date.now());
+    if (!share) throw new Error("no share");
+    const id = crypto.randomUUID();
+    await signOffReview(services, share, { id, name: "Ana", note: null }, Date.now());
+    // The workspace's read carries the open sign-off and the count, for every member.
+    const read = await call("GET", `/api/w/${a.workspaceId}/projects/p1`, {
+      cookie: member.cookie,
+    });
+    expect(await read.json()).toMatchObject({
+      share: { signOff: { id, name: "Ana" }, signOffCount: 1 },
+    });
+    // Paused while finished: refused, since Reopen resumes anyway.
+    const pause = await call("PUT", `${link}/pause`, { cookie: a.cookie, body: { paused: true } });
+    expect(pause.status).toBe(409);
+    expect(await pause.json()).toEqual({ error: "signed-off" });
+    const refused = await call("POST", `${link}/reopen`, { cookie: member.cookie, body: {} });
+    expect(refused.status).toBe(403);
+    const reopened = await call("POST", `${link}/reopen`, { cookie: a.cookie, body: {} });
+    expect(reopened.status).toBe(200);
+    expect(await reopened.json()).toMatchObject({ signOff: null, closure: "open" });
+    const history = await call("GET", `${link}/sign-offs`, { cookie: member.cookie });
+    expect(await history.json()).toMatchObject([{ id, name: "Ana", currentLink: true }]);
+    const { rows } = await db.query("SELECT actor_user_id, action FROM audit_log ORDER BY id");
+    expect(rows).toEqual([
+      { actor_user_id: null, action: "share.signed_off" },
+      { actor_user_id: a.userId, action: "share.review_reopened" },
+    ]);
+    // Another workspace's members find nothing.
+    expect((await call("GET", `${link}/sign-offs`, { cookie: b.cookie })).status).toBe(404);
   });
 
   it("lets any member set and clear a project's stage, audited as them; 404 once it's trashed", async () => {

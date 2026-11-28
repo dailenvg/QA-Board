@@ -108,6 +108,8 @@ describe("share links", () => {
       passwordSetAt: null,
       clientName: null,
       invitedCount: 0,
+      signOff: null,
+      signOffCount: 0,
     });
   });
 

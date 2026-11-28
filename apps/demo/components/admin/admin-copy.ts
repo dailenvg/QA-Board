@@ -640,6 +640,7 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   "share.comments_paused": "Paused review link comments",
   "share.comments_resumed": "Resumed review link comments",
   "share.signed_off": "Client finished the review",
+  "share.review_reopened": "Reopened review",
   "admin.workspace_quota_changed": "Changed workspace storage quota",
   "admin.owner_reset_link_created": "Made password reset link for owner",
   "admin.workspace_suspended": "Suspended workspace",

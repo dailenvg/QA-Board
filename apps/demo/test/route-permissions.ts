@@ -85,6 +85,9 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   "/api/w/:workspaceId/projects/:projectId/share-link/invites": { POST: may("links.manage") },
   "/api/w/:workspaceId/projects/:projectId/share-link/extend": { POST: may("links.manage") },
   "/api/w/:workspaceId/projects/:projectId/share-link/pause": { PUT: may("links.manage") },
+  "/api/w/:workspaceId/projects/:projectId/share-link/reopen": { POST: may("links.manage") },
+  // Every member reads who finished the review before, as the Share window shows it to all.
+  "/api/w/:workspaceId/projects/:projectId/share-link/sign-offs": { GET: READ },
   // The member's own ClickUp connection (040).
   "/api/w/:workspaceId/projects/:projectId/clickup": { POST: WRITE },
   "/api/w/:workspaceId/clickup/channels": { GET: READ },
