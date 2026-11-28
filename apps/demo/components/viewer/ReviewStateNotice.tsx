@@ -49,11 +49,15 @@ export function ReviewStateNotice({ project }: { project: Project }) {
       data-state={signOff ? "finished" : "paused"}
       className="shrink-0 rounded-panel bg-panel"
     >
-      {signOff ? (
-        <SignOffState project={project} signOff={signOff} />
-      ) : (
-        <PausedState project={project} />
-      )}
+      {/* The section's `layout` resizes it by scaling: this counter-scales what it says, so the
+          words and buttons keep their shape while the bar grows or shrinks around them. */}
+      <motion.div layout={reduce ? false : "position"}>
+        {signOff ? (
+          <SignOffState project={project} signOff={signOff} />
+        ) : (
+          <PausedState project={project} />
+        )}
+      </motion.div>
     </motion.section>
   );
 }

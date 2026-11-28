@@ -45,7 +45,7 @@ export function ShareSignOffControl({
         titleId={titleId}
         title="Client sign-off"
         summary={
-          <span data-testid="share-sign-off-state">
+          <span className="wrap-break-word" data-testid="share-sign-off-state">
             {signOff ? signOffSummary(signOff, now) : NOT_FINISHED}
           </span>
         }
@@ -70,7 +70,10 @@ export function ShareSignOffControl({
         }
       >
         {signOff?.note ? (
-          <p className="text-meta whitespace-pre-line text-ink-2" data-testid="share-sign-off-note">
+          <p
+            className="text-meta whitespace-pre-line text-ink-2 wrap-break-word"
+            data-testid="share-sign-off-note"
+          >
             {quoted(signOff.note)}
           </p>
         ) : null}

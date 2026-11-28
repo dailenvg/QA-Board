@@ -94,6 +94,7 @@ function FinishForm({
   const nameId = useId();
   const nameErrorId = useId();
   const noteId = useId();
+  const nameRef = useRef<HTMLInputElement>(null);
   const noteRef = useRef<HTMLTextAreaElement>(null);
 
   const submit = async (event?: FormEvent) => {
@@ -102,6 +103,8 @@ function FinishForm({
     if (!name.trim()) {
       setEditingName(true);
       setNameError(NAME_MISSING);
+      // Cmd/Ctrl+Enter from the note: the field that needs fixing takes focus.
+      nameRef.current?.focus();
       return;
     }
     const last = failedTry.current;
@@ -139,12 +142,16 @@ function FinishForm({
             Your name
           </label>
           <input
+            ref={nameRef}
             id={nameId}
             value={name}
             maxLength={SHARE_LIMITS.author}
             required
             autoComplete="name"
             data-autofocus
+            // Also after Change, whose button it replaces, so focus doesn't drop out of the
+            // dialog (Composer's way).
+            autoFocus
             readOnly={sending}
             aria-invalid={nameError ? true : undefined}
             aria-describedby={nameErrorId}
@@ -168,7 +175,7 @@ function FinishForm({
           <FieldError id={nameErrorId} message={nameError} />
         </div>
       ) : (
-        <p className="text-meta text-muted" data-testid="finish-review-as">
+        <p className="text-meta text-muted wrap-break-word" data-testid="finish-review-as">
           Finishing as <span className="font-semibold text-ink">{name}</span>
           <button
             type="button"

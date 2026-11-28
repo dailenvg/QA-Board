@@ -50,6 +50,12 @@ export function reopenedLine(reopenedAt: number, by: string | null, now: number)
   return by ? `Reopened by ${by} on ${day}` : `Reopened on ${day}`;
 }
 
+/**
+ * Under a sign-off made on a link that's since been revoked or replaced (D42), so a row with no
+ * Reopen line doesn't read as a review still finished.
+ */
+export const EARLIER_LINK = "On an earlier link";
+
 /** What Reopen will do, as the dialog says it (D22, U24). */
 export function reopenDescription(name: string, closed: boolean, paused: boolean): string {
   const stays = `${name}'s sign-off stays in the history.`;

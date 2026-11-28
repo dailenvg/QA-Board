@@ -58,15 +58,19 @@ export function SignOffState({ project, signOff }: { project: Project; signOff: 
     <div className="flex flex-wrap items-center gap-x-3 gap-y-2 p-2 pl-4">
       <Icon name="finish" className="size-4 shrink-0 text-ink-2 max-sm:hidden" />
       <div className="min-w-0 flex-1 py-1">
-        <p className="text-body text-muted">
+        <p className="text-body text-muted wrap-break-word">
           <span className="font-semibold text-ink">{signOff.name} finished the review</span>
           {now ? ` · ${signOffDay(signOff.at, now)}` : ""}
           {` · ${countPhrase(signOff.commentCount, signOff.openCount)}`}
         </p>
         {signOff.note ? <SignOffNote note={signOff.note} /> : null}
       </div>
-      <div className="flex gap-2 max-sm:w-full max-sm:[&>*]:flex-1">
-        <AnimatePresence initial={false} mode="popLayout">
+      {/* Phones: the buttons take the bar's full width, side by side while both labels fit on
+          one line, else one per row (a 375 px screen), so neither label breaks in two. */}
+      <div className="flex flex-wrap gap-2 max-sm:w-full max-sm:[&>*]:grow">
+        {/* Sync, not popLayout: Approve fades where it stands, then Reopen (at the bar's end)
+            keeps its place, rather than Approve fading out on top of it. */}
+        <AnimatePresence initial={false}>
           {approved ? null : (
             <motion.span
               key="approve"
@@ -127,10 +131,19 @@ function SignOffNote({ note }: { note: string }) {
   const [expanded, setExpanded] = useState(false);
   const [overflows, setOverflows] = useState(false);
 
-  // Whether two lines hold it, measured where it's shown clamped (a resize re-renders it).
+  // Whether two lines hold it, measured where it's shown clamped, and again as the bar narrows or
+  // widens (a window resize within `sm` and up re-renders nothing, but rewraps the note).
   useLayoutEffect(() => {
     const element = clamped.current;
-    setOverflows(element ? element.scrollHeight > element.clientHeight + 1 : false);
+    if (!element) {
+      setOverflows(false);
+      return;
+    }
+    const measure = () => setOverflows(element.scrollHeight > element.clientHeight + 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
   }, [note, wide, expanded]);
 
   const toggleable = !wide || overflows || expanded;
@@ -147,7 +160,7 @@ function SignOffNote({ note }: { note: string }) {
             initial="hidden"
             animate="visible"
             exit="exit"
-            className={`text-body whitespace-pre-line text-ink-2 ${expanded ? "" : "line-clamp-2"}`}
+            className={`text-body whitespace-pre-line text-ink-2 wrap-break-word ${expanded ? "" : "line-clamp-2"}`}
             data-testid="sign-off-note"
           >
             {quoted(note)}

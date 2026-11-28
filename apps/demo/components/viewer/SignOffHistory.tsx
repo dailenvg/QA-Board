@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useRevealVariants, useSwapVariants } from "@/lib/motion";
 import { loadSignOffHistory } from "@/lib/store/actions";
 import { useNow } from "@/lib/use-now";
@@ -9,7 +9,7 @@ import type { SignOffHistoryEntry } from "@/lib/workspace/types";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Skeleton } from "../ui/Skeleton";
-import { historyLine, reopenedLine } from "./sign-off-copy";
+import { EARLIER_LINK, historyLine, reopenedLine } from "./sign-off-copy";
 
 type History =
   { phase: "idle" | "loading" | "failed" } | { phase: "ready"; entries: SignOffHistoryEntry[] };
@@ -34,6 +34,7 @@ export function SignOffHistory({ projectId, count }: SignOffHistoryProps) {
   const now = useNow();
   const [open, setOpen] = useState(false);
   const [history, setHistory] = useState<History>({ phase: "idle" });
+  const toggleButton = useRef<HTMLButtonElement>(null);
 
   const load = async () => {
     setHistory({ phase: "loading" });
@@ -49,6 +50,7 @@ export function SignOffHistory({ projectId, count }: SignOffHistoryProps) {
   return (
     <div className="flex flex-col gap-2">
       <button
+        ref={toggleButton}
         type="button"
         aria-expanded={open}
         aria-controls={listId}
@@ -82,20 +84,38 @@ export function SignOffHistory({ projectId, count }: SignOffHistoryProps) {
                 {history.phase === "ready" ? (
                   <ul className="flex flex-col gap-2">
                     {history.entries.map((entry) => (
-                      <li key={entry.id} className="text-meta" data-testid="sign-off-history-row">
+                      <li
+                        key={entry.id}
+                        className="text-meta wrap-break-word"
+                        data-testid="sign-off-history-row"
+                      >
                         <p className="text-ink">{historyLine(entry, now)}</p>
                         {entry.reopenedAt !== null ? (
                           <p className="text-muted">
                             {reopenedLine(entry.reopenedAt, entry.reopenedBy, now)}
                           </p>
                         ) : null}
+                        {entry.currentLink ? null : (
+                          <p className="text-muted" data-testid="sign-off-history-earlier-link">
+                            {EARLIER_LINK}
+                          </p>
+                        )}
                       </li>
                     ))}
                   </ul>
                 ) : history.phase === "failed" ? (
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                     <p className="text-meta text-danger">Couldn&apos;t load earlier sign-offs.</p>
-                    <Button variant="ghost" size="sm" onClick={() => void load()}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        // Retry leaves with the error line: focus waits on the disclosure above
+                        // rather than dropping to the page behind the modal.
+                        toggleButton.current?.focus();
+                        void load();
+                      }}
+                    >
                       Retry
                     </Button>
                   </div>
