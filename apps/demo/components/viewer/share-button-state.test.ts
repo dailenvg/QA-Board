@@ -49,6 +49,20 @@ describe("the Share button", () => {
     expect(shareButtonState(locked, "gone", HOUR).label).toBe("Share");
   });
 
+  it("shows a paused link with the closed ring, and says why, whatever the window says", () => {
+    const paused = { ...SHARE, commentsPausedAt: 5 };
+    expect(shareButtonState(paused, "idle", HOUR)).toEqual({
+      linked: true,
+      closed: true,
+      label: "Share, link is on, comments paused",
+      title: "Comments paused",
+    });
+    expect(shareButtonState(paused, "idle", 25 * HOUR).label).toBe(
+      "Share, link is on, comments paused",
+    );
+    expect(shareButtonState(paused, "idle", 0).closed).toBe(true);
+  });
+
   it("never closes a link without a limit, nor before the browser has a clock", () => {
     const open = { ...SHARE, reviewWindowHours: null, reviewEndsAt: null };
     expect(shareButtonState(open, "idle", 1_000 * HOUR).closed).toBe(false);

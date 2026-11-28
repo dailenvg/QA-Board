@@ -19,8 +19,10 @@ export type InviteResult =
   | { ok: false; reason: "invalid-addresses" | "members-only"; addresses: string[] }
   /** Over the hour's limit: nothing went, and nothing can until `retryAt` (epoch ms). */
   | { ok: false; reason: "rate-limited"; retryAt: number }
-  /** The review window closed: a longer one in Settings opens it again. */
+  /** The review window closed: an Extend in Settings opens it again. */
   | { ok: false; reason: "review-closed" }
+  /** Comments are paused: resuming them in Settings lets invites go again. */
+  | { ok: false; reason: "comments-paused" }
   /** This site has no email settings (a preview, usually): nothing went, and retrying won't help. */
   | { ok: false; reason: "email-off" }
   /** The link doesn't open: revoked or gone (`gone`), or its project archived (`closed`). */
@@ -58,7 +60,8 @@ export function inviteResult(
         retryAt: now + retryAfterSeconds(retryAfter, answer.body, now) * 1000,
       };
     case "review-closed":
-      return { ok: false, reason: "review-closed" };
+    case "comments-paused":
+      return { ok: false, reason: answer.error };
     case "link-closed":
       return { ok: false, reason: "closed" };
     case "email-off":
@@ -95,6 +98,14 @@ export function minutesLeft(secondsLeft: number): string {
   return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
 
+/** Why invites can't go while the review window has closed, and what to do. */
+export const INVITE_CLOSED =
+  "The review window has closed, so clients can't comment. Extend it in Settings, then send again.";
+
+/** Why invites can't go while comments are paused, and what to do. */
+export const INVITE_PAUSED =
+  "Comments are paused, so clients can't comment. Resume them in Settings, then send again.";
+
 /** Why a send didn't go, and what to do; the addresses' own reasons go on their chips. */
 export function inviteError(
   result: Exclude<InviteResult, { ok: true }>,
@@ -108,7 +119,9 @@ export function inviteError(
     case "rate-limited":
       return `You've sent a lot of invites this hour. Try again in ${minutesLeft(secondsLeft)}.`;
     case "review-closed":
-      return "The review window has closed, so clients can't comment. Choose a longer window or No limit in Settings, then send again.";
+      return INVITE_CLOSED;
+    case "comments-paused":
+      return INVITE_PAUSED;
     case "closed":
       return "This project is archived, so its link doesn't open. Unarchive it to send invites.";
     case "gone":

@@ -24,6 +24,10 @@ interface ReviewWindowControlProps {
    * sent to a link on its way out. The choices stay visible, dimmed.
    */
   disabled?: boolean;
+  /** The row's last result ("Extended to …", "Extension replaced"), said for a moment; empty otherwise. */
+  status?: string;
+  /** Under the choices: the extension question (D37) and Extend. */
+  children?: ReactNode;
   /**
    * The thumb's `layoutId`: unique per control on screen. The Create view and the link's
    * settings each have their own, so the one fading out never holds on to the other's thumb.
@@ -60,7 +64,8 @@ const DISABLED_OPTIONS = OPTIONS.map((option) => ({ ...option, disabled: true })
  * row: four choices, always counted from when the link was created, and what
  * the choice means now under its name. Saving is said in words beside it; a
  * change that didn't save says why under the choices (announced as an alert,
- * and read again with the group).
+ * and read again with the group). What's under the choices (Extend) comes in
+ * as children, and the row's last result is said at its foot.
  */
 export function ReviewWindowControl({
   value,
@@ -69,6 +74,8 @@ export function ReviewWindowControl({
   saving,
   error,
   disabled = false,
+  status = "",
+  children,
   layoutId,
 }: ReviewWindowControlProps) {
   const titleId = useId();
@@ -104,6 +111,15 @@ export function ReviewWindowControl({
         />
         <FieldError id={errorId} message={error} />
       </div>
+      {children}
+      {/* Always present and empty until a result, so each one is heard. */}
+      <p
+        role="status"
+        className="text-meta text-muted empty:hidden"
+        data-testid="review-window-status"
+      >
+        {status}
+      </p>
     </ShareSettingRow>
   );
 }

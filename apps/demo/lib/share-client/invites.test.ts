@@ -47,6 +47,10 @@ describe("a send's answer", () => {
       ok: false,
       reason: "review-closed",
     });
+    expect(inviteResult(refused(409, "comments-paused"), NOW)).toEqual({
+      ok: false,
+      reason: "comments-paused",
+    });
     expect(inviteResult(refused(409, "link-closed"), NOW)).toEqual({ ok: false, reason: "closed" });
     expect(inviteResult(refused(404, "not-found"), NOW)).toEqual({ ok: false, reason: "gone" });
     expect(inviteResult(refused(502, "send-failed"), NOW)).toEqual({ ok: false, reason: "failed" });
@@ -86,9 +90,12 @@ describe("what the Share window says", () => {
     );
   });
 
-  it("points a closed review to Settings", () => {
-    expect(inviteError({ ok: false, reason: "review-closed" }, 0)).toMatch(
-      /longer window or No limit in Settings/,
+  it("points a closed or paused review to Settings", () => {
+    expect(inviteError({ ok: false, reason: "review-closed" }, 0)).toBe(
+      "The review window has closed, so clients can't comment. Extend it in Settings, then send again.",
+    );
+    expect(inviteError({ ok: false, reason: "comments-paused" }, 0)).toBe(
+      "Comments are paused, so clients can't comment. Resume them in Settings, then send again.",
     );
   });
 });

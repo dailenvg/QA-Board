@@ -37,8 +37,11 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Icon } from "../ui/Icon";
 import { useToast, type ToastInput } from "../ui/ToastProvider";
 import { createsOnOpen, makeShareLink } from "./make-share-link";
+import { closesExtensionNote } from "./review-window-summary";
 import { shareButtonState } from "./share-button-state";
+import type { ShareReview } from "./share-review";
 import { ShareDialog } from "./ShareDialog";
+import { useReviewControls } from "./use-review-controls";
 
 interface ShareControlProps {
   data: SquintData;
@@ -88,9 +91,9 @@ const STORAGE_UNAVAILABLE =
   "Sharing isn't set up on this site yet. It needs a database to store links, so ask whoever runs Squint to connect one.";
 
 /**
- * Whether choosing `choice` would close a review that's still open: its
- * deadline, counted from the link's creation, has already passed. Then the
- * owner confirms first.
+ * Whether choosing `choice` would close a review that's still open (by its
+ * deadline now, an Extend included): its deadline, counted from the link's
+ * creation, has already passed. Then the owner confirms first.
  */
 function closesNow(share: ProjectShare, choice: ReviewWindowChoice, now: number): boolean {
   const endsAt = reviewDeadline(share.createdAt, windowHours(choice));
@@ -128,10 +131,12 @@ export function ShareControl({ data, project }: ShareControlProps) {
    * A shorter window waiting on the owner's confirmation, since it closes the
    * review now. Kept after the question closes, so its words don't change as it fades.
    */
-  const [shortening, setShortening] = useState<{ to: ReviewWindowChoice; asking: boolean }>({
-    to: "24h",
-    asking: false,
-  });
+  const [shortening, setShortening] = useState<{
+    to: ReviewWindowChoice;
+    asking: boolean;
+    /** The extension it would replace too (D37), as it stood when asked. */
+    extendedUntil?: number;
+  }>({ to: "24h", asking: false });
   /**
    * Window changes still on their way to the server. A count, not a flag: arrowing through the
    * choices sends one per step, and "Saving…" stays until the last has answered.
@@ -139,6 +144,9 @@ export function ShareControl({ data, project }: ShareControlProps) {
   const [windowSaves, setWindowSaves] = useState(0);
   const [windowError, setWindowError] = useState<string | null>(null);
   const [windowSaver] = useState(() => createLatestSaves<number | null>());
+  /** A window picked while the link is extended, waiting on Replace or Keep (D37). */
+  const [pendingWindow, setPendingWindow] = useState<ReviewWindowChoice | null>(null);
+  const controls = useReviewControls(project.id, setWindowError);
   /** Which of the dialog's controls asked a question, so focus goes back to it after. */
   const [returnFocus, setReturnFocus] = useState<"window" | "revoke" | null>(null);
   const { share } = project;
@@ -229,13 +237,17 @@ export function ShareControl({ data, project }: ShareControlProps) {
     setTooBig(null);
     setRefused(false);
     setReturnFocus(null);
+    setPendingWindow(null);
   };
 
   const stopAsking = () => setShortening((current) => ({ ...current, asking: false }));
 
   const saveWindow = async (choice: ReviewWindowChoice) => {
     stopAsking();
+    setPendingWindow(null);
     if (!share) return;
+    // Replacing an extension says so once it's done: Undo can't bring it back (D37).
+    const replacing = share.extendedUntil !== undefined;
     setWindowSaves((count) => count + 1);
     setWindowError(null);
     const hours = windowHours(choice);
@@ -248,13 +260,18 @@ export function ShareControl({ data, project }: ShareControlProps) {
     setWindowError(settled.error);
     // Refused: back to the newest window the server confirmed, never to one it refused.
     if (settled.error) restoreReviewWindow(project.id, settled.value);
+    else if (replacing) controls.flashWindow("Extension replaced");
   };
 
   const chooseWindow = (choice: ReviewWindowChoice) => {
     if (!share || status.phase === "gone") return;
     if (closesNow(share, choice, Date.now())) {
       setReturnFocus("window");
-      setShortening({ to: choice, asking: true });
+      const { extendedUntil } = share;
+      setShortening({ to: choice, asking: true, ...(extendedUntil ? { extendedUntil } : {}) });
+    } else if (share.extendedUntil !== undefined) {
+      // Nothing is sent until Replace; arrowing back to the link's own window closes the question.
+      setPendingWindow(choice === windowChoice(share.reviewWindowHours) ? null : choice);
     } else void saveWindow(choice);
   };
 
@@ -269,6 +286,25 @@ export function ShareControl({ data, project }: ShareControlProps) {
   // The dialog says how long is left; the button only whether the link works and takes comments.
   const button = shareButtonState(share, status.phase, now);
   const linkWindow = button.linked && share ? windowChoice(share.reviewWindowHours) : null;
+  const review: ShareReview = {
+    window: pendingWindow ?? linkWindow ?? NEW_WINDOW,
+    savingWindow: windowSaves > 0,
+    windowError,
+    windowStatus: controls.windowStatus,
+    onWindowChange: chooseWindow,
+    pendingWindow,
+    onReplaceExtension: () => {
+      if (pendingWindow) void saveWindow(pendingWindow);
+    },
+    onKeepExtension: () => setPendingWindow(null),
+    extending: controls.extending,
+    extendError: controls.extendError,
+    onExtend: controls.extend,
+    pausing: controls.pausing,
+    pauseStatus: controls.pauseStatus,
+    pauseError: controls.pauseError,
+    onPause: controls.setPaused,
+  };
   return (
     <>
       {failing ? (
@@ -319,10 +355,7 @@ export function ShareControl({ data, project }: ShareControlProps) {
         creating={creating}
         revoking={revoking}
         error={error}
-        reviewWindow={linkWindow ?? NEW_WINDOW}
-        savingWindow={windowSaves > 0}
-        windowError={windowError}
-        onReviewWindowChange={chooseWindow}
+        review={review}
         onPasswordChange={(password) => setSharePassword(project.id, password)}
         projectName={project.name}
         company={company}
@@ -355,9 +388,14 @@ export function ShareControl({ data, project }: ShareControlProps) {
         open={shortening.asking}
         onClose={stopAsking}
         title="Close the review now?"
-        description={`This link was created more than ${
-          REVIEW_WINDOW_LABELS[shortening.to]
-        } ago, so clients can't add comments once you make this change. They can still read every comment. Choose a longer window later to reopen the review.`}
+        description={[
+          `This link was created more than ${
+            REVIEW_WINDOW_LABELS[shortening.to]
+          } ago, so clients can't add comments once you make this change. They can still read every comment. Choose a longer window later to reopen the review.`,
+          ...(shortening.extendedUntil === undefined
+            ? []
+            : [closesExtensionNote(shortening.extendedUntil)]),
+        ].join(" ")}
         confirmLabel="Change and close review"
         onConfirm={() => void saveWindow(shortening.to)}
       />

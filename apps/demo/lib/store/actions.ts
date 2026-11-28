@@ -621,7 +621,8 @@ export type ExtendResult = Result<LinkReviewState> | { ok: false; error: string;
 /**
  * Extends the project's review link by `by` (from the later of now and its
  * current end). Only the server's answer reaches the store, never a guess.
- * Refused for No limit, the workspace is read again so the window says so.
+ * Refused for No limit, the workspace is read again before it resolves, so
+ * the window says so.
  */
 export async function extendReview(id: string, by: Extension): Promise<ExtendResult> {
   const result = await requestDirect<LinkReviewState>(
@@ -632,7 +633,8 @@ export async function extendReview(id: string, by: Extension): Promise<ExtendRes
   if (!result.ok) {
     const error = extendRefusal(result.status, result.body, askContext());
     if (result.status !== 422) return { ok: false, error };
-    void refresh();
+    // Read first, so the window shows No limit by the time the refusal is said.
+    await refresh();
     return { ok: false, error, noLimit: true };
   }
   applyReviewState(id, result.value);
