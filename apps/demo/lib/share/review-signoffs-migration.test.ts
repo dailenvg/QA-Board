@@ -167,7 +167,7 @@ describe.each(databases)("migration 059 (%s)", (_name, make) => {
     expect(await rows(db)).toEqual([{ id, share_id: "linked" }]);
     const { rows: indexes } = await db.query<{ count: number }>(
       `SELECT count(*)::int AS count FROM pg_indexes
-       WHERE tablename = 'review_signoffs'
+       WHERE schemaname = current_schema() AND tablename = 'review_signoffs'
          AND indexname IN ('review_signoffs_open_idx', 'review_signoffs_project_idx')`,
     );
     expect(indexes[0]?.count).toBe(2);
