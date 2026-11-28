@@ -16,6 +16,8 @@ export type SquiggyEvent =
   | { type: "project-archived" }
   /** A project set to Approved by hand (only that stage: the others pass without a reaction). */
   | { type: "stage-changed"; stage: "approved" }
+  /** A client's sign-off this browser sees for the first time (`use-sign-off-sighting.ts`). */
+  | { type: "review-signed-off"; name: string; projectName: string }
   | { type: "save-failed" }
   | { type: "imported"; partial: boolean };
 

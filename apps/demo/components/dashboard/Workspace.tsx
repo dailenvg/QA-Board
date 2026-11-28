@@ -24,6 +24,7 @@ import {
 import { pickFolder, sortedFolders } from "@/lib/store/selectors";
 import type { Folder, Project, SquintData } from "@/lib/store/types";
 import { useSquint } from "@/lib/store/use-squint";
+import { useSignOffSighting } from "@/lib/squiggy/use-sign-off-sighting";
 import { NO_WAITING, waitingCounts } from "@/lib/store/waiting-comments";
 import { useDialogState } from "@/lib/use-dialog-state";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -96,6 +97,8 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
   const folders = useMemo(() => (data ? sortedFolders(data) : []), [data]);
   // Archived projects stay out of counts, search and the Overview; the Archived filter shows them.
   const active = useMemo(() => (data ? activeData(data) : null), [data]);
+  // Squiggy greets a client's sign-off on the Overview, where it lives, the first time it's seen.
+  useSignOffSighting(onOverview && active ? active.projects : []);
   const activity = useClientActivity();
   const waiting = useMemo(
     () => (data ? waitingCounts(data, activity) : NO_WAITING),

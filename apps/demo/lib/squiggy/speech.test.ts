@@ -65,6 +65,9 @@ describe("reactionSpeech", () => {
     expect(reactionSpeech({ type: "stage-changed", stage: "approved" })).toEqual({
       kind: "just-approved",
     });
+    expect(
+      reactionSpeech({ type: "review-signed-off", name: "Ana", projectName: "Homepage" }),
+    ).toEqual({ kind: "just-signed-off", name: "Ana", projectName: "Homepage" });
     expect(reactionSpeech({ type: "imported", partial: false })).toEqual({
       kind: "just-imported",
       partial: false,

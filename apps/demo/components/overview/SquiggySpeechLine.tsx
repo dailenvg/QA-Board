@@ -56,6 +56,8 @@ function reactionLine(speech: ReactionSpeech): string {
       return "Archived. It's tucked away until you need it.";
     case "just-approved":
       return "Approved. Nice work.";
+    case "just-signed-off":
+      return `${speech.name} finished reviewing ${shortProjectName(speech.projectName)}.`;
     case "save-failed":
       return "That didn't save. Check your connection and try again.";
     case "just-imported":
@@ -77,6 +79,8 @@ function speechKey(speech: SquiggySpeech | null): string {
       return `joined:${speech.workspace}`;
     case "just-created":
       return `just-created:${speech.projectName}`;
+    case "just-signed-off":
+      return `just-signed-off:${speech.name}:${speech.projectName}`;
     case "just-deleted":
       return `just-deleted:${speech.undoable}`;
     case "just-imported":
