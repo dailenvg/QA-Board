@@ -1,4 +1,4 @@
-import { reviewDeadline } from "../share/review-window";
+import { effectiveDeadline, reviewDeadline } from "../share/review-window";
 import { isArchived, withArchived, withLabel } from "./archive";
 import { folderMoveProblem, subtreeIds } from "./folders";
 import { placeComment } from "./pages";
@@ -104,10 +104,22 @@ export type Action =
    */
   | { type: "share/window"; id: string; hours: number | null }
   /**
-   * Puts back the window the server last confirmed, after a refused change.
-   * Nothing to send: the server already has it.
+   * Puts back the window the server last confirmed, after a refused change,
+   * with the extension it still has. Nothing to send: the server already has it.
    */
   | { type: "share/window-restore"; id: string; hours: number | null }
+  /**
+   * The link's window and controls as the server answered an Extend or a
+   * Pause: its hours, its extension and since when comments are paused (null
+   * for none). Nothing to send: the server has them already.
+   */
+  | {
+      type: "share/review";
+      id: string;
+      hours: number | null;
+      extendedUntil: number | null;
+      commentsPausedAt: number | null;
+    }
   /**
    * The link's password as the server now has it: set at `passwordSetAt`, or
    * none (null). Nothing to send: the server answered the change already.
@@ -525,12 +537,30 @@ export function reduce(data: SquintData, action: Action): SquintData {
     case "share/synced":
       return updateShare(data, action.id, (share) => ({ ...share, lastSyncedAt: action.at }));
     case "share/window":
-    case "share/window-restore":
-      return updateShare(data, action.id, (share) => ({
+      // A window chosen replaces the extension (D37): it counts from the link's creation again.
+      return updateShare(data, action.id, ({ extendedUntil: _replaced, ...share }) => ({
         ...share,
         reviewWindowHours: action.hours,
         reviewEndsAt: reviewDeadline(share.createdAt, action.hours),
       }));
+    case "share/window-restore":
+      return updateShare(data, action.id, (share) => ({
+        ...share,
+        reviewWindowHours: action.hours,
+        reviewEndsAt: effectiveDeadline(share.createdAt, action.hours, share.extendedUntil ?? null),
+      }));
+    case "share/review":
+      return updateShare(
+        data,
+        action.id,
+        ({ extendedUntil: _extended, commentsPausedAt: _paused, ...share }) => ({
+          ...share,
+          reviewWindowHours: action.hours,
+          reviewEndsAt: effectiveDeadline(share.createdAt, action.hours, action.extendedUntil),
+          ...(action.extendedUntil === null ? {} : { extendedUntil: action.extendedUntil }),
+          ...(action.commentsPausedAt === null ? {} : { commentsPausedAt: action.commentsPausedAt }),
+        }),
+      );
     case "share/password":
       return updateShare(data, action.id, ({ passwordSetAt: _previous, ...share }) =>
         action.passwordSetAt === null ? share : { ...share, passwordSetAt: action.passwordSetAt },

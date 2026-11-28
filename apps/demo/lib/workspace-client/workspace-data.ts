@@ -47,6 +47,10 @@ function toProject(project: WorkspaceProject, links: ReadonlyMap<string, ShareLi
             ...(share.lastSyncedAt === undefined ? {} : { lastSyncedAt: share.lastSyncedAt }),
             reviewWindowHours: share.reviewWindowHours,
             reviewEndsAt: share.reviewEndsAt,
+            ...(share.extendedUntil === null ? {} : { extendedUntil: share.extendedUntil }),
+            ...(share.commentsPausedAt === null
+              ? {}
+              : { commentsPausedAt: share.commentsPausedAt }),
             ...(share.passwordSetAt === null ? {} : { passwordSetAt: share.passwordSetAt }),
             ...(share.clientName === null ? {} : { clientName: share.clientName }),
             ...(share.invitedCount ? { invitedCount: share.invitedCount } : {}),

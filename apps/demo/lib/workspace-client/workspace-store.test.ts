@@ -18,7 +18,7 @@ import {
   restoreProject,
   trashProject,
 } from "../workspace/projects";
-import { attachShare, getShareLink } from "../workspace/share-links";
+import { attachShare, changeShareSettings, getShareLink } from "../workspace/share-links";
 import type { WorkspaceData, WorkspaceStart } from "../workspace/types";
 
 const holder = vi.hoisted(() => ({ db: null as Database | null }));
@@ -363,6 +363,56 @@ describe("the workspace store", () => {
     expect(data().projects[0]?.share).not.toHaveProperty("passwordSetAt");
     expect(await getShareLink(db, owner.workspaceId, "p1", TEST_AUTH_SECRET)).toMatchObject({
       hasPassword: false,
+    });
+  });
+
+  it("extends and pauses a link only as the server answers, and says why one is refused", async () => {
+    const { db, owner, store, actions, data } = await connected(async (db, id) => {
+      await createProject(db, id, URL_PROJECT("p1"), 1);
+      const share = await createShare(
+        { store: createPostgresStore(db), blobs: inlineBackend },
+        STATE,
+        NOW,
+      );
+      const proof = { shareId: share.shareId, token: share.token, ownerKey: share.ownerKey };
+      await db.transaction((tx) => attachShare(tx, id, "p1", proof, NOW, TEST_AUTH_SECRET));
+    });
+    await store.refreshWorkspace();
+    const pausing = actions.setCommentsPaused("p1", true);
+    // Nothing changes here until the server has answered.
+    expect(data().projects[0]?.share).not.toHaveProperty("commentsPausedAt");
+    const paused = await pausing;
+    expect(paused).toMatchObject({ ok: true, value: { closure: "comments-paused" } });
+    expect(data().projects[0]?.share?.commentsPausedAt).toEqual(expect.any(Number));
+    const extended = await actions.extendReview("p1", "7d");
+    expect(extended.ok).toBe(true);
+    const share = data().projects[0]?.share;
+    expect(share?.extendedUntil).toEqual(expect.any(Number));
+    expect(share?.reviewEndsAt).toBe(share?.extendedUntil);
+    // Extend never resumes.
+    expect(share?.commentsPausedAt).toEqual(expect.any(Number));
+    await store.refreshWorkspace();
+    expect(data().projects[0]?.share?.extendedUntil).toBe(share?.extendedUntil);
+    expect((await actions.setCommentsPaused("p1", false)).ok).toBe(true);
+    expect(data().projects[0]?.share).not.toHaveProperty("commentsPausedAt");
+
+    // Another tab set No limit: refused, and the next read shows it here.
+    await changeShareSettings(
+      db,
+      { userId: owner.userId, workspaceId: owner.workspaceId },
+      "p1",
+      { reviewWindow: "none" },
+      NOW,
+    );
+    expect(await actions.extendReview("p1", "24h")).toEqual({
+      ok: false,
+      error: "Someone set this link to No limit, so there's nothing to extend.",
+      noLimit: true,
+    });
+    await store.refreshWorkspace();
+    expect(data().projects[0]?.share).toMatchObject({
+      reviewWindowHours: null,
+      reviewEndsAt: null,
     });
   });
 

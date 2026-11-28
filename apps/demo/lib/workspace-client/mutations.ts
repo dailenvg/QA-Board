@@ -344,6 +344,7 @@ export function writesFor(action: Action, before: SquintData, after: SquintData)
       return [write("PUT", linkPath(action.id), { shareId: id, token, ownerKey, reviewWindow })];
     }
     case "share/window-restore":
+    case "share/review":
     case "share/password":
     case "share/invited":
       return [];
@@ -366,6 +367,30 @@ export function writesFor(action: Action, before: SquintData, after: SquintData)
     case "share/merge":
       return mergeWrites(before, after, action.id);
   }
+}
+
+/** What to tell the person when a link wasn't extended (`status` 0: no answer). */
+export function extendRefusal(status: number, body: unknown, context: AskContext): string {
+  const permission = notAllowedPermission(status, body);
+  if (permission) return notAllowedMessage(permission, context);
+  if (status === 404) return LINK_GONE;
+  if (status === 422) return "Someone set this link to No limit, so there's nothing to extend.";
+  return "The review wasn't extended. Check your connection and try again.";
+}
+
+/** What to tell the person when a link's comments weren't paused or resumed (`status` 0: no answer). */
+export function pauseRefusal(
+  status: number,
+  paused: boolean,
+  body: unknown,
+  context: AskContext,
+): string {
+  const permission = notAllowedPermission(status, body);
+  if (permission) return notAllowedMessage(permission, context);
+  if (status === 404) return LINK_GONE;
+  return paused
+    ? "Comments weren't paused. Check your connection and try again."
+    : "Comments weren't resumed. Check your connection and try again.";
 }
 
 /** What to tell the person when a link's password didn't change (`status` 0: no answer). */
