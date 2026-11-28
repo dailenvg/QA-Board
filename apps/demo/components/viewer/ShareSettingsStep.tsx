@@ -57,7 +57,7 @@ export function ShareSettingsStep({
 }: ShareSettingsStepProps) {
   const now = useNow();
   const root = useRef<HTMLDivElement>(null);
-  /** Asks for the window's selected choice to take focus once it has rendered (Keep, No limit). */
+  /** Asks for the window's selected choice to take focus once it has rendered (the tile, No limit). */
   const [windowFocus, setWindowFocus] = useState(0);
   const paused = share.commentsPausedAt !== undefined;
   const pending = review.pendingWindow;
@@ -109,7 +109,10 @@ export function ShareSettingsStep({
                 key="replace-extension"
                 choice={REVIEW_WINDOW_LABELS[pending]}
                 extendedUntil={share.extendedUntil}
-                onReplace={review.onReplaceExtension}
+                onReplace={() => {
+                  review.onReplaceExtension();
+                  setWindowFocus((count) => count + 1);
+                }}
                 onKeep={() => {
                   review.onKeepExtension();
                   setWindowFocus((count) => count + 1);

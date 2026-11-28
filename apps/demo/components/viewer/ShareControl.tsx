@@ -286,15 +286,17 @@ export function ShareControl({ data, project }: ShareControlProps) {
   // The dialog says how long is left; the button only whether the link works and takes comments.
   const button = shareButtonState(share, status.phase, now);
   const linkWindow = button.linked && share ? windowChoice(share.reviewWindowHours) : null;
+  // The question stands only while there's an extension to replace (another tab may have done it).
+  const pending = share?.extendedUntil === undefined ? null : pendingWindow;
   const review: ShareReview = {
-    window: pendingWindow ?? linkWindow ?? NEW_WINDOW,
+    window: pending ?? linkWindow ?? NEW_WINDOW,
     savingWindow: windowSaves > 0,
     windowError,
     windowStatus: controls.windowStatus,
     onWindowChange: chooseWindow,
-    pendingWindow,
+    pendingWindow: pending,
     onReplaceExtension: () => {
-      if (pendingWindow) void saveWindow(pendingWindow);
+      if (pending) void saveWindow(pending);
     },
     onKeepExtension: () => setPendingWindow(null),
     extending: controls.extending,
