@@ -5,6 +5,7 @@ import {
   reopenDescription,
   reopenedLine,
   reopenedMessage,
+  reopenSuccess,
   signOffSummary,
 } from "./sign-off-copy";
 
@@ -45,6 +46,15 @@ describe("the team's sign-off words", () => {
     );
     expect(reopenDescription("Ana", true, true)).toBe(
       `The review window has closed and comments are paused too. Reopening resumes comments and extends the window by the time you choose. ${stays}`,
+    );
+  });
+
+  it("says a Reopen resumed comments by the server's answer, not the tab's copy (N6)", () => {
+    expect(reopenSuccess({ resumed: true, reviewEndsAt: null })).toBe(
+      "Review reopened and comments resumed. Clients can comment again.",
+    );
+    expect(reopenSuccess({ resumed: false, reviewEndsAt: END })).toBe(
+      "Review reopened. Clients can comment until Sat, Nov 14 · 3:30 PM.",
     );
   });
 

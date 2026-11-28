@@ -19,7 +19,12 @@ import { notAllowedMessage, notAllowedPermission } from "../workspace-client/per
 import type { Extension } from "../share/review-window";
 import { call } from "../share-client/api";
 import { connectedWorkspaceId } from "../workspace-client/workspace-store";
-import type { LinkReviewState, SharePasswordState, SignOffHistoryEntry } from "../workspace/types";
+import type {
+  LinkReviewState,
+  ReopenedState,
+  SharePasswordState,
+  SignOffHistoryEntry,
+} from "../workspace/types";
 import {
   askContext,
   dispatch,
@@ -680,7 +685,7 @@ export async function setCommentsPaused(
  * first (the workspace is read again before it resolves).
  */
 export type ReopenResult =
-  | Result<LinkReviewState>
+  | Result<ReopenedState>
   | { ok: false; error: string; needsExtension: true }
   | { ok: false; error: string; gone: true };
 
@@ -690,7 +695,7 @@ export type ReopenResult =
  * answer reaches the store, never a guess.
  */
 export async function reopenReview(id: string, extend?: Extension): Promise<ReopenResult> {
-  const result = await requestDirect<LinkReviewState>(
+  const result = await requestDirect<ReopenedState>(
     "POST",
     `/projects/${encodeURIComponent(id)}/share-link/reopen`,
     extend ? { extend } : {},

@@ -12,16 +12,16 @@ import {
 import { reopenReview } from "@/lib/store/actions";
 import type { ProjectShare } from "@/lib/store/types";
 import { useNow } from "@/lib/use-now";
-import type { LinkReviewState } from "@/lib/workspace/types";
+import type { ReopenedState } from "@/lib/workspace/types";
 import { FormAlert } from "../auth/FormAlert";
 import { Button } from "../ui/Button";
 import { Dialog } from "../ui/Dialog";
 import { SegmentedControl } from "../ui/SegmentedControl";
-import { reopenDescription, reopenedMessage } from "./sign-off-copy";
+import { reopenDescription, reopenSuccess } from "./sign-off-copy";
 
 /** What came of a Reopen, for whoever opened the dialog to say (a toast, or the row's status). */
 export type ReopenOutcome =
-  | { kind: "reopened"; message: string; state: LinkReviewState }
+  | { kind: "reopened"; message: string; state: ReopenedState }
   /** Someone reopened it first: nothing is open any more. */
   | { kind: "gone"; message: string };
 
@@ -74,7 +74,6 @@ export function ReopenReviewDialog({
       <ReopenForm
         projectId={projectId}
         closed={closed}
-        paused={paused}
         sending={sending}
         setSending={setSending}
         onClose={onClose}
@@ -87,7 +86,6 @@ export function ReopenReviewDialog({
 interface ReopenFormProps {
   projectId: string;
   closed: boolean;
-  paused: boolean;
   sending: boolean;
   setSending: (sending: boolean) => void;
   onClose: () => void;
@@ -98,7 +96,6 @@ interface ReopenFormProps {
 function ReopenForm({
   projectId,
   closed,
-  paused,
   sending,
   setSending,
   onClose,
@@ -120,12 +117,8 @@ function ReopenForm({
     const result = await reopenReview(projectId, asking ? extend : undefined);
     setSending(false);
     if (result.ok) {
-      const { reviewEndsAt } = result.value;
-      onReopened({
-        kind: "reopened",
-        message: reopenedMessage(paused, reviewEndsAt),
-        state: result.value,
-      });
+      // Whether it resumed is the server's word: this tab may not have seen a pause or resume.
+      onReopened({ kind: "reopened", message: reopenSuccess(result.value), state: result.value });
       return;
     }
     if ("gone" in result) {

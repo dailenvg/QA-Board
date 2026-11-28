@@ -357,6 +357,7 @@ describe("Reopen", () => {
         commentsPausedAt: null,
         signOff: null,
         closure: "open",
+        resumed: false,
       },
     });
     const share = await guestShare(NOW + 2 * HOUR);
@@ -399,9 +400,10 @@ describe("Reopen", () => {
     await finish(setup_);
     const before = (await auditRows(db)).length;
     const reopened = await reopenReview(db, actor, "p1", undefined, NOW + 2 * HOUR);
+    // It says it resumed: the tab that asked may never have seen the pause.
     expect(reopened).toMatchObject({
       ok: true,
-      value: { commentsPausedAt: null, signOff: null, closure: "open" },
+      value: { commentsPausedAt: null, signOff: null, closure: "open", resumed: true },
     });
     const rows = await auditRows(db);
     expect(rows.slice(before)).toEqual([

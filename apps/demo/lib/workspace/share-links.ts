@@ -26,6 +26,7 @@ import { done, refuse, type QueryResult } from "./query-result";
 import type {
   LinkReviewState,
   OwnerShareLink,
+  ReopenedState,
   ReviewControlsState,
   ReviewWindowState,
   SharePasswordState,
@@ -524,7 +525,7 @@ export async function reopenReview(
   projectId: string,
   extend: Extension | undefined,
   now: number,
-): Promise<QueryResult<LinkReviewState>> {
+): Promise<QueryResult<ReopenedState>> {
   const { workspaceId } = actor;
   return db.transaction(async (tx) => {
     const link = await lockedControls(tx, workspaceId, projectId);
@@ -564,7 +565,7 @@ export async function reopenReview(
       now,
     );
     const reopened = { ...controls, extendedUntil, commentsPausedAt: null };
-    return done(linkReviewState(reopened, null, now));
+    return done({ ...linkReviewState(reopened, null, now), resumed });
   });
 }
 

@@ -1,4 +1,5 @@
 import type { SignOff } from "@/lib/share/types";
+import type { ReopenedState } from "@/lib/workspace/types";
 import { shortDate } from "../ui/deletion-when";
 import { openUntil } from "./review-window-summary";
 
@@ -69,6 +70,14 @@ export function reopenDescription(name: string, closed: boolean, paused: boolean
     return `Clients with the link can comment again, and paused comments resume too. ${stays}`;
   }
   return `Clients with the link can comment again. ${stays}`;
+}
+
+/**
+ * What the server's answer to a Reopen says it did: resumed or not by the
+ * server's word, never this tab's possibly stale copy of the pause.
+ */
+export function reopenSuccess(state: Pick<ReopenedState, "resumed" | "reviewEndsAt">): string {
+  return reopenedMessage(state.resumed, state.reviewEndsAt);
 }
 
 /** What a Reopen came to (W15): a toast in the viewer, the row's status in the Share window. */

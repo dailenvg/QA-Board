@@ -46,6 +46,15 @@ export interface LinkReviewState extends ReviewWindowState, ReviewControlsState,
 }
 
 /**
+ * What `POST .../share-link/reopen` answers: the link's review state, and
+ * whether the Reopen also resumed paused comments, as the server found them
+ * (a tab's own copy may be out of date).
+ */
+export interface ReopenedState extends LinkReviewState {
+  resumed: boolean;
+}
+
+/**
  * An earlier client sign-off of a project (`GET .../share-link/sign-offs`):
  * reopened, or left behind by a link that's gone. Never the open one.
  */
