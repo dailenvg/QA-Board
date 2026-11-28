@@ -144,6 +144,7 @@ export const FIELD_LABELS: Readonly<Record<string, string>> = {
   commentsPaused: "paused comments",
   clientName: "client name",
   stage: "stage",
+  signOff: "client sign-off",
   "archive-expired": "archive period ended",
 };
 
