@@ -10,11 +10,13 @@ import { OPEN_LINK_BEATS, PIN_BEATS, RESOLVE_BEATS, STORY_COMMENTER } from "./st
 
 /**
  * Where a link's review stands, beyond its window: where an Extend moved its
- * end (`extendedUntil`, epoch ms), and whether the team has paused comments.
+ * end (`extendedUntil`, epoch ms), whether the team has paused comments, and
+ * once a guest has finished the review, the line that says who and when.
  */
 export interface ReviewerReviewState {
   extendedUntil: number | null;
   paused: boolean;
+  finished?: string | null;
 }
 
 const TAKING: ReviewerReviewState = { extendedUntil: null, paused: false };
@@ -27,6 +29,16 @@ const PAUSED_BODY = "Comments are paused right now. You can still browse and rea
  * countdown runs.
  */
 function sendCopy(
+  windowHours: number | null,
+  { extendedUntil, paused, finished = null }: ReviewerReviewState,
+): Pick<StoryDefinition, "title" | "body"> {
+  const { title, body } = windowCopy(windowHours, { extendedUntil, paused });
+  // Finished wins over everything else: it's what stands now, whatever the window says.
+  return { title, body: finished ?? body };
+}
+
+/** `sendCopy` by the window alone, paused or not. */
+function windowCopy(
   windowHours: number | null,
   { extendedUntil, paused }: ReviewerReviewState,
 ): Pick<StoryDefinition, "title" | "body"> {

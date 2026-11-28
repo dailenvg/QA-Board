@@ -42,6 +42,12 @@ describe("reviewer stories", () => {
     );
   });
 
+  it("say who finished the review once it's finished, paused or not", () => {
+    const line = "Ana finished this review on Nov 14. You can still browse and read every comment.";
+    const finished = reviewerStories(72, { extendedUntil: null, paused: true, finished: line });
+    expect(finished.at(-1)?.body).toBe(line);
+  });
+
   it("count down within the link's own window, like the guest's chip", () => {
     expect(storyTimeLeft(24)).toBe("23h 12m left");
     expect(storyTimeLeft(72)).toBe("2d 23h 12m left");

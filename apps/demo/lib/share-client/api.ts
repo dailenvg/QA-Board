@@ -2,6 +2,7 @@ import type { SentClientInfo } from "../client-info/schema";
 import { EDIT_KEY_HEADER, OWNER_KEY_HEADER } from "../share/http-headers";
 import type {
   CapturedSnapshot,
+  ClientSignOff,
   ClientView,
   CreatedShare,
   PostedComment,
@@ -127,6 +128,9 @@ export function clientApi(token: string) {
       ),
     capture: (width: number, signal: AbortSignal) =>
       call<CapturedSnapshot>(`${base}/capture`, { ...jsonInit("POST", { width }), signal }),
+    /** Finishes the review (client sign-off), with the id this press of Finish made. */
+    signOff: (input: { id: string; name: string; note?: string }) =>
+      call<ClientSignOff>(`${base}/sign-off`, jsonInit("POST", input)),
   };
 }
 
