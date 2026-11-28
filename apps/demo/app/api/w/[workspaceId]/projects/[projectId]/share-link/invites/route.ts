@@ -19,6 +19,7 @@ function refused(outcome: Exclude<InviteOutcome, { ok: true }>): Response {
     case "link-closed":
     case "review-closed":
     case "comments-paused":
+    case "signed-off":
       return json({ error: outcome.reason }, 409);
     case "members-only":
       return json({ error: outcome.reason, addresses: outcome.addresses }, 403);
@@ -47,7 +48,8 @@ function refused(outcome: Exclude<InviteOutcome, { ok: true }>): Response {
  * how many different people the link's invitations have reached. 400
  * `invalid-addresses` (with `addresses`) when any entry isn't an address;
  * 404 without a link; 409 `link-closed` (project archived), `review-closed`
- * (its window, Extend included, is over) or `comments-paused`; 403 `members-only` (with `addresses`) on a preview, for
+ * (its window, Extend included, is over), `comments-paused` or `signed-off`
+ * (a client finished the review); 403 `members-only` (with `addresses`) on a preview, for
  * anyone outside the workspace; 429 `rate-limited` with `Retry-After` (30 per
  * workspace and 20 per member an hour); 503 `email-off` on a deployment
  * without Resend settings (nothing sent or counted); 502 `send-failed`. Keeps no list of

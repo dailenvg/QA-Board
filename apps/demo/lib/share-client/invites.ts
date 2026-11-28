@@ -23,6 +23,8 @@ export type InviteResult =
   | { ok: false; reason: "review-closed" }
   /** Comments are paused: resuming them in Settings lets invites go again. */
   | { ok: false; reason: "comments-paused" }
+  /** A client finished the review: reopening it in Settings lets invites go again. */
+  | { ok: false; reason: "signed-off" }
   /** This site has no email settings (a preview, usually): nothing went, and retrying won't help. */
   | { ok: false; reason: "email-off" }
   /** The link doesn't open: revoked or gone (`gone`), or its project archived (`closed`). */
@@ -61,6 +63,7 @@ export function inviteResult(
       };
     case "review-closed":
     case "comments-paused":
+    case "signed-off":
       return { ok: false, reason: answer.error };
     case "link-closed":
       return { ok: false, reason: "closed" };
@@ -106,6 +109,10 @@ export const INVITE_CLOSED =
 export const INVITE_PAUSED =
   "Comments are paused, so clients can't comment. Resume them in Settings, then send again.";
 
+/** Why invites can't go once a client has finished the review, and what to do. */
+export const INVITE_FINISHED =
+  "This review is finished, so clients can't comment. Reopen it in Settings, then send again.";
+
 /** Why a send didn't go, and what to do; the addresses' own reasons go on their chips. */
 export function inviteError(
   result: Exclude<InviteResult, { ok: true }>,
@@ -122,6 +129,8 @@ export function inviteError(
       return INVITE_CLOSED;
     case "comments-paused":
       return INVITE_PAUSED;
+    case "signed-off":
+      return INVITE_FINISHED;
     case "closed":
       return "This project is archived, so its link doesn't open. Unarchive it to send invites.";
     case "gone":
