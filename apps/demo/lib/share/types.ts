@@ -189,6 +189,19 @@ export interface ShareRecord {
    */
   reviewWindowHours: number | null;
   /**
+   * When the review window ends after an Extend (epoch ms, 058), whatever
+   * `reviewWindowHours` says; missing while it counts from `createdAt`. Only
+   * a workspace's link is ever extended.
+   */
+  extendedUntil?: number;
+  /**
+   * Since when the team has paused comments (epoch ms, 058): guests can read
+   * but not add. Missing while the link takes comments. Only a workspace's
+   * link is ever paused. Server-side only: guests learn that comments are
+   * paused, never since when or by whom.
+   */
+  commentsPausedAt?: number;
+  /**
    * The link's password (036), or null when it's open. Only a workspace's link
    * ever has one. Server-side only: never sent to an owner or a guest.
    */
@@ -273,10 +286,17 @@ export interface ClientView {
   comments: ClientComment[];
   /** Every comment's replies, flat, each naming its comment (`commentId`). */
   replies: ClientReply[];
-  /** When the review window closes (epoch ms): after it, clients can only read. Null: never. */
+  /**
+   * When the review window closes (epoch ms), Extend included: after it,
+   * clients can only read. Null: never.
+   */
   reviewEndsAt: number | null;
   /** How long the review window is, in hours from the link's creation; null for no limit. */
   reviewWindowHours: number | null;
+  /** The team extended the window: `reviewEndsAt` no longer counts from the link's creation. */
+  reviewExtended: boolean;
+  /** The team has paused comments: clients can read but not add (never who paused, or when). */
+  commentsPaused: boolean;
   /** When the share is deleted for good (epoch ms); null when it never expires on its own. */
   expiresAt: number | null;
 }

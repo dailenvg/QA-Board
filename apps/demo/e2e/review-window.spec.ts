@@ -3,9 +3,11 @@ import { expect, test } from "./test";
 import { SIGNED_OUT } from "./auth-fixtures";
 import {
   createUrlProject,
+  dropPin,
   mockCapture,
   mockFrameCheck,
   openFolder,
+  shareImageProject,
   shareWorkspaceProject,
   showShareTab,
   skipReviewGuide,
@@ -45,7 +47,7 @@ function windowSaved(page: Page) {
 }
 
 /** The guest's link refreshes on focus: until `state` shows on the countdown. */
-async function refreshUntil(guest: Page, state: "open" | "closed"): Promise<void> {
+async function refreshUntil(guest: Page, state: "open" | "closed" | "paused"): Promise<void> {
   await expect(async () => {
     await guest.evaluate(() => window.dispatchEvent(new Event("focus")));
     await expect(guest.getByTestId("review-countdown")).toHaveAttribute("data-state", state, {
@@ -152,7 +154,7 @@ test("shortening an old link past its age asks first and closes it; a longer win
   await confirm.getByRole("button", { name: "Change and close review" }).click();
   expect((await saved).status()).toBe(200);
   expect(await shareWindowHours(projectId)).toBe(24);
-  await expect(dialog.getByTestId("review-window")).toContainText("choose a longer window");
+  await expect(dialog.getByTestId("review-window")).toContainText("Extend it to reopen");
 
   // The guest's next refresh brings the new deadline: read-only from then on.
   await refreshUntil(guest, "closed");
@@ -167,5 +169,132 @@ test("shortening an old link past its age asks first and closes it; a longer win
   await expect(dialog.getByTestId("review-window")).toContainText(/Clients can comment for 5 days/);
   await refreshUntil(guest, "open");
   await expect(guest.getByTestId("mode-comment")).not.toHaveAttribute("aria-disabled", "true");
+  await context.close();
+});
+
+/** Waits for the owner's Pause or Extend to reach the server. */
+function controlSaved(page: Page, control: "pause" | "extend") {
+  return page.waitForResponse((response) => response.url().endsWith(`/share-link/${control}`));
+}
+
+/** The guest drops a pin on the image and sends `body` as Cleo; resolves with the post's status. */
+async function guestPosts(guest: Page, body: string): Promise<number> {
+  const composer = await dropPin(guest, { x: 160, y: 120 });
+  const name = composer.getByLabel("Your name");
+  if (await name.isVisible()) await name.fill("Cleo");
+  const sent = guest.waitForResponse(
+    (response) => response.url().endsWith("/comments") && response.request().method() === "POST",
+  );
+  await composer.getByLabel("Comment", { exact: true }).fill(body);
+  await composer.getByLabel("Comment", { exact: true }).press("Enter");
+  return (await sent).status();
+}
+
+test("pausing refuses the guest with the paused words, and resuming takes their comment, without a reload", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const link = await shareImageProject(page, "pause-review.png");
+  const { context, guest } = await openAsGuest(browser, link, baseURL);
+  await expect(guest.getByRole("img", { name: /the image under review/ })).toBeVisible();
+
+  // The owner pauses from Settings: the switch moves once the server has it.
+  await page.getByTestId("share-button").click();
+  const dialog = page.getByTestId("share-dialog");
+  await showShareTab(dialog, "settings");
+  const pausing = controlSaved(page, "pause");
+  await dialog.getByTestId("share-pause-switch").click();
+  expect((await pausing).status()).toBe(200);
+  await expect(dialog.getByTestId("share-pause-switch")).toHaveAttribute("aria-checked", "true");
+  await expect(dialog.getByTestId("share-pause-status")).toHaveText("Paused");
+  await expect(dialog.getByTestId("share-pause-state")).toContainText(/^Paused since .+\. Clients/);
+  await expect(dialog.getByTestId("review-window")).toContainText(
+    "Comments stay paused until you resume them.",
+  );
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("share-button")).toHaveAccessibleName(/comments paused/);
+  const bar = page.getByTestId("review-state-notice");
+  await expect(bar).toContainText("Comments paused since");
+
+  // The guest's tab hasn't heard yet: the post is refused, keeps its words, and the page says why.
+  expect(await guestPosts(guest, "Sent while paused")).toBe(403);
+  const composer = guest.getByTestId("composer");
+  await expect(composer.getByTestId("composer-send-error")).toHaveText(
+    "Your comment wasn't sent: comments are paused. Copy your text to keep it.",
+  );
+  await expect(composer.getByLabel("Comment", { exact: true })).toHaveValue("Sent while paused");
+  // The chips cross-fade: wait for the paused one alone.
+  const chip = guest.getByTestId("review-countdown");
+  await expect(chip).toHaveCount(1);
+  await expect(chip).toHaveAttribute("data-state", "paused");
+  await expect(chip).toHaveText("Comments paused");
+
+  // Resume from the viewer's bar: it leaves, and a toast says so.
+  await bar.getByRole("button", { name: "Resume" }).click();
+  await expect(page.getByText("Comments resumed. Clients can comment again.")).toBeVisible();
+  await expect(bar).toHaveCount(0);
+
+  // The guest's next refresh takes comments again: the same words go through.
+  await refreshUntil(guest, "open");
+  const sent = guest.waitForResponse(
+    (response) => response.url().endsWith("/comments") && response.request().method() === "POST",
+  );
+  await composer.getByRole("button", { name: "Retry" }).click();
+  expect((await sent).status()).toBe(201);
+  await expect(composer).toHaveCount(0);
+  await context.close();
+});
+
+test("extending a closed link opens it to the guest, and a window chosen after asks before replacing it", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const link = await shareImageProject(page, "extend-review.png");
+  const projectId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  // Created 80 hours ago: its 3 days are over.
+  await ageShareLink(projectId, 80);
+  await page.reload();
+  const { context, guest } = await openAsGuest(browser, link, baseURL);
+  await expect(guest.getByTestId("review-countdown")).toHaveAttribute("data-state", "closed");
+  await expect(guest.getByTestId("mode-comment")).toHaveAttribute("aria-disabled", "true");
+
+  await page.getByTestId("share-button").click();
+  const dialog = page.getByTestId("share-dialog");
+  await expect(dialog.getByTestId("invite-error")).toContainText(
+    "The review window has closed, so clients can't comment. Extend it in Settings, then send again.",
+  );
+  await showShareTab(dialog, "settings");
+  await expect(dialog.getByTestId("review-window")).toContainText("Extend it to reopen");
+  const extending = controlSaved(page, "extend");
+  await dialog.getByTestId("extend-review-24h").click();
+  expect((await extending).status()).toBe(200);
+  await expect(dialog.getByTestId("review-window")).toContainText(
+    /^Extended until .+\. Clients can comment for (1 day|23 hours)/,
+  );
+  await expect(dialog.getByTestId("review-window-status")).toContainText(/^Extended until /);
+
+  // The guest's next refresh opens the review: their comment goes through.
+  await refreshUntil(guest, "open");
+  expect(await guestPosts(guest, "After the extension")).toBe(201);
+
+  // Choosing a window now asks in place first: Keep sends nothing and keeps the extension.
+  let windowChanges = 0;
+  page.on("request", (request) => {
+    if (request.url().endsWith("/share-link/settings")) windowChanges += 1;
+  });
+  await dialog.getByTestId("review-window-7d").click();
+  const tile = dialog.getByTestId("replace-extension");
+  await expect(tile).toContainText(
+    /^Choosing 7 days replaces the extension until .+, which you can't restore\./,
+  );
+  await expect(dialog.getByTestId("review-window-7d")).toHaveAttribute("aria-checked", "true");
+  await tile.getByRole("button", { name: "Keep extension" }).click();
+  await expect(tile).toHaveCount(0);
+  await expect(dialog.getByTestId("review-window-72h")).toHaveAttribute("aria-checked", "true");
+  await expect(dialog.getByTestId("review-window-72h")).toBeFocused();
+  expect(windowChanges).toBe(0);
+  await expect(dialog.getByTestId("review-window")).toContainText(/^Extended until/);
   await context.close();
 });

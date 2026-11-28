@@ -18,6 +18,7 @@ import { Icon } from "../ui/Icon";
 import { useIsClient } from "@/lib/use-is-client";
 import { CommentPeopleContext, type Authored, type CommentPeople } from "../viewer/comment-people";
 import { ViewerSkeleton } from "../viewer/ViewerSkeleton";
+import { REPLY_CLOSED_NOTE } from "../viewer/reply-rights";
 import { ViewerView } from "../viewer/ViewerView";
 import { accentStyle } from "./brand-accent";
 import { BrandLockup } from "./BrandLockup";
@@ -90,11 +91,20 @@ const CLOSED = {
     "The review window has closed, so new comments can't be added. You can still browse this project and read every comment.",
 } as const;
 
+/** While the team has paused comments: the same three, naming the company that paused them. */
+const pausedCopy = (company: string) =>
+  ({
+    reason: "Comments are paused, so new ones can't be added.",
+    note: "Comments are paused. You can still read every comment.",
+    notice: `${company} has paused comments for now, so new ones can't be added. You can still browse this project and read every comment.`,
+  }) as const;
+
 /**
  * A client's view of a shared project: the same viewer, reading from and
  * writing to the share's server, without moderation controls or any link
  * into a workspace, under the brand of the company that shared it. Nothing is saved to this browser's Squint workspace.
- * Comments are taken until the review window closes; then it's read-only.
+ * Comments are taken until the review window closes, or while the team
+ * hasn't paused them; otherwise it's read-only.
  */
 export function SharedReview({
   token,
@@ -130,12 +140,16 @@ export function SharedReview({
   useEffect(() => {
     if (locked) onLocked({ brand: lockedBrand, projectName: lockedProjectName, clientName });
   }, [locked, lockedBrand, lockedProjectName, clientName, onLocked]);
-  const { reviewEndsAt, reviewWindowHours, expiresAt, brand } = state.view;
+  const { reviewEndsAt, reviewWindowHours, reviewExtended, expiresAt, brand } = state.view;
   const people = useMemo(() => sharedPeople(token, brand), [token, brand]);
   const openCopy = clientCopy(brand, state.view.project.name, clientName);
   // A project deleted before its review window ends can't take comments past deletion, so the
   // countdown ends then too: it never promises more time than the deletion notice allows.
   const review = useReviewWindow(earliest(reviewEndsAt, expiresAt), state.reviewClosed);
+  // Paused wins over a closed window: it's the team's call, and the countdown means nothing then.
+  const paused = state.view.commentsPaused || state.commentsPaused;
+  const closedCopy = paused ? pausedCopy(brand.name) : review.closed ? CLOSED : null;
+  const extendedUntil = reviewExtended ? reviewEndsAt : null;
 
   if (state.gone) return <ShareUnavailable paused={state.paused} />;
   if (!isClient) return <ViewerSkeleton />;
@@ -155,35 +169,37 @@ export function SharedReview({
               accentRule={brand.color !== null}
               actions={
                 <>
-                  {/* A link without a deadline has no countdown, unless the server closed it since. */}
-                  {review.left || review.closed ? <ReviewCountdown left={review.left} /> : null}
+                  {/* A link without a deadline has no countdown, unless it's closed or paused. */}
+                  <ReviewCountdown left={review.left} closed={review.closed} paused={paused} />
                   <ReviewGuideTrigger
-                    reviewClosed={review.closed}
+                    reviewClosed={closedCopy !== null}
                     token={token}
                     brand={brand}
                     project={state.view.project.name}
                     client={clientName}
                     reviewWindowHours={reviewWindowHours}
+                    review={{ extendedUntil, paused }}
                   />
                 </>
               }
-              panelNote={review.closed ? CLOSED.note : openCopy.note}
+              panelNote={closedCopy?.note ?? openCopy.note}
               draftStorage={draftStorage}
-              commentLocked={review.closed ? CLOSED.reason : undefined}
+              commentLocked={closedCopy?.reason}
+              replyLocked={paused ? REPLY_CLOSED_NOTE.commentsPaused : undefined}
               expiresAt={expiresAt ?? undefined}
               panelNotice={
                 <p
                   data-testid="client-notice"
-                  data-review={review.closed ? "closed" : "open"}
+                  data-review={paused ? "paused" : review.closed ? "closed" : "open"}
                   className="mx-3 flex items-start gap-2 rounded-tile bg-card px-4 py-3 text-meta text-muted"
                 >
                   <Icon
-                    name={review.closed ? "clock" : "message"}
+                    name={paused ? "pause" : review.closed ? "clock" : "message"}
                     className="mt-0.5 size-4 shrink-0 text-ink-2"
                   />
                   {/* A real flex item, so it can shrink and break a very long company or project name. */}
                   <span className="min-w-0 wrap-break-word">
-                    {review.closed ? CLOSED.notice : openCopy.notice}
+                    {closedCopy?.notice ?? openCopy.notice}
                   </span>
                 </p>
               }

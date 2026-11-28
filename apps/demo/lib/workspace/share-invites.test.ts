@@ -15,7 +15,13 @@ import { createPostgresStore } from "../share/postgres-store";
 import { createShare } from "../share/service";
 import { createProject, listProjects, setArchived } from "./projects";
 import { inviteeKey, sendInvites, type InviteDeps } from "./share-invites";
-import { attachShare, changeSharePassword, changeShareSettings } from "./share-links";
+import {
+  attachShare,
+  changeSharePassword,
+  changeShareSettings,
+  extendReview,
+  setCommentsPaused,
+} from "./share-links";
 
 const HOUR = 60 * 60 * 1000;
 const ENV = { AUTH_URL: "https://squint.test", EMAIL_FROM: "Squint <noreply@squint.test>" };
@@ -152,6 +158,39 @@ describe("emailing a link's invitation", () => {
       reason: "link-closed",
     });
     expect(sent).toEqual([]);
+  });
+
+  it("answers comments-paused while comments are paused, and sends again once resumed", async () => {
+    const { db, actor, sent, deps } = await setup();
+    await setCommentsPaused(db, actor, "p1", true, NOW);
+    expect(await sendInvites(db, actor, "p1", ["ana@bravo.test"], NOW, deps)).toEqual({
+      ok: false,
+      reason: "comments-paused",
+    });
+    // Paused wins over a closed window: resuming is what the team has to do first.
+    expect(await sendInvites(db, actor, "p1", ["ana@bravo.test"], NOW + 72 * HOUR, deps)).toEqual({
+      ok: false,
+      reason: "comments-paused",
+    });
+    expect(sent).toEqual([]);
+    await setCommentsPaused(db, actor, "p1", false, NOW + 1);
+    expect(await sendInvites(db, actor, "p1", ["ana@bravo.test"], NOW + 2, deps)).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("states the extended deadline, and sends after an Extend reopened a closed window", async () => {
+    const { db, actor, sent, deps } = await setup();
+    const late = NOW + 80 * HOUR;
+    expect(await sendInvites(db, actor, "p1", ["ana@bravo.test"], late, deps)).toEqual({
+      ok: false,
+      reason: "review-closed",
+    });
+    await extendReview(db, actor, "p1", "24h", late);
+    expect(await sendInvites(db, actor, "p1", ["ana@bravo.test"], late + 1, deps)).toMatchObject({
+      ok: true,
+    });
+    expect(sent[0]?.details.reviewEndsAt).toBe(late + 24 * HOUR);
   });
 
   it("never reaches another workspace's link", async () => {

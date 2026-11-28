@@ -11,6 +11,11 @@ export interface CommentViewer {
    * own comments (4.12). Missing reads as open; the team's rights ignore it.
    */
   reviewOpen?: boolean;
+  /**
+   * Why the guest can't reply while it's closed (`reviewOpen` false), when it
+   * isn't the window's closing: comments paused. Missing says the window closed.
+   */
+  closedNote?: string;
 }
 
 /**

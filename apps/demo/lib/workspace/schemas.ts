@@ -3,7 +3,7 @@ import { clientInfoSchema } from "../client-info/schema";
 import { CLIENT_NAME_MAX, storedClientName } from "../share/client-name";
 import { MAX_INVITES_PER_SEND } from "../share/invite-addresses";
 import { SHARE_LIMITS } from "../share/limits";
-import { REVIEW_WINDOWS } from "../share/review-window";
+import { EXTENSIONS, REVIEW_WINDOWS } from "../share/review-window";
 import { isSecretShape } from "../share/tokens";
 import { COMMENT_PRIORITIES } from "../store/priority";
 import { PROJECT_STAGES } from "../store/stage";
@@ -275,6 +275,12 @@ export const shareSettingsSchema = z
   .refine((settings) => settings.reviewWindow !== undefined || settings.clientName !== undefined, {
     message: "Nothing to change",
   });
+
+/** How much to extend a link's review window by (D17): 24 hours, 3 days or 7 days. */
+export const shareExtendSchema = z.object({ by: z.enum(EXTENSIONS) });
+
+/** Whether a link's comments are paused (true) or taken (false). */
+export const sharePauseSchema = z.object({ paused: z.boolean() });
 
 /**
  * Who to email a link's invitation to: 1 to `MAX_INVITES_PER_SEND` entries

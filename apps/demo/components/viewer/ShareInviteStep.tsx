@@ -12,6 +12,7 @@ import { InviteChipsField } from "./InviteChipsField";
 import { ShareClientNameField } from "./ShareClientNameField";
 import { ShareOtherWays } from "./ShareOtherWays";
 import { ShareStep } from "./ShareStep";
+import type { SettingsFocus } from "./share-review";
 import { ShareSyncNotice } from "./ShareSyncNotice";
 import type { ShareInvites } from "./use-share-invites";
 
@@ -20,10 +21,13 @@ interface ShareInviteStepProps {
   step: number | null;
   clientName: ComponentProps<typeof ShareClientNameField>;
   invites: ShareInvites;
-  /** Why invitations can't go now (the review window closed), or null. */
-  closed: string | null;
-  /** Takes the owner to the review window, to open the review again. */
-  onOpenSettings: () => void;
+  /**
+   * Why invitations can't go now (comments paused, or the review window
+   * closed), and the setting that changes it; null while they can.
+   */
+  blocked: { message: string; focus: SettingsFocus } | null;
+  /** Takes the owner to that setting (Pause, or Extend), to take comments again. */
+  onOpenSettings: (focus: SettingsFocus) => void;
   /** The invitation as a message, for Messages. */
   message: string;
   url: string;
@@ -31,6 +35,12 @@ interface ShareInviteStepProps {
   status: SyncStatus;
   onRetry: () => void;
 }
+
+/** Where "Go to settings" goes after the server refused a send for the link's closure. */
+const REFUSAL_FOCUS: Partial<Record<string, SettingsFocus>> = {
+  "review-closed": "extend",
+  "comments-paused": "pause",
+};
 
 /** Why Send is off, read with it. */
 function sendBlocker(invites: ShareInvites, closed: string | null): string | null {
@@ -51,7 +61,7 @@ export function ShareInviteStep({
   step,
   clientName,
   invites,
-  closed,
+  blocked,
   onOpenSettings,
   message,
   url,
@@ -62,11 +72,12 @@ export function ShareInviteStep({
   const variants = usePopVariants();
   const blockerId = useId();
   const errorId = useId();
+  const closed = blocked?.message ?? null;
   const blocker = sendBlocker(invites, closed);
   const count = invites.chips.length;
   const invited = share.invitedCount ?? 0;
   const error = closed ?? invites.error;
-  const showSettings = closed !== null || invites.failure === "review-closed";
+  const settings = blocked?.focus ?? (invites.failure ? REFUSAL_FOCUS[invites.failure] : undefined);
   return (
     <ShareStep step={step} title="Who's reviewing?" testId="share-invite-step">
       <ShareClientNameField {...clientName} />
@@ -116,8 +127,8 @@ export function ShareInviteStep({
               <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
               <span>{error}</span>
             </p>
-            {showSettings ? (
-              <Button variant="secondary" size="sm" onClick={onOpenSettings}>
+            {settings ? (
+              <Button variant="secondary" size="sm" onClick={() => onOpenSettings(settings)}>
                 Go to settings
               </Button>
             ) : null}

@@ -10,7 +10,8 @@ import type { InviteDetails } from "../share/invite-copy";
 import type { InviteBrand, SendInvites } from "../share/invite-email";
 import { claimInviteSends } from "../share/invite-limits";
 import type { Queryable } from "../share/migrate";
-import { reviewClosed, reviewDeadline } from "../share/review-window";
+import { closure } from "../share/review-state";
+import { effectiveDeadline } from "../share/review-window";
 import { serverKey } from "../share/server-key";
 import { openSecret } from "./sealed-secrets";
 import { linkSecretContext } from "./share-links";
@@ -50,6 +51,8 @@ interface TargetRow {
   token_sealed: string;
   created_at: string | number;
   review_window_hours: number | null;
+  review_ends_at: string | number | null;
+  comments_paused_at: string | number | null;
   password_set_at: Date | null;
   client_name: string | null;
   project_name: string;
@@ -64,7 +67,7 @@ interface TargetRow {
 async function inviteTarget(db: Queryable, workspaceId: string, projectId: string) {
   const { rows } = await db.query<TargetRow>(
     `SELECT link.share_id, link.token_sealed, share.created_at, share.review_window_hours,
-       share.password_set_at, share.client_name, share.project->>'name' AS project_name,
+       share.review_ends_at, share.comments_paused_at, share.password_set_at, share.client_name, share.project->>'name' AS project_name,
        project.archived_at, workspace.name AS company, workspace.from_email_name,
        workspace.brand_color, logo.key AS logo_key
      FROM project_share_links AS link
@@ -139,7 +142,13 @@ export type InviteOutcome =
   | { ok: true; sent: number; invitedCount: number }
   | {
       ok: false;
-      reason: "not-found" | "link-closed" | "review-closed" | "email-off" | "send-failed";
+      reason:
+        | "not-found"
+        | "link-closed"
+        | "review-closed"
+        | "comments-paused"
+        | "email-off"
+        | "send-failed";
     }
   | { ok: false; reason: "members-only"; addresses: string[] }
   | { ok: false; reason: "rate-limited"; retryAfterSeconds: number };
@@ -154,7 +163,8 @@ export interface InviteDeps {
  * Emails the invitation of a live project's review link to `addresses`
  * (already normalized, valid and deduped). In order: the link must exist
  * (`not-found`), open (`link-closed`: its project archived) and take comments
- * (`review-closed`); on a preview, every address must be a member's
+ * (`closure`: `review-closed` once its window, Extend included, is over, and
+ * `comments-paused` while the team has paused them); on a preview, every address must be a member's
  * (`members-only`, listing the others); then the addresses' HMACs (no
  * `AUTH_SECRET`: it throws, nothing sent), the rate limits (`rate-limited`),
  * the send itself (`send-failed`: Resend refused, logged without addresses),
@@ -172,8 +182,15 @@ export async function sendInvites(
   const target = await inviteTarget(db, workspaceId, projectId);
   if (!target) return { ok: false, reason: "not-found" };
   if (target.archived_at !== null) return { ok: false, reason: "link-closed" };
-  const reviewEndsAt = reviewDeadline(Number(target.created_at), target.review_window_hours);
-  if (reviewClosed(reviewEndsAt, now)) return { ok: false, reason: "review-closed" };
+  const reviewEndsAt = effectiveDeadline(
+    Number(target.created_at),
+    target.review_window_hours,
+    target.review_ends_at === null ? null : Number(target.review_ends_at),
+  );
+  const commentsPaused = target.comments_paused_at !== null;
+  const state = closure({ reviewEndsAt, commentsPaused }, now);
+  if (state === "closed") return { ok: false, reason: "review-closed" };
+  if (state === "comments-paused") return { ok: false, reason: "comments-paused" };
   if (emailOff(env)) return { ok: false, reason: "email-off" };
   if (membersOnly(env)) {
     const outside = await nonMembers(db, workspaceId, addresses);

@@ -110,7 +110,17 @@ describe("replyClosedNote", () => {
     expect(replyClosedNote(closed, resolved)).toBe(REPLY_CLOSED_NOTE.windowClosed);
     expect(REPLY_CLOSED_NOTE).toEqual({
       windowClosed: "The review window has closed, so you can't reply.",
+      commentsPaused: "Comments are paused, so you can't reply.",
       resolved: "The team resolved this, so it's closed for replies.",
     });
+  });
+
+  it("says comments are paused when that's why the review is closed", () => {
+    const paused = { ...closed, closedNote: REPLY_CLOSED_NOTE.commentsPaused };
+    expect(replyClosedNote(paused, active)).toBe("Comments are paused, so you can't reply.");
+    expect(replyClosedNote(paused, resolved)).toBe("Comments are paused, so you can't reply.");
+    expect(replyClosedNote({ ...guest, closedNote: "x" }, resolved)).toBe(
+      REPLY_CLOSED_NOTE.resolved,
+    );
   });
 });

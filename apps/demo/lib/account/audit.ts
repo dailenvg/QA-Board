@@ -1,6 +1,6 @@
 import type { MemberSwitch } from "../auth/permissions";
 import type { Queryable } from "../share/migrate";
-import type { ReviewWindowChoice } from "../share/review-window";
+import type { Extension, ReviewWindowChoice } from "../share/review-window";
 import type { ProjectStage } from "../store/types";
 
 /** What the account settings record in the audit log. */
@@ -52,11 +52,18 @@ export type MemberInviteAction =
 export type ProjectAction = "project.deleted" | "project.clickup_sent" | "project.stage_changed";
 
 /**
- * A member changed a project's review link settings or password, or emailed
- * its invitation: targets the project.
+ * A member changed a project's review link settings or password, emailed its
+ * invitation, extended its review window, or paused or resumed its comments:
+ * targets the project.
  */
 export type ShareAction =
-  "share.settings_changed" | "share.password_set" | "share.password_removed" | "share.invites_sent";
+  | "share.settings_changed"
+  | "share.password_set"
+  | "share.password_removed"
+  | "share.invites_sent"
+  | "share.review_extended"
+  | "share.comments_paused"
+  | "share.comments_resumed";
 
 /**
  * What the Squint admin does to a workspace from the admin panel: the admin
@@ -112,11 +119,13 @@ export interface AuditEntry {
    * which ClickUp channel a project went to, and whether it was assigned to
    * someone (never the message, a ClickUp user or the token); that a
    * membership came from accepting an invite; a member's switches before
-   * and after the owner changed them (their names only); or a project's new
-   * stage (a fixed choice, null for none).
+   * and after the owner changed them (their names only); a project's new
+   * stage (a fixed choice, null for none); or how much a review link was
+   * extended by (a fixed choice).
    */
   meta?:
     | { reviewWindow: ReviewWindowChoice }
+    | { extendBy: Extension }
     | { stage: ProjectStage | null }
     | { source: "invite" }
     | { before: readonly MemberSwitch[]; after: readonly MemberSwitch[] }

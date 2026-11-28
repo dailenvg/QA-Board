@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { staggerGroup, useRevealVariants } from "@/lib/motion";
 import type { ClientBrand } from "@/lib/share/types";
 import { PauseToggle } from "../overview/welcome/PauseToggle";
-import { reviewerStories } from "../overview/welcome/reviewer-stories";
+import { reviewerStories, type ReviewerReviewState } from "../overview/welcome/reviewer-stories";
 import { useStoryPlayback } from "../overview/welcome/use-story-playback";
 import { WelcomeStories } from "../overview/welcome/WelcomeStories";
 import { Button } from "../ui/Button";
@@ -26,6 +26,8 @@ interface ReviewGuideProps {
   client: string | null;
   /** How long the link takes comments, in hours from its creation; null for no limit. */
   reviewWindowHours: number | null;
+  /** Where an Extend moved the window's end, and whether comments are paused. */
+  review: ReviewerReviewState;
 }
 
 /** Who invited the reviewer, beside the company's logo; the generic line on an anonymous link. */
@@ -57,6 +59,7 @@ export function ReviewGuide({
   project,
   client,
   reviewWindowHours,
+  review,
 }: ReviewGuideProps) {
   return (
     <Dialog
@@ -67,7 +70,7 @@ export function ReviewGuide({
       size="lg"
       testId="review-guide"
     >
-      <ReviewGuideBody onClose={onClose} reviewWindowHours={reviewWindowHours} />
+      <ReviewGuideBody onClose={onClose} reviewWindowHours={reviewWindowHours} review={review} />
     </Dialog>
   );
 }
@@ -76,10 +79,15 @@ export function ReviewGuide({
 function ReviewGuideBody({
   onClose,
   reviewWindowHours,
-}: Pick<ReviewGuideProps, "onClose" | "reviewWindowHours">) {
+  review,
+}: Pick<ReviewGuideProps, "onClose" | "reviewWindowHours" | "review">) {
   const reveal = useRevealVariants();
   const playback = useStoryPlayback();
-  const stories = useMemo(() => reviewerStories(reviewWindowHours), [reviewWindowHours]);
+  const { extendedUntil, paused } = review;
+  const stories = useMemo(
+    () => reviewerStories(reviewWindowHours, { extendedUntil, paused }),
+    [reviewWindowHours, extendedUntil, paused],
+  );
   return (
     <motion.div
       variants={stagger}

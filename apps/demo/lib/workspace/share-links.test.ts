@@ -22,8 +22,13 @@ import {
 } from "./share-links";
 
 const HOUR = 60 * 60 * 1000;
-/** A new link's window: 72 hours from its creation at `NOW`. */
-const WINDOW_72 = { reviewWindowHours: 72, reviewEndsAt: NOW + 72 * HOUR };
+/** A new link's window: 72 hours from its creation at `NOW`, neither extended nor paused. */
+const WINDOW_72 = {
+  reviewWindowHours: 72,
+  reviewEndsAt: NOW + 72 * HOUR,
+  extendedUntil: null,
+  commentsPausedAt: null,
+};
 
 async function inviterOf(db: Database, shareId: string): Promise<string | null> {
   const { rows } = await db.query<{ invited_by_user_id: string | null }>(
@@ -259,12 +264,16 @@ describe("share links", () => {
     expect(await changeShareSettings(db, actor, "p1", { reviewWindow: "7d" }, NOW + 5)).toEqual({
       reviewWindowHours: 168,
       reviewEndsAt: NOW + 168 * HOUR,
+      extendedUntil: null,
+      commentsPausedAt: null,
       clientName: null,
     });
     expect((await store.byId(created.shareId))?.reviewWindowHours).toBe(168);
     expect(await changeShareSettings(db, actor, "p1", { reviewWindow: "none" }, NOW + 6)).toEqual({
       reviewWindowHours: null,
       reviewEndsAt: null,
+      extendedUntil: null,
+      commentsPausedAt: null,
       clientName: null,
     });
     const { rows } = await db.query<Record<string, unknown>>(

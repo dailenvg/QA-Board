@@ -9,9 +9,10 @@ import { fitPages, pageByteBudget } from "../page-budget";
 import { findPage, MAX_PAGES } from "./pages";
 import { storedClientName } from "../share/client-name";
 import { inviteResult, type InviteResult, type InvitesSent } from "../share-client/invites";
-import { passwordRefusal } from "../workspace-client/mutations";
+import { extendRefusal, passwordRefusal, pauseRefusal } from "../workspace-client/mutations";
 import { notAllowedMessage, notAllowedPermission } from "../workspace-client/permission-copy";
-import type { SharePasswordState } from "../workspace/types";
+import type { Extension } from "../share/review-window";
+import type { LinkReviewState, SharePasswordState } from "../workspace/types";
 import {
   askContext,
   dispatch,
@@ -601,6 +602,65 @@ export async function setSharePassword(id: string, password: string | null): Pro
   }
   dispatch({ type: "share/password", id, passwordSetAt: result.value.passwordSetAt });
   return { ok: true, value: undefined };
+}
+
+/** Takes a link's window and controls as the server answered an Extend or a Pause. */
+function applyReviewState(id: string, state: LinkReviewState): void {
+  dispatch({
+    type: "share/review",
+    id,
+    hours: state.reviewWindowHours,
+    extendedUntil: state.extendedUntil,
+    commentsPausedAt: state.commentsPausedAt,
+  });
+}
+
+/** An Extend's answer: `noLimit` when another tab set No limit meanwhile, so there's nothing to extend. */
+export type ExtendResult = Result<LinkReviewState> | { ok: false; error: string; noLimit: true };
+
+/**
+ * Extends the project's review link by `by` (from the later of now and its
+ * current end). Only the server's answer reaches the store, never a guess.
+ * Refused for No limit, the workspace is read again before it resolves, so
+ * the window says so.
+ */
+export async function extendReview(id: string, by: Extension): Promise<ExtendResult> {
+  const result = await requestDirect<LinkReviewState>(
+    "POST",
+    `/projects/${encodeURIComponent(id)}/share-link/extend`,
+    { by },
+  );
+  if (!result.ok) {
+    const error = extendRefusal(result.status, result.body, askContext());
+    if (result.status !== 422) return { ok: false, error };
+    // Read first, so the window shows No limit by the time the refusal is said.
+    await refresh();
+    return { ok: false, error, noLimit: true };
+  }
+  applyReviewState(id, result.value);
+  return { ok: true, value: result.value };
+}
+
+/**
+ * Pauses (`paused`) or resumes the project's link's comments. Only the
+ * server's answer reaches the store, never a guess.
+ */
+export async function setCommentsPaused(
+  id: string,
+  paused: boolean,
+): Promise<Result<LinkReviewState>> {
+  const result = await requestDirect<LinkReviewState>(
+    "PUT",
+    `/projects/${encodeURIComponent(id)}/share-link/pause`,
+    { paused },
+  );
+  if (!result.ok) {
+    const error = pauseRefusal(result.status, paused, result.body, askContext());
+    const permission = notAllowedPermission(result.status, result.body);
+    return permission ? { ok: false, error, notAllowed: permission } : { ok: false, error };
+  }
+  applyReviewState(id, result.value);
+  return { ok: true, value: result.value };
 }
 
 /**

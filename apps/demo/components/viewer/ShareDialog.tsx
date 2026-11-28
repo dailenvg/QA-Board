@@ -5,8 +5,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { useSwapVariants } from "@/lib/motion";
 import { clientNameError, storedClientName } from "@/lib/share/client-name";
 import { inviteMessage, type InviteDetails } from "@/lib/share/invite-copy";
-import { reviewClosed, type ReviewWindowChoice } from "@/lib/share/review-window";
-import type { InviteResult } from "@/lib/share-client/invites";
+import { closure } from "@/lib/share/review-state";
+import { INVITE_CLOSED, INVITE_PAUSED, type InviteResult } from "@/lib/share-client/invites";
 import type { SyncStatus } from "@/lib/share-client/owner-sync";
 import type { Result } from "@/lib/store/store";
 import type { ProjectShare } from "@/lib/store/types";
@@ -20,6 +20,7 @@ import { StateArt } from "../ui/line-art/StateArt";
 import { ShareInviteStep } from "./ShareInviteStep";
 import { ShareLinkSkeleton } from "./ShareLinkSkeleton";
 import { ShareReadOnlyStep } from "./ShareReadOnlyStep";
+import type { SettingsFocus, ShareReview } from "./share-review";
 import { ShareSettingsStep } from "./ShareSettingsStep";
 import { panelId, SHARE_TABS, ShareTabs, tabId, type ShareTab } from "./ShareTabs";
 import { useShareInvites } from "./use-share-invites";
@@ -36,13 +37,8 @@ interface ShareDialogProps {
   creating: boolean;
   revoking: boolean;
   error: string | null;
-  /** The link's review window. */
-  reviewWindow: ReviewWindowChoice;
-  /** A change of the link's window is on its way to the server. */
-  savingWindow: boolean;
-  /** Why the last change of the window didn't save; null when it did. */
-  windowError: string | null;
-  onReviewWindowChange: (choice: ReviewWindowChoice) => void;
+  /** The link's review window, Extend and Pause, as its Settings step shows them. */
+  review: ShareReview;
   /** Sets the link's password, or with null removes it; resolves with the server's answer. */
   onPasswordChange: (password: string | null) => Promise<Result>;
   /** The project's name, as the invitation names it. */
@@ -79,8 +75,6 @@ interface ShareDialogProps {
 const TITLE = "Share with clients";
 const DESCRIPTION =
   "Clients can view and add comments, and edit their own until they're resolved. Only your team can resolve or delete them.";
-const CLOSED =
-  "The review window has closed, so clients can't comment and invites can't go out. Choose a longer window or No limit in Settings to reopen it.";
 const GONE =
   "This project's share link no longer works. It was revoked, or the server no longer has it. Create a new link to share again.";
 /** Without the review-links switch: there's nothing to create, so each line says who can. */
@@ -88,6 +82,7 @@ const readOnly = (owner: string) => ({
   noLink: `This project has no share link yet. Ask ${owner} to create one.`,
   gone: `This project's share link no longer works. It was revoked, or the server no longer has it. Ask ${owner} to create a new one.`,
   closed: `The review window has closed, so clients can't comment. Ask ${owner} to reopen it.`,
+  paused: `Comments are paused, so clients can't comment. Ask ${owner} to resume them.`,
 });
 const REFUSED = "You can no longer create or change share links.";
 const NAME_SAVE_FAILED = "The client name didn't save. Check your connection and try again.";
@@ -119,10 +114,7 @@ export function ShareDialog({
   creating,
   revoking,
   error,
-  reviewWindow,
-  savingWindow,
-  windowError,
-  onReviewWindowChange,
+  review,
   onPasswordChange,
   projectName,
   company,
@@ -164,12 +156,11 @@ export function ShareDialog({
     setTab({ value, direction: to >= from ? 1 : -1 });
   };
   /**
-   * "Go to settings" asks for the review window's focus (`windowFocus` goes up); the Settings
-   * step takes it once it's on screen and says so (`windowFocused` catches up). On a phone that's
-   * after the Invite tab has faded out, whenever that is.
+   * "Go to settings" asks for a setting's focus (`settingsFocus`); the Settings step takes it once
+   * it's on screen and says so (it's cleared). On a phone that's after the Invite tab has faded
+   * out, whenever that is.
    */
-  const [windowFocus, setWindowFocus] = useState(0);
-  const [windowFocused, setWindowFocused] = useState(0);
+  const [settingsFocus, setSettingsFocus] = useState<SettingsFocus | null>(null);
 
   // The client's name as typed, for this link; null shows the saved one.
   const shareId = share?.id ?? null;
@@ -258,12 +249,19 @@ export function ShareDialog({
     if (open && refused) doneButton.current?.focus();
   }, [open, refused]);
 
-  const openSettings = () => {
+  const openSettings = (target: SettingsFocus) => {
     if (phone) chooseTab("settings");
-    setWindowFocus((count) => count + 1);
+    setSettingsFocus(target);
   };
 
-  const closed = share ? reviewClosed(share.reviewEndsAt, now) : false;
+  // Paused wins over a closed window: resuming comes first, and Extend never resumes. `now` is 0
+  // before the browser has a clock: never closed then.
+  const notTaking = share
+    ? closure(
+        { reviewEndsAt: share.reviewEndsAt, commentsPaused: share.commentsPausedAt !== undefined },
+        now,
+      )
+    : "open";
   const details: InviteDetails | null =
     share && url
       ? {
@@ -296,7 +294,13 @@ export function ShareDialog({
           error: nameState.error,
         }}
         invites={invites}
-        closed={closed ? CLOSED : null}
+        blocked={
+          notTaking === "comments-paused"
+            ? { message: INVITE_PAUSED, focus: "pause" }
+            : notTaking === "closed"
+              ? { message: INVITE_CLOSED, focus: "extend" }
+              : null
+        }
         onOpenSettings={openSettings}
         message={inviteMessage(details)}
         url={url}
@@ -311,14 +315,11 @@ export function ShareDialog({
       <ShareSettingsStep
         step={step}
         share={share}
-        reviewWindow={reviewWindow}
-        savingWindow={savingWindow}
-        windowError={windowError}
-        onReviewWindowChange={onReviewWindowChange}
+        review={review}
         onPasswordChange={onPasswordChange}
         revoking={revoking}
-        focusWindow={windowFocus > windowFocused}
-        onWindowFocused={() => setWindowFocused(windowFocus)}
+        focus={settingsFocus}
+        onFocused={() => setSettingsFocus(null)}
       />
     ) : null;
 
@@ -327,7 +328,9 @@ export function ShareDialog({
       <ShareReadOnlyStep
         message={inviteMessage(details)}
         url={url}
-        closed={closed ? ask.closed : null}
+        closed={
+          notTaking === "comments-paused" ? ask.paused : notTaking === "closed" ? ask.closed : null
+        }
         owner={ownerLabel(ownerName)}
         share={share}
         status={status}

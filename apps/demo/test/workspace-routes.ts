@@ -25,6 +25,8 @@ import * as shareInvites from "@/app/api/w/[workspaceId]/projects/[projectId]/sh
 import * as shareLink from "@/app/api/w/[workspaceId]/projects/[projectId]/share-link/route";
 import * as sharePassword from "@/app/api/w/[workspaceId]/projects/[projectId]/share-link/password/route";
 import * as shareSettings from "@/app/api/w/[workspaceId]/projects/[projectId]/share-link/settings/route";
+import * as shareExtend from "@/app/api/w/[workspaceId]/projects/[projectId]/share-link/extend/route";
+import * as sharePause from "@/app/api/w/[workspaceId]/projects/[projectId]/share-link/pause/route";
 import * as snapshot from "@/app/api/w/[workspaceId]/projects/[projectId]/snapshots/[snapshotId]/route";
 import * as snapshots from "@/app/api/w/[workspaceId]/projects/[projectId]/snapshots/route";
 import * as projects from "@/app/api/w/[workspaceId]/projects/route";
@@ -60,6 +62,8 @@ const ROUTES: Array<[string, Partial<Record<string, unknown>>]> = [
   ["/projects/:projectId/share-link", shareLink],
   ["/projects/:projectId/share-link/settings", shareSettings],
   ["/projects/:projectId/share-link/password", sharePassword],
+  ["/projects/:projectId/share-link/extend", shareExtend],
+  ["/projects/:projectId/share-link/pause", sharePause],
   ["/projects/:projectId/share-link/invites", shareInvites],
   ["/projects/:projectId/clickup", clickUpSend],
   ["/projects/:projectId/blobs/:key", blob],

@@ -11,7 +11,8 @@ import { createSecret, createShareId, hashSecret, isSecretShape, secretMatches }
 import { digest } from "./digest";
 import { pageBlobKey } from "./keys";
 import { isExpired, rescheduledExpiry, shareExpiresAt } from "./retention";
-import { DEFAULT_REVIEW_WINDOW_HOURS, reviewClosed, reviewDeadline } from "./review-window";
+import { closure, CLOSURE_ERRORS, type Closure } from "./review-state";
+import { DEFAULT_REVIEW_WINDOW_HOURS, effectiveDeadline } from "./review-window";
 import type {
   CapturedSnapshot,
   ClientComment,
@@ -532,9 +533,20 @@ export async function readBlob(
   return bytes ? { bytes, contentType: stored.contentType } : null;
 }
 
-/** When the share's review window closes (epoch ms); null when it has no limit. */
+/** When the share's review window closes (epoch ms), Extend included; null when it has no limit. */
 function shareReviewEndsAt(share: ShareRecord): number | null {
-  return reviewDeadline(share.createdAt, share.reviewWindowHours);
+  return effectiveDeadline(share.createdAt, share.reviewWindowHours, share.extendedUntil ?? null);
+}
+
+/** Whether the share takes client comments at `now`, and if not, why (`closure`). */
+export function shareClosure(share: ShareRecord, now: number): Closure {
+  return closure(
+    {
+      reviewEndsAt: shareReviewEndsAt(share),
+      commentsPaused: share.commentsPausedAt !== undefined,
+    },
+    now,
+  );
 }
 
 /** Pinned on a snapshot or a page, where a screenshot is taken: not an older website's live page. */
@@ -605,14 +617,42 @@ export async function clientView(
     replies: replies.map((row) => guestReply(row, teamReplies, token)),
     reviewEndsAt: shareReviewEndsAt(share),
     reviewWindowHours: share.reviewWindowHours,
+    reviewExtended: share.extendedUntil !== undefined,
+    commentsPaused: share.commentsPausedAt !== undefined,
     expiresAt: share.expiresAt,
   };
 }
 
 // ── Client writes ──────────────────────────────────────────────────────────
 
-/** 403 once the share's review window is over: clients can still read, but not add. */
-const REVIEW_CLOSED: Failure = fail(403, "review-closed");
+/**
+ * 403 while the share doesn't take client comments at `now`: `review-closed`
+ * once its window is over, `comments-paused` while the team has paused them.
+ * Clients can still read. Null while it takes them.
+ */
+function closedTo(share: ShareRecord, now: number): Failure | null {
+  const state = shareClosure(share, now);
+  return state === "open" ? null : fail(403, CLOSURE_ERRORS[state]);
+}
+
+/**
+ * Runs a client's write only while the share takes comments, checked under a
+ * share lock on its row (`withReviewLock`) with the store bound to it: a
+ * Pause or Extend committed first is what it checks, and one that comes after
+ * waits until the write is in. So once a Pause answers, nothing it didn't see
+ * gets through. Only the row writes run under it, never an upload or a capture.
+ */
+async function whileOpen<T>(
+  store: ShareStore,
+  share: ShareRecord,
+  now: number,
+  write: (locked: ShareStore) => Promise<T>,
+): Promise<Outcome<T>> {
+  return store.withReviewLock(share.id, async (current, locked) => {
+    const refused = closedTo(current ?? share, now);
+    return refused ?? ok(await write(locked));
+  });
+}
 
 /**
  * A pending claim older than this was orphaned (its request died) and may be
@@ -644,14 +684,21 @@ async function claimCommentId(
 ): Promise<Outcome<undefined>> {
   const { store } = services;
   const insert = () =>
-    store.insertComment(share.id, comment, "client", claim, editKeyHash, clientInfo);
-  if (await insert()) return ok(undefined);
+    whileOpen(store, share, now, (locked) =>
+      locked.insertComment(share.id, comment, "client", claim, editKeyHash, clientInfo),
+    );
+  const first = await insert();
+  if (!first.ok) return first;
+  if (first.value) return ok(undefined);
   const since = await store.pendingSince(share.id, comment.id);
   if (since === null) return fail(409, "exists");
   const cutoff = now - PENDING_STALE_MS;
   if (since >= cutoff) return fail(409, "pending");
   const reclaimed = await store.deleteStalePending(share.id, cutoff, comment.id);
-  if (reclaimed.length === 0 || !(await insert())) return fail(409, "pending");
+  if (reclaimed.length === 0) return fail(409, "pending");
+  const again = await insert();
+  if (!again.ok) return again;
+  if (!again.value) return fail(409, "pending");
   // The orphaned claim's crop (its own key) is unreferenced now.
   await dropUnreferenced(services, share);
   return ok(undefined);
@@ -708,7 +755,8 @@ export async function addClientComment(
   now: number,
 ): Promise<Outcome<PostedComment>> {
   const { store } = services;
-  if (reviewClosed(shareReviewEndsAt(share), now)) return REVIEW_CLOSED;
+  const closed = closedTo(share, now);
+  if (closed) return closed;
   if (Boolean(crop) !== Boolean(input.crop)) return fail(400, "crop-mismatch");
   const misplaced = checkPage(share.project, input);
   if (misplaced) return misplaced;
@@ -769,7 +817,15 @@ export async function addClientComment(
     await undo();
     return stored;
   }
-  if (!(await store.confirmComment(share.id, comment.id, nonce))) {
+  // Paused or closed while the crop uploaded: the comment never shows, and the client keeps it.
+  const confirmed = await whileOpen(store, share, now, (locked) =>
+    locked.confirmComment(share.id, comment.id, nonce),
+  );
+  if (!confirmed.ok) {
+    await undo();
+    return confirmed;
+  }
+  if (!confirmed.value) {
     // The claim was reclaimed or expired while uploading: never report success for it.
     // The client keeps its draft; its retry is confirmed elsewhere (409 exists) or claims anew.
     await discardBlob(services, share, cropKey);
@@ -781,9 +837,10 @@ export async function addClientComment(
 /**
  * A client changes the words of a comment they posted (4.12), with the edit
  * key its post gave back (`editKey`). Refused once the review window is over
- * (403 review-closed); 404 for an unknown comment, someone else's and any
- * wrong or missing key alike, so nothing about the comment shows; 409 locked
- * once the team has resolved it. The pin, crop and snapshot never change.
+ * (403 review-closed) or while comments are paused (403 comments-paused);
+ * 404 for an unknown comment, someone else's and any wrong or missing key
+ * alike, so nothing about the comment shows; 409 locked once the team has
+ * resolved it. The pin, crop and snapshot never change.
  */
 export async function editClientComment(
   { store }: ShareServices,
@@ -793,9 +850,14 @@ export async function editClientComment(
   body: string,
   now: number,
 ): Promise<Outcome<SharedComment>> {
-  if (reviewClosed(shareReviewEndsAt(share), now)) return REVIEW_CLOSED;
+  const closed = closedTo(share, now);
+  if (closed) return closed;
   if (!editKey || !isSecretShape(editKey)) return fail(404, "not-found");
-  const edited = await store.editClientComment(share.id, commentId, hashSecret(editKey), body, now);
+  const written = await whileOpen(store, share, now, (locked) =>
+    locked.editClientComment(share.id, commentId, hashSecret(editKey), body, now),
+  );
+  if (!written.ok) return written;
+  const edited = written.value;
   if (edited === "missing") return fail(404, "not-found");
   if (edited === "locked") return fail(409, "locked");
   return ok(edited);
@@ -815,8 +877,9 @@ const REPLY_REFUSALS: Record<Exclude<ClientReplyOutcome, "added">, Failure> = {
  * locked otherwise, and 404 for an unknown comment or one still being
  * posted), while the link holds fewer than 5000 replies and the comment
  * fewer than 200, the team's included (D22; 413 share-full). Refused once
- * the review window is over (D3). An id that's taken is 409 exists: an
- * earlier try got through. The reply never reopens its comment (D5).
+ * the review window is over (D3) and while comments are paused (403
+ * comments-paused). An id that's taken is 409 exists: an earlier try got
+ * through. The reply never reopens its comment (D5).
  */
 export async function addClientReply(
   { store }: ShareServices,
@@ -824,19 +887,25 @@ export async function addClientReply(
   input: ClientReplyInput,
   now: number,
 ): Promise<Outcome<SharedReply>> {
-  if (reviewClosed(shareReviewEndsAt(share), now)) return REVIEW_CLOSED;
+  const closed = closedTo(share, now);
+  if (closed) return closed;
   const { clientInfo, ...fields } = input;
   const reply: SharedReply = { ...fields, createdAt: now };
   const caps = { link: SHARE_LIMITS.replies, comment: SHARE_LIMITS.repliesPerComment };
-  const added = await store.addClientReply(share.id, reply, caps, clientInfo);
-  return added === "added" ? ok(reply) : REPLY_REFUSALS[added];
+  const added = await whileOpen(store, share, now, (locked) =>
+    locked.addClientReply(share.id, reply, caps, clientInfo),
+  );
+  if (!added.ok) return added;
+  return added.value === "added" ? ok(reply) : REPLY_REFUSALS[added.value];
 }
 
 /**
  * Captures the shared project's own address (never one the client sends) and
  * adds it as a snapshot every viewer of the share can comment on. Refused once
- * the review window is over. A partial capture is stored like any other; only
- * the answer says it's partial.
+ * the review window is over and while comments are paused. A pause during the
+ * capture refuses it too; a window that ends meanwhile doesn't, since the
+ * check keeps the request's start time. A partial capture is stored like any
+ * other; only the answer says it's partial.
  */
 export async function captureForClient(
   services: ShareServices,
@@ -845,7 +914,8 @@ export async function captureForClient(
   capture: (url: URL, width: number) => Promise<CapturedImage>,
   now: number,
 ): Promise<Outcome<CapturedSnapshot>> {
-  if (reviewClosed(shareReviewEndsAt(share), now)) return REVIEW_CLOSED;
+  const closed = closedTo(share, now);
+  if (closed) return closed;
   const { source } = share.project;
   if (source.kind !== "url") return fail(422, "not-a-website");
   if ((await services.store.snapshots(share.id)).length >= SHARE_LIMITS.snapshots) {
@@ -878,7 +948,14 @@ export async function captureForClient(
     await undo();
     return stored;
   }
-  if (!(await store.confirmSnapshot(share.id, snapshot.id))) {
+  const confirmed = await whileOpen(store, share, now, (locked) =>
+    locked.confirmSnapshot(share.id, snapshot.id),
+  );
+  if (!confirmed.ok) {
+    await undo();
+    return confirmed;
+  }
+  if (!confirmed.value) {
     // Expired while storing (it outlived its route): never report a snapshot that isn't there.
     await undo();
     throw new Error("The snapshot expired before its image was stored.");

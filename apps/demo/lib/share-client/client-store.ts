@@ -28,6 +28,12 @@ export interface ClientState {
    */
   reviewClosed: boolean;
   /**
+   * The server refused an addition because comments are paused, until the
+   * next view from the server, which then says whether they still are (no
+   * clock to disagree with, unlike `reviewClosed`).
+   */
+  commentsPaused: boolean;
+  /**
    * The link asked for its password again while open (it was changed, or the
    * guest pass ran out): the review gives way to the password screen.
    */
@@ -45,7 +51,11 @@ export interface ClientStore {
   getSnapshot: () => ClientState;
   /** The state the server rendered with (the link's remembered name included), for hydration. */
   getServerSnapshot: () => ClientState;
-  /** The server's latest view; a new review deadline (the owner changed the window) reopens it. */
+  /**
+   * The server's latest view: it says whether comments are paused. A change
+   * to whether the link takes comments (a new deadline, a pause or resume)
+   * also clears a closed window's refusal, so the view decides again.
+   */
   setView: (view: ClientView) => void;
   /**
    * A comment the server accepted (ignored if a refresh already brought it),
@@ -67,6 +77,7 @@ export interface ClientStore {
   /** The link stopped working; `paused` when the server said so (404 `paused`). */
   markGone: (paused?: boolean) => void;
   markReviewClosed: () => void;
+  markCommentsPaused: () => void;
   markLocked: () => void;
 }
 
@@ -91,6 +102,7 @@ export function createClientStore(
     gone: false,
     paused: false,
     reviewClosed: false,
+    commentsPaused: false,
     locked: false,
     ownComments: new Set(),
   };
@@ -109,7 +121,12 @@ export function createClientStore(
     getSnapshot: () => state,
     getServerSnapshot: () => rendered,
     setView: (view) =>
-      set(view.reviewEndsAt === state.view.reviewEndsAt ? { view } : { view, reviewClosed: false }),
+      set(
+        view.reviewEndsAt === state.view.reviewEndsAt &&
+          view.commentsPaused === state.view.commentsPaused
+          ? { view, commentsPaused: false }
+          : { view, reviewClosed: false, commentsPaused: false },
+      ),
     addComment(comment, editKey) {
       if (editKey) editKeys.save(comment.id, editKey);
       // Only once the key is really kept: with storage blocked, Edit would show and then
@@ -150,6 +167,7 @@ export function createClientStore(
     },
     markGone: (paused = false) => set({ gone: true, paused }),
     markReviewClosed: () => set({ reviewClosed: true }),
+    markCommentsPaused: () => set({ commentsPaused: true }),
     markLocked: () => set({ locked: true }),
   };
 }

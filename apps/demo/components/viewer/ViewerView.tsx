@@ -106,6 +106,11 @@ interface ViewerViewProps {
   modeScope: string;
   /** Why new comments are off, such as a shared link's closed review window. Reading still works. */
   commentLocked?: string;
+  /**
+   * While `commentLocked`, what a guest reads where a reply box would be, when the window's
+   * closing isn't why (comments paused).
+   */
+  replyLocked?: string;
   /** When this project is deleted (epoch ms); a notice shows under the top bar for its last 5 days. */
   expiresAt?: number;
   /** Draws the top bar's rule in `guest-accent`: a shared link's company color. */
@@ -157,6 +162,7 @@ export function ViewerView({
   draftStorage,
   modeScope,
   commentLocked,
+  replyLocked,
   expiresAt,
   accentRule,
   notice,
@@ -245,8 +251,13 @@ export function ViewerView({
   const numbers = useMemo(() => pinNumbers(comments), [comments]);
   const order = useMemo(() => pinOrder(comments), [comments]);
   const numberOf = (id: string) => numbers.get(id)?.label ?? "";
-  // A guest replies only while the review window is open (D3): `locked` is its closing.
-  const viewer = { team: owner, moderator, reviewOpen: !locked };
+  // A guest replies only while the review takes comments (D3): `locked` is its closing or pause.
+  const viewer = {
+    team: owner,
+    moderator,
+    reviewOpen: !locked,
+    ...(locked && replyLocked ? { closedNote: replyLocked } : {}),
+  };
   const linked = project.share !== undefined;
   const teamOnlyChange = useTeamOnlyChange({
     backend,

@@ -43,6 +43,8 @@ describe("client store", () => {
       clientName: null,
       reviewEndsAt: VIEW.reviewEndsAt,
       reviewWindowHours: VIEW.reviewWindowHours,
+      reviewExtended: false,
+      commentsPaused: false,
       expiresAt: VIEW.expiresAt,
     };
     const { data, project } = toViewerData(
@@ -121,6 +123,27 @@ describe("the review window", () => {
     expect(store.getSnapshot().reviewClosed).toBe(true);
     // The owner chose a longer window, or no limit: the server's new deadline reopens it.
     store.setView({ ...VIEW, reviewEndsAt: null, reviewWindowHours: null });
+    expect(store.getSnapshot().reviewClosed).toBe(false);
+  });
+
+  it("lets the next view say whether comments are paused, and a pause or resume reopens a closed refusal", () => {
+    const store = createClientStore(VIEW, anonymous());
+    store.markCommentsPaused();
+    expect(store.getSnapshot().commentsPaused).toBe(true);
+    // Resumed before this tab ever saw the pause: the view says comments are taken.
+    store.setView({ ...VIEW, comments: [] });
+    expect(store.getSnapshot().commentsPaused).toBe(false);
+
+    store.markReviewClosed();
+    store.setView({ ...VIEW, comments: [] });
+    expect(store.getSnapshot().reviewClosed).toBe(true);
+    // Paused, deadline unchanged: the view decides again.
+    store.setView({ ...VIEW, commentsPaused: true });
+    expect(store.getSnapshot()).toMatchObject({ reviewClosed: false, commentsPaused: false });
+    expect(store.getSnapshot().view.commentsPaused).toBe(true);
+    store.markReviewClosed();
+    // Resumed, deadline unchanged: the tab takes comments again without a reload (A13).
+    store.setView({ ...VIEW, commentsPaused: false });
     expect(store.getSnapshot().reviewClosed).toBe(false);
   });
 });

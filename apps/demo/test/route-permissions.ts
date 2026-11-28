@@ -83,6 +83,8 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
     DELETE: may("links.manage"),
   },
   "/api/w/:workspaceId/projects/:projectId/share-link/invites": { POST: may("links.manage") },
+  "/api/w/:workspaceId/projects/:projectId/share-link/extend": { POST: may("links.manage") },
+  "/api/w/:workspaceId/projects/:projectId/share-link/pause": { PUT: may("links.manage") },
   // The member's own ClickUp connection (040).
   "/api/w/:workspaceId/projects/:projectId/clickup": { POST: WRITE },
   "/api/w/:workspaceId/clickup/channels": { GET: READ },

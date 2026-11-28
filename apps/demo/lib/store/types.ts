@@ -70,8 +70,18 @@ export interface ProjectShare {
   lastSyncedAt?: number;
   /** How long clients can comment, in hours from `createdAt`: 24, 72 or 168; null for no limit. */
   reviewWindowHours: number | null;
-  /** When clients can no longer comment (epoch ms), as the server counts it; null: never. */
+  /**
+   * When clients can no longer comment (epoch ms), as the server counts it,
+   * an Extend included; null: never.
+   */
   reviewEndsAt: number | null;
+  /**
+   * When an Extend says the window ends (epoch ms); missing while it counts
+   * from `createdAt`. Choosing a window again clears it.
+   */
+  extendedUntil?: number;
+  /** Since when the team has paused the link's comments (epoch ms); missing while it takes them. */
+  commentsPausedAt?: number;
   /**
    * When the link's current password was set (epoch ms), while it asks guests
    * for one. The password itself never reaches the browser.

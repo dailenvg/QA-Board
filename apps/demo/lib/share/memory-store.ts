@@ -308,6 +308,11 @@ export function createMemoryStore(): ShareStore {
     withShareLock(_id, run) {
       return run(this);
     },
+    // Records here are never paused or extended (no workspaces), and change only through `create`
+    // and `setProject`: nothing newer than the caller's copy. The store it's called on runs it.
+    withReviewLock(_id, run) {
+      return run(null, this);
+    },
     // No workspaces in memory, so no project keeps anything to its team.
     teamOnlyIds: () => done({ comments: new Set<string>(), replies: new Set<string>() }),
     blobSizes: (id) =>

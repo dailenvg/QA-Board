@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useRef, useState } from "react";
 import type { ClientBrand } from "@/lib/share/types";
+import type { ReviewerReviewState } from "../overview/welcome/reviewer-stories";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { ReviewGuide } from "./ReviewGuide";
@@ -27,7 +28,10 @@ function markSeen(): void {
 }
 
 interface ReviewGuideTriggerProps {
-  /** The review window had closed on arrival: the guide's steps no longer apply, so it waits. */
+  /**
+   * The review didn't take comments on arrival (its window closed, or comments
+   * paused): the guide's steps don't apply now, so it waits.
+   */
   reviewClosed: boolean;
   token: string;
   brand: ClientBrand;
@@ -37,13 +41,15 @@ interface ReviewGuideTriggerProps {
   client: string | null;
   /** The link's review window in hours, for the guide's last step; null for no limit. */
   reviewWindowHours: number | null;
+  /** Where an Extend moved the window's end, and whether comments are paused, for that step. */
+  review: ReviewerReviewState;
 }
 
 /**
  * The shared review's "How it works" button and guide. The guide opens by
  * itself on a client's first visit in this browser (unless the review window
- * has closed, which doesn't count as that visit), and from the button any
- * time. Render it on the client only: it reads localStorage on mount.
+ * has closed or comments are paused, which doesn't count as that visit), and
+ * from the button any time. Render it on the client only: it reads localStorage on mount.
  */
 export function ReviewGuideTrigger({
   reviewClosed,
@@ -52,6 +58,7 @@ export function ReviewGuideTrigger({
   project,
   client,
   reviewWindowHours,
+  review,
 }: ReviewGuideTriggerProps) {
   const [firstVisit] = useState(() => !reviewClosed && !seenBefore());
   const [open, setOpen] = useState(firstVisit);
@@ -87,6 +94,7 @@ export function ReviewGuideTrigger({
         project={project}
         client={client}
         reviewWindowHours={reviewWindowHours}
+        review={review}
       />
     </>
   );

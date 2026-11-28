@@ -149,6 +149,8 @@ function attempts(): Array<[string, string, unknown?]> {
     ["PUT", "/projects/deck/share-link", share],
     ["PATCH", "/projects/deck/share-link", { cursor: 99, lastSyncedAt: NOW }],
     ["PATCH", "/projects/deck/share-link/settings", { reviewWindow: "none" }],
+    ["POST", "/projects/deck/share-link/extend", { by: "7d" }],
+    ["PUT", "/projects/deck/share-link/pause", { paused: true }],
     ["DELETE", "/projects/deck/share-link"],
     ["GET", "/projects/deck/blobs/page:page-1"],
     ["DELETE", "/projects/deck/blobs/page:page-1"],
