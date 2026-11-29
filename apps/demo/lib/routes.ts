@@ -28,10 +28,24 @@ export const ACCOUNT_PROFILE_HREF = "/account/profile";
 export const ACCOUNT_WORKSPACE_HREF = "/account/workspace";
 export const ACCOUNT_MEMBERS_HREF = "/account/members";
 export const ACCOUNT_STORAGE_HREF = "/account/storage";
-/** Account → Notifications: client activity emails (4b-3; the page ships with its settings). */
+/** Account → Notifications: the signed-in member's client activity emails. */
 export const ACCOUNT_NOTIFICATIONS_HREF = "/account/notifications";
 /** The profile's ClickUp card, where a member connects their own ClickUp. */
 export const ACCOUNT_CLICKUP_HREF = `${ACCOUNT_PROFILE_HREF}#clickup`;
+
+/** The public page an email's Unsubscribe link opens: one button, so a mail scanner changes nothing. */
+export const UNSUBSCRIBE_PAGE = "/notifications/unsubscribe";
+
+/** Where an email's `List-Unsubscribe` header points: the one-click POST, or a GET to the page. */
+export const UNSUBSCRIBE_API = "/api/notify/unsubscribe";
+
+export function unsubscribePageHref(token: string): string {
+  return `${UNSUBSCRIBE_PAGE}?t=${encodeURIComponent(token)}`;
+}
+
+export function unsubscribeApiHref(token: string): string {
+  return `${UNSUBSCRIBE_API}?t=${encodeURIComponent(token)}`;
+}
 
 /** The signed-in user's avatar, at a version (`?v=`) that changes with each new one. */
 export function avatarSrc(version: string): string {

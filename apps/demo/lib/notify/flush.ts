@@ -3,10 +3,12 @@ import { describeError } from "../auth/http";
 import type { Database } from "../db/database";
 import type { OutgoingEmail } from "../email/resend";
 import type { Queryable } from "../share/migrate";
+import { lockMembersShared } from "../workspace/members/locks";
 import { emailsToday, NEXT_UTC_MIDNIGHT } from "./daily-cap";
-import { renderNotifyEmail, type NotifyEmail } from "./email";
+import type { NotifyMessage } from "./email";
 import { loadMessage, type OutboxItem } from "./load-message";
 import type { NotifyDeps } from "./notify-deps";
+import { recipientEmail } from "./recipient-email";
 import { recipientsFor, type Recipient } from "./settings";
 
 /**
@@ -23,7 +25,10 @@ export const THROTTLE = "5 minutes";
 /** Resend's batch maximum: more recipients are split over several sends. */
 export const MAX_EMAILS_PER_SEND = 100;
 
-/** An email as a send freezes it: its recipient's account rides along, never sent. */
+/**
+ * An email as a send freezes it, rendered for its one recipient
+ * (`recipientEmail`): their account rides along, never sent.
+ */
 export interface FrozenEmail extends OutgoingEmail {
   userId: string;
 }
@@ -62,7 +67,7 @@ function chunks<T>(list: readonly T[], size: number): T[][] {
 interface Batch {
   workspaceId: string;
   projectId: string;
-  email: NotifyEmail;
+  message: NotifyMessage;
   from: string | null;
 }
 
@@ -75,8 +80,9 @@ export function sendSize(cap: number): number {
 }
 
 /**
- * Inserts one frozen send per `sendSize(cap)` recipients, each with its own
- * id (its idempotency key): `pending`, or `held` until the next 00:00 UTC
+ * Inserts one frozen send per `sendSize(cap)` recipients, each email
+ * rendered for its recipient, each send with its own id (its idempotency
+ * key): `pending`, or `held` until the next 00:00 UTC
  * when today's count (sent or leased, `emailsToday`) plus it would pass the
  * cap (logged). Pending sends aren't counted yet: delivery checks the cap
  * again as each one is leased. Answers their ids.
@@ -85,18 +91,16 @@ async function freezeSends(
   tx: Queryable,
   batch: Batch,
   recipients: readonly Recipient[],
-  cap: number,
+  deps: Pick<NotifyDeps, "cap" | "env">,
 ): Promise<string[]> {
+  const { cap } = deps;
   const used = await emailsToday(tx);
   const ids: string[] = [];
   for (const group of chunks(recipients, sendSize(cap))) {
     const id = randomUUID();
-    const emails: FrozenEmail[] = group.map(({ userId, email }) => ({
-      userId,
-      to: email,
-      ...batch.email,
-      ...(batch.from ? { from: batch.from } : {}),
-    }));
+    const emails = group.map((recipient) =>
+      recipientEmail(batch.message, batch, recipient, deps.env),
+    );
     const held = used + emails.length > cap;
     if (held) console.warn("squint notify: send held until 00:00 UTC (daily cap)");
     await tx.query(
@@ -121,7 +125,7 @@ async function freezeSends(
 /** Marks the rows taken (with the first send, if any) and restarts the project's throttle. */
 async function claim(
   tx: Queryable,
-  batch: Omit<Batch, "email" | "from">,
+  batch: Omit<Batch, "message" | "from">,
   rows: PendingRow[],
   sendId: string | null,
 ) {
@@ -140,9 +144,10 @@ async function claim(
 /**
  * Claims the project's waiting outbox rows, in one transaction under the
  * project's advisory lock, so concurrent flushes take turns and the second
- * finds them gone or throttled. Within `THROTTLE` of the last claim it
- * leaves them (unless one is a sign-off). Otherwise it renders one email
- * for the owner and the members set to As they come, freezes it into sends,
+ * finds them gone or throttled; then the workspace's members lock, shared,
+ * from reading the recipients to freezing their sends. Within `THROTTLE` of the last claim it
+ * leaves them (unless one is a sign-off). Otherwise it renders the email
+ * for each of the owner and the members set to As they come, freezes them into sends,
  * and marks the rows and the throttle even when nothing was sent (no
  * recipients, or every item deleted since). Answers the new sends' ids.
  */
@@ -160,6 +165,9 @@ export function flushProject(
     if (rows.length === 0) return [];
     const signOff = rows.some((row) => row.kind === "sign-off");
     if (!signOff && (await throttled(tx, workspaceId, projectId))) return [];
+    // Recipients hold still until the sends are frozen: an Off, an unsubscribe or a removal
+    // (`lockMembers`) either commits before this reads them or waits and then prunes these sends.
+    await lockMembersShared(tx, workspaceId);
     const recipients = await recipientsFor(tx, workspaceId, "immediate");
     const loaded = recipients.length
       ? await loadMessage(tx, workspaceId, projectId, rows, deps)
@@ -168,9 +176,9 @@ export function flushProject(
     const sends = loaded
       ? await freezeSends(
           tx,
-          { ...project, email: renderNotifyEmail(loaded.message), from: loaded.from },
+          { ...project, message: loaded.message, from: loaded.from },
           recipients,
-          deps.cap,
+          deps,
         )
       : [];
     await claim(tx, project, rows, sends[0] ?? null);

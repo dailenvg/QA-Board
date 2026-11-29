@@ -6,3 +6,5 @@ coverage
 pnpm-lock.yaml
 .changeset/*.md
 squint-mascot
+# Rendered emails, compared byte for byte by toMatchFileSnapshot.
+apps/demo/lib/notify/__snapshots__

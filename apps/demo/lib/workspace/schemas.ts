@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { clientInfoSchema } from "../client-info/schema";
+import { SETTABLE_CHOICES } from "../notify/choices";
 import { CLIENT_NAME_MAX, storedClientName } from "../share/client-name";
 import { MAX_INVITES_PER_SEND } from "../share/invite-addresses";
 import { SHARE_LIMITS } from "../share/limits";
@@ -315,6 +316,9 @@ export const uploadRequestSchema = z.object({
 export const blobCommitSchema = z.object({ projectId: idSchema, key: blobKeySchema });
 
 export const authorSchema = z.object({ name: text(LIMITS.author) });
+
+/** A member's own client activity emails: Off or As they come (the daily digest is PR 7's). */
+export const notificationsSchema = z.object({ guestActivity: z.enum(SETTABLE_CHOICES) });
 
 // ── Import ─────────────────────────────────────────────────────────────────
 

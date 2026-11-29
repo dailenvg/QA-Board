@@ -1,0 +1,150 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type * as DatabaseModule from "@/lib/db/database";
+import { guestComment, notifyTestDeps, notifyWorld, sends, setChoice } from "@/test/notify-fixture";
+import { memberSeat, twoWorkspaces, type Seat } from "@/test/workspace-fixture";
+import { call } from "@/test/workspace-routes";
+import type { Database } from "../db/database";
+import { flushProject } from "./flush";
+
+/**
+ * `/api/w/<id>/notifications`: a member's own client activity emails, and
+ * nobody else's. `PUT` takes Off and As they come; the daily digest waits
+ * for PR 7. `GET` says why this copy never sends, when it doesn't.
+ */
+
+const holder = vi.hoisted(() => ({ db: null as Database | null }));
+
+vi.mock("@/lib/db/database", async (importOriginal) => ({
+  ...(await importOriginal<typeof DatabaseModule>()),
+  database: () => (holder.db ? Promise.resolve(holder.db) : null),
+}));
+
+let db: Database;
+let a: Seat;
+let b: Seat;
+
+const SENDING = { VERCEL_ENV: "production", RESEND_API_KEY: "re_x", EMAIL_FROM: "a@b.test" };
+
+function useEnv(env: Record<string, string>) {
+  for (const [name, value] of Object.entries({ NOTIFY_LOCAL_SEND: "", ...env })) {
+    vi.stubEnv(name, value);
+  }
+}
+
+beforeEach(async () => {
+  ({ db, a, b } = await twoWorkspaces());
+  holder.db = db;
+  useEnv(SENDING);
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
+const path = (workspaceId: string) => `/api/w/${workspaceId}/notifications`;
+
+const put = (seat: Seat, guestActivity: unknown, workspaceId = seat.workspaceId) =>
+  call("PUT", path(workspaceId), { cookie: seat.cookie, body: { guestActivity } });
+
+async function stored(seat: Seat): Promise<string | null> {
+  const { rows } = await db.query<{ guest_activity: string }>(
+    `SELECT guest_activity FROM member_notification_settings
+     WHERE user_id = $1 AND workspace_id = $2`,
+    [seat.userId, seat.workspaceId],
+  );
+  return rows[0]?.guest_activity ?? null;
+}
+
+describe("a member's own client activity emails", () => {
+  it("GET: the owner's default, the workspace, the address, and that it sends here", async () => {
+    const response = await call("GET", path(a.workspaceId), { cookie: a.cookie });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      workspaceId: a.workspaceId,
+      workspaceName: expect.any(String) as unknown,
+      email: expect.stringMatching(/^owner-/) as unknown,
+      guestActivity: "immediate",
+      notSending: null,
+    });
+  });
+
+  it("GET: a member starts on Off, and sees what they saved", async () => {
+    const member = await memberSeat(db, a.workspaceId);
+    const read = async () =>
+      (await (await call("GET", path(a.workspaceId), { cookie: member.cookie })).json()) as {
+        guestActivity: string;
+        email: string;
+      };
+    expect(await read()).toMatchObject({
+      guestActivity: "off",
+      email: expect.stringMatching(/^member-/) as unknown,
+    });
+    await setChoice(db, member.userId, a.workspaceId, "immediate");
+    expect((await read()).guestActivity).toBe("immediate");
+  });
+
+  it.each([
+    ["a preview", { ...SENDING, VERCEL_ENV: "preview" }, "site"],
+    ["development", { ...SENDING, VERCEL_ENV: "development" }, "site"],
+    ["local without the opt-in", { ...SENDING, VERCEL_ENV: "" }, "site"],
+    [
+      "a preview without Resend",
+      { VERCEL_ENV: "preview", RESEND_API_KEY: "", EMAIL_FROM: "" },
+      "site",
+    ],
+    ["production without Resend", { ...SENDING, RESEND_API_KEY: "" }, "email"],
+    ["production with the off switch", { ...SENDING, NOTIFY_EMAILS: "off" }, null],
+  ])("GET on %s: notSending is %s", async (_where, env, expected) => {
+    useEnv(env);
+    const response = await call("GET", path(a.workspaceId), { cookie: a.cookie });
+    expect(((await response.json()) as { notSending: unknown }).notSending).toBe(expected);
+  });
+
+  it("PUT off and immediate save the session's own choice and answer it", async () => {
+    const off = await put(a, "off");
+    expect(off.status).toBe(200);
+    expect(await off.json()).toMatchObject({ guestActivity: "off" });
+    expect(await stored(a)).toBe("off");
+    expect((await put(a, "immediate")).status).toBe(200);
+    expect(await stored(a)).toBe("immediate");
+  });
+
+  it("PUT refuses daily (until the digest ships) and anything else, saving nothing", async () => {
+    for (const value of ["daily", "weekly", null, 1]) {
+      const response = await put(a, value);
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "invalid", field: "guestActivity" });
+    }
+    expect(await stored(a)).toBeNull();
+  });
+
+  it("never reaches another workspace's membership: 404, nothing saved", async () => {
+    expect((await call("GET", path(b.workspaceId), { cookie: a.cookie })).status).toBe(404);
+    expect((await put(a, "off", b.workspaceId)).status).toBe(404);
+    expect(await stored(b)).toBeNull();
+  });
+
+  it("changes only the session's own setting, never another member's", async () => {
+    const member = await memberSeat(db, a.workspaceId);
+    await setChoice(db, member.userId, a.workspaceId, "immediate");
+    expect((await put(a, "off")).status).toBe(200);
+    expect(await stored(member)).toBe("immediate");
+    // The body can't name anyone else: an extra field is ignored.
+    const response = await call("PUT", path(a.workspaceId), {
+      cookie: member.cookie,
+      body: { guestActivity: "off", userId: a.userId },
+    });
+    expect(response.status).toBe(200);
+    expect(await stored(member)).toBe("off");
+    expect(await stored(a)).toBe("off");
+  });
+
+  it("PUT off drops the member from untried sends, in the same request", async () => {
+    const w = await notifyWorld(db);
+    await guestComment(w, "c1");
+    await flushProject(db, w.workspaceId, w.projectId, notifyTestDeps());
+    const owner = { userId: w.owner.userId, workspaceId: w.workspaceId, cookie: w.owner.cookie };
+    expect((await put(owner, "off")).status).toBe(200);
+    expect((await sends(db, w.workspaceId))[0]?.state).toBe("cancelled");
+  });
+});

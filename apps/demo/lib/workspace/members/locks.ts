@@ -17,10 +17,24 @@ import type { Queryable } from "../../share/migrate";
  * Taking a lower step after a higher one is a bug.
  */
 
+const membersKey = (workspaceId: string) => `squint:members:${workspaceId}`;
+
 /** L1: a transaction-scoped advisory lock on the workspace's people. */
 export async function lockMembers(tx: Queryable, workspaceId: string): Promise<void> {
   await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-    `squint:members:${workspaceId}`,
+    membersKey(workspaceId),
+  ]);
+}
+
+/**
+ * L1 shared, for a reader that must not see the people change under it: a
+ * client activity flush, from reading its recipients to freezing its sends.
+ * Readers share it; anything that takes `lockMembers` waits for them, and
+ * they for it.
+ */
+export async function lockMembersShared(tx: Queryable, workspaceId: string): Promise<void> {
+  await tx.query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 0))", [
+    membersKey(workspaceId),
   ]);
 }
 

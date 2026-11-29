@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Client } from "pg";
 import { hashPassword } from "../lib/auth/password";
-import { E2E_SPARE, e2eDatabaseUrl } from "./e2e-env";
+import { unsubscribeToken } from "../lib/notify/unsubscribe-token";
+import { unsubscribePageHref } from "../lib/routes";
+import { E2E_AUTH_SECRET, E2E_SPARE, e2eDatabaseUrl } from "./e2e-env";
 
 /**
  * Direct access to the spare account (`E2E_SPARE`) in the local e2e
@@ -25,7 +27,8 @@ const SPARE_ID = `(SELECT m.user_id FROM memberships AS m JOIN workspaces AS w O
 
 /**
  * The spare account as the seed made it: its email and password, no name, no
- * sessions, no pending email changes or reset links, and no failed sign-ins.
+ * sessions, no pending email changes or reset links, no failed sign-ins, and
+ * its client activity emails on the owner's default.
  */
 export async function resetSpareAccount(): Promise<void> {
   const passwordHash = await hashPassword(E2E_SPARE.password);
@@ -38,7 +41,7 @@ export async function resetSpareAccount(): Promise<void> {
       `UPDATE users SET email = $1, password_hash = $2, name = NULL WHERE id = ${SPARE_ID}`,
       [E2E_SPARE.email, passwordHash],
     );
-    for (const table of ["sessions", "email_changes"]) {
+    for (const table of ["sessions", "email_changes", "member_notification_settings"]) {
       await client.query(`DELETE FROM ${table} WHERE user_id = ${SPARE_ID}`);
     }
     await client.query(`DELETE FROM verifications WHERE value = ${SPARE_ID}::text`);
@@ -74,6 +77,41 @@ export async function emailChangeUnused(path: string): Promise<boolean> {
       [createHash("sha256").update(token).digest("hex")],
     );
     return rows.length === 1;
+  });
+}
+
+/** The owner of workspace `slug`'s client activity emails back on the role's default. */
+export async function clearNotificationSettings(slug: string): Promise<void> {
+  await withClient((client) =>
+    client.query(
+      `DELETE FROM member_notification_settings AS s USING workspaces AS w
+       WHERE w.id = s.workspace_id AND w.slug = $1`,
+      [slug],
+    ),
+  );
+}
+
+/** The spare account's unsubscribe link, as its client activity emails carry it (a page path). */
+export async function spareUnsubscribePath(): Promise<string> {
+  const { userId, workspaceId } = await withClient(async (client) => {
+    const { rows } = await client.query<{ user_id: string; workspace_id: string }>(
+      `SELECT m.user_id, m.workspace_id FROM memberships AS m JOIN workspaces AS w
+         ON w.id = m.workspace_id
+       WHERE w.slug = $1 AND m.role = 'owner'`,
+      [E2E_SPARE.slug],
+    );
+    return { userId: rows[0]?.user_id ?? "", workspaceId: rows[0]?.workspace_id ?? "" };
+  });
+  return unsubscribePageHref(unsubscribeToken({ userId, workspaceId }, E2E_AUTH_SECRET));
+}
+
+/** The spare account's saved client activity email choice; null for the role's default. */
+export async function spareNotificationChoice(): Promise<string | null> {
+  return withClient(async (client) => {
+    const { rows } = await client.query<{ guest_activity: string }>(
+      `SELECT guest_activity FROM member_notification_settings WHERE user_id = ${SPARE_ID}`,
+    );
+    return rows[0]?.guest_activity ?? null;
   });
 }
 

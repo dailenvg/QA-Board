@@ -32,6 +32,12 @@ function message(fields: Partial<NotifyMessage> = {}): NotifyMessage {
   };
 }
 
+const UNSUBSCRIBE = `${SITE}/notifications/unsubscribe?t=payload.signature`;
+
+/** The email as one recipient gets it. */
+const render = (fields: NotifyMessage) =>
+  renderNotifyEmail(fields, { unsubscribeHref: UNSUBSCRIBE });
+
 const reply = (fields: Partial<NotifyItem> = {}) =>
   item({
     kind: "reply",
@@ -45,7 +51,7 @@ const reply = (fields: Partial<NotifyItem> = {}) =>
 
 describe("client activity emails", () => {
   it("one comment: the subject names who and where, the button opens the comment", async () => {
-    const email = renderNotifyEmail(message());
+    const email = render(message());
     expect(email.subject).toBe("Cleo Park commented on Home page");
     await expect(email.text).toMatchFileSnapshot("__snapshots__/one-comment.txt");
     await expect(email.html).toMatchFileSnapshot("__snapshots__/one-comment.html");
@@ -54,7 +60,7 @@ describe("client activity emails", () => {
   });
 
   it("one reply: the preview quotes it, and the meta line names its comment", async () => {
-    const email = renderNotifyEmail(message({ items: [reply()] }));
+    const email = render(message({ items: [reply()] }));
     expect(email.subject).toBe("Dev replied on Home page");
     expect(email.html).toContain("“Same on tablet.”");
     expect(email.text).toContain("Reply to comment 3\n> The hero image is cropped on mobile.\nDev");
@@ -71,7 +77,7 @@ describe("client activity emails", () => {
       item({ name: "Eve", number: 6 }),
       item({ name: "Ana", number: 7 }),
     ];
-    const email = renderNotifyEmail(message({ items }));
+    const email = render(message({ items }));
     expect(email.subject).toBe("5 new comments and 2 replies on Home page");
     expect(email.html).toContain("From Ana, Ben and 3 others.");
     expect(email.html.match(/<table role="presentation" width="100%"/g)).toHaveLength(5);
@@ -87,13 +93,13 @@ describe("client activity emails", () => {
     [[reply(), reply({ name: "Eve" })], "2 new replies on Home page", "From Dev and Eve."],
     [[item(), reply()], "1 new comment and 1 reply on Home page", "From Cleo Park and Dev."],
   ])("names a batch by what's in it", (items, expected, preview) => {
-    const email = renderNotifyEmail(message({ items }));
+    const email = render(message({ items }));
     expect(email.subject).toBe(expected);
     expect(email.html).toContain(preview);
   });
 
   it("a sign-off: its counts, the note quoted, then what came with it", async () => {
-    const email = renderNotifyEmail(
+    const email = render(
       message({
         items: [item()],
         signOff: {
@@ -120,14 +126,14 @@ describe("client activity emails", () => {
     [3, 1, "This review has 3 client comments, 1 still open.", "3 comments, 1 open."],
   ])("words a sign-off's %i comments, %i open", (commentCount, openCount, counts, preview) => {
     const signOff = { name: "Cleo", note: null, commentCount, openCount };
-    const email = renderNotifyEmail(message({ items: [], signOff }));
+    const email = render(message({ items: [], signOff }));
     expect(email.text).toContain(counts);
     expect(email.html).toContain(preview);
     expect(email.text).not.toContain("Also new");
   });
 
   it("labels each item's link with the number its meta line shows; a lone item's button stays Open comment", () => {
-    const several = renderNotifyEmail(
+    const several = render(
       message({ items: [item({ number: 1 }), reply({ number: 1 }), item({ number: 4 })] }),
     );
     expect(several.html.match(/>Open comment (\d+)</g)).toEqual([
@@ -136,7 +142,7 @@ describe("client activity emails", () => {
       ">Open comment 4<",
     ]);
     expect(several.text).toContain(`Open comment 4: ${SITE}/p/p1?comment=c-3`);
-    const lone = renderNotifyEmail(message());
+    const lone = render(message());
     expect(lone.html).not.toMatch(/Open comment \d/);
     expect(lone.text).toContain(`Open comment: ${SITE}/p/p1?comment=c-3`);
   });
@@ -150,25 +156,23 @@ describe("client activity emails", () => {
     ["both", [reply(), item(), reply()], "And 1 more comment and 2 replies"],
   ])("names the hidden %s after the first 5", (_kind, hidden, expected) => {
     const shown = Array.from({ length: 5 }, (_, index) => item({ number: index + 1 }));
-    const email = renderNotifyEmail(message({ items: [...shown, ...hidden] }));
+    const email = render(message({ items: [...shown, ...hidden] }));
     expect(email.html).toContain(`>${expected}</a>`);
     expect(email.text).toContain(`${expected}: ${SITE}/p/p1`);
   });
 
   it("calls a client with no name A client to start a sentence, and a client inside one", () => {
-    expect(renderNotifyEmail(message({ items: [item({ name: " " })] })).subject).toBe(
+    expect(render(message({ items: [item({ name: " " })] })).subject).toBe(
       "A client commented on Home page",
     );
     const names = ["\u0007", "Ben", "Cy", "Dee"].map((name) => item({ name }));
-    expect(renderNotifyEmail(message({ items: names })).html).toContain(
-      "From a client, Ben and 2 others.",
-    );
+    expect(render(message({ items: names })).html).toContain("From a client, Ben and 2 others.");
     const unnamed = [item({ name: "" }), reply({ name: "" })];
-    expect(renderNotifyEmail(message({ items: unnamed })).html).toContain("From a client.");
+    expect(render(message({ items: unnamed })).html).toContain("From a client.");
   });
 
   it("escapes client words and leaves their links as text", () => {
-    const email = renderNotifyEmail(
+    const email = render(
       message({
         items: [
           item({
@@ -189,7 +193,7 @@ describe("client activity emails", () => {
 
   it("keeps a name with line breaks to one line, capped at 80, in the subject and preview", () => {
     const name = `Cleo\r\nBcc: everyone@acme.test\u0007${"x".repeat(100)}`;
-    const email = renderNotifyEmail(message({ items: [item({ name })] }));
+    const email = render(message({ items: [item({ name })] }));
     expect(email.subject).not.toMatch(/[\r\n]/);
     expect(email.subject).not.toContain("\u0007");
     expect(email.subject.startsWith("Cleo Bcc: everyone@acme.test ")).toBe(true);
@@ -200,11 +204,11 @@ describe("client activity emails", () => {
 
   it("strips bidi overrides, isolates and zero-width characters from a name", () => {
     const name = "\u202EkcilC\u202C \u200BAna\u2066\u2069\uFEFF\u200F";
-    const email = renderNotifyEmail(
+    const email = render(
       message({ items: [item({ name }), item({ name: "Ben\u200E" }), item({ name: "Cy" })] }),
     );
     expect(email.html).toContain("From kcilC Ana, Ben and 1 other.");
-    const lone = renderNotifyEmail(message({ items: [item({ name })] }));
+    const lone = render(message({ items: [item({ name })] }));
     expect(lone.subject).toBe("kcilC Ana commented on Home page");
     expect(lone.subject).not.toMatch(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/);
     // The joiners emoji sequences need stay.
@@ -213,24 +217,31 @@ describe("client activity emails", () => {
 
   it("cuts long words at 280 characters, and a preview at 90", () => {
     const body = "a".repeat(300);
-    const email = renderNotifyEmail(message({ items: [item({ body })] }));
+    const email = render(message({ items: [item({ body })] }));
     expect(email.text).toContain(`${"a".repeat(280)}…`);
     expect(email.text).not.toContain("a".repeat(281));
     expect(email.html).toContain(`“${"a".repeat(90)}…”`);
   });
 
   it("runs the words full width without a screenshot", () => {
-    const email = renderNotifyEmail(message({ items: [item({ cropUrl: null })] }));
+    const email = render(message({ items: [item({ cropUrl: null })] }));
     expect(email.html).not.toContain('<img src="https://squint.test/api/notify');
     expect(email.html).not.toContain("Screenshot at comment");
   });
 
-  it("names the setting that sent it and links to change it, with no unsubscribe yet", () => {
-    const email = renderNotifyEmail(message());
+  it("names the setting that sent it, links to change it, and the recipient's own unsubscribe", () => {
+    const email = render(message());
     expect(email.text).toContain(
       "You got this email because you get client activity emails for Acme Studio as they come.",
     );
-    expect(email.text).toContain(`Change email settings: ${SITE}/account/notifications`);
-    expect(email.html).not.toMatch(/unsubscribe/i);
+    expect(email.text).toContain(
+      `Change email settings: ${SITE}/account/notifications\nUnsubscribe: ${UNSUBSCRIBE}`,
+    );
+    expect(email.html).toContain(
+      `<a href="${UNSUBSCRIBE}" style="display:inline-block;padding:12px 0;color:#62626b;text-decoration:underline">Unsubscribe</a>`,
+    );
+    const other = renderNotifyEmail(message(), { unsubscribeHref: `${SITE}/other` });
+    expect(other.html).toContain(`${SITE}/other`);
+    expect(other.html).not.toContain(UNSUBSCRIBE);
   });
 });

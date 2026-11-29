@@ -6,6 +6,7 @@ import * as clickUpPeople from "@/app/api/w/[workspaceId]/clickup/people/route";
 import * as folder from "@/app/api/w/[workspaceId]/folders/[folderId]/route";
 import * as folders from "@/app/api/w/[workspaceId]/folders/route";
 import * as importRoute from "@/app/api/w/[workspaceId]/import/route";
+import * as notifications from "@/app/api/w/[workspaceId]/notifications/route";
 import * as archive from "@/app/api/w/[workspaceId]/projects/[projectId]/archive/route";
 import * as clickUpSend from "@/app/api/w/[workspaceId]/projects/[projectId]/clickup/route";
 import * as blob from "@/app/api/w/[workspaceId]/projects/[projectId]/blobs/[key]/route";
@@ -43,6 +44,7 @@ type Handler = (
 const ROUTES: Array<[string, Partial<Record<string, unknown>>]> = [
   ["/snapshot", workspaceSnapshot],
   ["/author", author],
+  ["/notifications", notifications],
   ["/import", importRoute],
   ["/folders", folders],
   ["/folders/:folderId", folder],

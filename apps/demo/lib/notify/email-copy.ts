@@ -162,4 +162,5 @@ export const COPY = {
   footer: (workspace: string) =>
     `You got this email because you get client activity emails for ${workspace} as they come.`,
   changeSettings: "Change email settings",
+  unsubscribe: "Unsubscribe",
 } as const;
