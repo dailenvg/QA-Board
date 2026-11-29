@@ -2,12 +2,15 @@ import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { sessionCookie, signIn, SIGNED_OUT } from "./auth-fixtures";
 import {
+  clearNotificationSettings,
   createEmailChangeLink,
   emailChangeUnused,
   resetSpareAccount,
+  spareNotificationChoice,
   spareSessions,
+  spareUnsubscribePath,
 } from "./account-db";
-import { E2E_ADMIN, E2E_SPARE } from "./e2e-env";
+import { E2E_ADMIN, E2E_COMPANY, E2E_SPARE } from "./e2e-env";
 
 const NEW_PASSWORD = "a new spare password";
 
@@ -207,5 +210,58 @@ test.describe("as the admin, in no workspace", () => {
 
     await page.goto("/f/anything");
     await expect(page.getByTestId("no-workspace")).toBeVisible();
+  });
+});
+
+test.describe("client activity emails", () => {
+  test("an owner's choice saves on change and stays after a reload", async ({ page }) => {
+    await clearNotificationSettings(E2E_COMPANY.slug);
+    await page.goto("/account/notifications");
+    const nav = page.getByRole("navigation", { name: "Account settings" });
+    await expect(nav.getByRole("link", { name: "Notifications" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    const card = page.getByTestId("notification-settings");
+    await expect(card.getByRole("heading", { name: "Client activity emails" })).toBeVisible();
+    await expect(card).toContainText(`They go to ${E2E_COMPANY.email}.`);
+    // e2e is neither production nor opted in: the page says so, and the choice still saves.
+    await expect(page.getByTestId("notifications-not-sending")).toHaveText(
+      "This copy of Squint doesn't send these emails. Only the live site does.",
+    );
+    const group = card.getByRole("group", { name: "Email me" });
+    await expect(group.getByRole("radio", { name: "As they come" })).toBeChecked();
+    await group.getByTestId("notification-choice-off").click();
+    await expect(group.getByRole("radio", { name: "Off" })).toBeChecked();
+    await expect(page.getByTestId("notifications-status")).toHaveText("Saved");
+    await page.reload();
+    const reloaded = page.getByRole("group", { name: "Email me" });
+    await expect(reloaded.getByRole("radio", { name: "Off" })).toBeChecked();
+    await reloaded.getByTestId("notification-choice-immediate").click();
+    await expect(page.getByTestId("notifications-status")).toHaveText("Saved");
+  });
+
+  test("an email's unsubscribe link asks first, then unsubscribes, signed out", async ({
+    browser,
+  }) => {
+    await resetSpareAccount();
+    const context = await browser.newContext({ storageState: SIGNED_OUT });
+    const page = await context.newPage();
+    await page.goto(await spareUnsubscribePath());
+    await expect(page).toHaveTitle("Unsubscribe · Squint");
+    await expect(
+      page.getByRole("heading", { name: "Unsubscribe from client activity emails?" }),
+    ).toBeVisible();
+    await expect(page.getByTestId("unsubscribe-page")).toContainText(E2E_SPARE.name);
+    // Opening the link changed nothing.
+    expect(await spareNotificationChoice()).toBeNull();
+    await page.getByTestId("unsubscribe").click();
+    const done = page.getByRole("heading", { name: "You're unsubscribed" });
+    await expect(done).toBeFocused();
+    await expect(page.getByTestId("unsubscribe-settings")).toHaveText("Email settings");
+    await expect(page.getByTestId("unsubscribe-page")).not.toContainText(E2E_SPARE.email);
+    expect(await spareNotificationChoice()).toBe("off");
+    await context.close();
+    await resetSpareAccount();
   });
 });
