@@ -116,12 +116,22 @@ export async function notifyWorld(
   const slug = `notify-${worlds}`;
   const owner = await seat(db, slug);
   await addFolder(db, owner.workspaceId);
-  const projectId = `${slug}-p1`;
-  await createProject(db, owner.workspaceId, URL_PROJECT(projectId), NOW);
   const services = {
     store: createPostgresStore(db, false, { notify: () => notify }),
     blobs: inlineBackend,
   };
+  return linkProject(db, owner, services, `${slug}-p1`, at);
+}
+
+/** A website project in the owner's workspace, linked to a new review link made `at`. */
+async function linkProject(
+  db: Database,
+  owner: Seat,
+  services: ShareServices,
+  projectId: string,
+  at: number,
+): Promise<NotifyWorld> {
+  await createProject(db, owner.workspaceId, URL_PROJECT(projectId), NOW);
   const created = await createShare(services, { ...STATE, comments: [], replies: [] }, at);
   const proof = { shareId: created.shareId, token: created.token, ownerKey: created.ownerKey };
   await db.transaction((tx) =>
@@ -140,6 +150,12 @@ export async function notifyWorld(
     token: created.token,
     ownerKey: created.ownerKey,
   };
+}
+
+/** Another linked project (`p<n>`) in `world`'s workspace, its guests posting through the same store. */
+export function anotherProject(world: NotifyWorld, n: number): Promise<NotifyWorld> {
+  const projectId = world.projectId.replace(/-p1$/, `-p${n}`);
+  return linkProject(world.db, world.owner, world.services, projectId, NOW);
 }
 
 /** A guest's comment through the service, at `at` (after the link was made). */

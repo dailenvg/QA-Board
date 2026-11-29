@@ -15,6 +15,7 @@ import { addClientComment } from "../share/service";
 import { attachShare } from "../workspace/share-links";
 import type { Queryable } from "../share/migrate";
 import { deliver } from "./deliver";
+import { claimDigest, runDigest } from "./digest";
 import { dropFromUntriedSends } from "./drop-recipient";
 import { flushProject } from "./flush";
 import { unsubscribe } from "./unsubscribe";
@@ -228,6 +229,66 @@ describe.skipIf(!TEST_DATABASE_URL)("client activity emails racing on Postgres",
     );
     expect(untried).toHaveLength(1);
     expect(untried[0]?.emails.map((email) => email.userId)).toEqual([w.owner.userId]);
+  });
+
+  /** A world with Bo on the daily digest (no claim yet) and one guest comment. */
+  async function digestWorld() {
+    const w = await notifyWorld(db);
+    const bo = await memberWith(db, w.workspaceId, `bo-${w.workspaceId}@race.test`, "daily");
+    await guestComment(w, "c1");
+    return { w, bo: { userId: bo, workspaceId: w.workspaceId } };
+  }
+
+  const digestSends = async (workspaceId: string) =>
+    (await sends(db, workspaceId)).filter((send) => send.emails[0]?.subject.startsWith("Daily"));
+
+  it("overlapping digest runs and claims send each member one digest", async () => {
+    const worlds = await Promise.all(Array.from({ length: 3 }, () => digestWorld()));
+    const send = fakeSender();
+    const deps = notifyTestDeps(send, 1000);
+    const later = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await Promise.all([
+      runDigest(db, deps),
+      runDigest(db, deps),
+      ...worlds.map(({ bo }) => claimDigest(db, bo, new Date(), deps)),
+    ]);
+    // A claim on its own doesn't deliver: the notify cron does, as it would within 5 minutes.
+    await runNotify(db, deps);
+    for (const { w, bo } of worlds) {
+      const made = await digestSends(w.workspaceId);
+      expect(made).toHaveLength(1);
+      expect(made[0]?.emails.map((email) => email.userId)).toEqual([bo.userId]);
+      expect(send.sent.filter((sent) => sent.key === made[0]?.id)).toHaveLength(1);
+    }
+    // Six claims at once for one member: the settings row's lock lets one through.
+    const { w, bo } = await digestWorld();
+    const claims = await Promise.all(
+      Array.from({ length: 6 }, () => claimDigest(db, bo, later, notifyTestDeps())),
+    );
+    expect(claims.filter((claim) => claim.kind === "send")).toHaveLength(1);
+    expect(await digestSends(w.workspaceId)).toHaveLength(1);
+  });
+
+  it("an unsubscribe racing a digest that already read its recipient waits, then prunes the new send", async () => {
+    const { w, bo } = await digestWorld();
+    // Holds Bo's settings row, so the digest stops at its claim: after the members lock
+    // (shared) and reading Bo as a recipient, before freezing the send.
+    const holder = await openTransaction();
+    await holder.tx.query(
+      "SELECT 1 FROM member_notification_settings WHERE user_id = $1 FOR UPDATE",
+      [bo.userId],
+    );
+    const claiming = claimDigest(db, bo, new Date(), notifyTestDeps());
+    await waitingForLock(1);
+    const token = unsubscribeToken(bo, TEST_AUTH_SECRET);
+    const unsubscribing = unsubscribe(db, token, TEST_AUTH_SECRET);
+    // The unsubscribe waits on the members lock the digest holds shared.
+    await waitingForLock(2);
+    await holder.finish("COMMIT");
+    const [claimed] = await Promise.all([claiming, unsubscribing]);
+    expect(claimed.kind).toBe("send");
+    const [made] = await digestSends(w.workspaceId);
+    expect(made).toMatchObject({ state: "cancelled", attempts: 0 });
   });
 
   it("the lease compares with the database's now(): a skewed app clock doesn't lease early", async () => {
