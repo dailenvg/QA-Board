@@ -106,6 +106,18 @@ const thumbLink = (accent: string) =>
 export const textLink = (href: string, label: string, accent: string) =>
   `<p style="margin:0 0 24px;font:15px/20px ${FONT}"><a href="${escapeHtml(href)}" style="${thumbLink(accent)}">${escapeHtml(label)}</a></p>`;
 
+/**
+ * A section's title as a link, such as a project in a daily digest: 17 px
+ * bold in `accent`, 44 px tall for a thumb (20 px line + 12 px above and
+ * below). After the first (`spaced`), 16 px more above it.
+ */
+export const linkHeading = (href: string, text: string, accent: string, spaced: boolean) =>
+  `<h2 dir="auto" style="margin:${spaced ? "16px" : "0"} 0 0;font:700 17px/20px ${FONT};color:${INK}"><a href="${escapeHtml(href)}" style="display:inline-block;padding:12px 0;color:${accent};text-decoration:none">${escapeHtml(text)}</a></h2>`;
+
+/** A short muted line under a heading, such as a project's counts. */
+export const metaLine = (text: string) =>
+  `<p style="margin:0 0 16px;font:13px/1.4 ${FONT};color:${MUTED}">${escapeHtml(text)}</p>`;
+
 /** The footer's links, muted and underlined, on one line, each 44 px tall (20 px line + 12 px above and below). */
 export const footerLinks = (links: ReadonlyArray<{ href: string; label: string }>) =>
   `<p style="margin:0;font:13px/20px ${FONT};color:${MUTED}">${links

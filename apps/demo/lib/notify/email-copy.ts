@@ -12,6 +12,12 @@ import type { CommentPriority } from "../store/types";
 /** Most comments and replies one email lists; the rest are "And {n} more". */
 export const MAX_ITEMS = 5;
 
+/** Most projects one daily digest lists; the rest are "And {n} more projects". */
+export const DIGEST_MAX_PROJECTS = 10;
+
+/** Most comments and replies a daily digest lists under each project. */
+export const DIGEST_MAX_ITEMS = 3;
+
 /** Longest client name kept, in characters, before it reaches a subject or preview. */
 export const NAME_MAX = 80;
 
@@ -149,6 +155,54 @@ export function signOffCounts(commentCount: number, openCount: number): string {
   return `This review has ${commentCount} client comments, ${open}. ${closed}`;
 }
 
+/** "a", "a and b", "a, b and c". */
+function listJoin(parts: readonly string[]): string {
+  if (parts.length < 2) return parts.join("");
+  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
+/** A daily digest's subject: its one project by name, or how many. */
+export function digestSubject(projects: readonly string[]): string {
+  const [only] = projects;
+  const what = projects.length === 1 && only !== undefined ? only : `${projects.length} projects`;
+  return `Daily digest: client activity on ${what}`;
+}
+
+/** What a daily digest counts across its projects, or in one. */
+export interface DigestCounts {
+  comments: number;
+  replies: number;
+  signOffs: number;
+}
+
+/** A daily digest's preview line: "3 comments, 1 reply and 1 sign-off in the last day.", zeros left out. */
+export function digestPreheader({ comments, replies, signOffs }: DigestCounts): string {
+  const parts = [
+    comments ? plural(comments, "comment", "comments") : null,
+    replies ? plural(replies, "reply", "replies") : null,
+    signOffs ? plural(signOffs, "sign-off", "sign-offs") : null,
+  ].filter((part): part is string => part !== null);
+  return parts.length ? `${listJoin(parts)} in the last day.` : "";
+}
+
+/**
+ * A project's line in a daily digest: "3 new comments · 1 reply · Cleo
+ * finished the review", leaving out what didn't happen. `signedOffBy` is the
+ * latest sign-off's name, cleaned.
+ */
+export function digestProjectCounts(
+  { comments, replies }: Omit<DigestCounts, "signOffs">,
+  signedOffBy: string | null,
+): string {
+  return [
+    comments ? plural(comments, "new comment", "new comments") : null,
+    replies ? plural(replies, "reply", "replies") : null,
+    signedOffBy === null ? null : `${signedOffBy} finished the review`,
+  ]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
+}
+
 export const COPY = {
   openComment: "Open comment",
   /** An item's own link, by the number its meta line shows. */
@@ -161,6 +215,12 @@ export const COPY = {
   signOffNext: "From the project you can mark it as Approved or reopen the review.",
   footer: (workspace: string) =>
     `You got this email because you get client activity emails for ${workspace} as they come.`,
+  digestHeadline: (workspace: string) => `Client activity in ${workspace} since yesterday`,
+  /** The projects past `DIGEST_MAX_PROJECTS`. */
+  moreProjects: (count: number) => `And ${plural(count, "more project", "more projects")}`,
+  openSquint: "Open Squint",
+  digestFooter: (workspace: string) =>
+    `You got this email because you get client activity emails for ${workspace} as a daily digest.`,
   changeSettings: "Change email settings",
   unsubscribe: "Unsubscribe",
 } as const;
