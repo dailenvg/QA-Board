@@ -36,11 +36,25 @@ describe("unsubscribe tokens", () => {
       TEST_AUTH_SECRET,
     );
     expect(verifyUnsubscribeToken(`${other.split(".")[0]}.${sig}`, TEST_AUTH_SECRET)).toBeNull();
-    const flipped = `${sig.slice(0, -1)}${sig.endsWith("A") ? "B" : "A"}`;
+    // The first character's six bits are all signature: changing it always changes the bytes.
+    const flipped = `${sig.startsWith("A") ? "B" : "A"}${sig.slice(1)}`;
     expect(
       verifyUnsubscribeToken(`${token.split(".")[0]}.${flipped}`, TEST_AUTH_SECRET),
     ).toBeNull();
     expect(verifyUnsubscribeToken(token, "another-secret-entirely")).toBeNull();
+  });
+
+  it("refuses a signature spelled any way but the one it was written", () => {
+    const token = unsubscribeToken(TARGET, TEST_AUTH_SECRET);
+    const [payload, sig] = token.split(".") as [string, string];
+    const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    const last = alphabet.indexOf(sig.at(-1) ?? "");
+    // 43 characters carry 256 bits: the last one's two low bits are unused, so these decode the same.
+    const spellings = [1, 2, 3].map((low) => `${sig.slice(0, -1)}${alphabet[last | low]}`);
+    for (const spelling of spellings) {
+      expect(Buffer.from(spelling, "base64url")).toEqual(Buffer.from(sig, "base64url"));
+      expect(verifyUnsubscribeToken(`${payload}.${spelling}`, TEST_AUTH_SECRET)).toBeNull();
+    }
   });
 
   it("refuses a well-signed token of another kind or version, or with ids that aren't UUIDs", () => {

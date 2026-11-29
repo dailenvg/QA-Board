@@ -57,8 +57,9 @@ function parsePayload(payload: string): UnsubscribeTarget | null {
 }
 
 /**
- * Who and where `token` names, when its signature matches (in constant time)
- * and it's an unsubscribe from client activity emails; null otherwise,
+ * Who and where `token` names, when its signature matches (in constant time),
+ * spelled exactly as `unsubscribeToken` writes it, and it's an unsubscribe
+ * from client activity emails; null otherwise,
  * whatever is wrong with it. Throws only without `AUTH_SECRET`.
  */
 export function verifyUnsubscribeToken(
@@ -70,5 +71,7 @@ export function verifyUnsubscribeToken(
   const expected = signature(match[1], secret);
   const presented = Buffer.from(match[2], "base64url");
   if (presented.length !== expected.length || !timingSafeEqual(presented, expected)) return null;
+  // Decoding ignores the last character's two unused bits: only the one spelling we write counts.
+  if (presented.toString("base64url") !== match[2]) return null;
   return parsePayload(match[1]);
 }
