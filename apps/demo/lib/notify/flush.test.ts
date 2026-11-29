@@ -14,11 +14,12 @@ import {
   setChoice,
   type NotifyWorld,
 } from "@/test/notify-fixture";
-import { NOW, PNG } from "@/test/workspace-fixture";
+import { NOW, PNG, TEST_AUTH_SECRET } from "@/test/workspace-fixture";
 import type { Database } from "../db/database";
 import { emailsToday } from "./daily-cap";
 import { flushDue, flushProject, sendSize } from "./flush";
 import { dailyEmailCap } from "./notify-enabled";
+import { verifyUnsubscribeToken } from "./unsubscribe-token";
 
 /**
  * Claiming outbox rows into frozen sends: the first at once, then one batch
@@ -193,6 +194,32 @@ describe.each(notifyDatabases)("flushing a project's outbox (%s)", (_name, open)
       [bo, "bo@acme.test"],
     ]);
     expect(send?.emails[0]?.from).toMatch(/^".+ via Squint" <hello@squint\.test>$/);
+  });
+
+  it("gives each frozen email its recipient's own unsubscribe link and List-Unsubscribe headers", async () => {
+    const w = await world();
+    const bo = await memberWith(w.db, w.workspaceId, "bo@acme.test", "immediate");
+    await guestComment(w, "c1");
+    await flush(w);
+    const [send] = await sends(w.db, w.workspaceId);
+    const emails = send?.emails ?? [];
+    expect(emails).toHaveLength(2);
+    const tokens = emails.map((email) => {
+      const header = email.headers?.["List-Unsubscribe"] ?? "";
+      const match = /^<https:\/\/squint\.test\/api\/notify\/unsubscribe\?t=([^>]+)>$/.exec(header);
+      expect(email.headers?.["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
+      const token = decodeURIComponent(match?.[1] ?? "");
+      const page = `https://squint.test/notifications/unsubscribe?t=${encodeURIComponent(token)}`;
+      expect(email.text).toContain(`Unsubscribe: ${page}`);
+      expect(email.html).toContain(`<a href="${page}"`);
+      return verifyUnsubscribeToken(token, TEST_AUTH_SECRET);
+    });
+    expect(tokens).toEqual([
+      { userId: w.owner.userId, workspaceId: w.workspaceId },
+      { userId: bo, workspaceId: w.workspaceId },
+    ]);
+    expect(emails[0]?.html).not.toBe(emails[1]?.html);
+    expect(emails[0]?.subject).toBe(emails[1]?.subject);
   });
 
   it("splits more than 100 recipients over several sends of at most 100", async () => {

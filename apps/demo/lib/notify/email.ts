@@ -81,6 +81,12 @@ export interface NotifyMessage {
   signOff: NotifySignOff | null;
 }
 
+/** One recipient's own links, rendered into their copy of the email. */
+export interface RecipientLinks {
+  /** Their unsubscribe page, by their token, absolute. */
+  unsubscribeHref: string;
+}
+
 export interface NotifyEmail {
   subject: string;
   text: string;
@@ -141,7 +147,7 @@ function listed(message: NotifyMessage) {
   return { shown, more };
 }
 
-function renderText(message: NotifyMessage, title: string): string {
+function renderText(message: NotifyMessage, links: RecipientLinks, title: string): string {
   const { shown, more } = listed(message);
   const primary = primaryLink(message);
   const { signOff } = message;
@@ -161,11 +167,21 @@ function renderText(message: NotifyMessage, title: string): string {
     ...items,
     `${primary.label}: ${primary.href}`,
     ...(signOff ? [COPY.signOffNext] : []),
-    `-- \n${COPY.footer(message.workspace)}\n${COPY.changeSettings}: ${message.settingsHref}`,
+    [
+      "-- ",
+      COPY.footer(message.workspace),
+      `${COPY.changeSettings}: ${message.settingsHref}`,
+      `${COPY.unsubscribe}: ${links.unsubscribeHref}`,
+    ].join("\n"),
   ].join("\n\n");
 }
 
-function renderHtml(message: NotifyMessage, title: string, preview: string): string {
+function renderHtml(
+  message: NotifyMessage,
+  links: RecipientLinks,
+  title: string,
+  preview: string,
+): string {
   const accent = emailAccent(message.brand.color);
   const { shown, more } = listed(message);
   const primary = primaryLink(message);
@@ -199,19 +215,25 @@ ${[
   ...(signOff ? [paragraph(COPY.signOffNext)] : []),
   fallbackLink(primary.href, accent),
   footerNote(COPY.footer(message.workspace)),
-  footerLinks([{ href: message.settingsHref, label: COPY.changeSettings }]),
+  footerLinks([
+    { href: message.settingsHref, label: COPY.changeSettings },
+    { href: links.unsubscribeHref, label: COPY.unsubscribe },
+  ]),
 ].join("\n")}
 </div>
 <!--[if mso]></td></tr></table><![endif]-->`;
 }
 
-/** The email for `message`: its subject on one line, and text and HTML saying the same. */
-export function renderNotifyEmail(message: NotifyMessage): NotifyEmail {
+/**
+ * One recipient's copy of the email for `message`: its subject on one line,
+ * and text and HTML saying the same, with their own `links` in the footer.
+ */
+export function renderNotifyEmail(message: NotifyMessage, links: RecipientLinks): NotifyEmail {
   const summary = summarize(message);
   const title = oneLine(subject(summary));
   return {
     subject: title,
-    text: renderText(message, title),
-    html: renderHtml(message, title, preheaderText(summary)),
+    text: renderText(message, links, title),
+    html: renderHtml(message, links, title, preheaderText(summary)),
   };
 }

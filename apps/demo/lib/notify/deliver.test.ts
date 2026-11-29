@@ -52,7 +52,7 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
 
   const only = async (w: NotifyWorld) => (await sends(w.db, w.workspaceId))[0];
 
-  it("sends the frozen emails under the send's id, without the recipients' accounts", async () => {
+  it("sends the frozen emails under the send's id, with their headers, without the recipients' accounts", async () => {
     const { w, id } = await frozen();
     const send = fakeSender();
     expect(await deliver(w.db, id, notifyTestDeps(send))).toBe("sent");
@@ -60,6 +60,12 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
     expect(send.sent[0]?.key).toBe(id);
     expect(send.sent[0]?.emails[0]).not.toHaveProperty("userId");
     expect(send.sent[0]?.emails[0]?.to).toMatch(/^owner-/);
+    expect(send.sent[0]?.emails[0]?.headers).toEqual({
+      "List-Unsubscribe": expect.stringMatching(
+        /^<https:\/\/squint\.test\/api\/notify\/unsubscribe\?t=/,
+      ),
+      "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+    });
     expect(await only(w)).toMatchObject({ state: "sent", attempts: 1, last_error: null });
     expect(await deliver(w.db, id, notifyTestDeps(send))).toBe("skipped");
     expect(send.sent).toHaveLength(1);

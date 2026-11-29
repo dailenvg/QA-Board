@@ -34,3 +34,4 @@ Open project: https://squint.test/p/p1
 -- 
 You got this email because you get client activity emails for Acme Studio as they come.
 Change email settings: https://squint.test/account/notifications
+Unsubscribe: https://squint.test/notifications/unsubscribe?t=payload.signature
