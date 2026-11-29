@@ -77,7 +77,7 @@ describe("a member's own client activity emails", () => {
       };
     expect(await read()).toMatchObject({
       guestActivity: "off",
-      email: expect.stringMatching(/^member-/),
+      email: expect.stringMatching(/^member-/) as unknown,
     });
     await setChoice(db, member.userId, a.workspaceId, "immediate");
     expect((await read()).guestActivity).toBe("immediate");

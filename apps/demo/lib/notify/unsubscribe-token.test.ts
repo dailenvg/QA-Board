@@ -22,7 +22,9 @@ describe("unsubscribe tokens", () => {
   it("signs a member's workspace and verifies it back, with no expiry", () => {
     const token = unsubscribeToken(TARGET, TEST_AUTH_SECRET);
     expect(verifyUnsubscribeToken(token, TEST_AUTH_SECRET)).toEqual(TARGET);
-    const payload = JSON.parse(Buffer.from(token.split(".")[0] ?? "", "base64url").toString());
+    const payload: unknown = JSON.parse(
+      Buffer.from(token.split(".")[0] ?? "", "base64url").toString(),
+    );
     expect(payload).toEqual({ u: TARGET.userId, w: TARGET.workspaceId, k: "guest_activity", v: 1 });
   });
 

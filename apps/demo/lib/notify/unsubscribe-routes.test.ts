@@ -132,7 +132,9 @@ describe("unsubscribing from client activity emails", () => {
     const bo = await member();
     const pressed = await pressButton(bo.token);
     expect(pressed.status).toBe(200);
-    expect(await pressed.json()).toEqual({ workspaceName: expect.stringMatching(/^unsub-/) });
+    expect(await pressed.json()).toEqual({
+      workspaceName: expect.stringMatching(/^unsub-/) as unknown,
+    });
     expect(await choice(bo.userId, bo.workspaceId)).toBe("off");
     expect((await pressButton(bo.token)).status).toBe(200);
   });
@@ -173,7 +175,9 @@ describe("unsubscribing from client activity emails", () => {
     ]);
     const ended = await pressButton(bo.token);
     expect(ended.status).toBe(200);
-    expect(await ended.json()).toEqual({ workspaceName: expect.stringMatching(/^unsub-/) });
+    expect(await ended.json()).toEqual({
+      workspaceName: expect.stringMatching(/^unsub-/) as unknown,
+    });
     await db().query("DELETE FROM workspaces WHERE id = $1", [bo.workspaceId]);
     expect((await pressButton(bo.token)).status).toBe(404);
   });
@@ -191,20 +195,20 @@ describe("unsubscribing from client activity emails", () => {
 
   it("a GET only goes on to the page (303), changing nothing", async () => {
     const bo = await member();
-    const response = await open(bo.token);
+    const response = open(bo.token);
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe(
       `/notifications/unsubscribe?t=${encodeURIComponent(bo.token)}`,
     );
     expect(await choice(bo.userId, bo.workspaceId)).toBe("immediate");
-    const bare = await open(null);
+    const bare = open(null);
     expect(bare.headers.get("location")).toBe("/notifications/unsubscribe");
   });
 
   it("limits calls per address, posts and opens alike", async () => {
     const from = "192.0.2.77";
     const statuses: number[] = [];
-    for (let call = 0; call < 30; call += 1) statuses.push((await open("x", from)).status);
+    for (let call = 0; call < 30; call += 1) statuses.push(open("x", from).status);
     for (let call = 0; call < 30; call += 1)
       statuses.push((await oneClick("x", undefined, from)).status);
     statuses.push((await oneClick("x", undefined, from)).status);

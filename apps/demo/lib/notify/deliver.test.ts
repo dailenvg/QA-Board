@@ -63,7 +63,7 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
     expect(send.sent[0]?.emails[0]?.headers).toEqual({
       "List-Unsubscribe": expect.stringMatching(
         /^<https:\/\/squint\.test\/api\/notify\/unsubscribe\?t=/,
-      ),
+      ) as unknown,
       "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
     });
     expect(await only(w)).toMatchObject({ state: "sent", attempts: 1, last_error: null });
