@@ -87,6 +87,7 @@ export const STEP_LABELS = {
   inviteSends: "Review link invitation records",
   memberInvites: "Ended workspace invites",
   memberInviteSends: "Workspace invite email records",
+  notifications: "Client activity email records past 8 days",
   trash: "Projects past 30 days in the trash",
   archived: "Archived projects past their date",
   accounts: "Deleted accounts past 30 days",

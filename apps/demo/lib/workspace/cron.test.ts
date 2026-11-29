@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as cronRoute from "@/app/api/cron/expire/route";
 import type * as DatabaseModule from "@/lib/db/database";
 import { PASSWORD } from "@/test/accounts-fixture";
+import { guestComment, notifyWorld, outbox } from "@/test/notify-fixture";
 import { deletionWorld, WORKSPACE_NAME } from "@/test/deletion-fixture";
 import { addFolder, NOW, PNG, twoWorkspaces, URL_PROJECT } from "@/test/workspace-fixture";
 import { ACCOUNT_DELETION_GRACE_MS, scheduleAccountDeletion } from "../account/account-deletion";
@@ -200,6 +201,45 @@ describe("expiry cron: workspace steps", () => {
     ]);
     const { rows: left } = await db.query("SELECT 1 FROM workspace_invite_sends");
     expect(left).toHaveLength(1);
+  });
+
+  it("deletes client activity email records 8 days old, sends in any state, and keeps newer ones", async () => {
+    const { db } = await twoWorkspaces();
+    holder.db = db;
+    const world = await notifyWorld(db);
+    await guestComment(world, "c-old");
+    await guestComment(world, "c-new");
+    for (const [state, age] of [
+      ["sent", "9 days"],
+      ["pending", "9 days"],
+      ["sent", "7 days"],
+    ]) {
+      await db.query(
+        `INSERT INTO notify_sends (id, kind, workspace_id, emails, email_count, state, created_at)
+         VALUES (gen_random_uuid(), 'batch', $1, '[{"to":"ana@acme.test"}]', 1, $2,
+           now() - $3::interval)`,
+        [world.workspaceId, state, age],
+      );
+    }
+    await db.query(
+      "UPDATE guest_notifications SET created_at = now() - interval '9 days' WHERE item_id = 'c-old'",
+    );
+
+    const response = await cronRoute.GET(
+      new Request("http://localhost/api/cron/expire", {
+        headers: { authorization: `Bearer ${SECRET}` },
+      }),
+    );
+
+    expect(await response.json()).toMatchObject({
+      notifications: 3,
+      failed: { notifications: false },
+    });
+    expect((await outbox(db, world.workspaceId)).map((row) => row.item_id)).toEqual(["c-new"]);
+    const { rows } = await db.query<{ count: number }>(
+      "SELECT count(*)::int AS count FROM notify_sends",
+    );
+    expect(rows[0]?.count).toBe(1);
   });
 
   it("deletes accounts and workspaces whose 30 days are up, and keeps the rest", async () => {
