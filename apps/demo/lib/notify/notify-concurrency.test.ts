@@ -7,8 +7,11 @@ import {
   sends,
 } from "@/test/notify-fixture";
 import { freshSchema, TEST_DATABASE_URL } from "@/test/postgres";
+import { NOW, TEST_AUTH_SECRET } from "@/test/workspace-fixture";
 import type { Database } from "../db/database";
 import { migrate } from "../share/migrate";
+import { addClientComment } from "../share/service";
+import { attachShare } from "../workspace/share-links";
 import { deliver } from "./deliver";
 import { flushProject } from "./flush";
 import { runNotify } from "./run-notify";
@@ -34,6 +37,53 @@ describe.skipIf(!TEST_DATABASE_URL)("client activity emails racing on Postgres",
     await fresh.close();
   });
 
+  /** Resolves once at least `count` statements of this database wait on a lock. */
+  async function waitingForLock(count: number) {
+    for (;;) {
+      const { rows } = await db.query<{ waiting: number }>(
+        `SELECT count(*)::int AS waiting FROM pg_stat_activity
+         WHERE wait_event_type = 'Lock' AND datname = current_database()`,
+      );
+      if ((rows[0]?.waiting ?? 0) >= count) return;
+      await new Promise((done) => setTimeout(done, 10));
+    }
+  }
+
+  it("a guest's comment racing a re-attach of its link: both finish, no deadlock", async () => {
+    const w = await notifyWorld(db);
+    // Something else holds the project, so the attach queues for it first and the guest after.
+    const holder = await fresh.pool.connect();
+    await holder.query("BEGIN");
+    await holder.query("SELECT 1 FROM projects WHERE workspace_id = $1 AND id = $2 FOR UPDATE", [
+      w.workspaceId,
+      w.projectId,
+    ]);
+    const proof = { shareId: w.shareId, token: w.token, ownerKey: w.ownerKey };
+    const attaching = db
+      .transaction((tx) =>
+        attachShare(tx, w.workspaceId, w.projectId, proof, NOW, TEST_AUTH_SECRET),
+      )
+      .then(
+        () => "attached",
+        (error: { code?: string }) => `attach ${error.code ?? "failed"}`,
+      );
+    await waitingForLock(1);
+    const input = { id: "c1", x: 1, y: 1, body: "Hi", author: "Cleo", snapshotId: "snap-1" };
+    const posting = addClientComment(w.services, w.share, input, null, NOW + 1000).then(
+      (outcome) => (outcome.ok ? "posted" : `post ${outcome.status}`),
+      (error: { code?: string }) => `post ${error.code ?? "failed"}`,
+    );
+    await waitingForLock(2);
+    // The attach takes the project, then the share: the guest mustn't hold the share by then.
+    await holder.query("COMMIT");
+    holder.release();
+    expect(await Promise.all([attaching, posting])).toEqual(["attached", "posted"]);
+    const { rows } = await db.query("SELECT 1 FROM guest_notifications WHERE share_id = $1", [
+      w.shareId,
+    ]);
+    expect(rows).toHaveLength(1);
+  });
+
   it("the throttle race: concurrent flushers of one project make one send", async () => {
     const w = await notifyWorld(db);
     await guestComment(w, "c1");
@@ -53,7 +103,8 @@ describe.skipIf(!TEST_DATABASE_URL)("client activity emails racing on Postgres",
     const send = fakeSender();
     const deps = notifyTestDeps(send, 1000);
     const [one, two] = await Promise.all([runNotify(db, deps), runNotify(db, deps)]);
-    expect(one.sends + two.sends).toBe(4);
+    // Earlier tests' rows in this schema may be flushed too; these 4 worlds' are checked below.
+    expect(one.sends + two.sends).toBeGreaterThanOrEqual(4);
     const ours = (await Promise.all(worlds.map((w) => sends(db, w.workspaceId)))).flat();
     expect(ours.map((row) => row.state)).toEqual(["sent", "sent", "sent", "sent"]);
     // Earlier tests' sends in this schema may go too; each of these went exactly once.

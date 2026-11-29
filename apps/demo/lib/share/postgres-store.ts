@@ -769,11 +769,22 @@ export function createPostgresStore(
       });
     },
     async withReviewLock(id, run) {
+      // The project's row first (FOR KEY SHARE), then the share's: the order attaching a share,
+      // purging a project and a Finish take them in. A guest's write takes the project anyway,
+      // through its outbox row's foreign key, so taking it second could wait in a circle with
+      // an attach holding the project and waiting for the share. A share with no project
+      // (anonymous) has none to take.
       // FOR SHARE: a Pause, Extend, Reopen or Finish (each locks the row FOR NO KEY UPDATE)
       // waits for this transaction, and one already under way is waited for. The share is then
       // read in a statement of its own: its snapshot starts after that wait, so it sees a
       // sign-off the Finish inserted, which the locking statement's older snapshot wouldn't.
       const locked = async (tx: Queryable, inner: ShareStore) => {
+        await tx.query(
+          `SELECT 1 FROM projects WHERE (workspace_id, id) =
+             (SELECT workspace_id, project_id FROM squint_shares WHERE id = $1)
+           FOR KEY SHARE`,
+          [id],
+        );
         await tx.query("SELECT 1 FROM squint_shares WHERE id = $1 FOR SHARE", [id]);
         const { rows } = await tx.query<ShareRow>(
           `SELECT ${READ_COLUMNS} FROM ${READ_FROM} WHERE squint_shares.id = $1`,

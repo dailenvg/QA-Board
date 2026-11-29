@@ -97,6 +97,8 @@ export interface NotifyWorld {
   shareId: string;
   /** The link's token, for the guest routes. */
   token: string;
+  /** The link's owner key: with the token, what attaching it again takes. */
+  ownerKey: string;
 }
 
 let worlds = 0;
@@ -136,6 +138,7 @@ export async function notifyWorld(
     share,
     shareId: created.shareId,
     token: created.token,
+    ownerKey: created.ownerKey,
   };
 }
 
