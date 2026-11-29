@@ -57,6 +57,8 @@ import projectStage from "../../migrations/056_project_stage.sql";
 import teamOnly from "../../migrations/057_team_only.sql";
 import sharePauseExtend from "../../migrations/058_share_pause_extend.sql";
 import reviewSignoffs from "../../migrations/059_review_signoffs.sql";
+import notificationSettings from "../../migrations/060_member_notification_settings.sql";
+import notifyPipeline from "../../migrations/061_notify_pipeline.sql";
 
 /** The slice of `pg.Pool` the stores use (PGlite matches it in tests). */
 export interface Queryable {
@@ -124,6 +126,8 @@ export const MIGRATIONS: ReadonlyArray<{ id: string; sql: string }> = [
   { id: "057_team_only", sql: teamOnly },
   { id: "058_share_pause_extend", sql: sharePauseExtend },
   { id: "059_review_signoffs", sql: reviewSignoffs },
+  { id: "060_member_notification_settings", sql: notificationSettings },
+  { id: "061_notify_pipeline", sql: notifyPipeline },
 ];
 
 type Migration = (typeof MIGRATIONS)[number];

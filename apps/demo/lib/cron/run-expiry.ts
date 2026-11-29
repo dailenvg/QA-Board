@@ -2,6 +2,7 @@ import type { StorageAdapter } from "@pinpoint/server";
 import { purgeDeletedAccounts } from "../account/account-purge";
 import { describeError } from "../auth/http";
 import { database, type Database } from "../db/database";
+import { pruneNotifications } from "../notify/prune-notifications";
 import { storageFromEnv } from "../pinpoint-storage";
 import { expireShares, sweepOrphanedBlobs } from "../share/expiry";
 import { pruneInviteSends } from "../share/invite-limits";
@@ -80,6 +81,17 @@ function inviteSendSteps(now: number): Promise<StepResult> {
 }
 
 /**
+ * Client activity email records (061) 8 days old: the outbox, and the sends
+ * with the addresses and words frozen in them. Skipped without a database.
+ */
+function notificationSteps(now: number): Promise<StepResult> {
+  return step("notifications", async () => {
+    const pending = database();
+    return pending ? { count: await pruneNotifications(await pending, now), done: true } : null;
+  });
+}
+
+/**
  * Workspace invites that ended (used, cancelled or expired) more than 30 days
  * ago, so addresses don't linger, and their email sends a day old, kept only
  * for the day's limit (044). Skipped without a database.
@@ -144,6 +156,7 @@ async function runSteps(now: number): Promise<Record<ExpiryStep, StepResult>> {
     passwordAttempts,
     inviteSends,
     [memberInvites, memberInviteSends],
+    notifications,
     [trash, archived, accounts, workspaceBlobs],
     pinned,
   ] = await Promise.all([
@@ -151,6 +164,7 @@ async function runSteps(now: number): Promise<Record<ExpiryStep, StepResult>> {
     passwordAttemptSteps(now),
     inviteSendSteps(now),
     memberInviteSteps(now),
+    notificationSteps(now),
     workspaceSteps(now, deadline),
     pinSteps(now, deadline),
   ]);
@@ -161,6 +175,7 @@ async function runSteps(now: number): Promise<Record<ExpiryStep, StepResult>> {
     inviteSends,
     memberInvites,
     memberInviteSends,
+    notifications,
     trash,
     archived,
     accounts,
@@ -219,7 +234,7 @@ export type ExpiryRun =
  * own error handling: shares past their `expiresAt`, then Blob files a
  * failed delete left behind; wrong review link passwords and invitation
  * sends a day old; workspace invites that ended 30 days ago and their sends
- * a day old; workspace projects past their time in the trash or the
+ * a day old; client activity email records 8 days old; workspace projects past their time in the trash or the
  * archive, deleted accounts past theirs, then files nothing records; and,
  * alongside them, pinpoint pins 30 days old (when their storage can expire
  * them). Claimed and recorded in `cron_runs` (`claim`); refused, with

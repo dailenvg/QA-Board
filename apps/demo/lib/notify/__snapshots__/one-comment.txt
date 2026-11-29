@@ -1,0 +1,11 @@
+Cleo Park commented on Home page
+
+Comment 3 · Must fix · Desktop
+Cleo Park
+The hero image is cropped on mobile.
+
+Open comment: https://squint.test/p/p1?comment=c-3
+
+-- 
+You got this email because you get client activity emails for Acme Studio as they come.
+Change email settings: https://squint.test/account/notifications

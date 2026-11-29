@@ -1,5 +1,6 @@
 import { crossSiteRefusal, isCrossSite } from "@/lib/auth/http";
 import { userAgentOf } from "@/lib/client-info/schema";
+import { notifyAfterGuestWrite } from "@/lib/notify/after-guest-write";
 import { failure, json, notFound, readJson } from "@/lib/share/http";
 import { asClient } from "@/lib/share/routes";
 import { clientReplySchema, itemIdSchema } from "@/lib/share/schemas";
@@ -19,6 +20,8 @@ type Params = { params: Promise<{ token: string; commentId: string }> };
  * earlier try got through); 413 `share-full` past 5000 replies on the link
  * or 200 under the comment; 403 `review-closed` once the review window is
  * over; 403 `cross-site` from another site; 429 past the `clientReply` limit.
+ * The team's client activity email goes after the response
+ * (`notifyAfterGuestWrite`).
  */
 export async function POST(request: Request, { params }: Params) {
   const { token, commentId } = await params;
@@ -31,6 +34,8 @@ export async function POST(request: Request, { params }: Params) {
     const recorded = clientInfo && { ...clientInfo, userAgent: userAgentOf(request) };
     const sent = { ...reply, commentId, ...(recorded ? { clientInfo: recorded } : {}) };
     const added = await addClientReply(services, share, sent, Date.now());
-    return added.ok ? json(added.value, 201) : failure(added);
+    if (!added.ok) return failure(added);
+    notifyAfterGuestWrite(share.id);
+    return json(added.value, 201);
   });
 }

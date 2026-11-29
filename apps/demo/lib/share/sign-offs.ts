@@ -1,4 +1,5 @@
 import { audit } from "../account/audit";
+import { enqueueSignOff } from "../notify/outbox";
 import type { Queryable } from "./migrate";
 import type { SignOff, SignOffInput, SignOffOutcome } from "./types";
 
@@ -68,13 +69,15 @@ async function taken(tx: Queryable, shareId: string): Promise<SignOffOutcome> {
  * under `withReviewLock` (`FOR SHARE`) and a Pause, Extend or Reopen (`FOR
  * NO KEY UPDATE`) take, so a write either commits first, and is counted, or
  * waits and then reads this sign-off. The guests' posts never take the
- * share's advisory lock, and neither does this.
+ * share's advisory lock, and neither does this. With `notify`, the
+ * sign-off's outbox row for client activity emails goes in this transaction.
  */
 export async function signOffLink(
   tx: Queryable,
   shareId: string,
   input: SignOffInput,
   now: number,
+  notify = false,
 ): Promise<SignOffOutcome> {
   const { rows: shares } = await tx.query<{
     workspace_id: string | null;
@@ -124,6 +127,7 @@ export async function signOffLink(
     },
     now,
   );
-  // The notify outbox's row for this sign-off's email goes here, in this transaction (4b-3 PR 5).
+  const item = { workspaceId, projectId, shareId, signOffId: input.id };
+  await enqueueSignOff(tx, item, notify);
   return { kind: "added", signOff: toSignOff(added[0]) };
 }

@@ -1,8 +1,7 @@
 "use client";
 
-import type { Breakpoint } from "@/lib/store/breakpoints";
+import { BREAKPOINT_LABEL, type Breakpoint } from "@/lib/store/breakpoints";
 import { SegmentedControl } from "../ui/SegmentedControl";
-import { BREAKPOINT_LABEL } from "./BreakpointSwitch";
 
 /** Which comments the panel lists on a website with comments at several breakpoints. */
 export type BreakpointScope = "all" | "breakpoint";

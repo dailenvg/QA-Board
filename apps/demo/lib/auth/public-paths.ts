@@ -32,6 +32,8 @@ const PUBLIC_TREES = [
   "/api/shares",
   "/api/s",
   "/api/cron",
+  // Screenshots in client activity emails, by a signed URL: inboxes load them signed out.
+  "/api/notify",
   "/api/auth",
   "/pdfjs",
   "/_next",
