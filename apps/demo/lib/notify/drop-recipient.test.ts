@@ -16,6 +16,7 @@ import { hashPassword } from "../auth/password";
 import type { Database } from "../db/database";
 import type { Queryable } from "../share/migrate";
 import { removeMember } from "../workspace/members/remove-member";
+import { emailsToday } from "./daily-cap";
 import { deliver } from "./deliver";
 import { dropFromUntriedSends } from "./drop-recipient";
 import { flushProject } from "./flush";
@@ -198,6 +199,39 @@ describe.each(notifyDatabases)("taking someone out of untried sends (%s)", (_nam
     const sender = fakeSender();
     expect(await deliver(w.db, id, notifyTestDeps(sender))).toBe("skipped");
     expect(sender.sent).toEqual([]);
+  });
+
+  it("a cancelled send never counts against the daily cap", async () => {
+    const database = await db();
+    const cancelled = await notifyWorld(database);
+    await guestComment(cancelled, "c1");
+    const [cancelledId = ""] = await flushProject(
+      database,
+      cancelled.workspaceId,
+      cancelled.projectId,
+      notifyTestDeps(),
+    );
+    const member = { userId: cancelled.owner.userId, workspaceId: cancelled.workspaceId };
+    await database.transaction((tx) => saveGuestActivity(tx, member, "off"));
+    // Even dressed as a lease in progress or a send from today, a cancelled one isn't counted.
+    await database.query(
+      `UPDATE notify_sends SET next_attempt_at = now() + interval '2 minutes', sent_at = now()
+       WHERE id = $1`,
+      [cancelledId],
+    );
+    expect((await sends(database, cancelled.workspaceId))[0]?.state).toBe("cancelled");
+    expect(await emailsToday(database)).toBe(0);
+    const other = await notifyWorld(database);
+    await guestComment(other, "c1");
+    const [otherId = ""] = await flushProject(
+      database,
+      other.workspaceId,
+      other.projectId,
+      notifyTestDeps(undefined, 1),
+    );
+    const sender = fakeSender();
+    expect(await deliver(database, otherId, notifyTestDeps(sender, 1))).toBe("sent");
+    expect(sender.sent).toHaveLength(1);
   });
 
   it("a held send is untried too; a tried one (leased, or unanswered) keeps every byte", async () => {

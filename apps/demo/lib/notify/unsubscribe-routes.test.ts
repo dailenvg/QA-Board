@@ -12,6 +12,7 @@ import { migratedPglite } from "@/test/pglite";
 import { seat, TEST_AUTH_SECRET } from "@/test/workspace-fixture";
 import type { Database } from "../db/database";
 import { flushProject } from "./flush";
+import type * as UnsubscribeModule from "./unsubscribe";
 import { unsubscribeToken } from "./unsubscribe-token";
 
 /**
@@ -20,12 +21,32 @@ import { unsubscribeToken } from "./unsubscribe-token";
  * on to the page. No session anywhere: the signed token is the proof.
  */
 
-const holder = vi.hoisted(() => ({ db: null as Database | null }));
+const holder = vi.hoisted(() => ({
+  db: null as Database | null,
+  /** Every database read or write the routes start, awaited or not. */
+  reads: 0,
+  /** Each call of `unsubscribe`, the only way the routes write. */
+  unsubscribes: 0,
+}));
 
 vi.mock("@/lib/db/database", async (importOriginal) => ({
   ...(await importOriginal<typeof DatabaseModule>()),
-  database: () => (holder.db ? Promise.resolve(holder.db) : null),
+  database: () => {
+    holder.reads += 1;
+    return holder.db ? Promise.resolve(holder.db) : null;
+  },
 }));
+
+vi.mock("./unsubscribe", async (importOriginal) => {
+  const actual = await importOriginal<typeof UnsubscribeModule>();
+  return {
+    ...actual,
+    unsubscribe: (...args: Parameters<typeof actual.unsubscribe>) => {
+      holder.unsubscribes += 1;
+      return actual.unsubscribe(...args);
+    },
+  };
+});
 
 let address = 0;
 const nextAddress = () => `198.51.100.${(address += 1) % 250}`;
@@ -33,6 +54,8 @@ const nextAddress = () => `198.51.100.${(address += 1) % 250}`;
 beforeEach(async () => {
   vi.stubEnv("AUTH_SECRET", TEST_AUTH_SECRET);
   holder.db = await migratedPglite();
+  holder.reads = 0;
+  holder.unsubscribes = 0;
 });
 
 afterEach(() => {
@@ -193,16 +216,27 @@ describe("unsubscribing from client activity emails", () => {
     expect(send?.emails.map((email) => email.userId)).toEqual([w.owner.userId]);
   });
 
-  it("a GET only goes on to the page (303), changing nothing", async () => {
+  it("a GET only goes on to the page (303), changing nothing, not even later", async () => {
     const bo = await member();
+    holder.reads = 0;
     const response = open(bo.token);
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe(
       `/notifications/unsubscribe?t=${encodeURIComponent(bo.token)}`,
     );
-    expect(await choice(bo.userId, bo.workspaceId)).toBe("immediate");
     const bare = open(null);
     expect(bare.headers.get("location")).toBe("/notifications/unsubscribe");
+    // A write left un-awaited would have started by now: let queued work run first.
+    await new Promise((done) => setTimeout(done, 50));
+    expect(holder.unsubscribes).toBe(0);
+    expect(holder.reads).toBe(0);
+    expect(await choice(bo.userId, bo.workspaceId)).toBe("immediate");
+  });
+
+  it("the spy sees a POST's unsubscribe, so the GET test above can trust its zero", async () => {
+    const bo = await member();
+    expect((await oneClick(bo.token)).status).toBe(200);
+    expect(holder.unsubscribes).toBe(1);
   });
 
   it("limits calls per address, posts and opens alike", async () => {
