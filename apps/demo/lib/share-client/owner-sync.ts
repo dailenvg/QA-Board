@@ -26,12 +26,20 @@ export interface SyncStatus {
   pullHeld: boolean;
   /** Last successful push or pull in this visit. */
   checkedAt: number | null;
+  /** Last successful pull in this visit (not a push): when a link's comment can be looked for. */
+  pulledAt: number | null;
   /** Images still to upload, while uploading. */
   uploading: { done: number; total: number } | null;
 }
 
 const RETRY_MS = [2_000, 5_000, 15_000, 30_000];
-const IDLE: SyncStatus = { phase: "idle", pullHeld: false, checkedAt: null, uploading: null };
+const IDLE: SyncStatus = {
+  phase: "idle",
+  pullHeld: false,
+  checkedAt: null,
+  pulledAt: null,
+  uploading: null,
+};
 
 interface Controller {
   status: SyncStatus;
@@ -310,7 +318,7 @@ export async function pullNow(projectId: string): Promise<void> {
       at,
     });
   }
-  update(projectId, held ? { pullHeld: true } : { pullHeld: false, checkedAt: at });
+  update(projectId, held ? { pullHeld: true } : { pullHeld: false, checkedAt: at, pulledAt: at });
 }
 
 /** Push and pull now (the Retry buttons). */

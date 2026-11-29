@@ -9,8 +9,12 @@ import {
   addDefaultFolder,
   DEFAULT_FOLDER,
   mockFrameCheck,
+  postComment,
   seedFile,
   seedWorkspace,
+  shareImageProject,
+  showComments,
+  skipReviewGuide,
 } from "./squint-fixtures";
 import { expectCard, expectLargeCard, iconLinks, tag, unfurl } from "./unfurl-fixtures";
 import { brandWorkspace, e2eWorkspaceId } from "./workspace-db";
@@ -346,4 +350,38 @@ test("signed out, a comment's link survives Sign in and opens on its page, tab a
   await expect(member).toHaveURL(new RegExp(`/p/${projectId}$`));
   await expect(popover).toHaveCount(0);
   await context.close();
+});
+
+test("the team's link to a guest's comment, not pulled yet, waits for the pull and opens its popover", async ({
+  page,
+  browser,
+}) => {
+  const review = await shareImageProject(page, "unpulled.png");
+  const projectId = new URL(page.url()).pathname.split("/").pop()!;
+  // Leave the viewer, so nothing of the team's pulls the comment before the link is opened.
+  await page.goto("about:blank");
+
+  const context = await browser.newContext({ storageState: SIGNED_OUT });
+  const guest = await context.newPage();
+  await skipReviewGuide(guest);
+  await guest.goto(review);
+  await expect(guest.getByRole("img", { name: /the image under review/ })).toBeVisible();
+  await postComment(guest, "Guest note", { x: 160, y: 120 }, "Cleo");
+  await showComments(guest);
+  const commentId = await guest
+    .getByTestId("comment-card")
+    .filter({ hasText: "Guest note" })
+    .getAttribute("data-comment-id");
+  await context.close();
+
+  const team = await page.context().newPage();
+  await mockFrameCheck(team, {
+    verdict: "embeddable",
+    finalUrl: "https://example.com/",
+    status: 200,
+  });
+  await team.goto(`/p/${projectId}?comment=${commentId}`);
+  await expect(team.getByTestId("pin-popover")).toContainText("Guest note");
+  await expect(team.getByTestId("toast").filter({ hasText: "no longer here" })).toHaveCount(0);
+  await expect(team).toHaveURL(new RegExp(`/p/${projectId}$`));
 });

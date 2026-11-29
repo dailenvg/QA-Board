@@ -71,6 +71,7 @@ import { StageZoom } from "./StageZoom";
 import { commentSurfaceKey, pinInSurface, placementOf, surfaceKey } from "./surface";
 import { useCommentActions } from "./use-comment-actions";
 import { useTeamOnlyChange } from "./use-team-only-change";
+import { pullSourceOf } from "./comment-link-wait";
 import { LINK_MISSING, useCommentLink } from "./use-comment-link";
 import { useViewerDraft } from "./use-viewer-draft";
 import { useViewerPage } from "./use-viewer-page";
@@ -680,6 +681,7 @@ export function ViewerView({
     },
     select: (id, keepStage) => (keepStage ? selectInList(id) : select(id, "card", true)),
     open: setOpenId,
+    pullSource: owner && linked ? pullSourceOf(project.id) : null,
   });
 
   const copyLink = (comment: Comment) => copyCommentLink(commentHref(comment.id), toast);

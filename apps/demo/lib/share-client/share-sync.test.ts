@@ -198,6 +198,7 @@ describe("Qanto's scenario: a full share and a client crop", () => {
     expect(data().comments.map((c) => c.id)).toEqual(["k-plain"]);
     expect(data().projects[0]?.share?.cursor).toBe(0);
     expect(sync.syncStatus("p1").pullHeld).toBe(true);
+    expect(sync.syncStatus("p1").pulledAt).toBeNull();
 
     // The image is gone for good (404): the comment merges without it and the cursor moves on.
     failCrops = false;
@@ -207,6 +208,7 @@ describe("Qanto's scenario: a full share and a client crop", () => {
     expect(merged.find((c) => c.id === "k-orphan")).not.toHaveProperty("crop");
     expect(data().projects[0]?.share?.cursor).toBeGreaterThan(0);
     expect(sync.syncStatus("p1").pullHeld).toBe(false);
+    expect(sync.syncStatus("p1").pulledAt).not.toBeNull();
 
     // Saved to the workspace, so any of its browsers sees them.
     await store.whenSaved();
@@ -216,6 +218,23 @@ describe("Qanto's scenario: a full share and a client crop", () => {
     const { rows } = await db.query("SELECT 1 FROM comments WHERE author_user_id IS NOT NULL");
     expect(rows).toEqual([]);
   }, 60_000);
+});
+
+describe("what a push and a pull each record", () => {
+  it("a push sets checkedAt and leaves pulledAt unset; a pull sets both", async () => {
+    const { sync } = await sharedWorkspace(SITE_PROJECT, { ...STATE, snapshots: [] });
+    expect(sync.syncStatus("p1")).toMatchObject({ checkedAt: null, pulledAt: null });
+
+    await sync.pushNow("p1");
+    expect(sync.syncStatus("p1").phase).toBe("idle");
+    expect(sync.syncStatus("p1").checkedAt).not.toBeNull();
+    expect(sync.syncStatus("p1").pulledAt).toBeNull();
+
+    await sync.pullNow("p1");
+    const { checkedAt, pulledAt } = sync.syncStatus("p1");
+    expect(pulledAt).not.toBeNull();
+    expect(checkedAt).not.toBeNull();
+  });
 });
 
 describe("Qanto's scenario: many long client comments", () => {

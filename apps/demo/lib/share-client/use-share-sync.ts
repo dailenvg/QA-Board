@@ -1,4 +1,5 @@
 import { useEffect, useSyncExternalStore } from "react";
+import { getSnapshot, subscribe } from "../store/store";
 import type { Project } from "../store/types";
 import { pullNow, pushNow, subscribeSync, syncStatus, type SyncStatus } from "./owner-sync";
 
@@ -11,13 +12,16 @@ const SERVER_STATUS: SyncStatus = {
   phase: "idle",
   pullHeld: false,
   checkedAt: null,
+  pulledAt: null,
   uploading: null,
 };
 
 /**
  * Keeps a shared project in sync while its viewer is open: pushes whenever
  * `payload` (the owner's state, serialized) changes, and pulls client
- * additions on open, every 15 seconds while visible, and on focus.
+ * additions on open (once the workspace has loaded: a pull before then has
+ * no project to merge into and does nothing), every 15 seconds while visible,
+ * and on focus.
  */
 export function useShareSync(project: Project, payload: string | null): SyncStatus {
   const shared = Boolean(project.share);
@@ -34,8 +38,14 @@ export function useShareSync(project: Project, payload: string | null): SyncStat
     return () => clearTimeout(timer);
   }, [shared, payload, id]);
 
+  const loaded = useSyncExternalStore(
+    subscribe,
+    () => getSnapshot().status === "ready",
+    () => false,
+  );
+
   useEffect(() => {
-    if (!shared) return;
+    if (!shared || !loaded) return;
     const pull = () => {
       if (document.visibilityState === "visible") void pullNow(id);
     };
@@ -48,7 +58,7 @@ export function useShareSync(project: Project, payload: string | null): SyncStat
       window.removeEventListener("focus", pull);
       document.removeEventListener("visibilitychange", pull);
     };
-  }, [shared, id]);
+  }, [shared, loaded, id]);
 
   return status;
 }
