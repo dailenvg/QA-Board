@@ -2,15 +2,18 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { twoWorkspaces } from "@/test/workspace-fixture";
-import { CRON_SCHEDULE } from "../cron/schedule";
+import { CRON_SCHEDULE, NOTIFY_SCHEDULE } from "../cron/schedule";
 import { CRON_RUNS_SHOWN, loadAdminSystem } from "./system";
 
 describe("the System page", () => {
-  it("states the cleanup's schedule as vercel.json sets it", () => {
+  it("states the crons' schedules as vercel.json sets them", () => {
     const config = JSON.parse(
       readFileSync(join(import.meta.dirname, "../../../../vercel.json"), "utf8"),
     ) as { crons: Array<{ path: string; schedule: string }> };
-    expect(config.crons).toEqual([{ path: "/api/cron/expire", schedule: CRON_SCHEDULE }]);
+    expect(config.crons).toEqual([
+      { path: "/api/cron/expire", schedule: CRON_SCHEDULE },
+      { path: "/api/cron/notify", schedule: NOTIFY_SCHEDULE },
+    ]);
   });
 
   it("reads the services, the latest runs and the rate limits", async () => {

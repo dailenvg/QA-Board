@@ -35,6 +35,10 @@ export const SHARE_RATE_LIMITS = {
   card: { limit: 60, windowMs: 60_000 },
   /** Accepting a workspace invite: a brake only, since the link's 256-bit token is the gate. */
   join: { limit: 20, windowMs: 60_000 },
+  /** The notify cron (every 5 minutes): a brake in front of its bearer secret. */
+  notifyCron: { limit: 30, windowMs: 60_000 },
+  /** Screenshots in client activity emails, as inboxes (and their image proxies) load them. */
+  notifyCrop: { limit: 240, windowMs: 60_000 },
 } as const satisfies Record<string, RateLimitConfig>;
 
 export type LimitName = keyof typeof SHARE_RATE_LIMITS;

@@ -1,4 +1,5 @@
 import { userAgentOf } from "@/lib/client-info/schema";
+import { notifyAfterGuestWrite } from "@/lib/notify/after-guest-write";
 import { failure, json, readBytes, validate } from "@/lib/share/http";
 import { asClient } from "@/lib/share/routes";
 import { clientCommentSchema, SHARE_LIMITS } from "@/lib/share/schemas";
@@ -37,6 +38,8 @@ function parseComment(value: FormDataEntryValue | null): unknown {
  * (always active). 201 with the comment and its `editKey`, which lets this
  * browser edit the words later: sent this once, never again. Its browser
  * details (`clientInfo`) are kept with the request's user agent, for the team.
+ * Once it's visible, the team's client activity email goes after the
+ * response (`notifyAfterGuestWrite`).
  */
 export async function POST(request: Request, { params }: Params) {
   const { token } = await params;
@@ -51,6 +54,8 @@ export async function POST(request: Request, { params }: Params) {
     const recorded = clientInfo && { ...clientInfo, userAgent: userAgentOf(request) };
     const sent = { ...comment, ...(recorded ? { clientInfo: recorded } : {}) };
     const added = await addClientComment(services, share, sent, crop, Date.now());
-    return added.ok ? json(added.value, 201) : failure(added);
+    if (!added.ok) return failure(added);
+    notifyAfterGuestWrite(share.id);
+    return json(added.value, 201);
   });
 }
