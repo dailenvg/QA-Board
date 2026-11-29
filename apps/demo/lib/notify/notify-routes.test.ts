@@ -71,7 +71,7 @@ const BASE = {
   RESEND_API_KEY: "re_test_not_real",
   NOTIFY_LOCAL_SEND: "",
 };
-const ON = { ...BASE, NOTIFY_EMAILS: "on", VERCEL_ENV: "production" };
+const ON = { ...BASE, NOTIFY_EMAILS: "", VERCEL_ENV: "production" };
 
 function useEnv(env: Record<string, string>) {
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
@@ -165,7 +165,7 @@ async function guestWrites(w: NotifyWorld) {
 
 describe("while notifications are off", () => {
   it.each([
-    ["the flag is off", BASE],
+    ["NOTIFY_EMAILS=off, in production", { ...ON, NOTIFY_EMAILS: "off" }],
     ["on a preview", { ...ON, VERCEL_ENV: "preview" }],
     ["in development", { ...ON, VERCEL_ENV: "development" }],
     ["locally without NOTIFY_LOCAL_SEND", { ...ON, VERCEL_ENV: "" }],
@@ -188,7 +188,7 @@ describe("while notifications are off", () => {
   );
 });
 
-describe("in production with the flag on", () => {
+describe("in production", () => {
   beforeEach(() => {
     useEnv(ON);
   });
