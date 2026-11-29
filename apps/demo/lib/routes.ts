@@ -28,6 +28,8 @@ export const ACCOUNT_PROFILE_HREF = "/account/profile";
 export const ACCOUNT_WORKSPACE_HREF = "/account/workspace";
 export const ACCOUNT_MEMBERS_HREF = "/account/members";
 export const ACCOUNT_STORAGE_HREF = "/account/storage";
+/** Account → Notifications: client activity emails (4b-3; the page ships with its settings). */
+export const ACCOUNT_NOTIFICATIONS_HREF = "/account/notifications";
 /** The profile's ClickUp card, where a member connects their own ClickUp. */
 export const ACCOUNT_CLICKUP_HREF = `${ACCOUNT_PROFILE_HREF}#clickup`;
 
