@@ -5,6 +5,10 @@ import { findOwnWorkspace, type Membership } from "../auth/memberships";
 import type { SessionUser } from "../auth/users";
 import { database, type Database } from "../db/database";
 import { loadClickUpSection, type ClickUpSection } from "../integrations/clickup/section";
+import {
+  loadNotificationSettings,
+  type NotificationSettings,
+} from "../notify/notification-settings";
 import { avatarSrc, workspaceLogoSrc } from "../routes";
 import { loadMembersData, type MembersData } from "../workspace/members/members-data";
 import { sessionDeletionConfirm } from "./account-deletion";
@@ -180,5 +184,16 @@ export function loadMembersPage(): Promise<MembersPage> {
   return readOwnWorkspacePage("members", async (db, membership, user) => {
     const readAt = Date.now();
     return { members: await loadMembersData(db, user.id, membership, readAt), readAt };
+  });
+}
+
+/** Account → Notifications: the signed-in member's own client activity emails in their workspace. */
+export type NotificationsPage = PageRead<{ settings: NotificationSettings }>;
+
+export function loadNotificationsPage(): Promise<NotificationsPage> {
+  return readOwnWorkspacePage("notifications", async (db, membership, user) => {
+    const member = { userId: user.id, workspaceId: membership.workspaceId };
+    const settings = await loadNotificationSettings(db, member);
+    return settings && { settings };
   });
 }
