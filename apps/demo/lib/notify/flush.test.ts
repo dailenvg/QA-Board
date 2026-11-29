@@ -250,6 +250,43 @@ describe.each(notifyDatabases)("flushing a project's outbox (%s)", (_name, open)
     expect((await sends(w.db, w.workspaceId)).at(-1)?.state).toBe("held");
   });
 
+  it("names a website comment from before snapshots Live page, and one whose snapshot went", async () => {
+    const w = await world();
+    await guestComment(w, "c-live", { snapshotId: undefined, body: "On the live site" });
+    const gone = {
+      id: "c-gone",
+      x: 1,
+      y: 1,
+      body: "Its snapshot went",
+      author: "Cleo",
+      status: "active" as const,
+      createdAt: NOW + 2000,
+      updatedAt: NOW + 2000,
+      snapshotId: "snap-deleted",
+    };
+    await w.services.store.insertComment(w.shareId, gone, "client");
+    await flush(w);
+    const text = (await sends(w.db, w.workspaceId))[0]?.emails[0]?.text ?? "";
+    expect(text).toContain("Comment 1 · Live page\nCleo\nOn the live site");
+    expect(text).toContain("Comment 2 · Snapshot unavailable\nCleo\nIts snapshot went");
+  });
+
+  it("flushDue takes the projects waiting longest first", async () => {
+    const w = await world();
+    const older = await notifyWorld(w.db);
+    await guestComment(w, "c1");
+    await guestComment(older, "c1");
+    await w.db.query(
+      "UPDATE guest_notifications SET created_at = now() - interval '1 hour' WHERE workspace_id = $1",
+      [older.workspaceId],
+    );
+    const deadline = Date.now() + 10_000;
+    const due = await flushDue(w.db, notifyTestDeps(), { limit: 1, deadline });
+    expect(due.projects).toBe(1);
+    expect((await outbox(w.db, older.workspaceId))[0]?.claimed).toBe(true);
+    expect((await outbox(w.db, w.workspaceId))[0]?.claimed).toBe(false);
+  });
+
   it("flushDue takes only projects that are due", async () => {
     const w = await world();
     await guestComment(w, "c1");

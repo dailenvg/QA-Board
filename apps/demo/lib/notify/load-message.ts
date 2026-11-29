@@ -9,7 +9,7 @@ import type { SharedComment, SharedReply, SharedSource } from "../share/types";
 import { BREAKPOINT_LABEL, breakpointOf } from "../store/breakpoints";
 import { cropPath } from "./crop-url";
 import type { NotifyItem, NotifyMessage, NotifySignOff } from "./email";
-import { pageName } from "./email-copy";
+import { LIVE_PAGE, pageName, SNAPSHOT_UNAVAILABLE } from "./email-copy";
 import type { NotifyDeps } from "./notify-deps";
 import type { GuestItemKind } from "./outbox";
 
@@ -94,11 +94,16 @@ async function linkRows(tx: Queryable, shareId: string, items: readonly OutboxIt
   } satisfies LinkRows;
 }
 
-/** Where the comment sits, as the viewer names it: its breakpoint, or its page among several. */
+/**
+ * Where the comment sits, as the viewer names it: its snapshot's breakpoint,
+ * or its page among several. A website's comment with no snapshot was placed
+ * on the live page, before snapshots, and one whose snapshot is gone says so,
+ * as the viewer's placement chip does (`placementOf`, `PlacementChip`).
+ */
 function placeOf(comment: SharedComment, rows: LinkRows): string | null {
   const width = comment.snapshotId ? rows.widths.get(comment.snapshotId) : undefined;
   if (width !== undefined) return BREAKPOINT_LABEL[breakpointOf(width)];
-  if (rows.source?.kind !== "pages") return BREAKPOINT_LABEL.desktop;
+  if (rows.source?.kind !== "pages") return comment.snapshotId ? SNAPSHOT_UNAVAILABLE : LIVE_PAGE;
   const { pages } = rows.source;
   const index = pages.findIndex((page) => page.id === comment.pageId);
   return index >= 0 && pages.length > 1 ? pageName(index + 1) : null;

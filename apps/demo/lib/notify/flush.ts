@@ -187,8 +187,9 @@ export interface FlushReport {
 
 /**
  * Flushes up to `limit` projects whose waiting rows are due (never claimed,
- * past their throttle, or with a sign-off), until `deadline` (epoch ms). A
- * project that fails is logged by kind and left for the next run.
+ * past their throttle, or with a sign-off), the longest waiting first, until
+ * `deadline` (epoch ms). A project that fails is logged by kind and left for
+ * the next run.
  */
 export async function flushDue(
   db: Database,
@@ -196,11 +197,13 @@ export async function flushDue(
   { limit, deadline }: { limit: number; deadline: number },
 ): Promise<FlushReport> {
   const { rows } = await db.query<{ workspace_id: string; project_id: string }>(
-    `SELECT DISTINCT outbox.workspace_id, outbox.project_id FROM guest_notifications AS outbox
+    `SELECT outbox.workspace_id, outbox.project_id FROM guest_notifications AS outbox
      LEFT JOIN notify_throttle AS throttle
        ON throttle.workspace_id = outbox.workspace_id AND throttle.project_id = outbox.project_id
      WHERE outbox.claimed_at IS NULL AND (throttle.last_claimed_at IS NULL
        OR throttle.last_claimed_at <= now() - interval '${THROTTLE}' OR outbox.kind = 'sign-off')
+     GROUP BY outbox.workspace_id, outbox.project_id
+     ORDER BY min(outbox.created_at), outbox.workspace_id, outbox.project_id
      LIMIT $1`,
     [limit],
   );

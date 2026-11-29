@@ -1,4 +1,5 @@
 import { oneLine } from "../email/branded-html";
+import { cleanClientName } from "../share/client-name";
 import { PRIORITY_LABEL } from "../store/priority";
 import type { CommentPriority } from "../store/types";
 
@@ -30,12 +31,14 @@ export const NOTE_PREHEADER_MAX = 60;
 const UNNAMED = "A client";
 
 /**
- * A client's name for a subject, a preview or the email: line breaks and
- * control characters become spaces, spaces collapse, and it's capped at
- * `NAME_MAX` characters.
+ * A client's name for a subject, a preview or the email, as a link's client
+ * name is cleaned (`cleanClientName`): line breaks and control characters
+ * become spaces, the format characters that can flip or hide text go (bidi
+ * overrides and isolates, zero-width spaces, the BOM), spaces collapse, and
+ * it's capped at `NAME_MAX` characters.
  */
 export function cleanName(name: string): string {
-  const cleaned = Array.from(oneLine(name)).slice(0, NAME_MAX).join("").trim();
+  const cleaned = Array.from(cleanClientName(name)).slice(0, NAME_MAX).join("").trim();
   return cleaned || UNNAMED;
 }
 
@@ -124,6 +127,12 @@ export function commentMeta(
 export const replyMeta = (number: number) => `Reply to comment ${number}`;
 
 export const cropAlt = (number: number) => `Screenshot at comment ${number}`;
+
+/** A website comment placed before snapshots, as the viewer's placement chip names it. */
+export const LIVE_PAGE = "Live page";
+
+/** A website comment whose snapshot is gone, as the viewer's placement chip names it. */
+export const SNAPSHOT_UNAVAILABLE = "Snapshot unavailable";
 
 /** A page of a page project, as the viewer numbers it. */
 export const pageName = (number: number) => `Page ${number}`;

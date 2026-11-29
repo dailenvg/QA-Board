@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { renderNotifyEmail, type NotifyItem, type NotifyMessage } from "./email";
+import { cleanName } from "./email-copy";
 
 const SITE = "https://squint.test";
 
@@ -195,6 +196,19 @@ describe("client activity emails", () => {
     const shown = email.subject.replace(" commented on Home page", "");
     expect(Array.from(shown)).toHaveLength(80);
     expect(email.text.split("\n")).toContain(shown);
+  });
+
+  it("strips bidi overrides, isolates and zero-width characters from a name", () => {
+    const name = "\u202EkcilC\u202C \u200BAna\u2066\u2069\uFEFF\u200F";
+    const email = renderNotifyEmail(
+      message({ items: [item({ name }), item({ name: "Ben\u200E" }), item({ name: "Cy" })] }),
+    );
+    expect(email.html).toContain("From kcilC Ana, Ben and 1 other.");
+    const lone = renderNotifyEmail(message({ items: [item({ name })] }));
+    expect(lone.subject).toBe("kcilC Ana commented on Home page");
+    expect(lone.subject).not.toMatch(/[\u200B-\u200F\u202A-\u202E\u2066-\u2069\uFEFF]/);
+    // The joiners emoji sequences need stay.
+    expect(cleanName("Ana \u{1F469}\u200D\u{1F4BB}")).toBe("Ana \u{1F469}\u200D\u{1F4BB}");
   });
 
   it("cuts long words at 280 characters, and a preview at 90", () => {
