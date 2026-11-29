@@ -317,7 +317,7 @@ export const blobCommitSchema = z.object({ projectId: idSchema, key: blobKeySche
 
 export const authorSchema = z.object({ name: text(LIMITS.author) });
 
-/** A member's own client activity emails: Off or As they come (the daily digest is PR 7's). */
+/** A member's own client activity emails: Off, As they come or the daily digest. */
 export const notificationsSchema = z.object({ guestActivity: z.enum(SETTABLE_CHOICES) });
 
 // ── Import ─────────────────────────────────────────────────────────────────

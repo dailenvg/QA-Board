@@ -8,8 +8,8 @@ import { flushProject } from "./flush";
 
 /**
  * `/api/w/<id>/notifications`: a member's own client activity emails, and
- * nobody else's. `PUT` takes Off and As they come; the daily digest waits
- * for PR 7. `GET` says why this copy never sends, when it doesn't.
+ * nobody else's. `PUT` takes Off, As they come and the daily digest. `GET`
+ * says why this copy never sends, when it doesn't.
  */
 
 const holder = vi.hoisted(() => ({ db: null as Database | null }));
@@ -100,17 +100,30 @@ describe("a member's own client activity emails", () => {
     expect(((await response.json()) as { notSending: unknown }).notSending).toBe(expected);
   });
 
-  it("PUT off and immediate save the session's own choice and answer it", async () => {
+  it("PUT off, immediate and daily save the session's own choice and answer it", async () => {
     const off = await put(a, "off");
     expect(off.status).toBe(200);
     expect(await off.json()).toMatchObject({ guestActivity: "off" });
     expect(await stored(a)).toBe("off");
     expect((await put(a, "immediate")).status).toBe(200);
     expect(await stored(a)).toBe("immediate");
+    const daily = await put(a, "daily");
+    expect(daily.status).toBe(200);
+    expect(await daily.json()).toMatchObject({ guestActivity: "daily" });
+    expect(await stored(a)).toBe("daily");
   });
 
-  it("PUT refuses daily (until the digest ships) and anything else, saving nothing", async () => {
-    for (const value of ["daily", "weekly", null, 1]) {
+  it("PUT daily drops the member from untried batches, in the same request", async () => {
+    const w = await notifyWorld(db);
+    await guestComment(w, "c1");
+    await flushProject(db, w.workspaceId, w.projectId, notifyTestDeps());
+    const owner = { userId: w.owner.userId, workspaceId: w.workspaceId, cookie: w.owner.cookie };
+    expect((await put(owner, "daily")).status).toBe(200);
+    expect((await sends(db, w.workspaceId))[0]?.state).toBe("cancelled");
+  });
+
+  it("PUT refuses anything else, saving nothing", async () => {
+    for (const value of ["weekly", "Daily", null, 1]) {
       const response = await put(a, value);
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({ error: "invalid", field: "guestActivity" });
