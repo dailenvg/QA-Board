@@ -74,9 +74,9 @@ describe("client activity emails", () => {
     expect(email.subject).toBe("5 new comments and 2 replies on Home page");
     expect(email.html).toContain("From Ana, Ben and 3 others.");
     expect(email.html.match(/<table role="presentation" width="100%"/g)).toHaveLength(5);
-    expect(email.html).toContain(">And 2 more</a>");
-    expect(email.text).toContain(`And 2 more: ${SITE}/p/p1`);
-    expect(email.text.match(/^Open comment: /gm)).toHaveLength(5);
+    expect(email.html).toContain(">And 2 more comments</a>");
+    expect(email.text).toContain(`And 2 more comments: ${SITE}/p/p1`);
+    expect(email.text.match(/^Open comment \d+: /gm)).toHaveLength(5);
     await expect(email.text).toMatchFileSnapshot("__snapshots__/several.txt");
     await expect(email.html).toMatchFileSnapshot("__snapshots__/several.html");
   });
@@ -114,13 +114,56 @@ describe("client activity emails", () => {
   it.each([
     [0, 0, "This review has no client comments.", "No client comments."],
     [2, 0, "This review has 2 client comments, all resolved.", "2 comments, all resolved."],
-    [1, 1, "This review has 1 client comment, 1 still open.", "1 comment, 1 open."],
+    [1, 0, "This review has 1 client comment, resolved.", "1 comment, resolved."],
+    [1, 1, "This review has 1 client comment, still open.", "1 comment, still open."],
+    [3, 1, "This review has 3 client comments, 1 still open.", "3 comments, 1 open."],
   ])("words a sign-off's %i comments, %i open", (commentCount, openCount, counts, preview) => {
     const signOff = { name: "Cleo", note: null, commentCount, openCount };
     const email = renderNotifyEmail(message({ items: [], signOff }));
     expect(email.text).toContain(counts);
     expect(email.html).toContain(preview);
     expect(email.text).not.toContain("Also new");
+  });
+
+  it("labels each item's link with the number its meta line shows; a lone item's button stays Open comment", () => {
+    const several = renderNotifyEmail(
+      message({ items: [item({ number: 1 }), reply({ number: 1 }), item({ number: 4 })] }),
+    );
+    expect(several.html.match(/>Open comment (\d+)</g)).toEqual([
+      ">Open comment 1<",
+      ">Open comment 1<",
+      ">Open comment 4<",
+    ]);
+    expect(several.text).toContain(`Open comment 4: ${SITE}/p/p1?comment=c-3`);
+    const lone = renderNotifyEmail(message());
+    expect(lone.html).not.toMatch(/Open comment \d/);
+    expect(lone.text).toContain(`Open comment: ${SITE}/p/p1?comment=c-3`);
+  });
+
+  it.each<[string, NotifyItem[], string]>([
+    ["comments", [item()], "And 1 more comment"],
+    ["comments", [item(), item()], "And 2 more comments"],
+    ["replies", [reply()], "And 1 more reply"],
+    ["replies", [reply(), reply()], "And 2 more replies"],
+    ["both", [item(), reply(), item()], "And 2 more comments and 1 reply"],
+    ["both", [reply(), item(), reply()], "And 1 more comment and 2 replies"],
+  ])("names the hidden %s after the first 5", (_kind, hidden, expected) => {
+    const shown = Array.from({ length: 5 }, (_, index) => item({ number: index + 1 }));
+    const email = renderNotifyEmail(message({ items: [...shown, ...hidden] }));
+    expect(email.html).toContain(`>${expected}</a>`);
+    expect(email.text).toContain(`${expected}: ${SITE}/p/p1`);
+  });
+
+  it("calls a client with no name A client to start a sentence, and a client inside one", () => {
+    expect(renderNotifyEmail(message({ items: [item({ name: " " })] })).subject).toBe(
+      "A client commented on Home page",
+    );
+    const names = ["\u0007", "Ben", "Cy", "Dee"].map((name) => item({ name }));
+    expect(renderNotifyEmail(message({ items: names })).html).toContain(
+      "From a client, Ben and 2 others.",
+    );
+    const unnamed = [item({ name: "" }), reply({ name: "" })];
+    expect(renderNotifyEmail(message({ items: unnamed })).html).toContain("From a client.");
   });
 
   it("escapes client words and leaves their links as text", () => {

@@ -72,17 +72,28 @@ export function subject({ project, names, comments, replies, signOff }: EmailSum
   return `${plural(comments, "new comment", "new comments")} and ${plural(replies, "reply", "replies")} on ${project}`;
 }
 
-/** "From Ana.", "From Ana and Ben.", "From Ana, Ben and 2 others." */
+/** A name inside a sentence: an unnamed client is "a client" there. */
+const midSentence = (name: string) => (name === UNNAMED ? "a client" : name);
+
+/** "From Ana.", "From Ana and Ben.", "From a client, Ben and 2 others." */
 function fromNames(names: readonly string[]): string {
-  const [first = UNNAMED, second] = names;
+  const [first = UNNAMED, second] = names.map(midSentence);
   if (second === undefined) return `From ${first}.`;
   if (names.length === 2) return `From ${first} and ${second}.`;
   return `From ${first}, ${second} and ${plural(names.length - 2, "other", "others")}.`;
 }
 
-/** A sign-off's counts in a few words: "3 comments, 1 open". */
+/** "And 2 more comments", "And 1 more reply", "And 2 more comments and 1 reply". */
+function moreItems(comments: number, replies: number): string {
+  if (replies === 0) return `And ${plural(comments, "more comment", "more comments")}`;
+  if (comments === 0) return `And ${plural(replies, "more reply", "more replies")}`;
+  return `And ${plural(comments, "more comment", "more comments")} and ${plural(replies, "reply", "replies")}`;
+}
+
+/** A sign-off's counts in a few words: "3 comments, 1 open", "1 comment, resolved". */
 function countPhrase(commentCount: number, openCount: number): string {
   if (commentCount === 0) return "No client comments";
+  if (commentCount === 1) return openCount ? "1 comment, still open" : "1 comment, resolved";
   const comments = plural(commentCount, "comment", "comments");
   return openCount === 0 ? `${comments}, all resolved` : `${comments}, ${openCount} open`;
 }
@@ -121,16 +132,22 @@ export const pageName = (number: number) => `Page ${number}`;
 export function signOffCounts(commentCount: number, openCount: number): string {
   const closed = "The link takes no new comments until you reopen the review.";
   if (commentCount === 0) return `This review has no client comments. ${closed}`;
-  const comments = plural(commentCount, "client comment", "client comments");
+  if (commentCount === 1) {
+    const state = openCount ? "still open" : "resolved";
+    return `This review has 1 client comment, ${state}. ${closed}`;
+  }
   const open = openCount === 0 ? "all resolved" : `${openCount} still open`;
-  return `This review has ${comments}, ${open}. ${closed}`;
+  return `This review has ${commentCount} client comments, ${open}. ${closed}`;
 }
 
 export const COPY = {
   openComment: "Open comment",
+  /** An item's own link, by the number its meta line shows. */
+  openCommentNumber: (number: number) => `Open comment ${number}`,
   openProject: "Open project",
   alsoNew: "Also new",
-  more: (count: number) => `And ${count} more`,
+  /** What the list leaves out, by kind. */
+  more: moreItems,
   noteIntro: (name: string) => `${name} added a note:`,
   signOffNext: "From the project you can mark it as Approved or reopen the review.",
   footer: (workspace: string) =>

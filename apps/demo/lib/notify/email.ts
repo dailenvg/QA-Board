@@ -116,7 +116,7 @@ function itemContent(item: NotifyItem, linked: boolean): CommentItemContent {
     quoted: reply && item.parentBody !== null ? cut(item.parentBody, PARENT_QUOTE_MAX) : null,
     name: cleanName(item.name),
     body: cut(item.body, BODY_MAX),
-    link: linked ? { href: item.href, label: COPY.openComment } : null,
+    link: linked ? { href: item.href, label: COPY.openCommentNumber(item.number) } : null,
     crop: item.cropUrl ? { src: item.cropUrl, alt: cropAlt(item.number) } : null,
   };
 }
@@ -131,21 +131,21 @@ function itemText(content: CommentItemContent): string {
   ].join("\n");
 }
 
-/** The items shown (at most `MAX_ITEMS`) and how many more there are. */
+/** The items shown (at most `MAX_ITEMS`), and what the rest are ("And 2 more comments"), if any. */
 function listed(message: NotifyMessage) {
   const linked = primaryLink(message).label !== COPY.openComment;
   const shown = message.items.slice(0, MAX_ITEMS).map((item) => itemContent(item, linked));
-  return { shown, more: message.items.length - shown.length };
+  const hidden = message.items.slice(MAX_ITEMS);
+  const replies = hidden.filter((item) => item.kind === "reply").length;
+  const more = hidden.length ? COPY.more(hidden.length - replies, replies) : null;
+  return { shown, more };
 }
 
 function renderText(message: NotifyMessage, title: string): string {
   const { shown, more } = listed(message);
   const primary = primaryLink(message);
   const { signOff } = message;
-  const items = [
-    ...shown.map(itemText),
-    ...(more > 0 ? [`${COPY.more(more)}: ${message.projectHref}`] : []),
-  ];
+  const items = [...shown.map(itemText), ...(more ? [`${more}: ${message.projectHref}`] : [])];
   const opening = signOff
     ? [
         signOffCounts(signOff.commentCount, signOff.openCount),
@@ -172,7 +172,7 @@ function renderHtml(message: NotifyMessage, title: string, preview: string): str
   const { signOff } = message;
   const items = [
     ...shown.map((content, index) => commentItem(content, accent, index > 0)),
-    ...(more > 0 ? [textLink(message.projectHref, COPY.more(more), accent)] : []),
+    ...(more ? [textLink(message.projectHref, more, accent)] : []),
   ];
   const opening = signOff
     ? [

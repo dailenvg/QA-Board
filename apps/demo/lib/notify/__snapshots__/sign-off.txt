@@ -10,7 +10,7 @@ Also new
 Comment 3 · Must fix · Desktop
 Cleo Park
 The hero image is cropped on mobile.
-Open comment: https://squint.test/p/p1?comment=c-3
+Open comment 3: https://squint.test/p/p1?comment=c-3
 
 Open project: https://squint.test/p/p1
 
