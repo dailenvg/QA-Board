@@ -1,5 +1,6 @@
 import { openWorkspace, type MembershipRole } from "../auth/memberships";
 import type { Queryable } from "../share/migrate";
+import { dropFromUntriedSends } from "./drop-recipient";
 
 /**
  * Who gets client activity emails, from each membership's setting (060): a
@@ -45,4 +46,36 @@ export async function recipientsFor(
     [workspaceId, choice, ROLE_DEFAULT.owner, ROLE_DEFAULT.member],
   );
   return rows.map((row) => ({ userId: row.user_id, email: row.email }));
+}
+
+/** One member of one workspace. */
+export interface MemberRef {
+  userId: string;
+  workspaceId: string;
+}
+
+/**
+ * Saves `member`'s choice, in the caller's transaction, and takes them out of
+ * untried sends it no longer covers (D44): every one on Off, the batches on
+ * the daily digest. Saved only while they're a member; answers whether it
+ * was. The sends are pruned either way, so an unsubscribe from a membership
+ * that has since ended still leaves nothing queued for them.
+ */
+export async function saveGuestActivity(
+  tx: Queryable,
+  member: MemberRef,
+  choice: GuestActivity,
+): Promise<boolean> {
+  const { rows } = await tx.query(
+    `INSERT INTO member_notification_settings (user_id, workspace_id, guest_activity)
+     SELECT user_id, workspace_id, $3 FROM memberships WHERE user_id = $1 AND workspace_id = $2
+     ON CONFLICT (user_id, workspace_id)
+       DO UPDATE SET guest_activity = EXCLUDED.guest_activity, updated_at = now()
+     RETURNING 1`,
+    [member.userId, member.workspaceId, choice],
+  );
+  if (choice !== "immediate") {
+    await dropFromUntriedSends(tx, { ...member, ...(choice === "daily" ? { kind: "batch" } : {}) });
+  }
+  return rows.length > 0;
 }

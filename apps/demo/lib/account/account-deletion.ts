@@ -2,6 +2,7 @@ import { findOwnWorkspace, openWorkspace, type Membership } from "../auth/member
 import { voidResetLinks } from "../auth/reset-links";
 import type { SessionUser } from "../auth/users";
 import type { Database } from "../db/database";
+import { dropFromUntriedSends } from "../notify/drop-recipient";
 import type { Queryable } from "../share/migrate";
 import { lockMembers } from "../workspace/members/locks";
 import { toDate } from "../workspace/times";
@@ -207,9 +208,11 @@ async function cancelOpenInvites(tx: Queryable, userId: string, workspaceId: str
  * or a member removed at the same time waits for it or it for them; then,
  * with every check made again under lock (a rename, a new member, another
  * tab), the user, then their workspace. Signs them out everywhere and voids
- * their links; keeps everything else. An owner's deletion cancels the
- * workspace's open invites. Their own deletion is never a removal, so it
- * clears any earlier one (`removed_from`).
+ * their links, and takes their emails out of every workspace's untried
+ * client activity sends (D44; restoring the account doesn't put them back,
+ * D47); keeps everything else. An owner's deletion cancels the workspace's
+ * open invites. Their own deletion is never a removal, so it clears any
+ * earlier one (`removed_from`).
  */
 async function schedule(
   tx: Queryable,
@@ -243,6 +246,7 @@ async function schedule(
     [user.id, toDate(now), toDate(deleteAfter)],
   );
   await endSignIns(tx, user.id);
+  await dropFromUntriedSends(tx, { userId: user.id });
   const target = { type: "user", id: user.id } as const;
   const fields = ["deleted_at", "delete_after", ...SIGN_IN_FIELDS];
   await audit(tx, { actorUserId: user.id, action: "user.deletion_scheduled", target, fields }, now);

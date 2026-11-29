@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   fakeSender,
   guestComment,
+  memberWith,
   notifyTestDeps,
   notifyWorld,
   sends,
@@ -12,7 +13,9 @@ import type { Database } from "../db/database";
 import { migrate } from "../share/migrate";
 import { addClientComment } from "../share/service";
 import { attachShare } from "../workspace/share-links";
+import type { Queryable } from "../share/migrate";
 import { deliver } from "./deliver";
+import { dropFromUntriedSends } from "./drop-recipient";
 import { flushProject } from "./flush";
 import { runNotify } from "./run-notify";
 
@@ -123,6 +126,80 @@ describe.skipIf(!TEST_DATABASE_URL)("client activity emails racing on Postgres",
     );
     expect(results.filter((result) => result === "sent")).toHaveLength(1);
     expect(send.sent).toHaveLength(1);
+  });
+
+  /** A world whose one comment is frozen into one send to the owner and Bo. */
+  async function frozenToTwo() {
+    const w = await notifyWorld(db);
+    const bo = await memberWith(db, w.workspaceId, `bo-${w.workspaceId}@race.test`, "immediate");
+    await guestComment(w, "c1");
+    const [id = ""] = await flushProject(db, w.workspaceId, w.projectId, notifyTestDeps());
+    return { w, bo, id };
+  }
+
+  /** A connection of its own, inside a transaction, as a `Queryable`. */
+  async function openTransaction() {
+    const client = await fresh.pool.connect();
+    await client.query("BEGIN");
+    const tx: Queryable = {
+      query: async <Row>(text: string, params?: unknown[]) => {
+        const result = await client.query(text, params);
+        return { rows: result.rows as Row[] };
+      },
+    };
+    const finish = async (how: "COMMIT" | "ROLLBACK") => {
+      await client.query(how);
+      client.release();
+    };
+    return { tx, finish };
+  }
+
+  const rowText = async (id: string) => {
+    const { rows } = await db.query<{ row: string }>(
+      "SELECT row_to_json(send)::text AS row FROM notify_sends AS send WHERE id = $1",
+      [id],
+    );
+    return rows[0]?.row;
+  };
+
+  it("a prune racing a lease that took the row first never edits the leased send", async () => {
+    const { w, bo, id } = await frozenToTwo();
+    // The lease's transaction (deliver.ts): the row locked, the attempt counted, not yet committed.
+    const lease = await openTransaction();
+    await lease.tx.query("SELECT 1 FROM notify_sends WHERE id = $1 FOR UPDATE", [id]);
+    await lease.tx.query(
+      `UPDATE notify_sends SET attempts = attempts + 1, next_attempt_at = now() + interval '2 minutes'
+       WHERE id = $1`,
+      [id],
+    );
+    const pruning = db.transaction((tx) =>
+      dropFromUntriedSends(tx, { userId: bo, workspaceId: w.workspaceId }),
+    );
+    await waitingForLock(1);
+    await lease.finish("COMMIT");
+    const leasedRow = await rowText(id);
+    expect(await pruning).toEqual({ edited: 0, cancelled: 0 });
+    expect(await rowText(id)).toBe(leasedRow);
+    const [send] = await sends(db, w.workspaceId);
+    expect(send?.emails.map((email) => email.userId)).toContain(bo);
+  });
+
+  it("a lease racing a prune that took the row first sends only the pruned emails", async () => {
+    const { w, bo, id } = await frozenToTwo();
+    const prune = await openTransaction();
+    expect(
+      await dropFromUntriedSends(prune.tx, { userId: bo, workspaceId: w.workspaceId }),
+    ).toEqual({ edited: 1, cancelled: 0 });
+    const send = fakeSender();
+    const delivering = deliver(db, id, notifyTestDeps(send));
+    await waitingForLock(1);
+    await prune.finish("COMMIT");
+    expect(await delivering).toBe("sent");
+    expect(send.sent).toHaveLength(1);
+    expect(send.sent[0]?.emails.map((email) => email.to)).toEqual([
+      expect.stringMatching(/^owner-/),
+    ]);
+    expect((await sends(db, w.workspaceId))[0]).toMatchObject({ state: "sent", email_count: 1 });
   });
 
   it("the lease compares with the database's now(): a skewed app clock doesn't lease early", async () => {

@@ -3,6 +3,7 @@ import { audit } from "../../account/audit";
 import type { MembershipRole } from "../../auth/memberships";
 import { can, knownSwitches } from "../../auth/permissions";
 import type { Database } from "../../db/database";
+import { dropFromUntriedSends } from "../../notify/drop-recipient";
 import type { Queryable } from "../../share/migrate";
 import { toDate } from "../times";
 import { actorAccess, lockMembers, lockOpenWorkspace } from "./locks";
@@ -103,10 +104,12 @@ export function removeMember(
 }
 
 /**
- * The removal's writes: the membership (its ClickUp connection goes with it,
- * 040's key) and the workspace's ClickUp connection from before 040 if they
- * made it; then the account, deleted with the removal's grace, remembering
- * where from and with which switches; then every way back in.
+ * The removal's writes: the membership (its ClickUp connection and email
+ * settings go with it, 040's and 060's keys) and the workspace's ClickUp
+ * connection from before 040 if they made it; their emails in the
+ * workspace's untried client activity sends (D44); then the account, deleted
+ * with the removal's grace, remembering where from and with which switches;
+ * then every way back in.
  */
 async function takeOut(
   tx: Queryable,
@@ -125,6 +128,7 @@ async function takeOut(
     "DELETE FROM workspace_clickup_connections WHERE workspace_id = $1 AND connected_by = $2",
     [workspaceId, userId],
   );
+  await dropFromUntriedSends(tx, { userId, workspaceId });
   await tx.query(
     `UPDATE users SET deleted_at = $2, delete_after = $3, removed_from = $4,
        removed_permissions = $5::text[]
