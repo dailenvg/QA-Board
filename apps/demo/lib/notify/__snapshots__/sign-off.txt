@@ -1,0 +1,21 @@
+Cleo Park finished reviewing Home page
+
+Clients left 4 comments on this review, 1 still open. The link takes no new comments until you reopen the review.
+
+Cleo Park added a note:
+> Looks good. Ship it!
+
+Also new
+
+Comment 3 · Must fix · Desktop
+Cleo Park
+The hero image is cropped on mobile.
+Open comment: https://squint.test/p/p1?comment=c-3
+
+Open project: https://squint.test/p/p1
+
+From the project you can mark it as Approved or reopen the review.
+
+-- 
+You got this email because your client activity emails for Acme Studio are set to As they come.
+Change email settings: https://squint.test/account/notifications

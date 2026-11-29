@@ -1,0 +1,140 @@
+import { oneLine } from "../email/branded-html";
+import { PRIORITY_LABEL } from "../store/priority";
+import type { CommentPriority } from "../store/types";
+
+/**
+ * The words of client activity emails (plan §6.6), in one place for Writer.
+ * Client names and words arrive here raw: names are cleaned (`cleanName`),
+ * words cut (`cut`); escaping is the template's (`branded-html.ts`).
+ */
+
+/** Most comments and replies one email lists; the rest are "And {n} more". */
+export const MAX_ITEMS = 5;
+
+/** Longest client name kept, in characters, before it reaches a subject or preview. */
+export const NAME_MAX = 80;
+
+/** A comment's or reply's words are cut here, with "…". */
+export const BODY_MAX = 280;
+
+/** How much of a reply's comment shows above it. */
+export const PARENT_QUOTE_MAX = 80;
+
+/** How much of one item's words a preview shows. */
+export const PREHEADER_QUOTE_MAX = 90;
+
+/** How much of a sign-off's note a preview shows. */
+export const NOTE_PREHEADER_MAX = 60;
+
+/** Who wrote it when the name has nothing left once cleaned. */
+const UNNAMED = "A client";
+
+/**
+ * A client's name for a subject, a preview or the email: line breaks and
+ * control characters become spaces, spaces collapse, and it's capped at
+ * `NAME_MAX` characters.
+ */
+export function cleanName(name: string): string {
+  const cleaned = Array.from(oneLine(name)).slice(0, NAME_MAX).join("").trim();
+  return cleaned || UNNAMED;
+}
+
+/** `text` cut to `max` characters, ending in "…" when it was longer. */
+export function cut(text: string, max: number): string {
+  const characters = Array.from(text.trim());
+  return characters.length > max ? `${characters.slice(0, max).join("").trimEnd()}…` : text.trim();
+}
+
+const curly = (text: string) => `“${text}”`;
+
+const plural = (count: number, one: string, many: string) =>
+  `${count} ${count === 1 ? one : many}`;
+
+/** What one email is about: who and how many, for its subject and preview. */
+export interface EmailSummary {
+  project: string;
+  /** Names in the order of each one's first item, cleaned. */
+  names: readonly string[];
+  comments: number;
+  replies: number;
+  /** The first item's words, when there's exactly one. */
+  onlyBody: string | null;
+  signOff: { name: string; note: string | null; commentCount: number; openCount: number } | null;
+}
+
+export function subject({ project, names, comments, replies, signOff }: EmailSummary): string {
+  if (signOff) return `${signOff.name} finished reviewing ${project}`;
+  const first = names[0] ?? UNNAMED;
+  if (comments + replies === 1) {
+    return comments === 1 ? `${first} commented on ${project}` : `${first} replied on ${project}`;
+  }
+  if (replies === 0) return `${comments} new comments on ${project}`;
+  if (comments === 0) return `${replies} new replies on ${project}`;
+  return `${plural(comments, "new comment", "new comments")} and ${plural(replies, "reply", "replies")} on ${project}`;
+}
+
+/** "From Ana.", "From Ana and Ben.", "From Ana, Ben and 2 others." */
+function fromNames(names: readonly string[]): string {
+  const [first = UNNAMED, second] = names;
+  if (second === undefined) return `From ${first}.`;
+  if (names.length === 2) return `From ${first} and ${second}.`;
+  return `From ${first}, ${second} and ${plural(names.length - 2, "other", "others")}.`;
+}
+
+/** A sign-off's counts in a few words: "3 comments, 1 open". */
+function countPhrase(commentCount: number, openCount: number): string {
+  if (commentCount === 0) return "No comments";
+  const comments = plural(commentCount, "comment", "comments");
+  return openCount === 0 ? `${comments}, all resolved` : `${comments}, ${openCount} open`;
+}
+
+/** The inbox's preview line (`preheader`). */
+export function preheaderText(summary: EmailSummary): string {
+  const { signOff, onlyBody, names } = summary;
+  if (signOff) {
+    const counts = `${countPhrase(signOff.commentCount, signOff.openCount)}.`;
+    const note = signOff.note ? oneLine(signOff.note) : "";
+    return note ? `${counts} ${curly(cut(note, NOTE_PREHEADER_MAX))}` : counts;
+  }
+  if (onlyBody !== null) return curly(cut(oneLine(onlyBody), PREHEADER_QUOTE_MAX));
+  return fromNames(names);
+}
+
+/** The meta line above a comment: "Comment 3 · Must fix · Desktop", leaving out what's missing. */
+export function commentMeta(
+  number: number,
+  priority: CommentPriority | null,
+  place: string | null,
+): string {
+  return [`Comment ${number}`, priority ? PRIORITY_LABEL[priority] : null, place]
+    .filter((part): part is string => part !== null)
+    .join(" · ");
+}
+
+export const replyMeta = (number: number) => `Reply to comment ${number}`;
+
+export const cropAlt = (number: number) => `Screenshot at comment ${number}`;
+
+/** A page of a page project, as the viewer numbers it. */
+export const pageName = (number: number) => `Page ${number}`;
+
+/** The sign-off's paragraph on the link's comments when it was signed. */
+export function signOffCounts(commentCount: number, openCount: number): string {
+  const closed = "The link takes no new comments until you reopen the review.";
+  if (commentCount === 0) return `Clients didn't leave any comments on this review. ${closed}`;
+  const comments = plural(commentCount, "comment", "comments");
+  const open = openCount === 0 ? "all resolved" : `${openCount} still open`;
+  return `Clients left ${comments} on this review, ${open}. ${closed}`;
+}
+
+export const COPY = {
+  openComment: "Open comment",
+  openProject: "Open project",
+  alsoNew: "Also new",
+  more: (count: number) => `And ${count} more`,
+  noteIntro: (name: string) => `${name} added a note:`,
+  signOffNext: "From the project you can mark it as Approved or reopen the review.",
+  footer: (workspace: string) =>
+    `You got this email because your client activity emails for ${workspace} are set to As they come.`,
+  changeSettings: "Change email settings",
+} as const;

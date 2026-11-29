@@ -1,0 +1,12 @@
+Dev replied on Home page
+
+Reply to comment 3
+> The hero image is cropped on mobile.
+Dev
+Same on tablet.
+
+Open comment: https://squint.test/p/p1?comment=c-3
+
+-- 
+You got this email because your client activity emails for Acme Studio are set to As they come.
+Change email settings: https://squint.test/account/notifications

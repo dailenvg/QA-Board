@@ -10,6 +10,7 @@ import { onSurface } from "@/lib/crop/prepare-crop";
 import { renderCrop } from "@/lib/crop/render-crop";
 import {
   activeByBreakpoint,
+  BREAKPOINT_LABEL,
   BREAKPOINT_WIDTH,
   breakpointOfComment,
   commentsAtBreakpoint,
@@ -39,7 +40,7 @@ import { useFrameCheck } from "@/lib/frame-check/use-frame-check";
 import { can } from "@/lib/auth/permissions";
 import { useWorkspaceAccess } from "@/lib/workspace-client/use-workspace-access";
 import { BreakpointFilter, type BreakpointScope } from "./BreakpointFilter";
-import { BREAKPOINT_LABEL, BreakpointSwitch } from "./BreakpointSwitch";
+import { BreakpointSwitch } from "./BreakpointSwitch";
 import { CanvasLayer } from "./CanvasLayer";
 import { CommentsBody } from "./CommentsBody";
 import { CommentsPanel } from "./CommentsPanel";

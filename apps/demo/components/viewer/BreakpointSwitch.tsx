@@ -1,6 +1,11 @@
 "use client";
 
-import { BREAKPOINTS, BREAKPOINT_WIDTH, type Breakpoint } from "@/lib/store/breakpoints";
+import {
+  BREAKPOINT_LABEL,
+  BREAKPOINTS,
+  BREAKPOINT_WIDTH,
+  type Breakpoint,
+} from "@/lib/store/breakpoints";
 import type { IconName } from "../ui/Icon";
 import { SegmentedControl } from "../ui/SegmentedControl";
 
@@ -11,12 +16,6 @@ interface BreakpointSwitchProps {
   counts: Readonly<Record<Breakpoint, number>>;
 }
 
-/** Each breakpoint's name, as shown on the switch. */
-export const BREAKPOINT_LABEL: Record<Breakpoint, string> = {
-  desktop: "Desktop",
-  tablet: "Tablet",
-  mobile: "Mobile",
-};
 
 /** Each breakpoint's icon, on the switch and on cards that name their breakpoint. */
 export const BREAKPOINT_ICON: Record<Breakpoint, IconName> = {

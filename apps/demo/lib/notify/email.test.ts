@@ -1,0 +1,171 @@
+import { describe, expect, it } from "vitest";
+import { renderNotifyEmail, type NotifyItem, type NotifyMessage } from "./email";
+
+const SITE = "https://squint.test";
+
+function item(fields: Partial<NotifyItem> = {}): NotifyItem {
+  return {
+    kind: "comment",
+    number: 3,
+    priority: "must",
+    place: "Desktop",
+    name: "Cleo Park",
+    body: "The hero image is cropped on mobile.",
+    parentBody: null,
+    href: `${SITE}/p/p1?comment=c-3`,
+    cropUrl: `${SITE}/api/notify/crops/abc.def`,
+    ...fields,
+  };
+}
+
+function message(fields: Partial<NotifyMessage> = {}): NotifyMessage {
+  return {
+    workspace: "Acme Studio",
+    project: "Home page",
+    projectHref: `${SITE}/p/p1`,
+    settingsHref: `${SITE}/account/notifications`,
+    brand: { iconUrl: `${SITE}/api/c/key/brand/icon?v=1`, color: "#0c54cc" },
+    items: [item()],
+    signOff: null,
+    ...fields,
+  };
+}
+
+const reply = (fields: Partial<NotifyItem> = {}) =>
+  item({
+    kind: "reply",
+    priority: null,
+    place: null,
+    name: "Dev",
+    body: "Same on tablet.",
+    parentBody: "The hero image is cropped on mobile.",
+    ...fields,
+  });
+
+describe("client activity emails", () => {
+  it("one comment: the subject names who and where, the button opens the comment", async () => {
+    const email = renderNotifyEmail(message());
+    expect(email.subject).toBe("Cleo Park commented on Home page");
+    await expect(email.text).toMatchFileSnapshot("__snapshots__/one-comment.txt");
+    await expect(email.html).toMatchFileSnapshot("__snapshots__/one-comment.html");
+    // A one-item email has no item link: its button is the way in.
+    expect(email.html.match(/>Open comment</g)).toHaveLength(1);
+  });
+
+  it("one reply: the preview quotes it, and the meta line names its comment", async () => {
+    const email = renderNotifyEmail(message({ items: [reply()] }));
+    expect(email.subject).toBe("Dev replied on Home page");
+    expect(email.html).toContain("“Same on tablet.”");
+    expect(email.text).toContain("Reply to comment 3\n> The hero image is cropped on mobile.\nDev");
+    await expect(email.text).toMatchFileSnapshot("__snapshots__/one-reply.txt");
+  });
+
+  it("several: counts them, lists at most 5, then And {n} more", async () => {
+    const items = [
+      item({ name: "Ana", number: 1 }),
+      reply({ name: "Ben" }),
+      item({ name: "Ana", number: 4, cropUrl: null, priority: null, place: "Page 2" }),
+      item({ name: "Cleo", number: 5 }),
+      reply({ name: "Dev" }),
+      item({ name: "Eve", number: 6 }),
+      item({ name: "Ana", number: 7 }),
+    ];
+    const email = renderNotifyEmail(message({ items }));
+    expect(email.subject).toBe("5 new comments and 2 replies on Home page");
+    expect(email.html).toContain("From Ana, Ben and 3 others.");
+    expect(email.html.match(/<table role="presentation" width="100%"/g)).toHaveLength(5);
+    expect(email.html).toContain(">And 2 more</a>");
+    expect(email.text).toContain(`And 2 more: ${SITE}/p/p1`);
+    expect(email.text.match(/^Open comment: /gm)).toHaveLength(5);
+    await expect(email.text).toMatchFileSnapshot("__snapshots__/several.txt");
+    await expect(email.html).toMatchFileSnapshot("__snapshots__/several.html");
+  });
+
+  it.each([
+    [[item(), item()], "2 new comments on Home page", "From Cleo Park."],
+    [[reply(), reply({ name: "Eve" })], "2 new replies on Home page", "From Dev and Eve."],
+    [[item(), reply()], "1 new comment and 1 reply on Home page", "From Cleo Park and Dev."],
+  ])("names a batch by what's in it", (items, expected, preview) => {
+    const email = renderNotifyEmail(message({ items }));
+    expect(email.subject).toBe(expected);
+    expect(email.html).toContain(preview);
+  });
+
+  it("a sign-off: its counts, the note quoted, then what came with it", async () => {
+    const email = renderNotifyEmail(
+      message({
+        items: [item()],
+        signOff: { name: "Cleo Park", note: "Looks good.\nShip it!", commentCount: 4, openCount: 1 },
+      }),
+    );
+    expect(email.subject).toBe("Cleo Park finished reviewing Home page");
+    expect(email.html).toContain("4 comments, 1 open. “Looks good. Ship it!”");
+    expect(email.text).toContain("Clients left 4 comments on this review, 1 still open.");
+    expect(email.text).toContain("Also new");
+    await expect(email.text).toMatchFileSnapshot("__snapshots__/sign-off.txt");
+    await expect(email.html).toMatchFileSnapshot("__snapshots__/sign-off.html");
+  });
+
+  it.each([
+    [0, 0, "Clients didn't leave any comments on this review.", "No comments."],
+    [2, 0, "Clients left 2 comments on this review, all resolved.", "2 comments, all resolved."],
+    [1, 1, "Clients left 1 comment on this review, 1 still open.", "1 comment, 1 open."],
+  ])("words a sign-off's %i comments, %i open", (commentCount, openCount, counts, preview) => {
+    const signOff = { name: "Cleo", note: null, commentCount, openCount };
+    const email = renderNotifyEmail(message({ items: [], signOff }));
+    expect(email.text).toContain(counts);
+    expect(email.html).toContain(preview);
+    expect(email.text).not.toContain("Also new");
+  });
+
+  it("escapes client words and leaves their links as text", () => {
+    const email = renderNotifyEmail(
+      message({
+        items: [
+          item({
+            name: '<img src=x onerror="alert(1)">',
+            body: 'See <a href="https://evil.test">here</a> & https://evil.test/login',
+          }),
+        ],
+      }),
+    );
+    expect(email.html).not.toContain("<img src=x");
+    expect(email.html).not.toContain('<a href="https://evil.test"');
+    expect(email.html).toContain("&lt;a href=&quot;https://evil.test&quot;&gt;here&lt;/a&gt; &amp;");
+    const anchors = [...email.html.matchAll(/<a href="([^"]+)"/g)].map((match) => match[1]);
+    expect(anchors.every((href) => href?.startsWith(SITE))).toBe(true);
+  });
+
+  it("keeps a name with line breaks to one line, capped at 80, in the subject and preview", () => {
+    const name = `Cleo\r\nBcc: everyone@acme.test\u0007${"x".repeat(100)}`;
+    const email = renderNotifyEmail(message({ items: [item({ name })] }));
+    expect(email.subject).not.toMatch(/[\r\n\u0007]/);
+    expect(email.subject.startsWith("Cleo Bcc: everyone@acme.test ")).toBe(true);
+    const shown = email.subject.replace(" commented on Home page", "");
+    expect(Array.from(shown)).toHaveLength(80);
+    expect(email.text.split("\n")).toContain(shown);
+  });
+
+  it("cuts long words at 280 characters, and a preview at 90", () => {
+    const body = "a".repeat(300);
+    const email = renderNotifyEmail(message({ items: [item({ body })] }));
+    expect(email.text).toContain(`${"a".repeat(280)}…`);
+    expect(email.text).not.toContain("a".repeat(281));
+    expect(email.html).toContain(`“${"a".repeat(90)}…”`);
+  });
+
+  it("runs the words full width without a screenshot", () => {
+    const email = renderNotifyEmail(message({ items: [item({ cropUrl: null })] }));
+    expect(email.html).not.toContain("<img src=\"https://squint.test/api/notify");
+    expect(email.html).not.toContain("Screenshot at comment");
+  });
+
+  it("names the setting that sent it and links to change it, with no unsubscribe yet", () => {
+    const email = renderNotifyEmail(message());
+    expect(email.text).toContain(
+      "You got this email because your client activity emails for Acme Studio are set to As they come.",
+    );
+    expect(email.text).toContain(`Change email settings: ${SITE}/account/notifications`);
+    expect(email.html).not.toMatch(/unsubscribe/i);
+  });
+});

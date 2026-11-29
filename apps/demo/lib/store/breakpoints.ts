@@ -5,6 +5,13 @@ export type Breakpoint = "desktop" | "tablet" | "mobile";
 
 export const BREAKPOINTS: readonly Breakpoint[] = ["desktop", "tablet", "mobile"];
 
+/** Each breakpoint's name, as the viewer's switch and client activity emails show it. */
+export const BREAKPOINT_LABEL: Record<Breakpoint, string> = {
+  desktop: "Desktop",
+  tablet: "Tablet",
+  mobile: "Mobile",
+};
+
 /** Page width in CSS px each breakpoint is captured (and framed) at. */
 export const BREAKPOINT_WIDTH: Record<Breakpoint, number> = {
   desktop: 1440,
