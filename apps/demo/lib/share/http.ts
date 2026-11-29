@@ -37,6 +37,8 @@ export const SHARE_RATE_LIMITS = {
   join: { limit: 20, windowMs: 60_000 },
   /** The notify cron (every 5 minutes): a brake in front of its bearer secret. */
   notifyCron: { limit: 30, windowMs: 60_000 },
+  /** The daily digest's cron (twice each morning): a brake in front of its bearer secret. */
+  notifyDigest: { limit: 30, windowMs: 60_000 },
   /** Screenshots in client activity emails, as inboxes (and their image proxies) load them. */
   notifyCrop: { limit: 240, windowMs: 60_000 },
   /**

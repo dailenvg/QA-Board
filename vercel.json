@@ -22,6 +22,7 @@
   ],
   "crons": [
     { "path": "/api/cron/expire", "schedule": "0 4 * * *" },
-    { "path": "/api/cron/notify", "schedule": "*/5 * * * *" }
+    { "path": "/api/cron/notify", "schedule": "*/5 * * * *" },
+    { "path": "/api/cron/digest", "schedule": "0 11,12 * * *" }
   ]
 }
