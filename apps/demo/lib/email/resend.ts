@@ -20,6 +20,8 @@ export interface OutgoingEmail {
    * as it is when left out.
    */
   from?: string;
+  /** Extra headers, such as `List-Unsubscribe`; none when left out. */
+  headers?: Record<string, string>;
 }
 
 export type SendEmail = (email: OutgoingEmail) => Promise<void>;
@@ -65,6 +67,11 @@ function configured(env: EmailEnv): { resend: Resend; from: string } | null {
   return key && from ? { resend: new Resend(key), from } : null;
 }
 
+/** One email as Resend takes it, from `defaultFrom` unless it names its own. */
+function payloadOf({ to, subject, text, html, from, headers }: OutgoingEmail, defaultFrom: string) {
+  return { from: from ?? defaultFrom, to, subject, text, html, ...(headers ? { headers } : {}) };
+}
+
 function skipped(logName: string): Promise<void> {
   console.warn(`${logName} skipped (RESEND_API_KEY or EMAIL_FROM not set)`);
   return Promise.resolve();
@@ -83,14 +90,8 @@ export function resendSender(
 ): SendEmail {
   const service = configured(env);
   if (!service) return () => skipped(logName);
-  return async ({ to, subject, text, html, from }) => {
-    const { error } = await service.resend.emails.send({
-      from: from ?? service.from,
-      to,
-      subject,
-      text,
-      html,
-    });
+  return async (email) => {
+    const { error } = await service.resend.emails.send(payloadOf(email, service.from));
     if (error) throw new Refused(error.name, error.message);
   };
 }
@@ -110,14 +111,60 @@ export function resendBatchSender(
   return async (emails) => {
     if (emails.length === 0) return;
     const { error } = await service.resend.batch.send(
-      emails.map(({ to, subject, text, html, from }) => ({
-        from: from ?? service.from,
-        to,
-        subject,
-        text,
-        html,
-      })),
+      emails.map((email) => payloadOf(email, service.from)),
     );
     if (error) throw new Refused(error.name, error.message);
+  };
+}
+
+/** How long a keyed batch waits for Resend before it counts as possibly sent. */
+export const RESEND_TIMEOUT_MS = 30_000;
+
+/**
+ * What a keyed batch came to: sent; refused, with Resend's error name (it
+ * answered, so it may say whether it processed the request); or unanswered,
+ * when the request timed out or threw, so it may have been sent.
+ */
+export type BatchOutcome =
+  | { kind: "sent" }
+  | { kind: "refused"; name: string }
+  | { kind: "unanswered"; reason: "timeout" | "thrown" };
+
+/**
+ * Sends up to 100 emails in one Resend request under `idempotencyKey`: the
+ * same key with the same emails within Resend's 24 hours answers the first
+ * request's result instead of sending again. Never throws.
+ */
+export type KeyedBatchSender = (
+  emails: readonly OutgoingEmail[],
+  options: { idempotencyKey: string },
+) => Promise<BatchOutcome>;
+
+/**
+ * `KeyedBatchSender` through Resend's batch API, giving up after `timeoutMs`
+ * (the SDK's abort signal). Without `RESEND_API_KEY` or `EMAIL_FROM` every
+ * batch is refused as `missing_api_key`, never sent.
+ */
+export function resendKeyedBatchSender(
+  env: EmailEnv = process.env,
+  timeoutMs = RESEND_TIMEOUT_MS,
+): KeyedBatchSender {
+  const service = configured(env);
+  return async (emails, { idempotencyKey }) => {
+    if (!service) return { kind: "refused", name: "missing_api_key" };
+    const signal = AbortSignal.timeout(timeoutMs);
+    try {
+      const { error } = await service.resend.batch.send(
+        emails.map((email) => payloadOf(email, service.from)),
+        { idempotencyKey, signal },
+      );
+      if (!error) return { kind: "sent" };
+      // The SDK turns an aborted or failed fetch into an `application_error` of its own.
+      return signal.aborted
+        ? { kind: "unanswered", reason: "timeout" }
+        : { kind: "refused", name: error.name };
+    } catch {
+      return { kind: "unanswered", reason: signal.aborted ? "timeout" : "thrown" };
+    }
   };
 }
