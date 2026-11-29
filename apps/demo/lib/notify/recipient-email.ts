@@ -1,7 +1,7 @@
 import { authOrigin } from "../auth/auth-url";
 import type { EmailEnv } from "../email/resend";
 import { unsubscribeApiHref, unsubscribePageHref } from "../routes";
-import { renderNotifyEmail, type NotifyMessage } from "./email";
+import type { NotifyEmail, RecipientLinks } from "./email";
 import type { FrozenEmail } from "./flush";
 import type { Recipient } from "./settings";
 import { unsubscribeToken } from "./unsubscribe-token";
@@ -17,13 +17,14 @@ export interface Envelope {
 }
 
 /**
- * `recipient`'s own copy of the email (D46): rendered with their unsubscribe
- * page in the footer, and `List-Unsubscribe` (the one-click endpoint) and
- * `List-Unsubscribe-Post` headers, all by their token for this workspace.
- * Rendered as the send is claimed, so it's frozen with it.
+ * `recipient`'s own copy of an email (D46), a batch's or a digest's:
+ * `render` gets their unsubscribe page for the footer, and the email gets
+ * `List-Unsubscribe` (the one-click endpoint) and `List-Unsubscribe-Post`
+ * headers, all by their token for this workspace. Rendered as the send is
+ * claimed, so it's frozen with it.
  */
 export function recipientEmail(
-  message: NotifyMessage,
+  render: (links: RecipientLinks) => NotifyEmail,
   envelope: Envelope,
   recipient: Recipient,
   env: EmailEnv,
@@ -34,9 +35,7 @@ export function recipientEmail(
     env.AUTH_SECRET,
   );
   const absolute = (path: string) => new URL(path, origin).toString();
-  const email = renderNotifyEmail(message, {
-    unsubscribeHref: absolute(unsubscribePageHref(token)),
-  });
+  const email = render({ unsubscribeHref: absolute(unsubscribePageHref(token)) });
   return {
     userId: recipient.userId,
     to: recipient.email,

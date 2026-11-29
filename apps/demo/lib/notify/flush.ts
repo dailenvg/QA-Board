@@ -1,11 +1,11 @@
-import { randomUUID } from "node:crypto";
 import { describeError } from "../auth/http";
 import type { Database } from "../db/database";
 import type { OutgoingEmail } from "../email/resend";
 import type { Queryable } from "../share/migrate";
 import { lockMembersShared } from "../workspace/members/locks";
-import { emailsToday, NEXT_UTC_MIDNIGHT } from "./daily-cap";
-import type { NotifyMessage } from "./email";
+import { emailsToday } from "./daily-cap";
+import { renderNotifyEmail, type NotifyMessage, type RecipientLinks } from "./email";
+import { insertSend } from "./insert-send";
 import { loadMessage, type OutboxItem } from "./load-message";
 import type { NotifyDeps } from "./notify-deps";
 import { recipientEmail } from "./recipient-email";
@@ -95,29 +95,13 @@ async function freezeSends(
 ): Promise<string[]> {
   const { cap } = deps;
   const used = await emailsToday(tx);
+  const render = (links: RecipientLinks) => renderNotifyEmail(batch.message, links);
   const ids: string[] = [];
   for (const group of chunks(recipients, sendSize(cap))) {
-    const id = randomUUID();
-    const emails = group.map((recipient) =>
-      recipientEmail(batch.message, batch, recipient, deps.env),
-    );
-    const held = used + emails.length > cap;
-    if (held) console.warn("squint notify: send held until 00:00 UTC (daily cap)");
-    await tx.query(
-      `INSERT INTO notify_sends
-         (id, kind, workspace_id, project_id, emails, email_count, state, next_attempt_at)
-       VALUES ($1, 'batch', $2, $3, $4::jsonb, $5, $6,
-         CASE WHEN $6 = 'held' THEN ${NEXT_UTC_MIDNIGHT} ELSE now() END)`,
-      [
-        id,
-        batch.workspaceId,
-        batch.projectId,
-        JSON.stringify(emails),
-        emails.length,
-        held ? "held" : "pending",
-      ],
-    );
-    ids.push(id);
+    const emails = group.map((recipient) => recipientEmail(render, batch, recipient, deps.env));
+    const { workspaceId, projectId } = batch;
+    const send = { kind: "batch", workspaceId, projectId, emails } as const;
+    ids.push(await insertSend(tx, send, used + emails.length > cap));
   }
   return ids;
 }
