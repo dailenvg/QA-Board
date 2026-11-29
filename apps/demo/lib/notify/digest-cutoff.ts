@@ -36,7 +36,8 @@ const offsetAt = (instant: number) => wallClock(instant) - Math.floor(instant / 
 
 /**
  * The most recent 7:00 New York time at or before `now`. A member is due a
- * digest when theirs last went (or they switched to it) before this. 7:00 is
+ * digest when their last one's span (or their switch to it) ended before
+ * this, less the digest's settle lag (`SETTLE` in `digest.ts`). 7:00 is
  * never skipped or repeated by a daylight saving change (those happen at
  * 2:00), so each day has exactly one.
  */

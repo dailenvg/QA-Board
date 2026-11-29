@@ -20,9 +20,11 @@ import { recipientsFor, type MemberRef } from "./settings";
  * The daily digest (plan §4.3, D28, D48-D50): once a day, after 7:00 New
  * York time, each member set to Daily digest gets one email with the
  * workspace's client activity since their last one. The claim is their
- * settings row's `digest_sent_through`: due while it's before the most
- * recent 7:00 (`digestCutoff`), set to the database's now() as the digest is
- * frozen into a send, in the same transaction. A digest with nothing in it
+ * settings row's `digest_sent_through`, the end of the span their last digest
+ * covered: `SETTLE` before the database's now() as the digest is frozen into
+ * a send, in the same transaction. They're due while it's more than `SETTLE`
+ * before the most recent 7:00 (`digestCutoff`), so a claim made just after
+ * 7:00 isn't due again that morning. A digest with nothing in it
  * is never sent; the claim still moves on. Every daily member has a settings
  * row, since no role starts on the digest (`ROLE_DEFAULT`).
  */
@@ -37,6 +39,17 @@ export const DIGEST_RUN_LIMIT = 1000;
 const FIRST_SPAN = "24 hours";
 
 /**
+ * How long a span's end trails the claim. An outbox row is stamped with its
+ * transaction's start, so one still committing as the claim reads would fall
+ * inside the span unseen, and outside the next one: ending each span this
+ * far back leaves it to the next digest instead.
+ */
+export const SETTLE = "2 minutes";
+
+/** Where a span claimed now ends (SQL): `SETTLE` before the database's now(). */
+const SPAN_END = `(now() - interval '${SETTLE}')`;
+
+/**
  * The database's clock now: the cutoff is taken from the same clock that
  * stamps the claims and the outbox rows.
  */
@@ -49,8 +62,8 @@ async function databaseNow(db: Queryable): Promise<Date> {
 
 /**
  * Members set to Daily digest, in open workspaces, with accounts not
- * deleted, whose last digest (or switch to it) was before `cutoff`, or never:
- * the longest waiting first.
+ * deleted, whose last span (or switch to it) ended more than `SETTLE` before
+ * `cutoff`, or who have none: the longest waiting first.
  */
 export async function dueDigests(db: Queryable, cutoff: Date, limit: number): Promise<MemberRef[]> {
   const { rows } = await db.query<{ user_id: string; workspace_id: string }>(
@@ -59,7 +72,8 @@ export async function dueDigests(db: Queryable, cutoff: Date, limit: number): Pr
      JOIN users AS account ON account.id = setting.user_id AND account.deleted_at IS NULL
      JOIN workspaces AS workspace ON workspace.id = setting.workspace_id
      WHERE setting.guest_activity = 'daily' AND ${openWorkspace("workspace")}
-       AND (setting.digest_sent_through IS NULL OR setting.digest_sent_through < $1)
+       AND (setting.digest_sent_through IS NULL
+         OR setting.digest_sent_through < $1::timestamptz - interval '${SETTLE}')
      ORDER BY setting.digest_sent_through NULLS FIRST, setting.workspace_id, setting.user_id
      LIMIT $2`,
     [cutoff, limit],
@@ -69,24 +83,25 @@ export async function dueDigests(db: Queryable, cutoff: Date, limit: number): Pr
 
 /**
  * Locks the member's settings row and, while they're still due, moves the
- * claim to now(). Answers where the span starts (their last claim, or a day
- * ago), as text so the database's microseconds survive the trip; null when
+ * claim to the span's end (`SPAN_END`). Answers where the span starts (their
+ * last span's end, or a day before this one's), as text so the database's
+ * microseconds survive the trip; null when
  * they aren't due (another run claimed it first, or they left the digest).
  * The lock makes a second run wait here and then find the claim moved.
  */
 async function claimSpan(tx: Queryable, member: MemberRef, cutoff: Date): Promise<string | null> {
   const { rows } = await tx.query<{ span_from: string }>(
-    `SELECT COALESCE(digest_sent_through, now() - interval '${FIRST_SPAN}')::text AS span_from
+    `SELECT COALESCE(digest_sent_through, ${SPAN_END} - interval '${FIRST_SPAN}')::text AS span_from
      FROM member_notification_settings
      WHERE user_id = $1 AND workspace_id = $2 AND guest_activity = 'daily'
-       AND (digest_sent_through IS NULL OR digest_sent_through < $3)
+       AND (digest_sent_through IS NULL OR digest_sent_through < $3::timestamptz - interval '${SETTLE}')
      FOR UPDATE`,
     [member.userId, member.workspaceId, cutoff],
   );
   const span = rows[0];
   if (!span) return null;
   await tx.query(
-    `UPDATE member_notification_settings SET digest_sent_through = now()
+    `UPDATE member_notification_settings SET digest_sent_through = ${SPAN_END}
      WHERE user_id = $1 AND workspace_id = $2`,
     [member.userId, member.workspaceId],
   );
@@ -98,11 +113,11 @@ interface SpanRow extends OutboxItem {
   project_id: string;
 }
 
-/** The workspace's outbox rows made after `spanFrom` and by now(), in the order they came. */
+/** The workspace's outbox rows made after `spanFrom` and by `SPAN_END`, in the order they came. */
 async function spanRows(tx: Queryable, workspaceId: string, spanFrom: string) {
   const { rows } = await tx.query<SpanRow>(
     `SELECT id::text AS id, project_id, share_id, kind, item_id FROM guest_notifications
-     WHERE workspace_id = $1 AND created_at > $2::timestamptz AND created_at <= now()
+     WHERE workspace_id = $1 AND created_at > $2::timestamptz AND created_at <= ${SPAN_END}
      ORDER BY id`,
     [workspaceId, spanFrom],
   );
@@ -180,7 +195,7 @@ export type DigestClaim = { kind: "send"; id: string } | { kind: "empty" } | { k
  * Off, an unsubscribe or a removal (`lockMembers`) either commits before
  * this reads them, or waits and then takes them out of the new send. Then,
  * while they still get the digest and are due under their settings row's
- * lock, the claim moves to now() and the span's items are gathered. With
+ * lock, the claim moves to the span's end and the span's items are gathered. With
  * something to say, one email rendered for them is frozen into a send:
  * `pending`, or `held` until 00:00 UTC when it would pass today's cap.
  */

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   fakeSender,
   guestComment,
+  letTimePass,
   memberWith,
   notifyTestDeps,
   notifyWorld,
@@ -236,6 +237,7 @@ describe.skipIf(!TEST_DATABASE_URL)("client activity emails racing on Postgres",
     const w = await notifyWorld(db);
     const bo = await memberWith(db, w.workspaceId, `bo-${w.workspaceId}@race.test`, "daily");
     await guestComment(w, "c1");
+    await letTimePass(db);
     return { w, bo: { userId: bo, workspaceId: w.workspaceId } };
   }
 
@@ -289,6 +291,34 @@ describe.skipIf(!TEST_DATABASE_URL)("client activity emails racing on Postgres",
     expect(claimed.kind).toBe("send");
     const [made] = await digestSends(w.workspaceId);
     expect(made).toMatchObject({ state: "cancelled", attempts: 0 });
+  });
+
+  it("an outbox row committed after a digest's claim, though stamped before it, goes in the next digest", async () => {
+    const { w, bo } = await digestWorld();
+    await guestComment(w, "c2", { body: "Committed late" });
+    await db.query("DELETE FROM guest_notifications WHERE workspace_id = $1 AND item_id = 'c2'", [
+      w.workspaceId,
+    ]);
+    // A guest's write whose transaction began (and so stamped its row) before the claim, and
+    // commits only after the claim has read its span.
+    const writer = await openTransaction();
+    await writer.tx.query("SELECT now()");
+    await writer.tx.query(
+      `INSERT INTO guest_notifications (workspace_id, project_id, share_id, kind, item_id)
+       VALUES ($1, $2, $3, 'comment', 'c2')`,
+      [w.workspaceId, w.projectId, w.shareId],
+    );
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    expect(await claimDigest(db, bo, tomorrow, notifyTestDeps())).toMatchObject({ kind: "send" });
+    await writer.finish("COMMIT");
+    await letTimePass(db);
+    expect(await claimDigest(db, bo, tomorrow, notifyTestDeps())).toMatchObject({ kind: "send" });
+    const texts = (await digestSends(w.workspaceId)).map((send) => send.emails[0]?.text ?? "");
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toContain("Comment c1");
+    expect(texts[0]).not.toContain("Committed late");
+    expect(texts[1]).toContain("Committed late");
+    expect(texts[1]).not.toContain("Comment c1");
   });
 
   it("the lease compares with the database's now(): a skewed app clock doesn't lease early", async () => {

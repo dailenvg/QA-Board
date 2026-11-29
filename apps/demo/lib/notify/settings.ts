@@ -63,7 +63,9 @@ export interface MemberRef {
  * untried sends it no longer covers (D44): every one on Off, the batches on
  * the daily digest. A switch to the daily digest from another choice starts
  * its span now (D48), so what already came as it came (or was cut from a
- * batch here) never shows up again; daily to daily changes nothing. Takes the workspace's members lock first (L1), as removals
+ * batch here) never shows up again; daily to daily changes nothing. Plain
+ * now(), without the digest's `SETTLE`: a switch less than that before 7:00
+ * New York time waits for the next morning. Takes the workspace's members lock first (L1), as removals
  * do, so a flush reading recipients (`lockMembersShared`) either sees the new
  * choice or has frozen its sends before the prune looks. Saved only while they're a member; answers whether it
  * was. The sends are pruned either way, so an unsubscribe from a membership

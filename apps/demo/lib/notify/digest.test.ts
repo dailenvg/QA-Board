@@ -5,6 +5,7 @@ import {
   guestComment,
   guestReply,
   guestSignOff,
+  letTimePass,
   makeDue,
   memberWith,
   notifyDatabases,
@@ -21,7 +22,7 @@ import { claimDigest, dueDigests, runDigest } from "./digest";
 import { digestCutoff } from "./digest-cutoff";
 import { flushProject } from "./flush";
 import { runNotify } from "./run-notify";
-import { ROLE_DEFAULT, saveGuestActivity } from "./settings";
+import { ROLE_DEFAULT, saveGuestActivity, type MemberRef } from "./settings";
 
 /**
  * The daily digest's claim and send: due after the most recent 7:00 New
@@ -73,8 +74,11 @@ describe.each(notifyDatabases)("the daily digest (%s)", (_name, open) => {
     return { userId, workspaceId: w.workspaceId };
   }
 
-  const claim = (w: NotifyWorld, member: { userId: string; workspaceId: string }, cap = 40) =>
-    claimDigest(w.db, member, TOMORROW(), notifyTestDeps(undefined, cap));
+  /** A claim a few minutes on, so what came just now is past the settle lag and in its span. */
+  async function claim(w: NotifyWorld, member: MemberRef, cap = 40) {
+    await letTimePass(w.db);
+    return claimDigest(w.db, member, TOMORROW(), notifyTestDeps(undefined, cap));
+  }
 
   async function sentThrough(db: Queryable, userId: string): Promise<string | null> {
     const { rows } = await db.query<{ at: string | null }>(
@@ -107,6 +111,7 @@ describe.each(notifyDatabases)("the daily digest (%s)", (_name, open) => {
     const bo = await dailyNoClaim(w, "bo");
     const di = await dailyNoClaim(w, "di");
     await guestComment(w, "c1", { body: "Logo is blurry" });
+    await letTimePass(w.db);
     const send = fakeSender();
     const first = await runDigest(w.db, notifyTestDeps(send));
     expect(first).toMatchObject({ due: 2, digests: 2, empty: 0, failed: 0, left: 0 });
@@ -174,19 +179,41 @@ describe.each(notifyDatabases)("the daily digest (%s)", (_name, open) => {
   it("is due from 07:00 New York time, not at 06:59", async () => {
     const w = await world();
     const bo = await dailyNoClaim(w, "bo");
+    await guestComment(w, "c1");
+    await letTimePass(w.db);
+    // Yesterday's digest, claimed at 07:00:05 New York time: its span ended SETTLE before that.
     await w.db.query(
       "UPDATE member_notification_settings SET digest_sent_through = $2 WHERE user_id = $1",
-      [bo.userId, new Date("2026-07-14T11:00:05Z")],
+      [bo.userId, new Date("2026-07-14T10:58:05Z")],
     );
-    await guestComment(w, "c1");
     const before = digestCutoff(new Date("2026-07-15T10:59:00Z"));
     const at = digestCutoff(new Date("2026-07-15T11:00:00Z"));
     expect(await dueDigests(w.db, before, 10)).toEqual([]);
     expect(await claimDigest(w.db, bo, before, notifyTestDeps())).toEqual({ kind: "skipped" });
     expect(await dueDigests(w.db, at, 10)).toEqual([bo]);
     expect(await claimDigest(w.db, bo, at, notifyTestDeps())).toMatchObject({ kind: "send" });
-    // Claimed: the same morning's next firing finds nobody.
-    expect(await dueDigests(w.db, at, 10)).toEqual([]);
+  });
+
+  it("a claim just after 7:00 isn't due again that morning, though its span ends before 7:00", async () => {
+    const w = await world();
+    const bo = await dailyNoClaim(w, "bo");
+    await guestComment(w, "c1");
+    await letTimePass(w.db);
+    // Claimed 30 s after the cutoff, so the span's end is 1.5 minutes before it.
+    const { rows } = await w.db.query<{ cutoff: number }>(
+      "SELECT (extract(epoch FROM now() - interval '30 seconds') * 1000)::float8 AS cutoff",
+    );
+    const cutoff = new Date(Number(rows[0]?.cutoff));
+    expect(await claimDigest(w.db, bo, cutoff, notifyTestDeps())).toMatchObject({ kind: "send" });
+    const { rows: ends } = await w.db.query<{ before: boolean }>(
+      "SELECT digest_sent_through < $2 AS before FROM member_notification_settings WHERE user_id = $1",
+      [bo.userId, cutoff],
+    );
+    expect(ends[0]?.before).toBe(true);
+    // The summer 8 am firing (an hour on, the same cutoff) and a duplicate call find nobody due.
+    expect(await dueDigests(w.db, cutoff, 10)).toEqual([]);
+    expect(await claimDigest(w.db, bo, cutoff, notifyTestDeps())).toEqual({ kind: "skipped" });
+    expect(await digestEmails(w.db, w.workspaceId)).toHaveLength(1);
   });
 
   it("the cutoff agrees with the database's own New York time zone, across a year", async () => {
@@ -299,6 +326,7 @@ describe.each(notifyDatabases)("the daily digest (%s)", (_name, open) => {
     const w = await world();
     await dailyNoClaim(w, "bo");
     await guestComment(w, "c1");
+    await letTimePass(w.db);
     const failing = fakeSender({ kind: "unanswered", reason: "timeout" });
     const report = await runDigest(w.db, notifyTestDeps(failing));
     expect(report.delivered.unknown).toBe(1);

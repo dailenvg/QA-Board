@@ -283,3 +283,21 @@ export async function setChoice(
     [userId, workspaceId, choice],
   );
 }
+
+/**
+ * Moves every outbox row and digest claim back by `minutes`, as if that much
+ * time had passed: enough (past the digest's `SETTLE`) for what came just now
+ * to fall inside the next digest's span.
+ */
+export async function letTimePass(db: Queryable, minutes = 3) {
+  await db.query(
+    "UPDATE guest_notifications SET created_at = created_at - make_interval(mins => $1)",
+    [minutes],
+  );
+  await db.query(
+    `UPDATE member_notification_settings
+     SET digest_sent_through = digest_sent_through - make_interval(mins => $1)
+     WHERE digest_sent_through IS NOT NULL`,
+    [minutes],
+  );
+}

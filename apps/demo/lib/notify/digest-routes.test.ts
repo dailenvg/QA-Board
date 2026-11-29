@@ -5,6 +5,7 @@ import type * as ResendModule from "@/lib/email/resend";
 import {
   fakeSender,
   guestComment,
+  letTimePass,
   memberWith,
   NOTIFY_ENV,
   notifyWorld,
@@ -94,6 +95,7 @@ describe("the digest cron", () => {
     const w = await notifyWorld(holder.db as Database);
     await memberWith(w.db, w.workspaceId, "bo@acme.test", "daily");
     await guestComment(w, "c1");
+    await letTimePass(w.db);
     const response = await digest();
     expect(response.status).toBe(200);
     const report = (await response.json()) as Record<string, unknown>;
