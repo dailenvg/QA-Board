@@ -38,6 +38,7 @@ const ADMIN: RouteAccess = { kind: "admin" };
 export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   // The workspace (`withMember`).
   "/api/w/:workspaceId/author": { GET: READ, PUT: WRITE },
+  "/api/w/:workspaceId/notifications": { GET: READ, PUT: WRITE },
   "/api/w/:workspaceId/snapshot": { GET: READ },
   "/api/w/:workspaceId/folders": { GET: READ, POST: WRITE },
   "/api/w/:workspaceId/folders/:folderId": { PATCH: WRITE, DELETE: WRITE },
@@ -181,6 +182,8 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   "/api/cron/notify": { GET: { kind: "cron-secret" } },
   // A comment's screenshot in a client activity email, by its signed 30-day URL (signed out).
   "/api/notify/crops/:token": { GET: PUBLIC },
+  // An email's unsubscribe: its signed token, from a mail provider's one-click or the page (signed out).
+  "/api/notify/unsubscribe": { GET: PUBLIC, POST: PUBLIC },
 };
 
 /**
