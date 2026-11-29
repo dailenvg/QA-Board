@@ -180,6 +180,7 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   "/api/c/:key/brand/icon": { GET: PUBLIC },
   "/api/cron/expire": { GET: { kind: "cron-secret" } },
   "/api/cron/notify": { GET: { kind: "cron-secret" } },
+  "/api/cron/digest": { GET: { kind: "cron-secret" } },
   // A comment's screenshot in a client activity email, by its signed 30-day URL (signed out).
   "/api/notify/crops/:token": { GET: PUBLIC },
   // An email's unsubscribe: its signed token, from a mail provider's one-click or the page (signed out).

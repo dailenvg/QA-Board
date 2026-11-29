@@ -28,6 +28,7 @@ describe("isPublicPath", () => {
     "/api/s/token/comments",
     "/api/cron/expire",
     "/api/cron/notify",
+    "/api/cron/digest",
     "/api/notify/crops/payload.signature",
     "/api/notify/unsubscribe",
     "/notifications/unsubscribe",
