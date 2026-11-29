@@ -1,5 +1,7 @@
 import type { ClientInfo } from "../client-info/schema";
 import type { Database } from "../db/database";
+import { notifyEnabled } from "../notify/notify-enabled";
+import { enqueueFrom } from "../notify/outbox";
 import { brandColor, SQUINT_BRAND } from "./brand";
 import type { Queryable } from "./migrate";
 import { lockShare } from "./share-lock";
@@ -312,11 +314,37 @@ const ADD_CLIENT_REPLY = `WITH parent AS (
   ), counts AS (
     SELECT count(*) AS link, count(*) FILTER (WHERE comment_id = $2) AS thread
     FROM squint_share_replies WHERE share_id = $1
-  )
-  INSERT INTO squint_share_replies (share_id, comment_id, id, data, origin, client_info)
-  SELECT $1, $2, $3, $4::jsonb, 'client', $5::jsonb FROM parent, counts
-  WHERE counts.link < $6 AND counts.thread < $7
-  ON CONFLICT (share_id, id) DO NOTHING RETURNING id`;
+  ), added AS (
+    INSERT INTO squint_share_replies (share_id, comment_id, id, data, origin, client_info)
+    SELECT $1, $2, $3, $4::jsonb, 'client', $5::jsonb FROM parent, counts
+    WHERE counts.link < $6 AND counts.thread < $7
+    ON CONFLICT (share_id, id) DO NOTHING RETURNING share_id, id, origin
+  ), queued AS (${enqueueFrom("added", "reply", "$8")})
+  SELECT id FROM added`;
+
+/**
+ * A comment's insert (pending under a claim when it has one), with its
+ * outbox row when it's a client's visible from the start (no crop) and $10
+ * (notify). A pending insert never enqueues: its confirm does.
+ */
+const INSERT_COMMENT = `WITH added AS (
+    INSERT INTO squint_share_comments
+      (share_id, id, data, origin, pending, claim, crop_key, edit_key_hash, client_info)
+    VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, $9::jsonb)
+    ON CONFLICT (share_id, id) DO NOTHING RETURNING share_id, id, origin, pending
+  ), queued AS (${enqueueFrom("added", "comment", "$10")})
+  SELECT id FROM added`;
+
+/**
+ * Makes a pending comment visible under its claim, with a fresh seq, and its
+ * outbox row when it's a client's and $4 (notify).
+ */
+const CONFIRM_COMMENT = `WITH confirmed AS (
+    UPDATE squint_share_comments SET pending = false, seq = nextval('squint_share_seq')
+    WHERE share_id = $1 AND id = $2 AND pending AND claim = $3
+    RETURNING share_id, id, origin, pending
+  ), queued AS (${enqueueFrom("confirmed", "comment", "$4")})
+  SELECT id FROM confirmed`;
 
 /** Why `ADD_CLIENT_REPLY` inserted nothing: the id taken, and the comment's status if visible. */
 const CLIENT_REPLY_REFUSAL = `SELECT
@@ -374,6 +402,15 @@ async function unlessCommentGone<T>(
 const canTransact = (db: Queryable | Database): db is Database =>
   typeof (db as Partial<Database>).transaction === "function";
 
+export interface PostgresStoreOptions {
+  /**
+   * Whether a client's comment, reply or sign-off becoming visible writes its
+   * outbox row for client activity emails, asked at each write;
+   * `notifyEnabled` by default.
+   */
+  notify?: () => boolean;
+}
+
 /**
  * Shares in Postgres. Call `migrate()` on the pool first (see `server.ts`).
  * `withShareLock` opens a transaction over a `Database`; over a plain
@@ -382,7 +419,13 @@ const canTransact = (db: Queryable | Database): db is Database =>
  * refuses otherwise. Each reply insert of an `inTransaction` store runs under
  * a savepoint (`unlessCommentGone`).
  */
-export function createPostgresStore(db: Queryable | Database, inTransaction = false): ShareStore {
+export function createPostgresStore(
+  db: Queryable | Database,
+  inTransaction = false,
+  options: PostgresStoreOptions = {},
+): ShareStore {
+  const notify = options.notify ?? (() => notifyEnabled());
+  const bound = (tx: Queryable) => createPostgresStore(tx, true, options);
   const one = async (where: string, value: string) => {
     const { rows } = await db.query<ShareRow>(
       `SELECT ${READ_COLUMNS} FROM ${READ_FROM}
@@ -571,23 +614,18 @@ export function createPostgresStore(db: Queryable | Database, inTransaction = fa
       return rows.map((row) => row.id);
     },
     async insertComment(id, comment, origin, claim, editKeyHash, clientInfo) {
-      const { rows } = await db.query(
-        `INSERT INTO squint_share_comments
-           (share_id, id, data, origin, pending, claim, crop_key, edit_key_hash, client_info)
-         VALUES ($1, $2, $3::jsonb, $4, $5, $6, $7, $8, $9::jsonb)
-         ON CONFLICT (share_id, id) DO NOTHING RETURNING id`,
-        [
-          id,
-          comment.id,
-          JSON.stringify(comment),
-          origin,
-          Boolean(claim),
-          claim?.claim ?? null,
-          claim?.cropKey ?? null,
-          editKeyHash ?? null,
-          clientInfo ? JSON.stringify(clientInfo) : null,
-        ],
-      );
+      const { rows } = await db.query(INSERT_COMMENT, [
+        id,
+        comment.id,
+        JSON.stringify(comment),
+        origin,
+        Boolean(claim),
+        claim?.claim ?? null,
+        claim?.cropKey ?? null,
+        editKeyHash ?? null,
+        clientInfo ? JSON.stringify(clientInfo) : null,
+        notify(),
+      ]);
       return rows.length === 1;
     },
     async editClientComment(id, commentId, editKeyHash, body, now) {
@@ -632,11 +670,7 @@ export function createPostgresStore(db: Queryable | Database, inTransaction = fa
       return rows.length === 1;
     },
     async confirmComment(id, commentId, claim) {
-      const { rows } = await db.query(
-        `UPDATE squint_share_comments SET pending = false, seq = nextval('squint_share_seq')
-         WHERE share_id = $1 AND id = $2 AND pending AND claim = $3 RETURNING id`,
-        [id, commentId, claim],
-      );
+      const { rows } = await db.query(CONFIRM_COMMENT, [id, commentId, claim, notify()]);
       return rows.length === 1;
     },
     async deleteClaim(id, commentId, claim) {
@@ -701,6 +735,7 @@ export function createPostgresStore(db: Queryable | Database, inTransaction = fa
           clientInfo ? JSON.stringify(clientInfo) : null,
           caps.link,
           caps.comment,
+          notify(),
         ]),
       );
       if (!inserted) return "missing";
@@ -726,11 +761,11 @@ export function createPostgresStore(db: Queryable | Database, inTransaction = fa
         // statement on its own), so only a store known to be in one may take it here.
         if (!inTransaction) throw new Error("withShareLock needs a Database or a transaction.");
         await lockShare(db, id);
-        return run(createPostgresStore(db, true));
+        return run(bound(db));
       }
       return db.transaction(async (tx) => {
         await lockShare(tx, id);
-        return run(createPostgresStore(tx, true));
+        return run(bound(tx));
       });
     },
     async withReviewLock(id, run) {
@@ -750,12 +785,13 @@ export function createPostgresStore(db: Queryable | Database, inTransaction = fa
         if (!inTransaction) throw new Error("withReviewLock needs a Database or a transaction.");
         return locked(db, this);
       }
-      return db.transaction((tx) => locked(tx, createPostgresStore(tx, true)));
+      return db.transaction((tx) => locked(tx, bound(tx)));
     },
     async signOff(id, input, now) {
-      if (canTransact(db)) return db.transaction((tx) => signOffLink(tx, id, input, now));
+      const enqueue = notify();
+      if (canTransact(db)) return db.transaction((tx) => signOffLink(tx, id, input, now, enqueue));
       if (!inTransaction) throw new Error("signOff needs a Database or a transaction.");
-      return signOffLink(db, id, input, now);
+      return signOffLink(db, id, input, now, enqueue);
     },
     async teamOnlyIds(id) {
       const { rows } = await db.query<{ kind: "comment" | "reply"; id: string }>(TEAM_ONLY_IDS, [

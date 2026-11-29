@@ -1,0 +1,252 @@
+import { randomUUID } from "node:crypto";
+import { expect } from "vitest";
+import type { Database } from "@/lib/db/database";
+import type { BatchOutcome, KeyedBatchSender, OutgoingEmail } from "@/lib/email/resend";
+import type { NotifyDeps } from "@/lib/notify/notify-deps";
+import { inlineBackend } from "@/lib/share/blob-backend";
+import { migrate, type Queryable } from "@/lib/share/migrate";
+import { createPostgresStore } from "@/lib/share/postgres-store";
+import type { ShareServices } from "@/lib/share/server";
+import {
+  addClientComment,
+  addClientReply,
+  clientShare,
+  createShare,
+  signOffReview,
+  type ClientCommentInput,
+} from "@/lib/share/service";
+import type { ShareRecord } from "@/lib/share/types";
+import { attachShare } from "@/lib/workspace/share-links";
+import { createProject } from "@/lib/workspace/projects";
+import { adaptPglite } from "./pglite";
+import { PGlite } from "@electric-sql/pglite";
+import { freshSchema, TEST_DATABASE_URL } from "./postgres";
+import { STATE } from "./share-fixture";
+import {
+  addFolder,
+  NOW,
+  seat,
+  TEST_AUTH_SECRET,
+  URL_PROJECT,
+  type Seat,
+} from "./workspace-fixture";
+
+/** Client activity emails' tests: a workspace's linked project, its guests, and a fake Resend. */
+
+export const SITE = "https://squint.test";
+
+/** What the flush renders with: never a real key, never a real send. */
+export const NOTIFY_ENV = {
+  AUTH_URL: SITE,
+  AUTH_SECRET: TEST_AUTH_SECRET,
+  EMAIL_FROM: "Squint <hello@squint.test>",
+};
+
+export interface Sent {
+  emails: OutgoingEmail[];
+  key: string;
+}
+
+/** A sender that records each batch and answers `outcomes` in turn, then "sent". */
+export function fakeSender(...outcomes: BatchOutcome[]): KeyedBatchSender & { sent: Sent[] } {
+  const sent: Sent[] = [];
+  const send: KeyedBatchSender = (emails, { idempotencyKey }) => {
+    sent.push({ emails: [...emails], key: idempotencyKey });
+    return Promise.resolve(outcomes.shift() ?? { kind: "sent" });
+  };
+  return Object.assign(send, { sent });
+}
+
+export function notifyTestDeps(send: KeyedBatchSender = fakeSender(), cap = 40): NotifyDeps {
+  return { env: NOTIFY_ENV, send, cap, now: () => NOW };
+}
+
+/** PGlite always, and Postgres too when `TEST_DATABASE_URL` is set; `close` after each. */
+export const notifyDatabases: Array<[string, () => Promise<{ db: Database; close(): Promise<void> }>]> = [
+  [
+    "PGlite",
+    async () => {
+      const db = adaptPglite(new PGlite());
+      await migrate(db);
+      return { db, close: () => Promise.resolve() };
+    },
+  ],
+  ...(TEST_DATABASE_URL
+    ? [
+        [
+          "Postgres",
+          async () => {
+            const fresh = await freshSchema(TEST_DATABASE_URL as string, 10);
+            await migrate(fresh.db);
+            return { db: fresh.db, close: () => fresh.close() };
+          },
+        ] as [string, () => Promise<{ db: Database; close(): Promise<void> }>],
+      ]
+    : []),
+];
+
+export interface NotifyWorld {
+  db: Database;
+  owner: Seat;
+  workspaceId: string;
+  projectId: string;
+  services: ShareServices;
+  share: ShareRecord;
+  shareId: string;
+}
+
+let worlds = 0;
+
+/**
+ * A new workspace (owner signed in) with a website project linked to a
+ * review link, whose store enqueues (`notify`) unless told not to. The link
+ * holds `STATE`'s snapshot (1280 px wide: Desktop) and no comments.
+ */
+export async function notifyWorld(db: Database, { notify = true } = {}): Promise<NotifyWorld> {
+  worlds += 1;
+  const slug = `notify-${worlds}`;
+  const owner = await seat(db, slug);
+  await addFolder(db, owner.workspaceId);
+  const projectId = `${slug}-p1`;
+  await createProject(db, owner.workspaceId, URL_PROJECT(projectId), NOW);
+  const services = {
+    store: createPostgresStore(db, false, { notify: () => notify }),
+    blobs: inlineBackend,
+  };
+  const created = await createShare(services, { ...STATE, comments: [], replies: [] }, NOW);
+  const proof = { shareId: created.shareId, token: created.token, ownerKey: created.ownerKey };
+  await db.transaction((tx) =>
+    attachShare(tx, owner.workspaceId, projectId, proof, NOW, TEST_AUTH_SECRET),
+  );
+  const share = await clientShare(services.store, created.token, NOW);
+  if (!share) throw new Error("the link didn't open");
+  return {
+    db,
+    owner,
+    workspaceId: owner.workspaceId,
+    projectId,
+    services,
+    share,
+    shareId: created.shareId,
+  };
+}
+
+/** A guest's comment through the service, at `at` (after the link was made). */
+export async function guestComment(
+  world: NotifyWorld,
+  id: string,
+  fields: Partial<ClientCommentInput> = {},
+  { at = NOW + 1000, crop = null }: { at?: number; crop?: Uint8Array | null } = {},
+) {
+  const input: ClientCommentInput = {
+    id,
+    x: 10,
+    y: 20,
+    body: `Comment ${id}`,
+    author: "Cleo",
+    snapshotId: "snap-1",
+    ...fields,
+  };
+  const added = await addClientComment(world.services, world.share, input, crop, at);
+  expect(added.ok).toBe(true);
+}
+
+export async function guestReply(world: NotifyWorld, id: string, commentId: string, author = "Dev") {
+  const reply = { id, commentId, body: `Reply ${id}`, author };
+  const added = await addClientReply(world.services, world.share, reply, NOW + 2000);
+  expect(added.ok).toBe(true);
+}
+
+export async function guestSignOff(world: NotifyWorld, note: string | null = "Looks good.") {
+  const input = { id: randomUUID(), name: "Cleo", note };
+  const signed = await signOffReview(world.services, world.share, input, NOW + 3000);
+  expect(signed.ok).toBe(true);
+  return input.id;
+}
+
+export interface OutboxRow {
+  kind: string;
+  item_id: string;
+  claimed: boolean;
+  send_id: string | null;
+}
+
+export async function outbox(db: Queryable, workspaceId: string): Promise<OutboxRow[]> {
+  const { rows } = await db.query<OutboxRow>(
+    `SELECT kind, item_id, claimed_at IS NOT NULL AS claimed, send_id FROM guest_notifications
+     WHERE workspace_id = $1 ORDER BY id`,
+    [workspaceId],
+  );
+  return rows;
+}
+
+export interface SendRow {
+  id: string;
+  state: string;
+  attempts: number;
+  email_count: number;
+  last_error: string | null;
+  emails: Array<OutgoingEmail & { userId: string }>;
+  /** Seconds from the database's now() to `next_attempt_at`. */
+  due_in: number;
+}
+
+export async function sends(db: Queryable, workspaceId: string): Promise<SendRow[]> {
+  const { rows } = await db.query<SendRow>(
+    `SELECT id, state, attempts, email_count, last_error, emails,
+       extract(epoch FROM next_attempt_at - now())::float8 AS due_in
+     FROM notify_sends WHERE workspace_id = $1 ORDER BY created_at, id`,
+    [workspaceId],
+  );
+  return rows;
+}
+
+/** Moves the project's throttle back by `minutes`, as if its last claim were that much older. */
+export async function ageThrottle(db: Queryable, world: NotifyWorld, minutes: number) {
+  await db.query(
+    `UPDATE notify_throttle SET last_claimed_at = last_claimed_at - make_interval(mins => $3)
+     WHERE workspace_id = $1 AND project_id = $2`,
+    [world.workspaceId, world.projectId, minutes],
+  );
+}
+
+/** Makes the send due now, as if its wait had passed. */
+export async function makeDue(db: Queryable, sendId: string) {
+  await db.query("UPDATE notify_sends SET next_attempt_at = now() - interval '1 second' WHERE id = $1", [
+    sendId,
+  ]);
+}
+
+/** A member of the workspace with `choice` saved, or the role default when null. */
+export async function memberWith(
+  db: Queryable,
+  workspaceId: string,
+  email: string,
+  choice: "off" | "immediate" | "daily" | null,
+): Promise<string> {
+  const { rows } = await db.query<{ id: string }>(
+    "INSERT INTO users (email, password_hash, role) VALUES ($1, 'x', 'company') RETURNING id",
+    [email],
+  );
+  const userId = rows[0]?.id ?? "";
+  await db.query(
+    "INSERT INTO memberships (user_id, workspace_id, role) VALUES ($1, $2, 'member')",
+    [userId, workspaceId],
+  );
+  if (choice) await setChoice(db, userId, workspaceId, choice);
+  return userId;
+}
+
+export async function setChoice(
+  db: Queryable,
+  userId: string,
+  workspaceId: string,
+  choice: "off" | "immediate" | "daily",
+) {
+  await db.query(
+    `INSERT INTO member_notification_settings (user_id, workspace_id, guest_activity)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (user_id, workspace_id) DO UPDATE SET guest_activity = EXCLUDED.guest_activity`,
+    [userId, workspaceId, choice],
+  );
+}
