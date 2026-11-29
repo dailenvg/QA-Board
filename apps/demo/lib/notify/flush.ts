@@ -67,9 +67,19 @@ interface Batch {
 }
 
 /**
- * Inserts one frozen send per `MAX_EMAILS_PER_SEND` recipients, each with
- * its own id (its idempotency key): `pending`, or `held` until the next
- * 00:00 UTC when it would pass the daily cap (logged). Answers their ids.
+ * Recipients per send: Resend's batch maximum, and never more than the daily
+ * cap, so no single send is too big to ever fit in a day.
+ */
+export function sendSize(cap: number): number {
+  return Math.max(1, Math.min(MAX_EMAILS_PER_SEND, Math.floor(cap)));
+}
+
+/**
+ * Inserts one frozen send per `sendSize(cap)` recipients, each with its own
+ * id (its idempotency key): `pending`, or `held` until the next 00:00 UTC
+ * when today's count (sent or leased, `emailsToday`) plus it would pass the
+ * cap (logged). Pending sends aren't counted yet: delivery checks the cap
+ * again as each one is leased. Answers their ids.
  */
 async function freezeSends(
   tx: Queryable,
@@ -77,9 +87,9 @@ async function freezeSends(
   recipients: readonly Recipient[],
   cap: number,
 ): Promise<string[]> {
-  let used = await emailsToday(tx);
+  const used = await emailsToday(tx);
   const ids: string[] = [];
-  for (const group of chunks(recipients, MAX_EMAILS_PER_SEND)) {
+  for (const group of chunks(recipients, sendSize(cap))) {
     const id = randomUUID();
     const emails: FrozenEmail[] = group.map(({ userId, email }) => ({
       userId,
@@ -89,7 +99,6 @@ async function freezeSends(
     }));
     const held = used + emails.length > cap;
     if (held) console.warn("squint notify: send held until 00:00 UTC (daily cap)");
-    else used += emails.length;
     await tx.query(
       `INSERT INTO notify_sends
          (id, kind, workspace_id, project_id, emails, email_count, state, next_attempt_at)

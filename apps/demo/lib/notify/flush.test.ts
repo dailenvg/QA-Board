@@ -17,7 +17,8 @@ import {
 import { NOW, PNG } from "@/test/workspace-fixture";
 import type { Database } from "../db/database";
 import { emailsToday } from "./daily-cap";
-import { flushDue, flushProject } from "./flush";
+import { flushDue, flushProject, sendSize } from "./flush";
+import { dailyEmailCap } from "./notify-enabled";
 
 /**
  * Claiming outbox rows into frozen sends: the first at once, then one batch
@@ -41,6 +42,18 @@ async function toMidnight(db: Database): Promise<number> {
   );
   return rows[0]?.seconds ?? 0;
 }
+
+describe("sendSize", () => {
+  it("is Resend's 100 or the daily cap, whichever is smaller, and at least 1", () => {
+    expect(sendSize(40)).toBe(40);
+    expect(sendSize(3)).toBe(3);
+    expect(sendSize(500)).toBe(100);
+    expect(sendSize(0)).toBe(1);
+    // NOTIFY_DAILY_EMAIL_CAP set to 0 or nonsense reads as the default, 40.
+    expect(sendSize(dailyEmailCap({ NOTIFY_DAILY_EMAIL_CAP: "0" }))).toBe(40);
+    expect(sendSize(dailyEmailCap({ NOTIFY_DAILY_EMAIL_CAP: "lots" }))).toBe(40);
+  });
+});
 
 describe.each(notifyDatabases)("flushing a project's outbox (%s)", (_name, open) => {
   async function world() {
@@ -188,7 +201,7 @@ describe.each(notifyDatabases)("flushing a project's outbox (%s)", (_name, open)
       await memberWith(w.db, w.workspaceId, `m${index}@acme.test`, "immediate");
     }
     await guestComment(w, "c1");
-    const made = await flush(w);
+    const made = await flush(w, 1000);
     expect(made).toHaveLength(2);
     const rows = await sends(w.db, w.workspaceId);
     expect(rows.map((row) => row.email_count).sort((a, b) => a - b)).toEqual([21, 100]);
@@ -199,10 +212,16 @@ describe.each(notifyDatabases)("flushing a project's outbox (%s)", (_name, open)
   it("holds a send that would pass the daily cap until 00:00 UTC, dropping nothing", async () => {
     const w = await world();
     await memberWith(w.db, w.workspaceId, "bo@acme.test", "immediate");
+    // One email already went today: a send of 2 would pass a cap of 2.
+    await w.db.query(
+      `INSERT INTO notify_sends (id, kind, workspace_id, emails, email_count, state, sent_at)
+       VALUES ($1, 'batch', $2, '[]', 1, 'sent', now())`,
+      [randomUUID(), w.workspaceId],
+    );
     await guestComment(w, "c1");
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    await flush(w, 1);
-    const [send] = await sends(w.db, w.workspaceId);
+    await flush(w, 2);
+    const send = (await sends(w.db, w.workspaceId)).at(-1);
     expect(send).toMatchObject({ state: "held", email_count: 2 });
     expect(Math.abs((send?.due_in ?? 0) - (await toMidnight(w.db)))).toBeLessThan(5);
   });

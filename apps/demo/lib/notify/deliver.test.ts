@@ -254,6 +254,33 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
     expect(held?.due_in).toBeGreaterThan(0);
   });
 
+  it("splits at the cap: 4 recipients under a cap of 3 make 3 + 1, the 1 held once the 3 went", async () => {
+    const { db, close } = await open();
+    closers.push(close);
+    const w = await notifyWorld(db);
+    for (const name of ["bo", "cy", "di"]) {
+      await memberWith(db, w.workspaceId, `${name}@acme.test`, "immediate");
+    }
+    await guestComment(w, "c1");
+    const deps = notifyTestDeps(fakeSender(), 3);
+    const made = await flushProject(db, w.workspaceId, w.projectId, deps);
+    expect(made).toHaveLength(2);
+    const claimed = await sends(db, w.workspaceId);
+    const shape = claimed.map((row) => [row.email_count, row.state]);
+    expect(shape.sort()).toEqual([
+      [1, "pending"],
+      [3, "pending"],
+    ]);
+    const big = claimed.find((row) => row.email_count === 3)?.id ?? "";
+    const small = claimed.find((row) => row.email_count === 1)?.id ?? "";
+    expect(await deliver(db, big, deps)).toBe("sent");
+    expect(await deliver(db, small, deps)).toBe("held");
+    const held = (await sends(db, w.workspaceId)).find((row) => row.id === small);
+    expect(held).toMatchObject({ state: "held", attempts: 0, email_count: 1 });
+    expect(held?.due_in).toBeGreaterThan(0);
+    expect(held?.due_in).toBeLessThanOrEqual(24 * 60 * 60);
+  });
+
   it("deliverDue sends what's due, oldest first, and leaves what isn't", async () => {
     const { w, id } = await frozen();
     await w.db.query("UPDATE notify_sends SET next_attempt_at = now() + interval '1 minute'");
