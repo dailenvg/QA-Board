@@ -82,7 +82,7 @@ function fromNames(names: readonly string[]): string {
 
 /** A sign-off's counts in a few words: "3 comments, 1 open". */
 function countPhrase(commentCount: number, openCount: number): string {
-  if (commentCount === 0) return "No comments";
+  if (commentCount === 0) return "No client comments";
   const comments = plural(commentCount, "comment", "comments");
   return openCount === 0 ? `${comments}, all resolved` : `${comments}, ${openCount} open`;
 }
@@ -120,10 +120,10 @@ export const pageName = (number: number) => `Page ${number}`;
 /** The sign-off's paragraph on the link's comments when it was signed. */
 export function signOffCounts(commentCount: number, openCount: number): string {
   const closed = "The link takes no new comments until you reopen the review.";
-  if (commentCount === 0) return `Clients didn't leave any comments on this review. ${closed}`;
-  const comments = plural(commentCount, "comment", "comments");
+  if (commentCount === 0) return `This review has no client comments. ${closed}`;
+  const comments = plural(commentCount, "client comment", "client comments");
   const open = openCount === 0 ? "all resolved" : `${openCount} still open`;
-  return `Clients left ${comments} on this review, ${open}. ${closed}`;
+  return `This review has ${comments}, ${open}. ${closed}`;
 }
 
 export const COPY = {
@@ -134,6 +134,6 @@ export const COPY = {
   noteIntro: (name: string) => `${name} added a note:`,
   signOffNext: "From the project you can mark it as Approved or reopen the review.",
   footer: (workspace: string) =>
-    `You got this email because your client activity emails for ${workspace} are set to As they come.`,
+    `You got this email because you get client activity emails for ${workspace} as they come.`,
   changeSettings: "Change email settings",
 } as const;

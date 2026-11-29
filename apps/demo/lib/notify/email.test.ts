@@ -105,16 +105,16 @@ describe("client activity emails", () => {
     );
     expect(email.subject).toBe("Cleo Park finished reviewing Home page");
     expect(email.html).toContain("4 comments, 1 open. “Looks good. Ship it!”");
-    expect(email.text).toContain("Clients left 4 comments on this review, 1 still open.");
+    expect(email.text).toContain("This review has 4 client comments, 1 still open.");
     expect(email.text).toContain("Also new");
     await expect(email.text).toMatchFileSnapshot("__snapshots__/sign-off.txt");
     await expect(email.html).toMatchFileSnapshot("__snapshots__/sign-off.html");
   });
 
   it.each([
-    [0, 0, "Clients didn't leave any comments on this review.", "No comments."],
-    [2, 0, "Clients left 2 comments on this review, all resolved.", "2 comments, all resolved."],
-    [1, 1, "Clients left 1 comment on this review, 1 still open.", "1 comment, 1 open."],
+    [0, 0, "This review has no client comments.", "No client comments."],
+    [2, 0, "This review has 2 client comments, all resolved.", "2 comments, all resolved."],
+    [1, 1, "This review has 1 client comment, 1 still open.", "1 comment, 1 open."],
   ])("words a sign-off's %i comments, %i open", (commentCount, openCount, counts, preview) => {
     const signOff = { name: "Cleo", note: null, commentCount, openCount };
     const email = renderNotifyEmail(message({ items: [], signOff }));
@@ -171,7 +171,7 @@ describe("client activity emails", () => {
   it("names the setting that sent it and links to change it, with no unsubscribe yet", () => {
     const email = renderNotifyEmail(message());
     expect(email.text).toContain(
-      "You got this email because your client activity emails for Acme Studio are set to As they come.",
+      "You got this email because you get client activity emails for Acme Studio as they come.",
     );
     expect(email.text).toContain(`Change email settings: ${SITE}/account/notifications`);
     expect(email.html).not.toMatch(/unsubscribe/i);

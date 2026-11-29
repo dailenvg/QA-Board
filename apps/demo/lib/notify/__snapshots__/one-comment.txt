@@ -7,5 +7,5 @@ The hero image is cropped on mobile.
 Open comment: https://squint.test/p/p1?comment=c-3
 
 -- 
-You got this email because your client activity emails for Acme Studio are set to As they come.
+You got this email because you get client activity emails for Acme Studio as they come.
 Change email settings: https://squint.test/account/notifications

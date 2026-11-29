@@ -1,6 +1,6 @@
 Cleo Park finished reviewing Home page
 
-Clients left 4 comments on this review, 1 still open. The link takes no new comments until you reopen the review.
+This review has 4 client comments, 1 still open. The link takes no new comments until you reopen the review.
 
 Cleo Park added a note:
 > Looks good. Ship it!
@@ -17,5 +17,5 @@ Open project: https://squint.test/p/p1
 From the project you can mark it as Approved or reopen the review.
 
 -- 
-You got this email because your client activity emails for Acme Studio are set to As they come.
+You got this email because you get client activity emails for Acme Studio as they come.
 Change email settings: https://squint.test/account/notifications
