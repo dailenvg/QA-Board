@@ -57,6 +57,7 @@ export type RateLimitId =
   | "clientUnlock"
   | "card"
   | "notifyCron"
+  | "notifyDigest"
   | "notifyCrop"
   | "notifyUnsubscribe"
   | "clickUpConnect"
@@ -115,6 +116,7 @@ export function rateLimits(env: Env = process.env): RateLimitEntry[] {
     memory("clientUnlock", "address", share.clientUnlock),
     memory("card", "address", share.card),
     memory("notifyCron", "address", share.notifyCron),
+    memory("notifyDigest", "address", share.notifyDigest),
     memory("notifyCrop", "address", share.notifyCrop),
     memory("notifyUnsubscribe", "address", share.notifyUnsubscribe),
     memory("clickUpConnect", "account", CLICKUP_CONNECT_RATE_LIMIT),
