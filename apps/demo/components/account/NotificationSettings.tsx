@@ -132,20 +132,20 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [saved, flashSaved, clearSaved] = useFlashStatus();
-  /** What the server last said it holds: where a failed save goes back to. */
+  /**
+   * What the server last said it holds: where a failed save goes back to.
+   * Saves go one at a time (`queue`), so the last answer is what it holds.
+   */
   const confirmed = useRef<GuestActivity>(settings.guestActivity);
-  /** The latest save: an older one's answer never moves the cards. */
+  /** The latest choice: an older one still waiting is never sent, and its answer never moves the cards. */
   const latest = useRef(0);
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const notice = settings.notSending ? COPY.notSending[settings.notSending] : null;
   const locked = settings.notSending === "email";
 
-  const choose = async (choice: SettableChoice) => {
-    if (locked || choice === shown) return;
-    const save = ++latest.current;
-    setShown(choice);
-    setError(null);
-    clearSaved();
-    setSaving(true);
+  /** Sends `choice` once the save before it has answered, unless a newer choice came first. */
+  const send = async (choice: SettableChoice, save: number) => {
+    if (save !== latest.current) return;
     const outcome = await saveNotificationChoice(settings.workspaceId, choice);
     if (outcome.ok) confirmed.current = outcome.guestActivity;
     if (save !== latest.current) return;
@@ -157,6 +157,16 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
       setShown(confirmed.current);
       setError(COPY.failed);
     }
+  };
+
+  const choose = (choice: SettableChoice) => {
+    if (locked || choice === shown) return;
+    const save = ++latest.current;
+    setShown(choice);
+    setError(null);
+    clearSaved();
+    setSaving(true);
+    queue.current = queue.current.then(() => send(choice, save));
   };
 
   return (
@@ -198,7 +208,7 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
                 selected={choice.value === shown}
                 locked={locked}
                 noticeId={notice ? noticeId : null}
-                onChoose={(value) => void choose(value)}
+                onChoose={choose}
               />
             ))}
           </div>
