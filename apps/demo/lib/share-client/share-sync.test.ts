@@ -198,6 +198,7 @@ describe("Qanto's scenario: a full share and a client crop", () => {
     expect(data().comments.map((c) => c.id)).toEqual(["k-plain"]);
     expect(data().projects[0]?.share?.cursor).toBe(0);
     expect(sync.syncStatus("p1").pullHeld).toBe(true);
+    expect(sync.syncStatus("p1").pulledAt).toBeNull();
 
     // The image is gone for good (404): the comment merges without it and the cursor moves on.
     failCrops = false;
@@ -207,6 +208,7 @@ describe("Qanto's scenario: a full share and a client crop", () => {
     expect(merged.find((c) => c.id === "k-orphan")).not.toHaveProperty("crop");
     expect(data().projects[0]?.share?.cursor).toBeGreaterThan(0);
     expect(sync.syncStatus("p1").pullHeld).toBe(false);
+    expect(sync.syncStatus("p1").pulledAt).not.toBeNull();
 
     // Saved to the workspace, so any of its browsers sees them.
     await store.whenSaved();
