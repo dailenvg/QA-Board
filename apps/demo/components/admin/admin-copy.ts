@@ -517,6 +517,8 @@ export const ADMIN_COPY = {
         clientCapture: "Client website captures",
         clientUnlock: "Review link password tries",
         card: "Link preview cards",
+        notifyCron: "Client activity email runs",
+        notifyCrop: "Screenshots in client activity emails",
         clickUpConnect: "ClickUp connect attempts",
         clickUpSend: "Sends to ClickUp",
         clickUpRead: "ClickUp list reads",
