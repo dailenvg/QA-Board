@@ -54,6 +54,9 @@ function toProject(project: WorkspaceProject, links: ReadonlyMap<string, ShareLi
             ...(share.passwordSetAt === null ? {} : { passwordSetAt: share.passwordSetAt }),
             ...(share.clientName === null ? {} : { clientName: share.clientName }),
             ...(share.invitedCount ? { invitedCount: share.invitedCount } : {}),
+            // A server from before sign-offs (mid-deploy) sends neither.
+            ...(share.signOff ? { signOff: share.signOff } : {}),
+            ...(share.signOffCount ? { signOffCount: share.signOffCount } : {}),
           },
         }
       : {}),

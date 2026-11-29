@@ -5,6 +5,8 @@ export const SHARE_LIMITS = {
   projectName: 80,
   author: 80,
   body: 5000,
+  /** A client sign-off's note (059). */
+  signOffNote: 1000,
   fileName: 255,
   url: 2048,
   snapshots: 200,

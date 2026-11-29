@@ -19,6 +19,7 @@ export type ReactionSpeech =
   | { kind: "just-deleted"; undoable: boolean }
   | { kind: "just-archived" }
   | { kind: "just-approved" }
+  | { kind: "just-signed-off"; name: string; projectName: string }
   | { kind: "save-failed" }
   | { kind: "just-imported"; partial: boolean };
 
@@ -56,6 +57,8 @@ export function reactionSpeech(event: SquiggyEvent): ReactionSpeech {
       return { kind: "just-archived" };
     case "stage-changed":
       return { kind: "just-approved" };
+    case "review-signed-off":
+      return { kind: "just-signed-off", name: event.name, projectName: event.projectName };
     case "save-failed":
       return { kind: "save-failed" };
     case "imported":

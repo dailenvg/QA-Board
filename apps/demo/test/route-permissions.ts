@@ -85,6 +85,9 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   "/api/w/:workspaceId/projects/:projectId/share-link/invites": { POST: may("links.manage") },
   "/api/w/:workspaceId/projects/:projectId/share-link/extend": { POST: may("links.manage") },
   "/api/w/:workspaceId/projects/:projectId/share-link/pause": { PUT: may("links.manage") },
+  "/api/w/:workspaceId/projects/:projectId/share-link/reopen": { POST: may("links.manage") },
+  // Every member reads who finished the review before, as the Share window shows it to all.
+  "/api/w/:workspaceId/projects/:projectId/share-link/sign-offs": { GET: READ },
   // The member's own ClickUp connection (040).
   "/api/w/:workspaceId/projects/:projectId/clickup": { POST: WRITE },
   "/api/w/:workspaceId/clickup/channels": { GET: READ },
@@ -151,6 +154,7 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   // A client's reply in a comment's thread, while the comment is active and the window open.
   "/api/s/:token/comments/:commentId/replies": { POST: GUEST },
   "/api/s/:token/capture": { POST: GUEST },
+  "/api/s/:token/sign-off": { POST: GUEST },
   "/api/s/:token/blobs/:key": { GET: GUEST },
   "/api/s/:token/brand/icon": { GET: GUEST },
   "/api/s/:token/brand/logo": { GET: GUEST },

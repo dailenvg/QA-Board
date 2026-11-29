@@ -27,8 +27,8 @@ function detailLines(details: AuditDetails): string[] {
   ];
 }
 
-function actorLabel({ actor }: AuditRow): string {
-  if (!actor) return COPY.squint;
+function actorLabel({ actor, action }: AuditRow): string {
+  if (!actor) return action === "share.signed_off" ? COPY.client : COPY.squint;
   const who = actor.name ? `${actor.name} (${actor.email})` : actor.email;
   return actor.deleted ? COPY.deletedActor(who) : who;
 }

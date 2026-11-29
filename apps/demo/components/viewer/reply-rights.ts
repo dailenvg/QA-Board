@@ -53,6 +53,7 @@ export function canReply(viewer: CommentViewer, comment: Pick<Comment, "status">
 export const REPLY_CLOSED_NOTE = {
   windowClosed: "The review window has closed, so you can't reply.",
   commentsPaused: "Comments are paused, so you can't reply.",
+  signedOff: "This review is finished, so you can't reply.",
   resolved: "The team resolved this, so it's closed for replies.",
 } as const;
 

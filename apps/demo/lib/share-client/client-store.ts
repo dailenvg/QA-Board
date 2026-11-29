@@ -3,6 +3,7 @@ import { pageBlobKey } from "../share/keys";
 import type {
   ClientComment,
   ClientReply,
+  ClientSignOff,
   ClientView,
   SharedComment,
   SharedSnapshot,
@@ -10,6 +11,7 @@ import type {
 } from "../share/types";
 import type { Comment, Project, ProjectSource, Reply, Snapshot, SquintData } from "../store/types";
 import type { EditKeyMemory } from "./edit-keys";
+import type { SignOffMemory } from "./own-sign-off";
 import type { ReviewerNameMemory } from "./reviewer-name";
 
 /** The single project a shared link shows, under a fixed local id. */
@@ -33,6 +35,15 @@ export interface ClientState {
    * clock to disagree with, unlike `reviewClosed`).
    */
   commentsPaused: boolean;
+  /**
+   * The server refused an addition because a guest has finished the review,
+   * until the next view from the server, which says who (W17).
+   */
+  signedOff: boolean;
+  /** When this browser finished the review it shows (`ClientSignOff.at`); null when it didn't. */
+  ownSignOffAt: number | null;
+  /** Comments and replies on their way to the server: Finish waits for them. */
+  posting: number;
   /**
    * The link asked for its password again while open (it was changed, or the
    * guest pass ran out): the review gives way to the password screen.
@@ -58,6 +69,17 @@ export interface ClientStore {
    */
   setView: (view: ClientView) => void;
   /**
+   * This browser finished the review: the link now shows it finished, by
+   * "you" (`ownSignOffAt`), until a view from the server says otherwise.
+   */
+  finishReview: (signOff: ClientSignOff) => void;
+  /** Another guest finished first (a Finish answered 409): the link shows theirs. */
+  showSignOff: (signOff: ClientSignOff) => void;
+  /** Reads when this browser finished the review, if it did, from storage. */
+  loadOwnSignOff: () => void;
+  /** Counts a comment or reply as on its way until `post` settles; resolves with it. */
+  trackPost: <T>(post: Promise<T>) => Promise<T>;
+  /**
    * A comment the server accepted (ignored if a refresh already brought it),
    * with the key that lets this browser edit it, when the answer carried one.
    */
@@ -78,6 +100,7 @@ export interface ClientStore {
   markGone: (paused?: boolean) => void;
   markReviewClosed: () => void;
   markCommentsPaused: () => void;
+  markSignedOff: () => void;
   markLocked: () => void;
 }
 
@@ -87,14 +110,26 @@ interface ClientStoreOptions {
   names: ReviewerNameMemory;
   /** The link's edit keys in this browser; none kept without it. */
   editKeys?: EditKeyMemory;
+  /** When this browser finished the link's review; nothing kept without it. */
+  signOffs?: SignOffMemory;
 }
 
 /** Keeps no keys: a store without `editKeys` has no comments of its own. */
 const NO_EDIT_KEYS: EditKeyMemory = { ids: () => [], keyOf: () => null, save: () => {} };
 
+/** Keeps nothing: a store without `signOffs` never finished a review here. */
+const NO_SIGN_OFFS: SignOffMemory = { at: () => null, save: () => {} };
+
+/** Whether two views agree on whether the link takes comments (deadline, pause, sign-off). */
+const sameClosure = (a: ClientView, b: ClientView) =>
+  a.reviewEndsAt === b.reviewEndsAt &&
+  a.commentsPaused === b.commentsPaused &&
+  // A server from before sign-offs (mid-deploy) sends none.
+  (a.signOff?.at ?? null) === (b.signOff?.at ?? null);
+
 export function createClientStore(
   initial: ClientView,
-  { authorName, names, editKeys = NO_EDIT_KEYS }: ClientStoreOptions,
+  { authorName, names, editKeys = NO_EDIT_KEYS, signOffs = NO_SIGN_OFFS }: ClientStoreOptions,
 ): ClientStore {
   const rendered: ClientState = {
     view: initial,
@@ -103,6 +138,9 @@ export function createClientStore(
     paused: false,
     reviewClosed: false,
     commentsPaused: false,
+    signedOff: false,
+    ownSignOffAt: null,
+    posting: 0,
     locked: false,
     ownComments: new Set(),
   };
@@ -122,11 +160,24 @@ export function createClientStore(
     getServerSnapshot: () => rendered,
     setView: (view) =>
       set(
-        view.reviewEndsAt === state.view.reviewEndsAt &&
-          view.commentsPaused === state.view.commentsPaused
-          ? { view, commentsPaused: false }
-          : { view, reviewClosed: false, commentsPaused: false },
+        sameClosure(view, state.view)
+          ? { view, commentsPaused: false, signedOff: false }
+          : { view, reviewClosed: false, commentsPaused: false, signedOff: false },
       ),
+    finishReview(signOff) {
+      signOffs.save(signOff.at);
+      set({ view: { ...state.view, signOff }, ownSignOffAt: signOffs.at() ?? signOff.at });
+    },
+    showSignOff: (signOff) => set({ view: { ...state.view, signOff } }),
+    loadOwnSignOff: () => set({ ownSignOffAt: signOffs.at() }),
+    async trackPost(post) {
+      set({ posting: state.posting + 1 });
+      try {
+        return await post;
+      } finally {
+        set({ posting: state.posting - 1 });
+      }
+    },
     addComment(comment, editKey) {
       if (editKey) editKeys.save(comment.id, editKey);
       // Only once the key is really kept: with storage blocked, Edit would show and then
@@ -168,6 +219,7 @@ export function createClientStore(
     markGone: (paused = false) => set({ gone: true, paused }),
     markReviewClosed: () => set({ reviewClosed: true }),
     markCommentsPaused: () => set({ commentsPaused: true }),
+    markSignedOff: () => set({ signedOff: true }),
     markLocked: () => set({ locked: true }),
   };
 }

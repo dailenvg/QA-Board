@@ -282,6 +282,9 @@ export const shareExtendSchema = z.object({ by: z.enum(EXTENSIONS) });
 /** Whether a link's comments are paused (true) or taken (false). */
 export const sharePauseSchema = z.object({ paused: z.boolean() });
 
+/** Reopening a finished review, extending its window as it does when given (D22). */
+export const shareReopenSchema = z.object({ extend: z.enum(EXTENSIONS).optional() });
+
 /**
  * Who to email a link's invitation to: 1 to `MAX_INVITES_PER_SEND` entries
  * as typed. The route sorts them into addresses and what isn't one

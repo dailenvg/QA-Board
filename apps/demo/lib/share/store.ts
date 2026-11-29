@@ -12,6 +12,8 @@ import type {
   SharedReply,
   SharedSnapshot,
   ShareRecord,
+  SignOffInput,
+  SignOffOutcome,
   StoredBlob,
   TeamAvatar,
   TeamOnlyIds,
@@ -223,9 +225,9 @@ export interface ShareStore {
    * Runs `run` in one transaction holding a share lock on the share's row
    * (`FOR SHARE`), with the share as it stands then and a store bound to that
    * transaction: a guest's write checks the link still takes comments and
-   * writes under it. A Pause or Extend, which update the row, waits for it to
-   * commit, and one committed first is what it reads, so no write lands that
-   * a Pause didn't see. Null when there's nothing newer than what the caller
+   * writes under it. A Pause, Extend, Reopen or Finish, which lock the row
+   * to change it, waits for it to commit, and one committed first is what it
+   * reads, so no write lands that a Pause or a sign-off didn't see. Null when there's nothing newer than what the caller
    * read: always in the memory store, whose records only change through
    * `create` and `setProject`, and in Postgres once the row is gone (the write
    * then finds no share).
@@ -234,6 +236,18 @@ export interface ShareStore {
     id: string,
     run: (current: ShareRecord | null, locked: ShareStore) => Promise<T>,
   ): Promise<T>;
+  /**
+   * A guest finishes the review (client sign-off, 059), in one transaction
+   * with its audit entry: only on a workspace's link without an open sign-off
+   * (D19: after the window and while paused too). The counts are the link's
+   * visible client comments at that moment, read in the insert itself. It
+   * locks the share's row as a Pause does, so a guest's write under
+   * `withReviewLock` either lands first, and is counted, or waits and is
+   * refused. An id already used is `same` only for this link's open
+   * sign-off, else `taken`. Always `missing` in the memory store, which has
+   * no workspaces.
+   */
+  signOff(id: string, input: SignOffInput, now: number): Promise<SignOffOutcome>;
   /**
    * What the share's project keeps to its team (057), by id: its team-only
    * comments, and every reply that's team only or under one. Read under

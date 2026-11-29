@@ -147,7 +147,8 @@ export function ProjectCard({ summary, canMove, now, ...actions }: ProjectCardPr
           </AnimatePresence>
           {project.label ? <LabelChip label={project.label} /> : null}
         </div>
-        <p className="flex items-center gap-3 text-meta text-muted">
+        <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
+          {project.share?.signOff ? <FinishedMeta at={project.share.signOff.at} now={now} /> : null}
           <span
             className="inline-flex items-center gap-1"
             title="Active and resolved comments"
@@ -183,5 +184,20 @@ export function ProjectCard({ summary, canMove, now, ...actions }: ProjectCardPr
         </p>
       ) : null}
     </motion.li>
+  );
+}
+
+/**
+ * While a client's sign-off is open (U18): when they finished, first in the
+ * meta line, as a line rather than a fourth chip. Read out as who did what.
+ */
+function FinishedMeta({ at, now }: { at: number; now: number }) {
+  const ago = now ? relativeTime(at, now) : "";
+  return (
+    <span className="inline-flex items-center gap-1" data-testid="project-card-finished">
+      <Icon name="finish" className="size-3.5" />
+      <span aria-hidden="true">Finished {ago}</span>
+      <span className="sr-only">Client finished the review {ago}</span>
+    </span>
   );
 }

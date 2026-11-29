@@ -41,6 +41,7 @@ export const REACTION_MOOD: Record<SquiggyEventType, Mood> = {
   "item-deleted": "surprised",
   "project-archived": "sleeping",
   "stage-changed": "happy",
+  "review-signed-off": "resolved",
   "save-failed": "surprised",
   imported: "happy",
 };

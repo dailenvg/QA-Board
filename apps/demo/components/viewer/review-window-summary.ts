@@ -16,6 +16,8 @@ export interface WindowSummaryState {
   extended: boolean;
   /** The team has paused comments, whatever the window says. */
   paused: boolean;
+  /** Who finished the review (a client's sign-off), until it's reopened; null while nobody has. */
+  finishedBy?: string | null;
 }
 
 const CLOSED =
@@ -32,13 +34,17 @@ function datePart(endsAt: number | null, extended: boolean, now: number): string
  * What a link's review window means now, by the server's deadline (the window
  * starts when the link is created, or ends where an Extend moved it): when it
  * closes and how long is left, no limit, or closed and how to reopen it.
- * While comments are paused, only the date, and that they stay paused: the
+ * While the review is finished, that first and then only the date; while
+ * comments are paused, only the date, and that they stay paused (W12): the
  * time left isn't time clients can comment in.
  */
 export function reviewWindowSummary(
-  { endsAt, extended, paused }: WindowSummaryState,
+  { endsAt, extended, paused, finishedBy = null }: WindowSummaryState,
   now: number,
 ): string {
+  if (finishedBy !== null) {
+    return `Finished by ${finishedBy}. It stays finished until you reopen it. ${datePart(endsAt, extended, now)}`;
+  }
   if (paused) {
     return `${datePart(endsAt, extended, now)} Comments stay paused until you resume them.`;
   }
@@ -48,9 +54,13 @@ export function reviewWindowSummary(
   return `${datePart(endsAt, extended, now)} Clients can comment for ${spokenTimeLeft(left)} more.`;
 }
 
-/** What the row says for a moment after an Extend, by whether comments are still paused. */
-export function extendedStatus(endsAt: number, paused: boolean): string {
+/**
+ * What the row says for a moment after an Extend, by whether the review is
+ * still finished, or comments are still paused (an Extend changes neither).
+ */
+export function extendedStatus(endsAt: number, paused: boolean, finished = false): string {
   const extended = `Extended until ${openUntil(endsAt)}.`;
+  if (finished) return `${extended} The review stays finished until you reopen it.`;
   return paused ? `${extended} Comments are still paused.` : extended;
 }
 
@@ -67,8 +77,17 @@ export function closesExtensionNote(extendedUntil: number): string {
   return `It also replaces the extension until ${openUntil(extendedUntil)}, which you can't restore.`;
 }
 
-/** The Pause row's summary: what clients can do now, and since when comments are paused. */
-export function pauseSummary(pausedAt: number | undefined): string {
+/**
+ * The Pause row's summary: what clients can do now, and since when comments
+ * are paused. While the review is finished, why the switch does nothing
+ * (W13): Reopen resumes anyway.
+ */
+export function pauseSummary(pausedAt: number | undefined, finished = false): string {
+  if (finished) {
+    return pausedAt === undefined
+      ? "The review is finished, so there's nothing to pause. Reopen it first."
+      : "Paused. Reopening the review resumes comments.";
+  }
   return pausedAt === undefined
     ? "Clients can comment and reply."
     : `Paused since ${openUntil(pausedAt)}. Clients can read but can't comment or reply.`;

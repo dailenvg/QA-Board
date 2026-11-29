@@ -9,10 +9,22 @@ import { fitPages, pageByteBudget } from "../page-budget";
 import { findPage, MAX_PAGES } from "./pages";
 import { storedClientName } from "../share/client-name";
 import { inviteResult, type InviteResult, type InvitesSent } from "../share-client/invites";
-import { extendRefusal, passwordRefusal, pauseRefusal } from "../workspace-client/mutations";
+import {
+  extendRefusal,
+  passwordRefusal,
+  pauseRefusal,
+  reopenRefusal,
+} from "../workspace-client/mutations";
 import { notAllowedMessage, notAllowedPermission } from "../workspace-client/permission-copy";
 import type { Extension } from "../share/review-window";
-import type { LinkReviewState, SharePasswordState } from "../workspace/types";
+import { call } from "../share-client/api";
+import { connectedWorkspaceId } from "../workspace-client/workspace-store";
+import type {
+  LinkReviewState,
+  ReopenedState,
+  SharePasswordState,
+  SignOffHistoryEntry,
+} from "../workspace/types";
 import {
   askContext,
   dispatch,
@@ -604,7 +616,7 @@ export async function setSharePassword(id: string, password: string | null): Pro
   return { ok: true, value: undefined };
 }
 
-/** Takes a link's window and controls as the server answered an Extend or a Pause. */
+/** Takes a link's window, controls and sign-off as the server answered an Extend, Pause or Reopen. */
 function applyReviewState(id: string, state: LinkReviewState): void {
   dispatch({
     type: "share/review",
@@ -612,6 +624,8 @@ function applyReviewState(id: string, state: LinkReviewState): void {
     hours: state.reviewWindowHours,
     extendedUntil: state.extendedUntil,
     commentsPausedAt: state.commentsPausedAt,
+    // A server from before sign-offs (mid-deploy) sends none.
+    signOff: state.signOff ?? null,
   });
 }
 
@@ -656,11 +670,58 @@ export async function setCommentsPaused(
   );
   if (!result.ok) {
     const error = pauseRefusal(result.status, paused, result.body, askContext());
+    // Finished since this tab last read it: read again, so the row says so.
+    if (result.status === 409) await refresh();
     const permission = notAllowedPermission(result.status, result.body);
     return permission ? { ok: false, error, notAllowed: permission } : { ok: false, error };
   }
   applyReviewState(id, result.value);
   return { ok: true, value: result.value };
+}
+
+/**
+ * A Reopen's answer: `needsExtension` when the window closed while the
+ * dialog was open (it then asks for one), `gone` when someone reopened it
+ * first (the workspace is read again before it resolves).
+ */
+export type ReopenResult =
+  | Result<ReopenedState>
+  | { ok: false; error: string; needsExtension: true }
+  | { ok: false; error: string; gone: true };
+
+/**
+ * Reopens the project's finished review, resuming paused comments and
+ * extending the window by `extend` when given (D22). Only the server's
+ * answer reaches the store, never a guess.
+ */
+export async function reopenReview(id: string, extend?: Extension): Promise<ReopenResult> {
+  const result = await requestDirect<ReopenedState>(
+    "POST",
+    `/projects/${encodeURIComponent(id)}/share-link/reopen`,
+    extend ? { extend } : {},
+  );
+  if (!result.ok) {
+    const error = reopenRefusal(result.status, result.body, askContext());
+    if (result.status === 422) return { ok: false, error, needsExtension: true };
+    if (result.status !== 409) return { ok: false, error };
+    await refresh();
+    return { ok: false, error, gone: true };
+  }
+  applyReviewState(id, result.value);
+  return { ok: true, value: result.value };
+}
+
+/**
+ * The project's earlier client sign-offs, newest first (at most 5), for the
+ * Share window's history: read when it's opened, never kept in the store.
+ */
+export async function loadSignOffHistory(id: string): Promise<Result<SignOffHistoryEntry[]>> {
+  const workspaceId = connectedWorkspaceId();
+  if (!workspaceId) return { ok: false, error: "disconnected" };
+  const result = await call<SignOffHistoryEntry[]>(
+    `/api/w/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(id)}/share-link/sign-offs`,
+  );
+  return result.ok ? { ok: true, value: result.value } : { ok: false, error: result.error };
 }
 
 /**

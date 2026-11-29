@@ -9,6 +9,8 @@ import { ShareSettingRow } from "./ShareSettingRow";
 interface SharePauseControlProps {
   /** Since when comments are paused (epoch ms); undefined while the link takes them. */
   pausedAt: number | undefined;
+  /** A client finished the review: the switch does nothing (Reopen resumes), and says why. */
+  finished: boolean;
   /** A change on its way to the server: the switch waits for the answer. */
   saving: boolean;
   /** What the last change came to, said for a moment ("Paused", "Resumed"); empty otherwise. */
@@ -24,10 +26,12 @@ interface SharePauseControlProps {
  * Whether the link takes comments, as a settings row with a switch (on:
  * paused). The switch follows the server: it moves once the change is in,
  * and stays put when it fails, with why under the row. The summary says what
- * clients can do now; it also describes the switch.
+ * clients can do now; it also describes the switch. While the review is
+ * finished the switch is inactive (D43), and the summary says why.
  */
 export function SharePauseControl({
   pausedAt,
+  finished,
   saving,
   status,
   error,
@@ -44,7 +48,7 @@ export function SharePauseControl({
         icon="pause"
         titleId={titleId}
         title="Pause comments"
-        summary={<span data-testid="share-pause-state">{pauseSummary(pausedAt)}</span>}
+        summary={<span data-testid="share-pause-state">{pauseSummary(pausedAt, finished)}</span>}
         summaryId={summaryId}
         testId="share-pause-row"
         aside={
@@ -57,7 +61,7 @@ export function SharePauseControl({
               onChange={() => onChange(!paused)}
               labelledBy={titleId}
               describedBy={[summaryId, error ? errorId : null].filter(Boolean).join(" ")}
-              inactive={saving || disabled}
+              inactive={saving || disabled || finished}
               testId="share-pause-switch"
             />
           </div>

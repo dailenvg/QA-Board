@@ -12,7 +12,7 @@ import type { InviteBatch } from "../share/invite-email";
 import { inlineBackend } from "../share/blob-backend";
 import { brandIconVersion, logoVersion } from "../share/brand";
 import { createPostgresStore } from "../share/postgres-store";
-import { createShare } from "../share/service";
+import { clientShare, createShare, signOffReview } from "../share/service";
 import { createProject, listProjects, setArchived } from "./projects";
 import { inviteeKey, sendInvites, type InviteDeps } from "./share-invites";
 import {
@@ -20,6 +20,7 @@ import {
   changeSharePassword,
   changeShareSettings,
   extendReview,
+  reopenReview,
   setCommentsPaused,
 } from "./share-links";
 
@@ -175,6 +176,26 @@ describe("emailing a link's invitation", () => {
     expect(sent).toEqual([]);
     await setCommentsPaused(db, actor, "p1", false, NOW + 1);
     expect(await sendInvites(db, actor, "p1", ["ana@bravo.test"], NOW + 2, deps)).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("answers signed-off once a client finished the review, and sends again once reopened", async () => {
+    const { db, actor, created, sent, deps } = await setup();
+    const services = { store: createPostgresStore(db), blobs: inlineBackend };
+    const share = await clientShare(services.store, created.token, NOW);
+    if (!share) throw new Error("no share");
+    const input = { id: "00000000-0000-4000-8000-000000000001", name: "Ana", note: null };
+    await signOffReview(services, share, input, NOW);
+    // Finished wins over paused: Reopen resumes too, so it's what the team has to do.
+    await setCommentsPaused(db, actor, "p1", false, NOW);
+    expect(await sendInvites(db, actor, "p1", ["ana@bravo.test"], NOW + 1, deps)).toEqual({
+      ok: false,
+      reason: "signed-off",
+    });
+    expect(sent).toEqual([]);
+    await reopenReview(db, actor, "p1", undefined, NOW + 2);
+    expect(await sendInvites(db, actor, "p1", ["ana@bravo.test"], NOW + 3, deps)).toMatchObject({
       ok: true,
     });
   });

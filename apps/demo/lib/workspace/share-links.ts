@@ -7,12 +7,14 @@ import { createPostgresStore } from "../share/postgres-store";
 import { purgeTeamOnly } from "../share/service";
 import { shareServices } from "../share/server";
 import { lockShare } from "../share/share-lock";
-import type { BlobLocation } from "../share/types";
+import { openSignOff, toSignOff } from "../share/sign-offs";
+import type { BlobLocation, SignOff } from "../share/types";
 import { isExpired } from "../share/retention";
 import { closure } from "../share/review-state";
 import {
   effectiveDeadline,
   extendedDeadline,
+  reviewClosed,
   windowHours,
   type Extension,
 } from "../share/review-window";
@@ -24,10 +26,12 @@ import { done, refuse, type QueryResult } from "./query-result";
 import type {
   LinkReviewState,
   OwnerShareLink,
+  ReopenedState,
   ReviewControlsState,
   ReviewWindowState,
   SharePasswordState,
   ShareSettingsState,
+  SignOffHistoryEntry,
 } from "./types";
 
 /**
@@ -97,11 +101,22 @@ export function reviewWindowState(
   };
 }
 
-/** `reviewWindowState` with whether the link takes comments at `now`. */
-function linkReviewState(controls: ReviewControls, now: number): LinkReviewState {
+/**
+ * `reviewWindowState` with the link's open sign-off, and whether the link
+ * takes comments at `now`.
+ */
+function linkReviewState(
+  controls: ReviewControls,
+  signOff: SignOff | null,
+  now: number,
+): LinkReviewState {
   const state = reviewWindowState(controls);
-  const commentsPaused = state.commentsPausedAt !== null;
-  return { ...state, closure: closure({ reviewEndsAt: state.reviewEndsAt, commentsPaused }, now) };
+  const review = {
+    reviewEndsAt: state.reviewEndsAt,
+    commentsPaused: state.commentsPausedAt !== null,
+    signedOff: signOff !== null,
+  };
+  return { ...state, signOff, closure: closure(review, now) };
 }
 
 /** Whether a link has a password, from when it was set (null without one). */
@@ -371,14 +386,16 @@ interface ControlsRow {
 /**
  * The review controls of a live project's link, its row locked for the change
  * that follows: the share's lock first (`lockShare`), as every change of a
- * link's rows takes it, then the row. Null without a link (or one replaced
- * since). Run inside a transaction.
+ * link's rows takes it, then the row. With its open sign-off, read after the
+ * row lock in a statement of its own, so a guest's Finish committed while it
+ * waited is seen (and one that comes later waits for this transaction). Null
+ * without a link (or one replaced since). Run inside a transaction.
  */
 async function lockedControls(
   tx: Queryable,
   workspaceId: string,
   projectId: string,
-): Promise<{ shareId: string; controls: ReviewControls } | null> {
+): Promise<{ shareId: string; controls: ReviewControls; signOff: SignOff | null } | null> {
   const shareId = await linkedShareId(tx, workspaceId, projectId);
   if (!shareId) return null;
   await lockShare(tx, shareId);
@@ -400,6 +417,7 @@ async function lockedControls(
   return {
     shareId,
     controls: reviewControls(created_at, review_window_hours, review_ends_at, comments_paused_at),
+    signOff: await openSignOff(tx, shareId),
   };
 }
 
@@ -407,8 +425,9 @@ async function lockedControls(
  * Extends a live project's review link by `by` (D17): from the later of now
  * and the window's current end, kept as its own end (`review_ends_at`), so a
  * closed review opens again. Paused comments stay paused (an Extend never
- * resumes them). Audited with how much (`share.review_extended`). Refused
- * (`no-limit`) on a link without a limit, which has nothing to extend.
+ * resumes them), and a finished review stays finished (only Reopen reopens
+ * it). Audited with how much (`share.review_extended`). Refused (`no-limit`)
+ * on a link without a limit, which has nothing to extend.
  */
 export async function extendReview(
   db: Database,
@@ -441,7 +460,7 @@ export async function extendReview(
       },
       now,
     );
-    return done(linkReviewState({ ...controls, extendedUntil }, now));
+    return done(linkReviewState({ ...controls, extendedUntil }, link.signOff, now));
   });
 }
 
@@ -449,7 +468,9 @@ export async function extendReview(
  * Pauses (`paused`) or resumes comments on a live project's review link:
  * while paused, guests can read but can't comment, reply, edit or take
  * snapshots, whatever the window says. Pausing again keeps when it began.
- * Audited when it changes (`share.comments_paused` / `share.comments_resumed`).
+ * Pausing a finished review is refused (`signed-off`, D43): Reopen resumes
+ * anyway. Resuming is always taken. Audited when it changes
+ * (`share.comments_paused` / `share.comments_resumed`).
  */
 export async function setCommentsPaused(
   db: Database,
@@ -462,9 +483,11 @@ export async function setCommentsPaused(
   return db.transaction(async (tx) => {
     const link = await lockedControls(tx, workspaceId, projectId);
     if (!link) return refuse("not-found");
-    const { controls } = link;
-    if ((controls.commentsPausedAt !== null) === paused)
-      return done(linkReviewState(controls, now));
+    const { controls, signOff } = link;
+    if (paused && signOff) return refuse("signed-off");
+    if ((controls.commentsPausedAt !== null) === paused) {
+      return done(linkReviewState(controls, signOff, now));
+    }
     const commentsPausedAt = paused ? now : null;
     await tx.query("UPDATE squint_shares SET comments_paused_at = $2 WHERE id = $1", [
       link.shareId,
@@ -481,8 +504,128 @@ export async function setCommentsPaused(
       },
       now,
     );
-    return done(linkReviewState({ ...controls, commentsPausedAt }, now));
+    return done(linkReviewState({ ...controls, commentsPausedAt }, signOff, now));
   });
+}
+
+/**
+ * Reopens a live project's finished review (D22): marks its open sign-off
+ * reopened by the actor, resumes paused comments, and extends the window by
+ * `extend` when given, in one transaction with one audit entry
+ * (`share.review_reopened`: `signOff`, with `commentsPaused` when it resumed
+ * and `reviewEndsAt` with how much when it extended). The sign-off stays in
+ * the project's history. When the window has closed too, an extension is
+ * required (`needs-extension`), so a reopened review always takes comments;
+ * on a link without a limit `extend` is ignored. Refused (`not-signed-off`)
+ * when nobody has finished it, or someone reopened it first.
+ */
+export async function reopenReview(
+  db: Database,
+  actor: { userId: string; workspaceId: string },
+  projectId: string,
+  extend: Extension | undefined,
+  now: number,
+): Promise<QueryResult<ReopenedState>> {
+  const { workspaceId } = actor;
+  return db.transaction(async (tx) => {
+    const link = await lockedControls(tx, workspaceId, projectId);
+    if (!link) return refuse("not-found");
+    const { controls, signOff } = link;
+    if (!signOff) return refuse("not-signed-off");
+    const endsAt = reviewWindowState(controls).reviewEndsAt;
+    if (reviewClosed(endsAt, now) && !extend) return refuse("needs-extension");
+    const extendBy = endsAt === null ? undefined : extend;
+    const extendedUntil =
+      endsAt !== null && extendBy
+        ? extendedDeadline(endsAt, now, extendBy)
+        : controls.extendedUntil;
+    const resumed = controls.commentsPausedAt !== null;
+    await tx.query(
+      "UPDATE review_signoffs SET reopened_at = $2, reopened_by_user_id = $3 WHERE id = $1",
+      [signOff.id, toDate(now), actor.userId],
+    );
+    await tx.query(
+      "UPDATE squint_shares SET comments_paused_at = NULL, review_ends_at = $2 WHERE id = $1",
+      [link.shareId, extendedUntil],
+    );
+    await audit(
+      tx,
+      {
+        actorUserId: actor.userId,
+        workspaceId,
+        action: "share.review_reopened",
+        target: { type: "project", id: projectId },
+        fields: [
+          "signOff",
+          ...(resumed ? ["commentsPaused"] : []),
+          ...(extendBy ? ["reviewEndsAt"] : []),
+        ],
+        ...(extendBy ? { meta: { extendBy } } : {}),
+      },
+      now,
+    );
+    const reopened = { ...controls, extendedUntil, commentsPausedAt: null };
+    return done({ ...linkReviewState(reopened, null, now), resumed });
+  });
+}
+
+interface HistoryRow {
+  id: string;
+  signer_name: string;
+  note: string | null;
+  comment_count: number | string;
+  open_count: number | string;
+  signed_at: Date;
+  reopened_at: Date | null;
+  reopened_by: string | null;
+  current_link: boolean;
+}
+
+/** How many earlier sign-offs `signOffHistory` lists at most. */
+export const SIGN_OFF_HISTORY_LIMIT = 5;
+
+/**
+ * A live project's earlier client sign-offs, newest first, at most
+ * `SIGN_OFF_HISTORY_LIMIT` (D42): from any of its links, revoked ones
+ * included, never the current link's open one (`signOffCount` counts the
+ * same, plus that one). Who reopened each is named while they're still a
+ * member. Empty without any; null for a project that isn't live here.
+ */
+export async function signOffHistory(
+  db: Queryable,
+  workspaceId: string,
+  projectId: string,
+): Promise<SignOffHistoryEntry[] | null> {
+  const { rows: project } = await db.query(
+    "SELECT 1 FROM projects WHERE workspace_id = $1 AND id = $2 AND deleted_at IS NULL",
+    [workspaceId, projectId],
+  );
+  if (project.length === 0) return null;
+  const { rows } = await db.query<HistoryRow>(
+    `SELECT signoff.id, signoff.signer_name, signoff.note, signoff.comment_count,
+       signoff.open_count, signoff.signed_at, signoff.reopened_at,
+       COALESCE(NULLIF(btrim(reopener.name), ''), reopener.email) AS reopened_by,
+       COALESCE(signoff.share_id = link.share_id, false) AS current_link
+     FROM review_signoffs AS signoff
+     LEFT JOIN project_share_links AS link
+       ON link.workspace_id = signoff.workspace_id AND link.project_id = signoff.project_id
+     LEFT JOIN memberships AS member
+       ON member.workspace_id = signoff.workspace_id
+       AND member.user_id = signoff.reopened_by_user_id
+     LEFT JOIN users AS reopener ON reopener.id = member.user_id AND reopener.deleted_at IS NULL
+     WHERE signoff.workspace_id = $1 AND signoff.project_id = $2
+       AND NOT (signoff.reopened_at IS NULL AND signoff.share_id IS NOT NULL
+         AND signoff.share_id IS NOT DISTINCT FROM link.share_id)
+     ORDER BY signoff.signed_at DESC, signoff.id
+     LIMIT $3`,
+    [workspaceId, projectId, SIGN_OFF_HISTORY_LIMIT],
+  );
+  return rows.map((row) => ({
+    ...toSignOff(row),
+    reopenedAt: toMsOrNull(row.reopened_at),
+    reopenedBy: row.reopened_by,
+    currentLink: row.current_link,
+  }));
 }
 
 /**

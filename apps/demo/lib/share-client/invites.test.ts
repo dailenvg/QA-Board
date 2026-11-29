@@ -51,6 +51,10 @@ describe("a send's answer", () => {
       ok: false,
       reason: "comments-paused",
     });
+    expect(inviteResult(refused(409, "signed-off"), NOW)).toEqual({
+      ok: false,
+      reason: "signed-off",
+    });
     expect(inviteResult(refused(409, "link-closed"), NOW)).toEqual({ ok: false, reason: "closed" });
     expect(inviteResult(refused(404, "not-found"), NOW)).toEqual({ ok: false, reason: "gone" });
     expect(inviteResult(refused(502, "send-failed"), NOW)).toEqual({ ok: false, reason: "failed" });
@@ -96,6 +100,9 @@ describe("what the Share window says", () => {
     );
     expect(inviteError({ ok: false, reason: "comments-paused" }, 0)).toBe(
       "Comments are paused, so clients can't comment. Resume them in Settings, then send again.",
+    );
+    expect(inviteError({ ok: false, reason: "signed-off" }, 0)).toBe(
+      "This review is finished, so clients can't comment. Reopen it in Settings, then send again.",
     );
   });
 });

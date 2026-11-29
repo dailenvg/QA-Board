@@ -26,7 +26,14 @@ export interface ShareReview {
   pauseStatus: string;
   pauseError: string | null;
   onPause: (paused: boolean) => void;
+  /** Opens "Reopen the review" (the Share window steps aside for it). */
+  onReopen: () => void;
+  /** The Client sign-off row's last result (a Reopen), said for a moment. */
+  signOffStatus: string;
 }
 
-/** Where "Go to settings" takes focus: the window's choice, the first Extend button, or Pause. */
-export type SettingsFocus = "window" | "extend" | "pause";
+/**
+ * Where "Go to settings" takes focus: the window's choice, the first Extend
+ * button, Pause, or the sign-off row's Reopen.
+ */
+export type SettingsFocus = "window" | "extend" | "pause" | "reopen";

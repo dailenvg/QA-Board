@@ -1,4 +1,5 @@
 import { effectiveDeadline, reviewDeadline } from "../share/review-window";
+import type { SignOff } from "../share/types";
 import { isArchived, withArchived, withLabel } from "./archive";
 import { folderMoveProblem, subtreeIds } from "./folders";
 import { placeComment } from "./pages";
@@ -109,9 +110,10 @@ export type Action =
    */
   | { type: "share/window-restore"; id: string; hours: number | null }
   /**
-   * The link's window and controls as the server answered an Extend or a
-   * Pause: its hours, its extension and since when comments are paused (null
-   * for none). Nothing to send: the server has them already.
+   * The link's window and controls as the server answered an Extend, a Pause
+   * or a Reopen: its hours, its extension, since when comments are paused
+   * (null for none) and its open sign-off (null once reopened). Nothing to
+   * send: the server has them already.
    */
   | {
       type: "share/review";
@@ -119,6 +121,7 @@ export type Action =
       hours: number | null;
       extendedUntil: number | null;
       commentsPausedAt: number | null;
+      signOff: SignOff | null;
     }
   /**
    * The link's password as the server now has it: set at `passwordSetAt`, or
@@ -553,7 +556,7 @@ export function reduce(data: SquintData, action: Action): SquintData {
       return updateShare(
         data,
         action.id,
-        ({ extendedUntil: _extended, commentsPausedAt: _paused, ...share }) => ({
+        ({ extendedUntil: _extended, commentsPausedAt: _paused, signOff: _open, ...share }) => ({
           ...share,
           reviewWindowHours: action.hours,
           reviewEndsAt: effectiveDeadline(share.createdAt, action.hours, action.extendedUntil),
@@ -561,6 +564,7 @@ export function reduce(data: SquintData, action: Action): SquintData {
           ...(action.commentsPausedAt === null
             ? {}
             : { commentsPausedAt: action.commentsPausedAt }),
+          ...(action.signOff === null ? {} : { signOff: action.signOff }),
         }),
       );
     case "share/password":

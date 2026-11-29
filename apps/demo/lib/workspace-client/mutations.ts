@@ -388,9 +388,23 @@ export function pauseRefusal(
   const permission = notAllowedPermission(status, body);
   if (permission) return notAllowedMessage(permission, context);
   if (status === 404) return LINK_GONE;
+  if (status === 409)
+    return "The review is finished, so there's nothing to pause. Reopen it first.";
   return paused
     ? "Comments weren't paused. Check your connection and try again."
     : "Comments weren't resumed. Check your connection and try again.";
+}
+
+/** What to tell the person when a finished review wasn't reopened (`status` 0: no answer). */
+export function reopenRefusal(status: number, body: unknown, context: AskContext): string {
+  const permission = notAllowedPermission(status, body);
+  if (permission) return notAllowedMessage(permission, context);
+  if (status === 404) return LINK_GONE;
+  if (status === 409) return "Someone already reopened this review.";
+  if (status === 422) {
+    return "The review window has closed too. Choose how long to extend it, then reopen.";
+  }
+  return "The review wasn't reopened. Check your connection and try again.";
 }
 
 /** What to tell the person when a link's password didn't change (`status` 0: no answer). */

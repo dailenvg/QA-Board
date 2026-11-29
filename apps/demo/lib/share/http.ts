@@ -23,6 +23,8 @@ export const SHARE_RATE_LIMITS = {
   /** A client's reply in a comment's thread (D22): as many as new comments. */
   clientReply: { limit: 20, windowMs: 60_000 },
   clientCapture: { limit: 6, windowMs: 60_000 },
+  /** A guest finishing the review: once a review, plus a few retries. */
+  clientSignOff: { limit: 5, windowMs: 60_000 },
   clientRead: { limit: 600, windowMs: 60_000 },
   /** A brake before Postgres's own password limit (`password-attempts.ts`), which is the real one. */
   clientUnlock: { limit: 30, windowMs: 60_000 },

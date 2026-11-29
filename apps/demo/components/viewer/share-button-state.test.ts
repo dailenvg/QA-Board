@@ -63,6 +63,17 @@ describe("the Share button", () => {
     expect(shareButtonState(paused, "idle", 0).closed).toBe(true);
   });
 
+  it("shows a finished review with the closed ring, and says so over a pause", () => {
+    const signOff = { id: "x", name: "Ana", at: 5, note: null, commentCount: 0, openCount: 0 };
+    const finished = { ...SHARE, signOff, commentsPausedAt: 5 };
+    expect(shareButtonState(finished, "idle", HOUR)).toEqual({
+      linked: true,
+      closed: true,
+      label: "Share, link is on, review finished",
+      title: "Review finished",
+    });
+  });
+
   it("never closes a link without a limit, nor before the browser has a clock", () => {
     const open = { ...SHARE, reviewWindowHours: null, reviewEndsAt: null };
     expect(shareButtonState(open, "idle", 1_000 * HOUR).closed).toBe(false);

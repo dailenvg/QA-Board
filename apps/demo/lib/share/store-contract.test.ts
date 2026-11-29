@@ -85,6 +85,20 @@ describe.each(stores)("%s share store", (_name, make) => {
     expect((await store.comments(RECORD.id)).map((row) => row.item.id)).toEqual([COMMENT.id]);
   });
 
+  it("reads a new share without a sign-off, and never signs off an anonymous one", async () => {
+    const store = await make();
+    await store.create(RECORD);
+    expect(await store.byId(RECORD.id)).not.toHaveProperty("signOff");
+    const input = { id: "00000000-0000-4000-8000-000000000001", name: "Ana", note: null };
+    expect(await store.signOff(RECORD.id, input, 5)).toEqual({ kind: "missing" });
+    expect(await store.signOff("no-such-share", input, 5)).toEqual({ kind: "missing" });
+    expect(await store.byTokenHash(RECORD.tokenHash)).not.toHaveProperty("signOff");
+    const signedOff = await store.withReviewLock(RECORD.id, (current) =>
+      Promise.resolve(current?.signOff),
+    );
+    expect(signedOff).toBeUndefined();
+  });
+
   it.each([24, 72, 168, null])("keeps a review window of %s hours", async (hours) => {
     const store = await make();
     await store.create({ ...RECORD, reviewWindowHours: hours });

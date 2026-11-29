@@ -53,8 +53,9 @@ export type ProjectAction = "project.deleted" | "project.clickup_sent" | "projec
 
 /**
  * A member changed a project's review link settings or password, emailed its
- * invitation, extended its review window, or paused or resumed its comments:
- * targets the project.
+ * invitation, extended its review window, paused or resumed its comments, or
+ * reopened its review; or a guest finished the review (`share.signed_off`,
+ * with no actor and never their name): targets the project.
  */
 export type ShareAction =
   | "share.settings_changed"
@@ -63,7 +64,9 @@ export type ShareAction =
   | "share.invites_sent"
   | "share.review_extended"
   | "share.comments_paused"
-  | "share.comments_resumed";
+  | "share.comments_resumed"
+  | "share.signed_off"
+  | "share.review_reopened";
 
 /**
  * What the Squint admin does to a workspace from the admin panel: the admin

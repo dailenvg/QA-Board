@@ -10,6 +10,7 @@ import { ArchivedBanner } from "./ArchivedBanner";
 import { ClickUpControl } from "./ClickUpControl";
 import { FolderBackLink } from "./FolderBackLink";
 import { ReviewStateNotice } from "./ReviewStateNotice";
+import { SignOffArrival } from "./SignOffArrival";
 import { ShareControl } from "./ShareControl";
 import { StageMenu } from "./StageMenu";
 import { ViewerNotFound } from "./ViewerNotFound";
@@ -22,8 +23,9 @@ import { ViewerView } from "./ViewerView";
  * `WorkspaceProvider`; changes go through the server backend. An archived
  * project opens as usual under a bar that offers Unarchive; its review link is
  * closed meanwhile, so Share (and the link's sync) and Send to ClickUp wait
- * until it's back. While its link's comments are paused, a bar says so (with
- * Resume for members who manage links). The stage menu sits by the status for
+ * until it's back. While a client has finished the review, or its link's
+ * comments are paused, a bar says so (with Reopen review or Resume for
+ * members who manage links). The stage menu sits by the status for
  * every member, archived or not. `sender` is how a ClickUp message names the member.
  */
 export function Viewer({ projectId, sender }: { projectId: string; sender: string }) {
@@ -34,8 +36,10 @@ export function Viewer({ projectId, sender }: { projectId: string; sender: strin
   if (!project) return <ViewerNotFound />;
   const folder = state.data.folders.find((entry) => entry.id === project.folderId);
   const archived = isArchived(project);
+  const decided = project.share?.signOff || project.share?.commentsPausedAt !== undefined;
   return (
     <ViewerBackendContext value={serverBackend}>
+      <SignOffArrival project={project} />
       <ViewerView
         key={project.id}
         data={state.data}
@@ -55,7 +59,7 @@ export function Viewer({ projectId, sender }: { projectId: string; sender: strin
         notice={
           archived ? (
             <ArchivedBanner key="archived-banner" project={project} />
-          ) : project.share?.commentsPausedAt !== undefined ? (
+          ) : decided ? (
             <ReviewStateNotice key="review-state-notice" project={project} />
           ) : null
         }

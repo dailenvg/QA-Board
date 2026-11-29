@@ -314,6 +314,8 @@ export function createMemoryStore(): ShareStore {
       return run(null, this);
     },
     // No workspaces in memory, so no project keeps anything to its team.
+    // No workspaces in memory: every share is anonymous, so none can be signed off.
+    signOff: () => done({ kind: "missing" as const }),
     teamOnlyIds: () => done({ comments: new Set<string>(), replies: new Set<string>() }),
     blobSizes: (id) =>
       done([...(shares.get(id)?.blobs.values() ?? [])].map(({ key, size }) => ({ key, size }))),

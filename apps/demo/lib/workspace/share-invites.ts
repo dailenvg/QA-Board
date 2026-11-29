@@ -53,6 +53,8 @@ interface TargetRow {
   review_window_hours: number | null;
   review_ends_at: string | number | null;
   comments_paused_at: string | number | null;
+  /** Whether a client has finished the review and nobody has reopened it (059). */
+  signed_off: boolean;
   password_set_at: Date | null;
   client_name: string | null;
   project_name: string;
@@ -68,6 +70,8 @@ async function inviteTarget(db: Queryable, workspaceId: string, projectId: strin
   const { rows } = await db.query<TargetRow>(
     `SELECT link.share_id, link.token_sealed, share.created_at, share.review_window_hours,
        share.review_ends_at, share.comments_paused_at, share.password_set_at, share.client_name, share.project->>'name' AS project_name,
+       EXISTS (SELECT 1 FROM review_signoffs AS signoff
+               WHERE signoff.share_id = share.id AND signoff.reopened_at IS NULL) AS signed_off,
        project.archived_at, workspace.name AS company, workspace.from_email_name,
        workspace.brand_color, logo.key AS logo_key
      FROM project_share_links AS link
@@ -147,6 +151,7 @@ export type InviteOutcome =
         | "link-closed"
         | "review-closed"
         | "comments-paused"
+        | "signed-off"
         | "email-off"
         | "send-failed";
     }
@@ -163,8 +168,9 @@ export interface InviteDeps {
  * Emails the invitation of a live project's review link to `addresses`
  * (already normalized, valid and deduped). In order: the link must exist
  * (`not-found`), open (`link-closed`: its project archived) and take comments
- * (`closure`: `review-closed` once its window, Extend included, is over, and
- * `comments-paused` while the team has paused them); on a preview, every address must be a member's
+ * (`closure`: `review-closed` once its window, Extend included, is over,
+ * `comments-paused` while the team has paused them, and `signed-off` once a
+ * client has finished the review); on a preview, every address must be a member's
  * (`members-only`, listing the others); then the addresses' HMACs (no
  * `AUTH_SECRET`: it throws, nothing sent), the rate limits (`rate-limited`),
  * the send itself (`send-failed`: Resend refused, logged without addresses),
@@ -188,9 +194,10 @@ export async function sendInvites(
     target.review_ends_at === null ? null : Number(target.review_ends_at),
   );
   const commentsPaused = target.comments_paused_at !== null;
-  const state = closure({ reviewEndsAt, commentsPaused }, now);
+  const state = closure({ reviewEndsAt, commentsPaused, signedOff: target.signed_off }, now);
   if (state === "closed") return { ok: false, reason: "review-closed" };
   if (state === "comments-paused") return { ok: false, reason: "comments-paused" };
+  if (state === "signed-off") return { ok: false, reason: "signed-off" };
   if (emailOff(env)) return { ok: false, reason: "email-off" };
   if (membersOnly(env)) {
     const outside = await nonMembers(db, workspaceId, addresses);

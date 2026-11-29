@@ -227,6 +227,9 @@ describe("reactionMood", () => {
     expect(reactionMood({ type: "save-failed" })).toBe("surprised");
     expect(reactionMood({ type: "project-archived" })).toBe("sleeping");
     expect(reactionMood({ type: "stage-changed", stage: "approved" })).toBe("happy");
+    expect(reactionMood({ type: "review-signed-off", name: "Ana", projectName: "P" })).toBe(
+      "resolved",
+    );
     expect(reactionMood({ type: "imported", partial: false })).toBe("happy");
   });
 });

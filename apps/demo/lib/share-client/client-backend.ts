@@ -47,6 +47,9 @@ const CAPTURE_CLOSED = "The review window has closed, so new snapshots can't be 
 /** 403 comments-paused: the team has paused comments on the link. */
 const COMMENTS_PAUSED = "Your comment wasn't sent: comments are paused. Copy your text to keep it.";
 const CAPTURE_PAUSED = "Comments are paused, so new snapshots can't be taken.";
+/** 403 signed-off: a guest has finished the review. */
+const SIGNED_OFF = "Your comment wasn't sent: this review is finished. Copy your text to keep it.";
+const CAPTURE_SIGNED_OFF = "This review is finished, so new snapshots can't be taken.";
 /** 401 password-required: the link's password changed, or the guest pass ran out. */
 const LOCKED = "Your comment wasn't sent: this link needs its password again. Your text is kept.";
 const CAPTURE_LOCKED = "This link needs its password again before a new snapshot can be taken.";
@@ -58,6 +61,8 @@ const EDIT_CLOSED =
   "The review window has closed, so comments can't be edited now. Your text is still here to copy.";
 const EDIT_PAUSED =
   "Comments are paused, so you can't edit yours now. Your text is still here to copy.";
+const EDIT_SIGNED_OFF =
+  "This review is finished, so you can't edit comments now. Your text is still here to copy.";
 /** 404: the team deleted it, or this browser's key no longer matches; they answer the same. */
 const EDIT_GONE = "This comment can't be edited any more.";
 const EDIT_TOO_MANY = "You've made a lot of edits in a short time. Try again in a minute.";
@@ -71,6 +76,8 @@ const EDIT_FAILED = "Couldn't save your edit. Try again in a moment.";
 const REPLY_CLOSED =
   "Your reply wasn't sent: the review window has closed. Copy your text to keep it.";
 const REPLY_PAUSED = "Your reply wasn't sent: comments are paused. Copy your text to keep it.";
+const REPLY_SIGNED_OFF =
+  "Your reply wasn't sent: this review is finished. Copy your text to keep it.";
 const REPLY_RESOLVED =
   "Your reply wasn't sent: the team resolved this comment. Copy your text to keep it.";
 const REPLY_DELETED =
@@ -195,6 +202,12 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
     void refresh();
   };
 
+  /** Refused for a finished review: closed here at once, and read again to learn who finished it. */
+  const signedOffHere = () => {
+    store.markSignedOff();
+    void refresh();
+  };
+
   /**
    * Why a reply wasn't sent. A comment resolved or deleted meanwhile isn't
    * read again here: the box keeps the words to copy until the next refresh
@@ -219,6 +232,10 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
       pausedHere();
       return REPLY_PAUSED;
     }
+    if (result.error === "signed-off") {
+      signedOffHere();
+      return REPLY_SIGNED_OFF;
+    }
     if (result.status === 409 && result.error === "locked") return REPLY_RESOLVED;
     if (result.error === "share-full") return REPLIES_FULL;
     return REPLY_NOT_SENT_BY_STATUS[result.status] ?? REPLY_NOT_SENT;
@@ -235,7 +252,7 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
     return toReply(shown ?? { id, commentId, body, author, createdAt: Date.now() });
   };
 
-  return {
+  const backend: ViewerBackend = {
     role: "client",
     async addComment(input: NewComment, crop): Promise<Result<Comment>> {
       const now = Date.now();
@@ -296,6 +313,10 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
         pausedHere();
         return { ok: false, error: COMMENTS_PAUSED };
       }
+      if (result.error === "signed-off") {
+        signedOffHere();
+        return { ok: false, error: SIGNED_OFF };
+      }
       if (result.error === "share-full") return { ok: false, error: SHARE_FULL };
       if (result.error === "unknown-page") return { ok: false, error: PAGE_GONE };
       return { ok: false, error: NOT_SENT[result.status] ?? NOT_SENT_DEFAULT };
@@ -334,6 +355,10 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
       if (result.error === "comments-paused") {
         pausedHere();
         return refused(EDIT_PAUSED, true);
+      }
+      if (result.error === "signed-off") {
+        signedOffHere();
+        return refused(EDIT_SIGNED_OFF, true);
       }
       if (result.status === 404) {
         await refresh();
@@ -406,6 +431,10 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
         pausedHere();
         return { ok: false, message: CAPTURE_PAUSED };
       }
+      if (result.error === "signed-off") {
+        signedOffHere();
+        return { ok: false, message: CAPTURE_SIGNED_OFF };
+      }
       if (result.error === "share-full") return { ok: false, message: SNAPSHOTS_FULL };
       const code = isCaptureErrorCode(result.error)
         ? result.error
@@ -414,5 +443,11 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
           : "failed";
       return captureFailed(code);
     },
+  };
+  // Finish review waits while a comment or reply is on its way, so it never closes the link on one.
+  return {
+    ...backend,
+    addComment: (input, crop) => store.trackPost(backend.addComment(input, crop)),
+    addReply: (input) => store.trackPost(backend.addReply(input)),
   };
 }

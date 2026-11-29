@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { COMMENT, namesInMemory, STATE, VIEW } from "@/test/share-fixture";
 import { createClientStore, SHARED_PROJECT_ID, toViewerData } from "./client-store";
+import { linkSignOffs } from "./own-sign-off";
 
 const anonymous = () => ({ authorName: null, names: namesInMemory() });
 
@@ -45,6 +46,7 @@ describe("client store", () => {
       reviewWindowHours: VIEW.reviewWindowHours,
       reviewExtended: false,
       commentsPaused: false,
+      signOff: null,
       expiresAt: VIEW.expiresAt,
     };
     const { data, project } = toViewerData(
@@ -145,6 +147,49 @@ describe("the review window", () => {
     // Resumed, deadline unchanged: the tab takes comments again without a reload (A13).
     store.setView({ ...VIEW, commentsPaused: false });
     expect(store.getSnapshot().reviewClosed).toBe(false);
+  });
+
+  it("stays finished after a refusal until the next view, which says who finished (W17)", () => {
+    const store = createClientStore(VIEW, anonymous());
+    store.markSignedOff();
+    expect(store.getSnapshot().signedOff).toBe(true);
+    const signOff = { name: "Ana", at: 9, commentCount: 1, openCount: 1 };
+    store.setView({ ...VIEW, signOff });
+    expect(store.getSnapshot()).toMatchObject({ signedOff: false, view: { signOff } });
+    // Reopened with the same deadline: a closed refusal clears, so the tab takes comments again.
+    store.markReviewClosed();
+    store.setView({ ...VIEW, signOff: null });
+    expect(store.getSnapshot().reviewClosed).toBe(false);
+  });
+
+  it("says this browser finished, from storage after the first render, and only for its own", () => {
+    const kept = new Map<string, string>();
+    const signOffs = linkSignOffs("t", () => ({
+      getItem: (name) => kept.get(name) ?? null,
+      setItem: (name, value) => void kept.set(name, value),
+    }));
+    const store = createClientStore(VIEW, { ...anonymous(), signOffs });
+    const mine = { name: "Ana", at: 9, commentCount: 0, openCount: 0 };
+    store.finishReview(mine);
+    expect(store.getSnapshot()).toMatchObject({ ownSignOffAt: 9, view: { signOff: mine } });
+    const again = createClientStore({ ...VIEW, signOff: mine }, { ...anonymous(), signOffs });
+    expect(again.getServerSnapshot().ownSignOffAt).toBeNull();
+    again.loadOwnSignOff();
+    expect(again.getSnapshot().ownSignOffAt).toBe(9);
+    // Someone else's after a Reopen: not this browser's.
+    again.showSignOff({ ...mine, name: "Ben", at: 20 });
+    expect(again.getSnapshot()).toMatchObject({ ownSignOffAt: 9, view: { signOff: { at: 20 } } });
+  });
+
+  it("counts posts on their way, also when one fails", async () => {
+    const store = createClientStore(VIEW, anonymous());
+    let finish = () => {};
+    const posting = store.trackPost(new Promise<void>((done) => (finish = done)));
+    expect(store.getSnapshot().posting).toBe(1);
+    finish();
+    await posting;
+    await expect(store.trackPost(Promise.reject(new Error("offline")))).rejects.toThrow();
+    expect(store.getSnapshot().posting).toBe(0);
   });
 });
 

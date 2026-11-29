@@ -1,5 +1,6 @@
 import type { MembershipRole } from "../auth/memberships";
 import type { Closure } from "../share/review-state";
+import type { SignOff } from "../share/types";
 import type { MemberSwitch } from "../auth/permissions";
 import type { Comment, Folder, ProjectSource, ProjectStage, Reply, Snapshot } from "../store/types";
 
@@ -28,13 +29,42 @@ export interface ReviewControlsState {
   commentsPausedAt: number | null;
 }
 
+/** A link's open client sign-off (059), as the team reads it. */
+export interface SignOffState {
+  /** Who finished the review on it, when, the note and the counts; null while nobody has. */
+  signOff: SignOff | null;
+}
+
 /**
- * A link's review state as `POST .../share-link/extend` and `PUT
- * .../share-link/pause` answer it: its window and controls, and whether it
- * takes comments at the moment of the answer (`closure`).
+ * A link's review state as `POST .../share-link/extend`, `PUT
+ * .../share-link/pause` and `POST .../share-link/reopen` answer it: its
+ * window, controls and open sign-off, and whether it takes comments at the
+ * moment of the answer (`closure`).
  */
-export interface LinkReviewState extends ReviewWindowState, ReviewControlsState {
+export interface LinkReviewState extends ReviewWindowState, ReviewControlsState, SignOffState {
   closure: Closure;
+}
+
+/**
+ * What `POST .../share-link/reopen` answers: the link's review state, and
+ * whether the Reopen also resumed paused comments, as the server found them
+ * (a tab's own copy may be out of date).
+ */
+export interface ReopenedState extends LinkReviewState {
+  resumed: boolean;
+}
+
+/**
+ * An earlier client sign-off of a project (`GET .../share-link/sign-offs`):
+ * reopened, or left behind by a link that's gone. Never the open one.
+ */
+export interface SignOffHistoryEntry extends SignOff {
+  /** When the team reopened it; null when its link went first. */
+  reopenedAt: number | null;
+  /** The member who reopened it, by name (else email); null once they've left, or never reopened. */
+  reopenedBy: string | null;
+  /** Made on the project's current link (false: an earlier link, revoked or replaced). */
+  currentLink: boolean;
 }
 
 /** A link's settings as `PATCH .../share-link/settings` answers them. */
@@ -48,13 +78,18 @@ export interface ShareSettingsState extends ReviewWindowState {
  * alone), with whether it asks guests for a password.
  */
 export interface WorkspaceShareSummary
-  extends ShareSettingsState, ReviewControlsState, SharePasswordState {
+  extends ShareSettingsState, ReviewControlsState, SharePasswordState, SignOffState {
   id: string;
   createdAt: number;
   cursor: number;
   lastSyncedAt?: number;
   /** How many different people its invitation emails have gone to (038). */
   invitedCount: number;
+  /**
+   * Every client sign-off the project has had (D42): this link's and earlier
+   * links', revoked ones included, the open one too.
+   */
+  signOffCount: number;
 }
 
 export interface WorkspaceProject {

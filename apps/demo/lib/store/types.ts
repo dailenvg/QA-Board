@@ -1,4 +1,5 @@
 import type { ClientInfo } from "../client-info/schema";
+import type { SignOff } from "../share/types";
 
 export interface Folder {
   id: string;
@@ -91,6 +92,16 @@ export interface ProjectShare {
   clientName?: string;
   /** How many different people its invitation emails have gone to; missing before the first. */
   invitedCount?: number;
+  /**
+   * The link's open client sign-off (059): a guest finished the review, and
+   * nobody has reopened it. Missing while there's none.
+   */
+  signOff?: SignOff;
+  /**
+   * Every client sign-off the project has had, any link's and the open one
+   * included (D42); missing before the first.
+   */
+  signOffCount?: number;
 }
 
 export interface Project {

@@ -163,6 +163,21 @@ export const clientReplySchema = z.object({
   clientInfo: sentClientInfoSchema.optional(),
 });
 
+/**
+ * A guest finishing the review (client sign-off): the id their browser made
+ * for this press of Finish, their name, and an optional note (blank is none).
+ */
+export const signOffSchema = z.object({
+  id: z.uuid(),
+  name: text(SHARE_LIMITS.author),
+  note: z
+    .string()
+    .trim()
+    .max(SHARE_LIMITS.signOffNote)
+    .optional()
+    .transform((note) => note || null),
+});
+
 /** A client's edit of their own comment (4.12): its new words, and nothing else. */
 export const clientEditSchema = z.object({ body: commentFields.body });
 

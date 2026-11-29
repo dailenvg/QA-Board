@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence } from "motion/react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { BlobSourceContext } from "@/lib/blob-store/blob-source";
 import { reviewCommentHref } from "@/lib/comment-link";
@@ -7,12 +8,16 @@ import { createClientBackend } from "@/lib/share-client/client-backend";
 import { createClientStore, toViewerData } from "@/lib/share-client/client-store";
 import type { DraftStorage } from "@/lib/share-client/draft-storage";
 import { linkEditKeys } from "@/lib/share-client/edit-keys";
+import { finishReview } from "@/lib/share-client/finish-review";
+import { linkSignOffs } from "@/lib/share-client/own-sign-off";
 import { linkNameMemory } from "@/lib/share-client/reviewer-name";
 import { createServerBlobs } from "@/lib/share-client/server-blobs";
 import { useClientRefresh } from "@/lib/share-client/use-client-refresh";
 import { useReviewWindow } from "@/lib/share-client/use-review-window";
 import { shareIconSrc } from "@/lib/routes";
-import type { ClientBrand, ClientView, LockedShare } from "@/lib/share/types";
+import type { ClientBrand, ClientComment, ClientView, LockedShare } from "@/lib/share/types";
+import { cleanName } from "@/lib/store/actions";
+import { useNow } from "@/lib/use-now";
 import { ViewerBackendContext } from "@/lib/viewer-backend/backend";
 import { Icon } from "../ui/Icon";
 import { useIsClient } from "@/lib/use-is-client";
@@ -22,6 +27,8 @@ import { REPLY_CLOSED_NOTE } from "../viewer/reply-rights";
 import { ViewerView } from "../viewer/ViewerView";
 import { accentStyle } from "./brand-accent";
 import { BrandLockup } from "./BrandLockup";
+import { finishedBy, finishedCopy, finishedGuideLine } from "./finished-copy";
+import { FinishReviewButton } from "./FinishReviewButton";
 import { invitationLine } from "./invitation-copy";
 import { ReviewCountdown } from "./ReviewCountdown";
 import { ReviewGuideTrigger } from "./ReviewGuideTrigger";
@@ -58,6 +65,14 @@ function clientCopy(brand: ClientBrand, project: string, client: string | null) 
   };
 }
 
+/** The notice's icon, by where the review stands. */
+const NOTICE_ICON = {
+  finished: "finish",
+  paused: "pause",
+  closed: "clock",
+  open: "message",
+} as const;
+
 /** On a review link, the server marks the team's comments (and replies). */
 const markedTeam = (post: Authored) => post.team === true;
 
@@ -91,6 +106,15 @@ const CLOSED = {
     "The review window has closed, so new comments can't be added. You can still browse this project and read every comment.",
 } as const;
 
+/** The link's client comments, any status, and how many are still open: what a Finish counts. */
+function clientCounts(comments: readonly ClientComment[]) {
+  const clients = comments.filter((comment) => !comment.team);
+  return {
+    count: clients.length,
+    open: clients.filter((comment) => comment.status === "active").length,
+  };
+}
+
 /** While the team has paused comments: the same three, naming the company that paused them. */
 const pausedCopy = (company: string) =>
   ({
@@ -104,7 +128,8 @@ const pausedCopy = (company: string) =>
  * writing to the share's server, without moderation controls or any link
  * into a workspace, under the brand of the company that shared it. Nothing is saved to this browser's Squint workspace.
  * Comments are taken until the review window closes, or while the team
- * hasn't paused them; otherwise it's read-only.
+ * hasn't paused them, until a guest finishes the review; otherwise it's
+ * read-only. A workspace's link offers Finish review.
  */
 export function SharedReview({
   token,
@@ -118,6 +143,7 @@ export function SharedReview({
       authorName,
       names: linkNameMemory(token),
       editKeys: linkEditKeys(token),
+      signOffs: linkSignOffs(token),
     }),
   );
   const [blobs] = useState(() => createServerBlobs(token));
@@ -133,6 +159,9 @@ export function SharedReview({
   useEffect(() => store.carryOverAuthorName(), [store]);
   // This browser's own comments (it holds their edit keys) are known only here, after hydration.
   useEffect(() => store.loadOwnComments(), [store]);
+  // So is whether this browser finished the review ("You finished").
+  useEffect(() => store.loadOwnSignOff(), [store]);
+  const now = useNow();
   const { locked } = state;
   const lockedBrand = state.view.brand;
   const lockedProjectName = state.view.project.name;
@@ -146,10 +175,20 @@ export function SharedReview({
   // A project deleted before its review window ends can't take comments past deletion, so the
   // countdown ends then too: it never promises more time than the deletion notice allows.
   const review = useReviewWindow(earliest(reviewEndsAt, expiresAt), state.reviewClosed);
-  // Paused wins over a closed window: it's the team's call, and the countdown means nothing then.
+  // Finished wins over paused, and paused over a closed window (`closure`'s order): each is a
+  // decision someone made, and the countdown means nothing then.
+  const finished = finishedBy(state.view.signOff ?? null, state.ownSignOffAt, state.signedOff);
   const paused = state.view.commentsPaused || state.commentsPaused;
-  const closedCopy = paused ? pausedCopy(brand.name) : review.closed ? CLOSED : null;
+  const closedCopy = finished
+    ? finishedCopy(finished, brand.name, now)
+    : paused
+      ? pausedCopy(brand.name)
+      : review.closed
+        ? CLOSED
+        : null;
   const extendedUntil = reviewExtended ? reviewEndsAt : null;
+  const reviewState = finished ? "finished" : paused ? "paused" : review.closed ? "closed" : "open";
+  const counts = clientCounts(state.view.comments);
 
   if (state.gone) return <ShareUnavailable paused={state.paused} />;
   if (!isClient) return <ViewerSkeleton />;
@@ -169,8 +208,32 @@ export function SharedReview({
               accentRule={brand.color !== null}
               actions={
                 <>
-                  {/* A link without a deadline has no countdown, unless it's closed or paused. */}
-                  <ReviewCountdown left={review.left} closed={review.closed} paused={paused} />
+                  {/* A link without a deadline has no countdown, unless it's closed, paused or
+                      finished. */}
+                  <ReviewCountdown
+                    left={review.left}
+                    closed={review.closed}
+                    paused={paused}
+                    finished={finished}
+                  />
+                  {/* Only a workspace's link: an anonymous one has no team to tell. */}
+                  <AnimatePresence initial={false} mode="popLayout">
+                    {brand.custom && !finished ? (
+                      <FinishReviewButton
+                        key="finish-review"
+                        posting={state.posting > 0}
+                        authorName={state.authorName}
+                        company={brand.name}
+                        counts={counts}
+                        hasDraft={() => Boolean(draftStorage.load()?.body.trim())}
+                        onFinish={(input) => {
+                          const name = cleanName(input.name);
+                          if (name !== state.authorName) store.setAuthorName(name);
+                          return finishReview(token, store, { ...input, name });
+                        }}
+                      />
+                    ) : null}
+                  </AnimatePresence>
                   <ReviewGuideTrigger
                     reviewClosed={closedCopy !== null}
                     token={token}
@@ -178,23 +241,33 @@ export function SharedReview({
                     project={state.view.project.name}
                     client={clientName}
                     reviewWindowHours={reviewWindowHours}
-                    review={{ extendedUntil, paused }}
+                    review={{
+                      extendedUntil,
+                      paused,
+                      finished: finished ? finishedGuideLine(finished, now) : null,
+                    }}
                   />
                 </>
               }
               panelNote={closedCopy?.note ?? openCopy.note}
               draftStorage={draftStorage}
               commentLocked={closedCopy?.reason}
-              replyLocked={paused ? REPLY_CLOSED_NOTE.commentsPaused : undefined}
+              replyLocked={
+                finished
+                  ? REPLY_CLOSED_NOTE.signedOff
+                  : paused
+                    ? REPLY_CLOSED_NOTE.commentsPaused
+                    : undefined
+              }
               expiresAt={expiresAt ?? undefined}
               panelNotice={
                 <p
                   data-testid="client-notice"
-                  data-review={paused ? "paused" : review.closed ? "closed" : "open"}
+                  data-review={reviewState}
                   className="mx-3 flex items-start gap-2 rounded-tile bg-card px-4 py-3 text-meta text-muted"
                 >
                   <Icon
-                    name={paused ? "pause" : review.closed ? "clock" : "message"}
+                    name={NOTICE_ICON[reviewState]}
                     className="mt-0.5 size-4 shrink-0 text-ink-2"
                   />
                   {/* A real flex item, so it can shrink and break a very long company or project name. */}

@@ -1,6 +1,7 @@
 import type { Database } from "../db/database";
 import type { Queryable } from "../share/migrate";
 import { audit } from "../account/audit";
+import { toSignOff } from "../share/sign-offs";
 import type { Page, PagesSource, ProjectSource, ProjectStage } from "../store/types";
 import { placeFrameComments } from "./comments";
 import { ARCHIVE_GRACE_MS } from "./limits";
@@ -34,9 +35,22 @@ interface ProjectRow {
   share_password_set_at: Date | null;
   share_client_name: string | null;
   share_invited_count: number | null;
+  /** The link's open sign-off (059), all null without one. */
+  signoff_id: string | null;
+  signoff_name: string | null;
+  signoff_note: string | null;
+  signoff_comments: string | number | null;
+  signoff_open: string | number | null;
+  signoff_at: Date | null;
+  /** Every sign-off of the project, any link's (D42). */
+  signoff_count: string | number;
 }
 
-/** A project row with its review link, if it has one (never the link's secrets). */
+/**
+ * A project row with its review link, if it has one (never the link's
+ * secrets), the link's open client sign-off, and how many sign-offs the
+ * project has had on any link.
+ */
 const SELECT = `SELECT project.id, project.folder_id, project.name, project.source, project.label,
     project.stage, project.stage_changed_at, project.archived_at, project.delete_after, project.created_at, project.updated_at, project.deleted_at,
     link.share_id, share.created_at AS share_created_at, link.cursor AS share_cursor,
@@ -44,11 +58,19 @@ const SELECT = `SELECT project.id, project.folder_id, project.name, project.sour
     share.review_ends_at AS share_review_ends_at,
     share.comments_paused_at AS share_comments_paused_at,
     share.password_set_at AS share_password_set_at, share.client_name AS share_client_name,
-    share.invited_count AS share_invited_count
+    share.invited_count AS share_invited_count,
+    signoff.id AS signoff_id, signoff.signer_name AS signoff_name, signoff.note AS signoff_note,
+    signoff.comment_count AS signoff_comments, signoff.open_count AS signoff_open,
+    signoff.signed_at AS signoff_at,
+    (SELECT count(*) FROM review_signoffs AS counted
+     WHERE counted.workspace_id = project.workspace_id AND counted.project_id = project.id)
+      AS signoff_count
   FROM projects AS project
   LEFT JOIN project_share_links AS link
     ON link.workspace_id = project.workspace_id AND link.project_id = project.id
-  LEFT JOIN squint_shares AS share ON share.id = link.share_id`;
+  LEFT JOIN squint_shares AS share ON share.id = link.share_id
+  LEFT JOIN review_signoffs AS signoff
+    ON signoff.share_id = link.share_id AND signoff.reopened_at IS NULL`;
 
 const LIVE = "project.deleted_at IS NULL";
 
@@ -98,9 +120,24 @@ function toProject(row: ProjectRow, pages: Map<string, Page[]>): WorkspaceProjec
       ...passwordState(row.share_password_set_at),
       clientName: row.share_client_name,
       invitedCount: Number(row.share_invited_count ?? 0),
+      signOff: openSignOffOf(row),
+      signOffCount: Number(row.signoff_count),
     };
   }
   return project;
+}
+
+/** The link's open sign-off the row joined in, or null without one. */
+function openSignOffOf(row: ProjectRow) {
+  if (!row.signoff_id) return null;
+  return toSignOff({
+    id: row.signoff_id,
+    signer_name: row.signoff_name ?? "",
+    note: row.signoff_note,
+    comment_count: row.signoff_comments ?? 0,
+    open_count: row.signoff_open ?? 0,
+    signed_at: row.signoff_at ?? new Date(0),
+  });
 }
 
 async function withPages(db: Queryable, workspaceId: string, rows: ProjectRow[]) {

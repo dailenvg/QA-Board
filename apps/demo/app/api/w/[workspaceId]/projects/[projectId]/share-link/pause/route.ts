@@ -14,7 +14,9 @@ type Params = { workspaceId: string; projectId: string };
  * project's review link. While paused, guests can read but can't comment,
  * reply, edit or take snapshots. Audited when it changes. Answers the link's
  * review state (`LinkReviewState`). 404 for a project without a link, or not
- * in this workspace; 400 for anything but a boolean.
+ * in this workspace; 409 `signed-off` for a pause while a client has finished
+ * the review (Reopen resumes anyway; resuming is always taken); 400 for
+ * anything but a boolean.
  */
 export const PUT = withMember<Params>(
   async (request, { db, user, workspaceId, now }, params) => {

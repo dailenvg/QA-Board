@@ -82,6 +82,7 @@ describe("Extend", () => {
         reviewEndsAt: NOW + 96 * HOUR,
         extendedUntil: NOW + 96 * HOUR,
         commentsPausedAt: null,
+        signOff: null,
         closure: "open",
       },
     });
@@ -196,6 +197,7 @@ describe("Pause", () => {
         reviewEndsAt: NOW + 72 * HOUR,
         extendedUntil: null,
         commentsPausedAt: NOW + 5,
+        signOff: null,
         closure: "comments-paused",
       },
     });

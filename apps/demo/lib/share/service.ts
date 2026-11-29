@@ -18,6 +18,7 @@ import type {
   ClientComment,
   ClientReply,
   ClientReplyOutcome,
+  ClientSignOff,
   ClientView,
   CreatedShare,
   PostedComment,
@@ -32,6 +33,8 @@ import type {
   ShareChanges,
   ShareRecord,
   ShareState,
+  SignOff,
+  SignOffInput,
   TeamAvatar,
   TeamOnlyIds,
 } from "./types";
@@ -544,9 +547,15 @@ export function shareClosure(share: ShareRecord, now: number): Closure {
     {
       reviewEndsAt: shareReviewEndsAt(share),
       commentsPaused: share.commentsPausedAt !== undefined,
+      signedOff: share.signOff !== undefined,
     },
     now,
   );
+}
+
+/** A sign-off as a guest reads it: who, when, their note and the counts, never its id. */
+export function clientSignOff({ name, at, note, commentCount, openCount }: SignOff): ClientSignOff {
+  return { name, at, ...(note ? { note } : {}), commentCount, openCount };
 }
 
 /** Pinned on a snapshot or a page, where a screenshot is taken: not an older website's live page. */
@@ -619,6 +628,7 @@ export async function clientView(
     reviewWindowHours: share.reviewWindowHours,
     reviewExtended: share.extendedUntil !== undefined,
     commentsPaused: share.commentsPausedAt !== undefined,
+    signOff: share.signOff ? clientSignOff(share.signOff) : null,
     expiresAt: share.expiresAt,
   };
 }
@@ -626,9 +636,10 @@ export async function clientView(
 // ── Client writes ──────────────────────────────────────────────────────────
 
 /**
- * 403 while the share doesn't take client comments at `now`: `review-closed`
- * once its window is over, `comments-paused` while the team has paused them.
- * Clients can still read. Null while it takes them.
+ * 403 while the share doesn't take client comments at `now`: `signed-off`
+ * once a guest has finished the review, `comments-paused` while the team has
+ * paused them, `review-closed` once its window is over. Clients can still
+ * read. Null while it takes them.
  */
 function closedTo(share: ShareRecord, now: number): Failure | null {
   const state = shareClosure(share, now);
@@ -638,9 +649,10 @@ function closedTo(share: ShareRecord, now: number): Failure | null {
 /**
  * Runs a client's write only while the share takes comments, checked under a
  * share lock on its row (`withReviewLock`) with the store bound to it: a
- * Pause or Extend committed first is what it checks, and one that comes after
- * waits until the write is in. So once a Pause answers, nothing it didn't see
- * gets through. Only the row writes run under it, never an upload or a capture.
+ * Pause, Extend, Reopen or Finish committed first is what it checks, and one
+ * that comes after waits until the write is in. So once a Pause or a
+ * sign-off answers, nothing it didn't see gets through. Only the row writes
+ * run under it, never an upload or a capture.
  */
 async function whileOpen<T>(
   store: ShareStore,
@@ -961,4 +973,44 @@ export async function captureForClient(
     throw new Error("The snapshot expired before its image was stored.");
   }
   return ok(image.partial ? { ...snapshot, partial: true } : snapshot);
+}
+
+/** What a guest's Finish answers: the sign-off, and whether it's new (201) or a retry's (200). */
+export interface SignedOff {
+  status: 200 | 201;
+  signOff: ClientSignOff;
+}
+
+/** A Finish refused because the link is signed off already: its open sign-off, when it has one. */
+export interface SignOffTaken {
+  ok: false;
+  status: 409;
+  error: "signed-off";
+  signOff: ClientSignOff | null;
+}
+
+/**
+ * A guest finishes the review (client sign-off, D18-D21): only on a
+ * workspace's link (404 on an anonymous one, which has no team to tell), at
+ * any time it opens without an open sign-off, after the window and while
+ * paused included (D19). 201 with the new sign-off; 200 when `input.id` is
+ * already this link's open sign-off (a retry of the same press, D38); 409
+ * `signed-off` otherwise, with the link's open sign-off. The link then
+ * refuses every guest's write until the team reopens it.
+ */
+export async function signOffReview(
+  { store }: ShareServices,
+  share: ShareRecord,
+  input: SignOffInput,
+  now: number,
+): Promise<{ ok: true; value: SignedOff } | SignOffTaken | Failure> {
+  if (!share.workspaceId) return fail(404, "not-found");
+  const outcome = await store.signOff(share.id, input, now);
+  if (outcome.kind === "missing") return fail(404, "not-found");
+  if (outcome.kind === "taken") {
+    const current = outcome.signOff ? clientSignOff(outcome.signOff) : null;
+    return { ok: false, status: 409, error: "signed-off", signOff: current };
+  }
+  const status = outcome.kind === "added" ? 201 : 200;
+  return ok({ status, signOff: clientSignOff(outcome.signOff) });
 }

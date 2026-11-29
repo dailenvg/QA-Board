@@ -5,7 +5,10 @@ import type { ProjectShare } from "@/lib/store/types";
 export interface ShareButtonState {
   /** The project has a link that still works: the button shows its dot. */
   linked: boolean;
-  /** That link doesn't take comments now: paused, or its review window closed (by the server's deadline). */
+  /**
+   * That link doesn't take comments now: a client finished the review, comments are paused, or
+   * its review window closed (by the server's deadline).
+   */
   closed: boolean;
   /** The button's accessible name. */
   label: string;
@@ -39,6 +42,7 @@ export function shareButtonState(
     {
       reviewEndsAt: now ? share.reviewEndsAt : null,
       commentsPaused: share.commentsPausedAt !== undefined,
+      signedOff: share.signOff !== undefined,
     },
     now,
   );

@@ -119,6 +119,11 @@ describe("a guest's reply", () => {
       "Your reply wasn't sent: comments are paused. Copy your text to keep it.",
     ],
     [
+      "the review is finished",
+      failure(403, "signed-off"),
+      "Your reply wasn't sent: this review is finished. Copy your text to keep it.",
+    ],
+    [
       "the team resolved it",
       failure(409, "locked"),
       "Your reply wasn't sent: the team resolved this comment. Copy your text to keep it.",
@@ -417,6 +422,34 @@ describe("client comments", () => {
     expect(store.getSnapshot().view.comments).toEqual([]);
   });
 
+  it("says the review is finished, and closes it here until the link says who finished", async () => {
+    const { store, backend, calls } = setup([
+      () => Response.json({ error: "signed-off" }, { status: 403 }),
+      () =>
+        Response.json({ ...VIEW, signOff: { name: "Ana", at: 9, commentCount: 0, openCount: 0 } }),
+    ]);
+    expect(await backend.addComment(input, null)).toEqual({
+      ok: false,
+      error: "Your comment wasn't sent: this review is finished. Copy your text to keep it.",
+    });
+    expect(store.getSnapshot().signedOff).toBe(true);
+    await vi.waitFor(() => expect(store.getSnapshot().view.signOff?.name).toBe("Ana"));
+    expect(store.getSnapshot().signedOff).toBe(false);
+    expect(calls).toHaveLength(2);
+  });
+
+  it("holds Finish while a comment is on its way", async () => {
+    let answer = (_response: Response) => {};
+    vi.stubGlobal("fetch", () => new Promise<Response>((done) => (answer = done)));
+    const store = createClientStore(VIEW, { authorName: null, names: namesInMemory() });
+    const backend = createClientBackend({ token: TOKEN, store, blobs: createServerBlobs(TOKEN) });
+    const posting = backend.addComment(input, null);
+    await vi.waitFor(() => expect(store.getSnapshot().posting).toBe(1));
+    answer(accepted());
+    await posting;
+    expect(store.getSnapshot().posting).toBe(0);
+  });
+
   it("marks the link gone when the share was revoked", async () => {
     const { store, backend } = setup([
       () => Response.json({ error: "not-found" }, { status: 404 }),
@@ -466,6 +499,18 @@ describe("client snapshots", () => {
       message: "Comments are paused, so new snapshots can't be taken.",
     });
     expect(store.getSnapshot().commentsPaused).toBe(true);
+  });
+
+  it("say the review is finished, and close it here", async () => {
+    const { store, backend } = setup([
+      () => Response.json({ error: "signed-off" }, { status: 403 }),
+    ]);
+    const outcome = await backend.captureSnapshot("shared", "", 1280, new AbortController().signal);
+    expect(outcome).toEqual({
+      ok: false,
+      message: "This review is finished, so new snapshots can't be taken.",
+    });
+    expect(store.getSnapshot().signedOff).toBe(true);
   });
 
   it("says a partial capture is partial, without keeping that on the snapshot", async () => {
@@ -544,6 +589,7 @@ describe("a client's edit of their own comment (4.12)", () => {
     [409, { error: "locked" }, "The team resolved this comment while you were editing", true],
     [403, { error: "review-closed" }, "The review window has closed", true],
     [403, { error: "comments-paused" }, "Comments are paused, so you can't edit yours now", true],
+    [403, { error: "signed-off" }, "This review is finished, so you can't edit comments now", true],
     [404, { error: "not-found" }, "This comment can't be edited any more.", true],
     [429, { error: "rate-limited" }, "You've made a lot of edits", false],
     [500, { error: "storage" }, "Couldn't save your edit.", false],
