@@ -519,6 +519,7 @@ export const ADMIN_COPY = {
         card: "Link preview cards",
         notifyCron: "Client activity email runs",
         notifyCrop: "Screenshots in client activity emails",
+        notifyUnsubscribe: "Unsubscribes from client activity emails",
         clickUpConnect: "ClickUp connect attempts",
         clickUpSend: "Sends to ClickUp",
         clickUpRead: "ClickUp list reads",

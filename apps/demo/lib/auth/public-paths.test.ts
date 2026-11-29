@@ -29,6 +29,8 @@ describe("isPublicPath", () => {
     "/api/cron/expire",
     "/api/cron/notify",
     "/api/notify/crops/payload.signature",
+    "/api/notify/unsubscribe",
+    "/notifications/unsubscribe",
     "/api/auth/login",
     "/api/auth/reset/complete",
     // Vercel Blob's signed upload callback; the route checks the session for token requests.
@@ -69,6 +71,9 @@ describe("isPublicPath", () => {
     "/api/authz",
     "/api/shares-admin",
     "/api/notifyx",
+    "/notificationsx",
+    "/account/notifications",
+    "/api/w/123/notifications",
     // Nothing else of a project: not its other routes, its API, nor its logo file.
     "/p/123/opengraph-image/x",
     "/p/123/x",

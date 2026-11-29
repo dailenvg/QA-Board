@@ -39,6 +39,11 @@ export const SHARE_RATE_LIMITS = {
   notifyCron: { limit: 30, windowMs: 60_000 },
   /** Screenshots in client activity emails, as inboxes (and their image proxies) load them. */
   notifyCrop: { limit: 240, windowMs: 60_000 },
+  /**
+   * Unsubscribe links from client activity emails, and the one-click posts mail providers send
+   * for them (RFC 8058): a brake only, since the signed token is the gate.
+   */
+  notifyUnsubscribe: { limit: 60, windowMs: 60_000 },
 } as const satisfies Record<string, RateLimitConfig>;
 
 export type LimitName = keyof typeof SHARE_RATE_LIMITS;

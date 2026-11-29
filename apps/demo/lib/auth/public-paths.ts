@@ -32,7 +32,10 @@ const PUBLIC_TREES = [
   "/api/shares",
   "/api/s",
   "/api/cron",
-  // Screenshots in client activity emails, by a signed URL: inboxes load them signed out.
+  // Client activity emails' unsubscribe page, opened from an inbox, often in another browser.
+  "/notifications",
+  // Screenshots in client activity emails, by a signed URL: inboxes load them signed out. And
+  // their one-click unsubscribe, which mail providers post with no cookie.
   "/api/notify",
   "/api/auth",
   "/pdfjs",
