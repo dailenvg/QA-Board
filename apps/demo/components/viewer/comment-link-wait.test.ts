@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PULL_WAIT_MS, waitForPull, type PullSource } from "./comment-link-wait";
 
-type Status = ReturnType<PullSource["status"]>;
+type Status = ReturnType<PullSource["status"]> & { checkedAt?: number | null };
 
 /** A sync source the test moves by hand. */
 function fakeSource(start: Partial<Status> = {}) {
@@ -43,6 +43,17 @@ describe("waitForPull", () => {
     set({ pulledAt: 100 });
     expect(settled).not.toHaveBeenCalled();
     set({ pulledAt: 200 });
+    expect(settled).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays open through a push, which moves checkedAt but not pulledAt", () => {
+    const { source, set } = fakeSource();
+    const settled = vi.fn();
+    waitForPull(source, settled);
+    set({ phase: "syncing" });
+    set({ phase: "idle", checkedAt: 100 });
+    expect(settled).not.toHaveBeenCalled();
+    set({ phase: "idle", checkedAt: 200, pulledAt: 200 });
     expect(settled).toHaveBeenCalledTimes(1);
   });
 

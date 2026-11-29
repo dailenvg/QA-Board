@@ -220,6 +220,23 @@ describe("Qanto's scenario: a full share and a client crop", () => {
   }, 60_000);
 });
 
+describe("what a push and a pull each record", () => {
+  it("a push sets checkedAt and leaves pulledAt unset; a pull sets both", async () => {
+    const { sync } = await sharedWorkspace(SITE_PROJECT, { ...STATE, snapshots: [] });
+    expect(sync.syncStatus("p1")).toMatchObject({ checkedAt: null, pulledAt: null });
+
+    await sync.pushNow("p1");
+    expect(sync.syncStatus("p1").phase).toBe("idle");
+    expect(sync.syncStatus("p1").checkedAt).not.toBeNull();
+    expect(sync.syncStatus("p1").pulledAt).toBeNull();
+
+    await sync.pullNow("p1");
+    const { checkedAt, pulledAt } = sync.syncStatus("p1");
+    expect(pulledAt).not.toBeNull();
+    expect(checkedAt).not.toBeNull();
+  });
+});
+
 describe("Qanto's scenario: many long client comments", () => {
   it("never makes the owner's push outgrow a request: unchanged items aren't resent", async () => {
     const { share, sync, data, actions, store } = await sharedWorkspace(SITE_PROJECT, {
