@@ -30,16 +30,17 @@ describe("notifyEnabled: production only, plus an explicit local opt-in", () => 
     expect(notifyEnabled(env)).toBe(expected);
   });
 
-  it("runs in production with the switch unset or anything but off", () => {
+  it("runs in production with the switch unset, empty, on or anything else", () => {
     const production = { ...EMAIL, VERCEL_ENV: "production" };
     expect(notifyEnabled(production)).toBe(true);
-    expect(notifyEnabled({ ...production, NOTIFY_EMAILS: "" })).toBe(true);
-    expect(notifyEnabled({ ...production, NOTIFY_EMAILS: "on" })).toBe(true);
+    for (const value of ["", " ", "on", "true", "1", "yes", "offline", "nope"]) {
+      expect(notifyEnabled({ ...production, NOTIFY_EMAILS: value })).toBe(true);
+    }
   });
 
-  it("NOTIFY_EMAILS=off is an emergency off switch, in any case, even in production", () => {
+  it("NOTIFY_EMAILS off, false, 0 or no is an emergency off switch, in any case, even in production", () => {
     const production = { ...EMAIL, VERCEL_ENV: "production" };
-    for (const value of ["off", "OFF", " Off "]) {
+    for (const value of ["off", "OFF", " Off ", "false", "FALSE", "0", " 0 ", "no", "No"]) {
       expect(notifyEnabled({ ...production, NOTIFY_EMAILS: value })).toBe(false);
     }
     expect(notifyEnabled({ ...EMAIL, NOTIFY_LOCAL_SEND: "1", NOTIFY_EMAILS: "off" })).toBe(false);

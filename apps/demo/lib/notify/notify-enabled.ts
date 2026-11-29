@@ -12,14 +12,20 @@ export function notifySite(env: EmailEnv = process.env): boolean {
 }
 
 /**
+ * What turns the emergency switch off: `NOTIFY_EMAILS` set to any of these,
+ * in any case, spaces around it ignored, so a hurried edit still counts.
+ * Anything else (unset, empty, `on`) leaves emails on.
+ */
+const SWITCHED_OFF: ReadonlySet<string> = new Set(["off", "false", "0", "no"]);
+
+/**
  * Whether client activity emails run at all: the one gate of the whole
  * pipeline (enqueue, the flush after a guest's write, the notify cron).
- * Resend set up, on a site that sends (`notifySite`), unless
- * `NOTIFY_EMAILS=off`, the emergency off switch (unset means on; any case,
- * spaces around it ignored, so a hurried edit still counts).
+ * Resend set up, on a site that sends (`notifySite`), unless `NOTIFY_EMAILS`
+ * turns the emergency switch off (`SWITCHED_OFF`).
  */
 export function notifyEnabled(env: EmailEnv = process.env): boolean {
-  const switchedOff = env.NOTIFY_EMAILS?.trim().toLowerCase() === "off";
+  const switchedOff = SWITCHED_OFF.has(env.NOTIFY_EMAILS?.trim().toLowerCase() ?? "");
   return !switchedOff && emailConfigured(env) && notifySite(env);
 }
 
