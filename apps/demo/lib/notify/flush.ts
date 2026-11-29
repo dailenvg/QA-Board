@@ -3,6 +3,7 @@ import { describeError } from "../auth/http";
 import type { Database } from "../db/database";
 import type { OutgoingEmail } from "../email/resend";
 import type { Queryable } from "../share/migrate";
+import { lockMembersShared } from "../workspace/members/locks";
 import { emailsToday, NEXT_UTC_MIDNIGHT } from "./daily-cap";
 import type { NotifyMessage } from "./email";
 import { loadMessage, type OutboxItem } from "./load-message";
@@ -143,7 +144,8 @@ async function claim(
 /**
  * Claims the project's waiting outbox rows, in one transaction under the
  * project's advisory lock, so concurrent flushes take turns and the second
- * finds them gone or throttled. Within `THROTTLE` of the last claim it
+ * finds them gone or throttled; then the workspace's members lock, shared,
+ * from reading the recipients to freezing their sends. Within `THROTTLE` of the last claim it
  * leaves them (unless one is a sign-off). Otherwise it renders the email
  * for each of the owner and the members set to As they come, freezes them into sends,
  * and marks the rows and the throttle even when nothing was sent (no
@@ -163,6 +165,9 @@ export function flushProject(
     if (rows.length === 0) return [];
     const signOff = rows.some((row) => row.kind === "sign-off");
     if (!signOff && (await throttled(tx, workspaceId, projectId))) return [];
+    // Recipients hold still until the sends are frozen: an Off, an unsubscribe or a removal
+    // (`lockMembers`) either commits before this reads them or waits and then prunes these sends.
+    await lockMembersShared(tx, workspaceId);
     const recipients = await recipientsFor(tx, workspaceId, "immediate");
     const loaded = recipients.length
       ? await loadMessage(tx, workspaceId, projectId, rows, deps)

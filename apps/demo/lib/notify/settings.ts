@@ -1,5 +1,6 @@
 import { openWorkspace, type MembershipRole } from "../auth/memberships";
 import type { Queryable } from "../share/migrate";
+import { lockMembers } from "../workspace/members/locks";
 import { dropFromUntriedSends } from "./drop-recipient";
 
 /**
@@ -57,7 +58,9 @@ export interface MemberRef {
 /**
  * Saves `member`'s choice, in the caller's transaction, and takes them out of
  * untried sends it no longer covers (D44): every one on Off, the batches on
- * the daily digest. Saved only while they're a member; answers whether it
+ * the daily digest. Takes the workspace's members lock first (L1), as removals
+ * do, so a flush reading recipients (`lockMembersShared`) either sees the new
+ * choice or has frozen its sends before the prune looks. Saved only while they're a member; answers whether it
  * was. The sends are pruned either way, so an unsubscribe from a membership
  * that has since ended still leaves nothing queued for them.
  */
@@ -66,6 +69,7 @@ export async function saveGuestActivity(
   member: MemberRef,
   choice: GuestActivity,
 ): Promise<boolean> {
+  await lockMembers(tx, member.workspaceId);
   const { rows } = await tx.query(
     `INSERT INTO member_notification_settings (user_id, workspace_id, guest_activity)
      SELECT user_id, workspace_id, $3 FROM memberships WHERE user_id = $1 AND workspace_id = $2

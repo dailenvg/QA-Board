@@ -17,6 +17,8 @@ import type { Queryable } from "../share/migrate";
 import { deliver } from "./deliver";
 import { dropFromUntriedSends } from "./drop-recipient";
 import { flushProject } from "./flush";
+import { unsubscribe } from "./unsubscribe";
+import { unsubscribeToken } from "./unsubscribe-token";
 import { runNotify } from "./run-notify";
 
 /**
@@ -200,6 +202,32 @@ describe.skipIf(!TEST_DATABASE_URL)("client activity emails racing on Postgres",
       expect.stringMatching(/^owner-/),
     ]);
     expect((await sends(db, w.workspaceId))[0]).toMatchObject({ state: "sent", email_count: 1 });
+  });
+
+  it("an unsubscribe racing a flush that already read its recipients waits, then prunes the new send", async () => {
+    const w = await notifyWorld(db);
+    const bo = await memberWith(db, w.workspaceId, `bo-${w.workspaceId}@race.test`, "immediate");
+    await guestComment(w, "c1");
+    // Holds the outbox row, so the flush stops at its claim: after reading recipients and
+    // freezing its send, before committing.
+    const holder = await openTransaction();
+    await holder.tx.query("SELECT 1 FROM guest_notifications WHERE workspace_id = $1 FOR UPDATE", [
+      w.workspaceId,
+    ]);
+    const flushing = flushProject(db, w.workspaceId, w.projectId, notifyTestDeps());
+    await waitingForLock(1);
+    const token = unsubscribeToken({ userId: bo, workspaceId: w.workspaceId }, TEST_AUTH_SECRET);
+    const unsubscribing = unsubscribe(db, token, TEST_AUTH_SECRET);
+    // The unsubscribe waits on the members lock the flush holds shared.
+    await waitingForLock(2);
+    await holder.finish("COMMIT");
+    const [made] = await Promise.all([flushing, unsubscribing]);
+    expect(made).toHaveLength(1);
+    const untried = (await sends(db, w.workspaceId)).filter(
+      (send) => send.attempts === 0 && ["pending", "held"].includes(send.state),
+    );
+    expect(untried).toHaveLength(1);
+    expect(untried[0]?.emails.map((email) => email.userId)).toEqual([w.owner.userId]);
   });
 
   it("the lease compares with the database's now(): a skewed app clock doesn't lease early", async () => {
