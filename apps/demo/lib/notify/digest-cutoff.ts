@@ -1,8 +1,9 @@
 /**
  * When the daily digest goes (D28, D49): 7:00 in New York, following
  * daylight saving. Vercel Cron runs in UTC, so the digest cron fires at both
- * 11:00 and 12:00 UTC (7:00 EDT and 7:00 EST); whichever firing is past 7:00
- * New York time finds people due, and the other finds nobody.
+ * 11:00 and 12:00 UTC (7:00 EDT and 7:00 EST). The firing at 7:00 New York
+ * time finds people due; the other (6:00 in winter, 8:00 in summer) finds
+ * nobody, as everyone was already claimed or isn't due yet.
  */
 
 /** The digest's time zone (US Eastern). */

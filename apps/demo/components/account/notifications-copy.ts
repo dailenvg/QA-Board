@@ -29,7 +29,7 @@ export const CHOICES: ReadonlyArray<{ value: SettableChoice; title: string; line
   {
     value: "daily",
     title: "Daily digest",
-    line: "One email a day with everything from the last day.",
+    line: "One email a day at 7 AM US Eastern with everything from the last day.",
   },
   { value: "off", title: "Off", line: "No emails. Client activity still shows in Squint." },
 ];
