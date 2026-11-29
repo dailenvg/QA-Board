@@ -189,6 +189,26 @@ describe.each(notifyDatabases)("the daily digest (%s)", (_name, open) => {
     expect(await dueDigests(w.db, at, 10)).toEqual([]);
   });
 
+  it("the cutoff agrees with the database's own New York time zone, across a year", async () => {
+    const w = await world();
+    const instants = Array.from(
+      { length: 24 * 366 },
+      (_, hour) => Date.UTC(2026, 0, 1) + hour * 60 * 60 * 1000 + 59 * 60 * 1000,
+    ).filter((_, index) => index % 5 === 0 || index % 24 === 11 || index % 24 === 12);
+    const { rows } = await w.db.query<{ at: number; cutoff: number }>(
+      `SELECT (extract(epoch FROM at) * 1000)::float8 AS at,
+         (extract(epoch FROM (date_trunc('day', (at AT TIME ZONE 'America/New_York') - interval '7 hours')
+           + interval '7 hours') AT TIME ZONE 'America/New_York') * 1000)::float8 AS cutoff
+       FROM unnest($1::timestamptz[]) AS at`,
+      [instants.map((instant) => new Date(instant).toISOString())],
+    );
+    expect(rows.map((row) => Number(row.at))).toEqual(instants);
+    for (const row of rows) {
+      const at = new Date(Number(row.at));
+      expect(digestCutoff(at).getTime(), at.toISOString()).toBe(Number(row.cutoff));
+    }
+  });
+
   it("groups by project, latest activity first, with each project's counts", async () => {
     const w = await world();
     const p2 = await anotherProject(w, 2);
