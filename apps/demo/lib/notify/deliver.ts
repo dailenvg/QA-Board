@@ -30,9 +30,15 @@ const HELD_LIMIT = "7 days";
 const DUE_SEND = `SELECT email_count, attempts > 0 AND created_at <= now() - interval '${KEY_WINDOW}' AS expired
   FROM notify_sends WHERE id = $1 AND ${OPEN} AND next_attempt_at <= now() FOR UPDATE`;
 
-/** The lease (Rev 3): the database's clock, and every lease an attempt. */
+/**
+ * The lease (Rev 3): the database's clock, and every lease an attempt. A
+ * held send leaves `held` as it's leased, so the cap's count (`emailsToday`:
+ * pending or unknown, leased) sees it while it's out; its outcome then sets
+ * its state, held again on a quota.
+ */
 const LEASE = `UPDATE notify_sends
-  SET next_attempt_at = now() + interval '2 minutes', attempts = attempts + 1
+  SET next_attempt_at = now() + interval '2 minutes', attempts = attempts + 1,
+    state = CASE WHEN state = 'held' THEN 'pending' ELSE state END
   WHERE id = $1 AND ${OPEN} AND next_attempt_at <= now()
     AND (attempts = 0 OR created_at > now() - interval '${KEY_WINDOW}')
   RETURNING emails`;

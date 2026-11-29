@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BatchOutcome } from "@/lib/email/resend";
 import {
@@ -14,6 +15,7 @@ import {
   setChoice,
   type NotifyWorld,
 } from "@/test/notify-fixture";
+import { emailsToday } from "./daily-cap";
 import { deliver, deliverDue } from "./deliver";
 import { flushProject } from "./flush";
 
@@ -279,6 +281,90 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
     expect(held).toMatchObject({ state: "held", attempts: 0, email_count: 1 });
     expect(held?.due_in).toBeGreaterThan(0);
     expect(held?.due_in).toBeLessThanOrEqual(24 * 60 * 60);
+  });
+
+  /** A send held (cap or quota) and due now, of `count` emails to made-up addresses. */
+  async function heldSend(w: NotifyWorld, count: number): Promise<string> {
+    const id = randomUUID();
+    const emails = Array.from({ length: count }, (_, index) => ({
+      userId: w.owner.userId,
+      to: `held-${index}@acme.test`,
+      subject: "Held",
+      text: "Held",
+      html: "<p>Held</p>",
+    }));
+    await w.db.query(
+      `INSERT INTO notify_sends
+         (id, kind, workspace_id, project_id, emails, email_count, state, next_attempt_at)
+       VALUES ($1, 'batch', $2, $3, $4::jsonb, $5, 'held', now() - interval '1 second')`,
+      [id, w.workspaceId, w.projectId, JSON.stringify(emails), count],
+    );
+    return id;
+  }
+
+  /** A sender whose answer waits until `answer` is called, as a slow Resend would. */
+  function slowSender() {
+    let answer: (outcome: BatchOutcome) => void = () => undefined;
+    const pending = new Promise<BatchOutcome>((resolve) => {
+      answer = resolve;
+    });
+    let called: () => void = () => undefined;
+    const reached = new Promise<void>((resolve) => {
+      called = resolve;
+    });
+    const send = () => {
+      called();
+      return pending;
+    };
+    return { send, answer: (outcome: BatchOutcome) => answer(outcome), reached };
+  }
+
+  it("counts a held send toward the cap while its lease is out", async () => {
+    const { db, close } = await open();
+    closers.push(close);
+    const w = await notifyWorld(db);
+    const id = await heldSend(w, 30);
+    expect(await emailsToday(db)).toBe(0);
+    const slow = slowSender();
+    const delivering = deliver(db, id, { send: slow.send, cap: 40 });
+    await slow.reached;
+    expect(await emailsToday(db)).toBe(30);
+    slow.answer({ kind: "sent" });
+    expect(await delivering).toBe("sent");
+    expect(await emailsToday(db)).toBe(30);
+  });
+
+  it("holds the second of two held sends of 30 under a cap of 40 while the first's lease is out", async () => {
+    const { db, close } = await open();
+    closers.push(close);
+    const w = await notifyWorld(db);
+    const first = await heldSend(w, 30);
+    const second = await heldSend(w, 30);
+    const slow = slowSender();
+    const delivering = deliver(db, first, { send: slow.send, cap: 40 });
+    await slow.reached;
+    const send = fakeSender();
+    expect(await deliver(db, second, { send, cap: 40 })).toBe("held");
+    expect(send.sent).toEqual([]);
+    slow.answer({ kind: "sent" });
+    expect(await delivering).toBe("sent");
+    const states = (await sends(db, w.workspaceId)).map((row) => [row.id, row.state]);
+    expect(states).toEqual(
+      expect.arrayContaining([
+        [first, "sent"],
+        [second, "held"],
+      ]),
+    );
+  });
+
+  it("puts a leased held send back to held on a quota refusal", async () => {
+    const { db, close } = await open();
+    closers.push(close);
+    const w = await notifyWorld(db);
+    const id = await heldSend(w, 1);
+    const send = fakeSender(refused("daily_quota_exceeded"));
+    expect(await deliver(db, id, { send, cap: 40 })).toBe("held");
+    expect((await sends(db, w.workspaceId))[0]).toMatchObject({ state: "held", attempts: 0 });
   });
 
   it("deliverDue sends what's due, oldest first, and leaves what isn't", async () => {
