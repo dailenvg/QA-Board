@@ -8,8 +8,11 @@ import {
   notifyWorld,
   sends,
 } from "@/test/notify-fixture";
+import { PASSWORD } from "@/test/accounts-fixture";
 import { freshSchema, TEST_DATABASE_URL } from "@/test/postgres";
 import { NOW, TEST_AUTH_SECRET } from "@/test/workspace-fixture";
+import { scheduleAccountDeletion } from "../account/account-deletion";
+import { hashPassword } from "../auth/password";
 import type { Database } from "../db/database";
 import { migrate } from "../share/migrate";
 import { addClientComment } from "../share/service";
@@ -319,6 +322,82 @@ describe.skipIf(!TEST_DATABASE_URL)("client activity emails racing on Postgres",
     expect(texts[0]).not.toContain("Committed late");
     expect(texts[1]).toContain("Committed late");
     expect(texts[1]).not.toContain("Comment c1");
+  });
+
+  /** Resolves once `count` statements wait on a lock, or once `done` settles without waiting. */
+  async function waitingOrDone(count: number, done: Promise<unknown>) {
+    let settled = false;
+    void done.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    while (!settled) {
+      const { rows } = await db.query<{ waiting: number }>(
+        `SELECT count(*)::int AS waiting FROM pg_stat_activity
+         WHERE wait_event_type = 'Lock' AND datname = current_database()`,
+      );
+      if ((rows[0]?.waiting ?? 0) >= count) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
+  /** Bo, on the digest, able to delete his account; and how to delete it. */
+  async function deletableBo() {
+    const { w, bo } = await digestWorld();
+    const { rows } = await db.query<{ email: string }>(
+      "UPDATE users SET password_hash = $2 WHERE id = $1 RETURNING email",
+      [bo.userId, await hashPassword(PASSWORD)],
+    );
+    const email = rows[0]?.email ?? "";
+    const user = { id: bo.userId, email, name: null, role: "company" as const };
+    const request = { confirmText: email, currentPassword: PASSWORD, ip: "203.0.113.9" };
+    const deleteBo = () => scheduleAccountDeletion(db, user, request, Date.now());
+    const untriedToBo = async () =>
+      (await sends(db, w.workspaceId)).filter(
+        (send) =>
+          send.attempts === 0 &&
+          ["pending", "held"].includes(send.state) &&
+          send.emails.some((frozen) => frozen.userId === bo.userId),
+      );
+    return { w, bo, deleteBo, untriedToBo };
+  }
+
+  it("a digest that read its recipient first makes an account deletion wait, which then prunes its send", async () => {
+    const { w, bo, deleteBo, untriedToBo } = await deletableBo();
+    // Holds Bo's settings row: the digest stops after the members lock (shared) and reading Bo.
+    const holder = await openTransaction();
+    await holder.tx.query(
+      "SELECT 1 FROM member_notification_settings WHERE user_id = $1 FOR UPDATE",
+      [bo.userId],
+    );
+    const claiming = claimDigest(db, bo, new Date(), notifyTestDeps());
+    await waitingForLock(1);
+    const deleting = deleteBo();
+    await waitingOrDone(2, deleting);
+    await holder.finish("COMMIT");
+    const [claimed, deleted] = await Promise.all([claiming, deleting]);
+    expect(claimed.kind).toBe("send");
+    expect(deleted).toMatchObject({ ok: true });
+    expect(await untriedToBo()).toEqual([]);
+    expect((await digestSends(w.workspaceId))[0]?.state).toBe("cancelled");
+  });
+
+  it("an account deletion under way makes a digest wait, which then leaves the account out", async () => {
+    const { w, bo, deleteBo, untriedToBo } = await deletableBo();
+    // Holds the workspace (FOR SHARE, which a send's insert doesn't wait on): the deletion stops
+    // after taking the members lock and Bo's account row.
+    const holder = await openTransaction();
+    await holder.tx.query("SELECT 1 FROM workspaces WHERE id = $1 FOR SHARE", [w.workspaceId]);
+    const deleting = deleteBo();
+    await waitingForLock(1);
+    const claiming = claimDigest(db, bo, new Date(), notifyTestDeps());
+    await waitingOrDone(2, claiming);
+    await holder.finish("COMMIT");
+    const [claimed, deleted] = await Promise.all([claiming, deleting]);
+    expect(deleted).toMatchObject({ ok: true });
+    expect(claimed).toEqual({ kind: "skipped" });
+    expect(await untriedToBo()).toEqual([]);
+    expect(await digestSends(w.workspaceId)).toEqual([]);
   });
 
   it("the lease compares with the database's now(): a skewed app clock doesn't lease early", async () => {
