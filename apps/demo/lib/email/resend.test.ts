@@ -39,7 +39,7 @@ describe("resendKeyedBatchSender", () => {
     const [url, init] = fetch.mock.calls[0] ?? [];
     expect(url).toMatch(/\/emails\/batch$/);
     expect(new Headers(init?.headers).get("Idempotency-Key")).toBe(KEY.idempotencyKey);
-    expect(JSON.parse(String(init?.body))).toEqual([
+    expect(JSON.parse(init?.body as string)).toEqual([
       {
         from: EMAIL.from,
         to: EMAIL.to,

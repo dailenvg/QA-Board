@@ -95,7 +95,12 @@ describe("client activity emails", () => {
     const email = renderNotifyEmail(
       message({
         items: [item()],
-        signOff: { name: "Cleo Park", note: "Looks good.\nShip it!", commentCount: 4, openCount: 1 },
+        signOff: {
+          name: "Cleo Park",
+          note: "Looks good.\nShip it!",
+          commentCount: 4,
+          openCount: 1,
+        },
       }),
     );
     expect(email.subject).toBe("Cleo Park finished reviewing Home page");
@@ -131,7 +136,9 @@ describe("client activity emails", () => {
     );
     expect(email.html).not.toContain("<img src=x");
     expect(email.html).not.toContain('<a href="https://evil.test"');
-    expect(email.html).toContain("&lt;a href=&quot;https://evil.test&quot;&gt;here&lt;/a&gt; &amp;");
+    expect(email.html).toContain(
+      "&lt;a href=&quot;https://evil.test&quot;&gt;here&lt;/a&gt; &amp;",
+    );
     const anchors = [...email.html.matchAll(/<a href="([^"]+)"/g)].map((match) => match[1]);
     expect(anchors.every((href) => href?.startsWith(SITE))).toBe(true);
   });
@@ -139,7 +146,8 @@ describe("client activity emails", () => {
   it("keeps a name with line breaks to one line, capped at 80, in the subject and preview", () => {
     const name = `Cleo\r\nBcc: everyone@acme.test\u0007${"x".repeat(100)}`;
     const email = renderNotifyEmail(message({ items: [item({ name })] }));
-    expect(email.subject).not.toMatch(/[\r\n\u0007]/);
+    expect(email.subject).not.toMatch(/[\r\n]/);
+    expect(email.subject).not.toContain("\u0007");
     expect(email.subject.startsWith("Cleo Bcc: everyone@acme.test ")).toBe(true);
     const shown = email.subject.replace(" commented on Home page", "");
     expect(Array.from(shown)).toHaveLength(80);
@@ -156,7 +164,7 @@ describe("client activity emails", () => {
 
   it("runs the words full width without a screenshot", () => {
     const email = renderNotifyEmail(message({ items: [item({ cropUrl: null })] }));
-    expect(email.html).not.toContain("<img src=\"https://squint.test/api/notify");
+    expect(email.html).not.toContain('<img src="https://squint.test/api/notify');
     expect(email.html).not.toContain("Screenshot at comment");
   });
 

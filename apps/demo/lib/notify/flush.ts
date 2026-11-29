@@ -110,7 +110,12 @@ async function freezeSends(
 }
 
 /** Marks the rows taken (with the first send, if any) and restarts the project's throttle. */
-async function claim(tx: Queryable, batch: Omit<Batch, "email" | "from">, rows: PendingRow[], sendId: string | null) {
+async function claim(
+  tx: Queryable,
+  batch: Omit<Batch, "email" | "from">,
+  rows: PendingRow[],
+  sendId: string | null,
+) {
   await tx.query(
     `UPDATE guest_notifications SET claimed_at = now(), send_id = $2
      WHERE id = ANY($1::bigint[]) AND claimed_at IS NULL`,

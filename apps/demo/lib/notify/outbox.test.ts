@@ -58,7 +58,12 @@ describe.each(notifyDatabases)("the notify outbox (%s)", (_name, open) => {
       { kind: "comment", item_id: "c-crop", claimed: false, send_id: null },
     ]);
     // The whole post, crop and all, through the service: one row.
-    await guestComment(world, "c2", { crop: { rect: { x: 0, y: 0, width: 10, height: 10 } } }, { crop: PNG });
+    await guestComment(
+      world,
+      "c2",
+      { crop: { rect: { x: 0, y: 0, width: 10, height: 10 } } },
+      { crop: PNG },
+    );
     expect((await outbox(world.db, world.workspaceId)).map((row) => row.item_id)).toEqual([
       "c-crop",
       "c2",
@@ -91,7 +96,12 @@ describe.each(notifyDatabases)("the notify outbox (%s)", (_name, open) => {
   it("writes nothing while notifications are off, and the posts still go in", async () => {
     const world = await notifyWorld(await database(), { notify: false });
     await guestComment(world, "c1");
-    await guestComment(world, "c2", { crop: { rect: { x: 0, y: 0, width: 10, height: 10 } } }, { crop: PNG });
+    await guestComment(
+      world,
+      "c2",
+      { crop: { rect: { x: 0, y: 0, width: 10, height: 10 } } },
+      { crop: PNG },
+    );
     await guestReply(world, "r1", "c1");
     await guestSignOff(world);
     expect(await outbox(world.db, world.workspaceId)).toEqual([]);

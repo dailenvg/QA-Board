@@ -78,9 +78,10 @@ describe.skipIf(!TEST_DATABASE_URL)("client activity emails racing on Postgres",
     const w = await notifyWorld(db);
     await guestComment(w, "c1");
     const [id = ""] = await flushProject(db, w.workspaceId, w.projectId, notifyTestDeps());
-    await db.query("UPDATE notify_sends SET next_attempt_at = now() + interval '1 minute' WHERE id = $1", [
-      id,
-    ]);
+    await db.query(
+      "UPDATE notify_sends SET next_attempt_at = now() + interval '1 minute' WHERE id = $1",
+      [id],
+    );
     vi.useFakeTimers({ toFake: ["Date"] });
     try {
       vi.setSystemTime(Date.now() + 60 * 60 * 1000);

@@ -65,11 +65,15 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
 
   it("429: back to pending in a minute, the lease's attempt taken back", async () => {
     const { w, id } = await frozen();
-    expect(await deliver(w.db, id, notifyTestDeps(fakeSender(refused("rate_limit_exceeded"))))).toBe(
-      "retry",
-    );
+    expect(
+      await deliver(w.db, id, notifyTestDeps(fakeSender(refused("rate_limit_exceeded")))),
+    ).toBe("retry");
     const send = await only(w);
-    expect(send).toMatchObject({ state: "pending", attempts: 0, last_error: "rate_limit_exceeded" });
+    expect(send).toMatchObject({
+      state: "pending",
+      attempts: 0,
+      last_error: "rate_limit_exceeded",
+    });
     expect(send?.due_in).toBeGreaterThan(55);
     expect(send?.due_in).toBeLessThan(65);
   });
@@ -91,7 +95,10 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
     const { w, id } = await frozen();
     await deliver(w.db, id, notifyTestDeps(fakeSender(refused("monthly_quota_exceeded"))));
     await w.db.query("UPDATE notify_sends SET created_at = now() - interval '8 days'");
-    const report = await deliverDue(w.db, notifyTestDeps(), { limit: 50, deadline: Date.now() + 9e3 });
+    const report = await deliverDue(w.db, notifyTestDeps(), {
+      limit: 50,
+      deadline: Date.now() + 9e3,
+    });
     expect(report.expired).toBe(1);
     expect(await only(w)).toMatchObject({ state: "abandoned" });
   });
@@ -173,15 +180,19 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
     ]);
   });
 
-  it.each(["validation_error", "invalid_from_address", "missing_required_field", "invalid_api_key", "restricted_api_key", "security_error"])(
-    "%s: failed, logged by name only",
-    async (name) => {
-      const { w, id } = await frozen();
-      expect(await deliver(w.db, id, notifyTestDeps(fakeSender(refused(name))))).toBe("failed");
-      expect(await only(w)).toMatchObject({ state: "failed", attempts: 1, last_error: name });
-      expect(console.error).toHaveBeenCalledWith(`squint notify: send failed (${name})`);
-    },
-  );
+  it.each([
+    "validation_error",
+    "invalid_from_address",
+    "missing_required_field",
+    "invalid_api_key",
+    "restricted_api_key",
+    "security_error",
+  ])("%s: failed, logged by name only", async (name) => {
+    const { w, id } = await frozen();
+    expect(await deliver(w.db, id, notifyTestDeps(fakeSender(refused(name))))).toBe("failed");
+    expect(await only(w)).toMatchObject({ state: "failed", attempts: 1, last_error: name });
+    expect(console.error).toHaveBeenCalledWith(`squint notify: send failed (${name})`);
+  });
 
   it("abandons a tried send past 23 hours instead of sending it", async () => {
     const { w, id } = await frozen();
@@ -213,9 +224,10 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
 
   it("still sends a never-tried send whatever its age (under the held limit)", async () => {
     const { w, id } = await frozen();
-    await w.db.query("UPDATE notify_sends SET created_at = now() - interval '3 days' WHERE id = $1", [
-      id,
-    ]);
+    await w.db.query(
+      "UPDATE notify_sends SET created_at = now() - interval '3 days' WHERE id = $1",
+      [id],
+    );
     expect(await deliver(w.db, id, notifyTestDeps())).toBe("sent");
   });
 
@@ -223,8 +235,16 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
     const { w, id } = await frozen();
     await guestComment(w, "c2");
     await ageThrottle(w.db, w, 6);
-    const [second] = await flushProject(w.db, w.workspaceId, w.projectId, notifyTestDeps(undefined, 1));
-    expect((await sends(w.db, w.workspaceId)).map((row) => row.state)).toEqual(["pending", "pending"]);
+    const [second] = await flushProject(
+      w.db,
+      w.workspaceId,
+      w.projectId,
+      notifyTestDeps(undefined, 1),
+    );
+    expect((await sends(w.db, w.workspaceId)).map((row) => row.state)).toEqual([
+      "pending",
+      "pending",
+    ]);
     const send = fakeSender();
     expect(await deliver(w.db, id, notifyTestDeps(send, 1))).toBe("sent");
     expect(await deliver(w.db, second ?? "", notifyTestDeps(send, 1))).toBe("held");

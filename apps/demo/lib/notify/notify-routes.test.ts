@@ -9,7 +9,13 @@ import type * as DatabaseModule from "@/lib/db/database";
 import type * as ResendModule from "@/lib/email/resend";
 import type * as ShareServerModule from "@/lib/share/server";
 import type * as NextServer from "next/server";
-import { fakeSender, NOTIFY_ENV, notifyWorld, outbox, type NotifyWorld } from "@/test/notify-fixture";
+import {
+  fakeSender,
+  NOTIFY_ENV,
+  notifyWorld,
+  outbox,
+  type NotifyWorld,
+} from "@/test/notify-fixture";
 import { migratedPglite } from "@/test/pglite";
 import { PNG, TEST_AUTH_SECRET } from "@/test/workspace-fixture";
 import type { Database } from "../db/database";
@@ -164,19 +170,22 @@ describe("while notifications are off", () => {
     ["in development", { ...ON, VERCEL_ENV: "development" }],
     ["locally without NOTIFY_LOCAL_SEND", { ...ON, VERCEL_ENV: "" }],
     ["without Resend", { ...ON, RESEND_API_KEY: "" }],
-  ])("%s: posts go in, no outbox rows, nothing after the response, and the cron reads nothing", async (_why, env) => {
-    useEnv(env);
-    const w = await world();
-    await guestWrites(w);
-    expect(await outbox(w.db, w.workspaceId)).toEqual([]);
-    expect(holder.tasks).toEqual([]);
-    holder.reads = 0;
-    const response = await cron();
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ skipped: true });
-    expect(holder.reads).toBe(0);
-    expect(holder.sender?.sent).toEqual([]);
-  });
+  ])(
+    "%s: posts go in, no outbox rows, nothing after the response, and the cron reads nothing",
+    async (_why, env) => {
+      useEnv(env);
+      const w = await world();
+      await guestWrites(w);
+      expect(await outbox(w.db, w.workspaceId)).toEqual([]);
+      expect(holder.tasks).toEqual([]);
+      holder.reads = 0;
+      const response = await cron();
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ skipped: true });
+      expect(holder.reads).toBe(0);
+      expect(holder.sender?.sent).toEqual([]);
+    },
+  );
 });
 
 describe("in production with the flag on", () => {
@@ -190,7 +199,9 @@ describe("in production with the flag on", () => {
     expect(holder.tasks).toHaveLength(1);
     for (const task of holder.tasks.splice(0)) await task();
     expect(holder.sender?.sent).toHaveLength(1);
-    expect(holder.sender?.sent[0]?.emails[0]?.subject).toBe(`Cleo commented on Project ${w.projectId}`);
+    expect(holder.sender?.sent[0]?.emails[0]?.subject).toBe(
+      `Cleo commented on Project ${w.projectId}`,
+    );
   });
 
   it("a lost send: each row commits with its post, and the cron sends them when after() never runs", async () => {
@@ -242,7 +253,9 @@ describe("in production with the flag on", () => {
     const old = cropToken(target, Date.now() - CROP_URL_TTL_MS - 1000, TEST_AUTH_SECRET);
     expect((await get(old)).status).toBe(404);
     expect((await get(`${valid.slice(0, -2)}AA`)).status).toBe(404);
-    expect((await get(cropToken({ ...target, commentId: "c2" }, Date.now(), TEST_AUTH_SECRET))).status).toBe(404);
+    expect(
+      (await get(cropToken({ ...target, commentId: "c2" }, Date.now(), TEST_AUTH_SECRET))).status,
+    ).toBe(404);
     await w.services.store.deleteComments(w.shareId, ["c1"]);
     expect((await get(valid)).status).toBe(404);
   });

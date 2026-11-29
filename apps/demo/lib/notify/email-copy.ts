@@ -47,8 +47,7 @@ export function cut(text: string, max: number): string {
 
 const curly = (text: string) => `“${text}”`;
 
-const plural = (count: number, one: string, many: string) =>
-  `${count} ${count === 1 ? one : many}`;
+const plural = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
 /** What one email is about: who and how many, for its subject and preview. */
 export interface EmailSummary {

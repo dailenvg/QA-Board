@@ -16,7 +16,6 @@ interface BreakpointSwitchProps {
   counts: Readonly<Record<Breakpoint, number>>;
 }
 
-
 /** Each breakpoint's icon, on the switch and on cards that name their breakpoint. */
 export const BREAKPOINT_ICON: Record<Breakpoint, IconName> = {
   desktop: "monitor",

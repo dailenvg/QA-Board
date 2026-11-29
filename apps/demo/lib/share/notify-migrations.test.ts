@@ -45,10 +45,10 @@ async function at061(make: () => Promise<Database>) {
     "INSERT INTO users (email, password_hash, role) VALUES ('ana@acme.test', 'x', 'company') RETURNING id",
   );
   const userId = users[0]?.id ?? "";
-  await db.query(
-    "INSERT INTO memberships (user_id, workspace_id, role) VALUES ($1, $2, 'owner')",
-    [userId, workspaceId],
-  );
+  await db.query("INSERT INTO memberships (user_id, workspace_id, role) VALUES ($1, $2, 'owner')", [
+    userId,
+    workspaceId,
+  ]);
   await db.query(
     `INSERT INTO projects (id, workspace_id, name, source)
      VALUES ('p1', $1, 'P', '{"kind":"url","url":"https://a.test/"}')`,

@@ -30,7 +30,9 @@ export async function flushShare(shareId: string, deps: NotifyDeps): Promise<voi
     const sends = await flushProject(db, linked.workspace_id, linked.project_id, deps);
     for (const id of sends) await deliver(db, id, deps);
   } catch (error) {
-    console.error(`squint notify: the flush after a client's post failed (${describeError(error)})`);
+    console.error(
+      `squint notify: the flush after a client's post failed (${describeError(error)})`,
+    );
   }
 }
 

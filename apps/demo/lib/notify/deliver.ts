@@ -40,7 +40,8 @@ const LEASE = `UPDATE notify_sends
 /** What one delivery came to. */
 export type Delivery = "sent" | "retry" | "held" | "unknown" | "failed" | "abandoned" | "skipped";
 
-type Leased = { kind: "leased"; emails: FrozenEmail[] } | { kind: "skipped" | "held" | "abandoned" };
+type Leased =
+  { kind: "leased"; emails: FrozenEmail[] } | { kind: "skipped" | "held" | "abandoned" };
 
 /** How a send's row changes after an outcome: its SQL assignments, what it counts as, and its log. */
 interface Step {
@@ -107,7 +108,10 @@ function stepFor(outcome: BatchOutcome): { step: Step; error: string | null } {
 }
 
 function log(step: Step, error: string | null) {
-  if (step.log) console[step.log.level](`squint notify: send ${step.log.text} (${error ?? "sent"})`);
+  if (!step.log) return;
+  const line = `squint notify: send ${step.log.text} (${error ?? "sent"})`;
+  if (step.log.level === "error") console.error(line);
+  else console.warn(line);
 }
 
 /**
@@ -128,7 +132,12 @@ function lease(db: Database, id: string, cap: number): Promise<Leased> {
       return { kind: "abandoned" };
     }
     if ((await emailsToday(tx, id)) + send.email_count > cap) {
-      await settle(tx, id, { set: `state = 'held', next_attempt_at = ${NEXT_UTC_MIDNIGHT}`, delivery: "held" }, null);
+      await settle(
+        tx,
+        id,
+        { set: `state = 'held', next_attempt_at = ${NEXT_UTC_MIDNIGHT}`, delivery: "held" },
+        null,
+      );
       console.warn("squint notify: send held until 00:00 UTC (daily cap)");
       return { kind: "held" };
     }

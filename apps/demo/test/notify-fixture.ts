@@ -62,7 +62,9 @@ export function notifyTestDeps(send: KeyedBatchSender = fakeSender(), cap = 40):
 }
 
 /** PGlite always, and Postgres too when `TEST_DATABASE_URL` is set; `close` after each. */
-export const notifyDatabases: Array<[string, () => Promise<{ db: Database; close(): Promise<void> }>]> = [
+export const notifyDatabases: Array<
+  [string, () => Promise<{ db: Database; close: () => Promise<void> }>]
+> = [
   [
     "PGlite",
     async () => {
@@ -80,7 +82,7 @@ export const notifyDatabases: Array<[string, () => Promise<{ db: Database; close
             await migrate(fresh.db);
             return { db: fresh.db, close: () => fresh.close() };
           },
-        ] as [string, () => Promise<{ db: Database; close(): Promise<void> }>],
+        ] as [string, () => Promise<{ db: Database; close: () => Promise<void> }>],
       ]
     : []),
 ];
@@ -157,7 +159,12 @@ export async function guestComment(
   expect(added.ok).toBe(true);
 }
 
-export async function guestReply(world: NotifyWorld, id: string, commentId: string, author = "Dev") {
+export async function guestReply(
+  world: NotifyWorld,
+  id: string,
+  commentId: string,
+  author = "Dev",
+) {
   const reply = { id, commentId, body: `Reply ${id}`, author };
   const added = await addClientReply(world.services, world.share, reply, NOW + 2000);
   expect(added.ok).toBe(true);
@@ -218,9 +225,10 @@ export async function ageThrottle(db: Queryable, world: NotifyWorld, minutes: nu
 
 /** Makes the send due now, as if its wait had passed. */
 export async function makeDue(db: Queryable, sendId: string) {
-  await db.query("UPDATE notify_sends SET next_attempt_at = now() - interval '1 second' WHERE id = $1", [
-    sendId,
-  ]);
+  await db.query(
+    "UPDATE notify_sends SET next_attempt_at = now() - interval '1 second' WHERE id = $1",
+    [sendId],
+  );
 }
 
 /** A member of the workspace with `choice` saved, or the role default when null. */
