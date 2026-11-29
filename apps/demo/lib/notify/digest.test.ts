@@ -163,6 +163,24 @@ describe.each(notifyDatabases)("the daily digest (%s)", (_name, open) => {
     expect(text).not.toContain("Came as it came");
   });
 
+  it("an item from the 2 minutes before a claim goes in the next digest only", async () => {
+    const w = await world();
+    const bo = await dailyNoClaim(w, "bo");
+    await guestComment(w, "c1", { body: "An hour old" });
+    await ageItem(w.db, "c1", 1);
+    await guestComment(w, "c2", { body: "Just posted" });
+    const deps = notifyTestDeps();
+    expect(await claimDigest(w.db, bo, TOMORROW(), deps)).toMatchObject({ kind: "send" });
+    await letTimePass(w.db);
+    expect(await claimDigest(w.db, bo, TOMORROW(), deps)).toMatchObject({ kind: "send" });
+    const texts = (await digestEmails(w.db, w.workspaceId)).map((row) => row.emails[0]?.text);
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toContain("An hour old");
+    expect(texts[0]).not.toContain("Just posted");
+    expect(texts[1]).toContain("Just posted");
+    expect(texts[1]).not.toContain("An hour old");
+  });
+
   it("the next digest covers the span since the last one", async () => {
     const w = await world();
     const bo = await dailyNoClaim(w, "bo");
