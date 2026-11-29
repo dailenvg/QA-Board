@@ -183,7 +183,12 @@ function renderHtml(message: NotifyMessage, title: string, preview: string): str
         ...(items.length ? [subheading(COPY.alsoNew)] : []),
       ]
     : [];
-  return `<div style="max-width:560px;margin:0 auto;padding:24px">
+  // Outlook for Windows ignores max-width, so it gets a 560 px table instead.
+  // The wrapper names the language and direction (there's no <html> to carry
+  // them) and lets a long unbroken name or link break instead of overflowing
+  // a phone's width; every piece inside inherits that.
+  return `<!--[if mso]><table role="presentation" align="center" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<div lang="en" dir="ltr" style="max-width:560px;margin:0 auto;padding:24px;word-wrap:break-word;overflow-wrap:break-word;word-break:break-word">
 ${[
   preheader(preview),
   brandHeader(message.workspace, message.brand.iconUrl),
@@ -196,7 +201,8 @@ ${[
   footerNote(COPY.footer(message.workspace)),
   footerLinks([{ href: message.settingsHref, label: COPY.changeSettings }]),
 ].join("\n")}
-</div>`;
+</div>
+<!--[if mso]></td></tr></table><![endif]-->`;
 }
 
 /** The email for `message`: its subject on one line, and text and HTML saying the same. */
