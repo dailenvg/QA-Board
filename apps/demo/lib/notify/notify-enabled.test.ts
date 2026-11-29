@@ -14,9 +14,14 @@ describe("notifyEnabled: production only, plus an explicit local opt-in", () => 
     [
       "a preview with the local opt-in",
       { ...ON, VERCEL_ENV: "preview", NOTIFY_LOCAL_SEND: "1" },
-      true,
+      false,
     ],
     ["local with NOTIFY_LOCAL_SEND=true", { ...ON, NOTIFY_LOCAL_SEND: "true" }, false],
+    [
+      "vercel dev (development) with the local opt-in",
+      { ...ON, VERCEL_ENV: "development", NOTIFY_LOCAL_SEND: "1" },
+      false,
+    ],
   ])("%s → %s", (_where, env, expected) => {
     expect(notifyEnabled(env)).toBe(expected);
   });
