@@ -356,9 +356,12 @@ describe.each(notifyDatabases)("the daily digest (%s)", (_name, open) => {
     const [batch] = await flushProject(w.db, w.workspaceId, w.projectId, notifyTestDeps());
     await w.db.transaction((tx) => saveGuestActivity(tx, bo, "daily"));
     const rows = await sends(w.db, w.workspaceId);
-    const users = (id: string | undefined) =>
-      rows.find((row) => row.id === id)?.emails.map((email) => email.userId);
+    const row = (id: string | undefined) => rows.find((send) => send.id === id);
+    const users = (id: string | undefined) => row(id)?.emails.map((email) => email.userId);
+    // A cancelled send keeps its emails, so its state and count say whether it still goes.
+    expect(row(digest.id)).toMatchObject({ state: "pending", attempts: 0, email_count: 1 });
     expect(users(digest.id)).toEqual([bo.userId]);
+    expect(row(batch)).toMatchObject({ state: "pending", email_count: 1 });
     expect(users(batch)).toEqual([w.owner.userId]);
   });
 
