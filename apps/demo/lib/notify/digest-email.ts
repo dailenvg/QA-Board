@@ -137,10 +137,10 @@ function renderText(message: DigestMessage, links: RecipientLinks, title: string
   ].join("\n\n");
 }
 
-function projectHtml(project: DigestProject, accent: string, spaced: boolean): string {
+function projectHtml(project: DigestProject, accent: string, divided: boolean): string {
   const { countsLine, shown, more } = section(project);
   return [
-    linkHeading(project.href, project.name, accent, spaced),
+    linkHeading(project.href, project.name, accent, divided),
     metaLine(countsLine),
     ...shown.map((content, index) => commentItem(content, accent, index > 0)),
     ...(more ? [textLink(project.href, more, accent)] : []),

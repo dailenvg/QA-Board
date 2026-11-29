@@ -12,15 +12,23 @@ interface SettingsCardSkeletonProps {
   descriptionLines?: number;
 }
 
-/** A radio card's placeholder, as tall as one: its title, its one line, and the radio mark. */
+/**
+ * A radio card's placeholder, as tall as one: its title, its line, and the radio mark. The
+ * line wraps to two on a phone's narrow card, so the placeholder draws two there.
+ */
 function ChoiceSkeleton() {
   return (
     <div className="relative flex min-h-11 flex-col gap-1 rounded-tile px-4 py-3 pr-12 ring-1 ring-line ring-inset">
       <div className="py-0.5">
         <Skeleton className="h-4 w-28" />
       </div>
-      <div className="py-1">
-        <Skeleton className="h-3 w-full max-w-xs" />
+      <div className="flex flex-col">
+        <div className="py-1">
+          <Skeleton className="h-3 w-full max-w-xs" />
+        </div>
+        <div className="py-1 sm:hidden">
+          <Skeleton className="h-3 w-2/3" />
+        </div>
       </div>
       <Skeleton className="absolute top-1/2 right-4 size-5 -translate-y-1/2 rounded-pill" />
     </div>
