@@ -93,16 +93,21 @@ export interface NotifyWorld {
   services: ShareServices;
   share: ShareRecord;
   shareId: string;
+  /** The link's token, for the guest routes. */
+  token: string;
 }
 
 let worlds = 0;
 
 /**
  * A new workspace (owner signed in) with a website project linked to a
- * review link, whose store enqueues (`notify`) unless told not to. The link
- * holds `STATE`'s snapshot (1280 px wide: Desktop) and no comments.
+ * review link made `at`, whose store enqueues (`notify`) unless told not to.
+ * The link holds `STATE`'s snapshot (1280 px wide: Desktop) and no comments.
  */
-export async function notifyWorld(db: Database, { notify = true } = {}): Promise<NotifyWorld> {
+export async function notifyWorld(
+  db: Database,
+  { notify = true, at = NOW }: { notify?: boolean; at?: number } = {},
+): Promise<NotifyWorld> {
   worlds += 1;
   const slug = `notify-${worlds}`;
   const owner = await seat(db, slug);
@@ -113,12 +118,12 @@ export async function notifyWorld(db: Database, { notify = true } = {}): Promise
     store: createPostgresStore(db, false, { notify: () => notify }),
     blobs: inlineBackend,
   };
-  const created = await createShare(services, { ...STATE, comments: [], replies: [] }, NOW);
+  const created = await createShare(services, { ...STATE, comments: [], replies: [] }, at);
   const proof = { shareId: created.shareId, token: created.token, ownerKey: created.ownerKey };
   await db.transaction((tx) =>
-    attachShare(tx, owner.workspaceId, projectId, proof, NOW, TEST_AUTH_SECRET),
+    attachShare(tx, owner.workspaceId, projectId, proof, at, TEST_AUTH_SECRET),
   );
-  const share = await clientShare(services.store, created.token, NOW);
+  const share = await clientShare(services.store, created.token, at);
   if (!share) throw new Error("the link didn't open");
   return {
     db,
@@ -128,6 +133,7 @@ export async function notifyWorld(db: Database, { notify = true } = {}): Promise
     services,
     share,
     shareId: created.shareId,
+    token: created.token,
   };
 }
 

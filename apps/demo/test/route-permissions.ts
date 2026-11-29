@@ -178,6 +178,9 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   // A workspace's company icon by its opaque key, for its invite emails (signed out).
   "/api/c/:key/brand/icon": { GET: PUBLIC },
   "/api/cron/expire": { GET: { kind: "cron-secret" } },
+  "/api/cron/notify": { GET: { kind: "cron-secret" } },
+  // A comment's screenshot in a client activity email, by its signed 30-day URL (signed out).
+  "/api/notify/crops/:token": { GET: PUBLIC },
 };
 
 /**
