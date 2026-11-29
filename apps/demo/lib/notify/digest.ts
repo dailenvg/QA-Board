@@ -9,6 +9,7 @@ import { emailsToday } from "./daily-cap";
 import { deliver, type Delivery } from "./deliver";
 import { digestCutoff } from "./digest-cutoff";
 import { renderDigestEmail, type DigestMessage, type DigestProject } from "./digest-email";
+import type { RecipientLinks } from "./email";
 import { insertSend } from "./insert-send";
 import { loadMessage, type OutboxItem } from "./load-message";
 import type { NotifyDeps } from "./notify-deps";
@@ -121,7 +122,11 @@ async function signOffCount(tx: Queryable, ids: readonly string[]): Promise<numb
 /** `rows` by project, the project with the latest row first. */
 function byProject(rows: readonly SpanRow[]): SpanRow[][] {
   const groups = new Map<string, SpanRow[]>();
-  for (const row of rows) groups.set(row.project_id, [...(groups.get(row.project_id) ?? []), row]);
+  for (const row of rows) {
+    const group = groups.get(row.project_id);
+    if (group) group.push(row);
+    else groups.set(row.project_id, [row]);
+  }
   const latest = (group: SpanRow[]) => BigInt(group.at(-1)?.id ?? 0);
   return [...groups.values()].sort((a, b) => (latest(b) > latest(a) ? 1 : -1));
 }
@@ -195,8 +200,7 @@ export function claimDigest(
     const rows = await spanRows(tx, workspaceId, spanFrom);
     const digest = rows.length ? await loadDigest(tx, workspaceId, rows, deps) : null;
     if (!digest) return { kind: "empty" };
-    const render = (links: Parameters<typeof renderDigestEmail>[1]) =>
-      renderDigestEmail(digest.message, links);
+    const render = (links: RecipientLinks) => renderDigestEmail(digest.message, links);
     const email = recipientEmail(render, { workspaceId, from: digest.from }, recipient, deps.env);
     const held = (await emailsToday(tx)) + 1 > deps.cap;
     const send = { kind: "digest", workspaceId, projectId: null, emails: [email] } as const;
