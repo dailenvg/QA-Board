@@ -99,45 +99,51 @@ export function UnsubscribeConfirm({ token, start }: UnsubscribeConfirmProps) {
   };
 
   return (
-    <AnimatePresence mode="wait" initial={false}>
-      <motion.div
-        key={shown.kind}
-        variants={variants}
-        initial="hidden"
-        animate="visible"
-        exit="exit"
-        data-testid="unsubscribe-page"
-        data-state={shown.kind}
-      >
-        {shown.kind === "ask" ? (
-          <AskPanel
-            token={token}
-            workspaceName={shown.workspaceName}
-            initialError={shown.initialError}
-            onDone={(workspaceName) => swapTo({ kind: "done", workspaceName })}
-            onInvalid={() => swapTo({ kind: "invalid" })}
-          />
-        ) : shown.kind === "done" ? (
-          <AuthPanel
-            title={COPY.done.title}
-            description={COPY.done.line(shown.workspaceName)}
-            mood="happy"
-            focusTitle
-          >
-            <ButtonLink href={ACCOUNT_NOTIFICATIONS_HREF} testId="unsubscribe-settings">
-              {COPY.done.settings}
-            </ButtonLink>
-          </AuthPanel>
-        ) : (
-          <AuthPanel
-            title={COPY.invalid.title}
-            description={COPY.invalid.line}
-            mood="thinking"
-            focusTitle={afterSubmit}
-            footer={<TextLink href={ACCOUNT_NOTIFICATIONS_HREF}>{COPY.invalid.settings}</TextLink>}
-          />
-        )}
-      </motion.div>
-    </AnimatePresence>
+    // overflow-x-clip: the swap slides the whole full-width page 12 px sideways, which would
+    // otherwise widen the document for a moment and let a phone pan or show a scrollbar.
+    <div className="overflow-x-clip">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={shown.kind}
+          variants={variants}
+          initial="hidden"
+          animate="visible"
+          exit="exit"
+          data-testid="unsubscribe-page"
+          data-state={shown.kind}
+        >
+          {shown.kind === "ask" ? (
+            <AskPanel
+              token={token}
+              workspaceName={shown.workspaceName}
+              initialError={shown.initialError}
+              onDone={(workspaceName) => swapTo({ kind: "done", workspaceName })}
+              onInvalid={() => swapTo({ kind: "invalid" })}
+            />
+          ) : shown.kind === "done" ? (
+            <AuthPanel
+              title={COPY.done.title}
+              description={COPY.done.line(shown.workspaceName)}
+              mood="happy"
+              focusTitle
+            >
+              <ButtonLink href={ACCOUNT_NOTIFICATIONS_HREF} testId="unsubscribe-settings">
+                {COPY.done.settings}
+              </ButtonLink>
+            </AuthPanel>
+          ) : (
+            <AuthPanel
+              title={COPY.invalid.title}
+              description={COPY.invalid.line}
+              mood="thinking"
+              focusTitle={afterSubmit}
+              footer={
+                <TextLink href={ACCOUNT_NOTIFICATIONS_HREF}>{COPY.invalid.settings}</TextLink>
+              }
+            />
+          )}
+        </motion.div>
+      </AnimatePresence>
+    </div>
   );
 }

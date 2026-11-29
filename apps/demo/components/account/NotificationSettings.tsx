@@ -1,6 +1,6 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useId, useRef, useState } from "react";
 import { saveNotificationChoice } from "@/lib/account/notifications-client";
 import { fadeOnly, instant, spring } from "@/lib/motion";
@@ -34,6 +34,9 @@ function ChoiceCard({ choice, name, selected, locked, noticeId, onChoose }: Choi
   const reduce = useReducedMotion();
   const titleId = useId();
   const lineId = useId();
+  // Locked reads as disabled, as the kit's aria-disabled controls do (opacity-50). On the
+  // contents, not the label, so the label's focus ring keeps its full contrast.
+  const dim = locked ? "opacity-50" : "";
   return (
     <label
       data-testid={`notification-choice-${choice.value}`}
@@ -49,7 +52,7 @@ function ChoiceCard({ choice, name, selected, locked, noticeId, onChoose }: Choi
         <motion.span
           layoutId={`notification-choice-${name}`}
           transition={reduce ? instant : spring.snappy}
-          className="pointer-events-none absolute inset-0 rounded-tile ring-2 ring-brand-text"
+          className={`pointer-events-none absolute inset-0 rounded-tile ring-2 ring-brand-text ${dim}`}
         />
       ) : null}
       <input
@@ -68,18 +71,15 @@ function ChoiceCard({ choice, name, selected, locked, noticeId, onChoose }: Choi
         aria-hidden="true"
         className={`absolute top-1/2 right-4 grid size-5 -translate-y-1/2 place-items-center rounded-pill ring-2 ring-inset ${
           selected ? "ring-brand-text" : "ring-field-line"
-        }`}
+        } ${dim}`}
       >
         {selected ? <span className="size-2 rounded-pill bg-brand-text" /> : null}
       </span>
-      <span className="relative flex min-w-0 flex-col gap-1">
+      <span className={`relative flex min-w-0 flex-col gap-1 ${dim}`}>
         <span id={titleId} className="text-body font-semibold">
           {choice.title}
         </span>
-        <span
-          id={lineId}
-          className={`text-meta text-pretty ${locked ? "text-muted" : "text-ink-2"}`}
-        >
+        <span id={lineId} className="text-meta text-pretty text-ink-2">
           {choice.line}
         </span>
       </span>
@@ -87,7 +87,11 @@ function ChoiceCard({ choice, name, selected, locked, noticeId, onChoose }: Choi
   );
 }
 
-/** "Saving…", then "Saved" with a check for a moment, beside the legend. */
+/**
+ * "Saving…", then "Saved" with a check for a moment, beside the legend. Each
+ * word fades out before the next fades in (`wait`), so the region never holds
+ * both and "Saved" doesn't vanish at once when it clears.
+ */
 function SaveStatus({ text }: { text: string }) {
   return (
     <span
@@ -95,18 +99,21 @@ function SaveStatus({ text }: { text: string }) {
       data-testid="notifications-status"
       className="absolute top-0 right-0 flex items-center text-meta text-muted"
     >
-      {text ? (
-        <motion.span
-          key={text}
-          variants={fadeOnly}
-          initial="hidden"
-          animate="visible"
-          className={`flex items-center gap-1 ${text === COPY.saved ? "text-resolved-text" : ""}`}
-        >
-          {text === COPY.saved ? <Icon name="check" className="size-4 shrink-0" /> : null}
-          {text}
-        </motion.span>
-      ) : null}
+      <AnimatePresence initial={false} mode="wait">
+        {text ? (
+          <motion.span
+            key={text}
+            variants={fadeOnly}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            className={`flex items-center gap-1 ${text === COPY.saved ? "text-resolved-text" : ""}`}
+          >
+            {text === COPY.saved ? <Icon name="check" className="size-4 shrink-0" /> : null}
+            {text}
+          </motion.span>
+        ) : null}
+      </AnimatePresence>
     </span>
   );
 }
@@ -159,7 +166,7 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
       description={
         <>
           <p>{COPY.description(settings.workspaceName, settings.email)}</p>
-          <p>{COPY.roleDefault}</p>
+          <p className="mt-2">{COPY.roleDefault}</p>
         </>
       }
       testId="notification-settings"
@@ -169,29 +176,36 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
           <FormAlert tone="note" message={notice} testId="notifications-not-sending" />
         </div>
       ) : null}
-      <fieldset
-        aria-describedby={errorId}
-        aria-busy={saving || undefined}
-        className="relative"
-        data-testid="notification-choice"
-      >
-        <legend className="mb-3 block text-body font-semibold">{COPY.legend}</legend>
+      {/*
+        The status is positioned against this wrapper, not the fieldset: a fieldset's padding box
+        starts partway down its legend, so top-0 inside it wouldn't line up with the legend. No
+        aria-busy on the group while saving: screen readers hold back a busy region's changes,
+        which would swallow "Saving…".
+      */}
+      <div className="relative">
+        {/* min-w-0: a fieldset's default min-inline-size is min-content (FolderTreePicker). */}
+        <fieldset aria-describedby={errorId} className="min-w-0" data-testid="notification-choice">
+          {/* pr-20 keeps a longer legend from running under the status beside it. */}
+          <legend className="mb-3 block pr-20 text-body font-semibold text-pretty">
+            {COPY.legend}
+          </legend>
+          <div className="flex flex-col gap-2">
+            {CHOICES.map((choice) => (
+              <ChoiceCard
+                key={choice.value}
+                choice={choice}
+                name={name}
+                selected={choice.value === shown}
+                locked={locked}
+                noticeId={notice ? noticeId : null}
+                onChoose={(value) => void choose(value)}
+              />
+            ))}
+          </div>
+          <FieldError id={errorId} message={error} />
+        </fieldset>
         <SaveStatus text={saving ? COPY.saving : saved} />
-        <div className="flex flex-col gap-2">
-          {CHOICES.map((choice) => (
-            <ChoiceCard
-              key={choice.value}
-              choice={choice}
-              name={name}
-              selected={choice.value === shown}
-              locked={locked}
-              noticeId={notice ? noticeId : null}
-              onChoose={(value) => void choose(value)}
-            />
-          ))}
-        </div>
-        <FieldError id={errorId} message={error} />
-      </fieldset>
+      </div>
     </SettingsCard>
   );
 }
