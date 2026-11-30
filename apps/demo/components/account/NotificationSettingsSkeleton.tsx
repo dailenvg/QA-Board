@@ -3,7 +3,7 @@ import { SettingsCardSkeleton } from "./SettingsCardSkeleton";
 
 /**
  * Account → Notifications while it loads: its one card in the loaded card's
- * shape (a three-line description, the legend, two radio cards), so nothing
+ * shape (a three-line description, the legend, a radio card per choice), so nothing
  * jumps when the choices arrive.
  */
 export function NotificationSettingsSkeleton() {

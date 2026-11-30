@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { twoWorkspaces } from "@/test/workspace-fixture";
-import { CRON_SCHEDULE, NOTIFY_SCHEDULE } from "../cron/schedule";
+import { CRON_SCHEDULE, DIGEST_SCHEDULE, NOTIFY_SCHEDULE } from "../cron/schedule";
 import { CRON_RUNS_SHOWN, loadAdminSystem } from "./system";
 
 describe("the System page", () => {
@@ -13,6 +13,7 @@ describe("the System page", () => {
     expect(config.crons).toEqual([
       { path: "/api/cron/expire", schedule: CRON_SCHEDULE },
       { path: "/api/cron/notify", schedule: NOTIFY_SCHEDULE },
+      { path: "/api/cron/digest", schedule: DIGEST_SCHEDULE },
     ]);
   });
 

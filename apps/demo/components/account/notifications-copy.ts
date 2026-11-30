@@ -26,5 +26,10 @@ export const CHOICES: ReadonlyArray<{ value: SettableChoice; title: string; line
     title: "As they come",
     line: "The first one right away, then at most one email per project every 5 minutes.",
   },
+  {
+    value: "daily",
+    title: "Daily digest",
+    line: "One email a day at 7 AM US Eastern with everything from the last day.",
+  },
   { value: "off", title: "Off", line: "No emails. Client activity still shows in Squint." },
 ];

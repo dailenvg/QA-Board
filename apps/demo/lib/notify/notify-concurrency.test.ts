@@ -2,19 +2,24 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   fakeSender,
   guestComment,
+  letTimePass,
   memberWith,
   notifyTestDeps,
   notifyWorld,
   sends,
 } from "@/test/notify-fixture";
+import { PASSWORD } from "@/test/accounts-fixture";
 import { freshSchema, TEST_DATABASE_URL } from "@/test/postgres";
 import { NOW, TEST_AUTH_SECRET } from "@/test/workspace-fixture";
+import { scheduleAccountDeletion } from "../account/account-deletion";
+import { hashPassword } from "../auth/password";
 import type { Database } from "../db/database";
 import { migrate } from "../share/migrate";
 import { addClientComment } from "../share/service";
 import { attachShare } from "../workspace/share-links";
 import type { Queryable } from "../share/migrate";
 import { deliver } from "./deliver";
+import { claimDigest, runDigest } from "./digest";
 import { dropFromUntriedSends } from "./drop-recipient";
 import { flushProject } from "./flush";
 import { unsubscribe } from "./unsubscribe";
@@ -228,6 +233,171 @@ describe.skipIf(!TEST_DATABASE_URL)("client activity emails racing on Postgres",
     );
     expect(untried).toHaveLength(1);
     expect(untried[0]?.emails.map((email) => email.userId)).toEqual([w.owner.userId]);
+  });
+
+  /** A world with Bo on the daily digest (no claim yet) and one guest comment. */
+  async function digestWorld() {
+    const w = await notifyWorld(db);
+    const bo = await memberWith(db, w.workspaceId, `bo-${w.workspaceId}@race.test`, "daily");
+    await guestComment(w, "c1");
+    await letTimePass(db);
+    return { w, bo: { userId: bo, workspaceId: w.workspaceId } };
+  }
+
+  const digestSends = async (workspaceId: string) =>
+    (await sends(db, workspaceId)).filter((send) => send.emails[0]?.subject.startsWith("Daily"));
+
+  it("overlapping digest runs and claims send each member one digest", async () => {
+    const worlds = await Promise.all(Array.from({ length: 3 }, () => digestWorld()));
+    const send = fakeSender();
+    const deps = notifyTestDeps(send, 1000);
+    const later = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    await Promise.all([
+      runDigest(db, deps),
+      runDigest(db, deps),
+      ...worlds.map(({ bo }) => claimDigest(db, bo, new Date(), deps)),
+    ]);
+    // A claim on its own doesn't deliver: the notify cron does, as it would within 5 minutes.
+    await runNotify(db, deps);
+    for (const { w, bo } of worlds) {
+      const made = await digestSends(w.workspaceId);
+      expect(made).toHaveLength(1);
+      expect(made[0]?.emails.map((email) => email.userId)).toEqual([bo.userId]);
+      expect(send.sent.filter((sent) => sent.key === made[0]?.id)).toHaveLength(1);
+    }
+    // Six claims at once for one member: the settings row's lock lets one through.
+    const { w, bo } = await digestWorld();
+    const claims = await Promise.all(
+      Array.from({ length: 6 }, () => claimDigest(db, bo, later, notifyTestDeps())),
+    );
+    expect(claims.filter((claim) => claim.kind === "send")).toHaveLength(1);
+    expect(await digestSends(w.workspaceId)).toHaveLength(1);
+  });
+
+  it("an unsubscribe racing a digest that already read its recipient waits, then prunes the new send", async () => {
+    const { w, bo } = await digestWorld();
+    // Holds Bo's settings row, so the digest stops at its claim: after the members lock
+    // (shared) and reading Bo as a recipient, before freezing the send.
+    const holder = await openTransaction();
+    await holder.tx.query(
+      "SELECT 1 FROM member_notification_settings WHERE user_id = $1 FOR UPDATE",
+      [bo.userId],
+    );
+    const claiming = claimDigest(db, bo, new Date(), notifyTestDeps());
+    await waitingForLock(1);
+    const token = unsubscribeToken(bo, TEST_AUTH_SECRET);
+    const unsubscribing = unsubscribe(db, token, TEST_AUTH_SECRET);
+    // The unsubscribe waits on the members lock the digest holds shared.
+    await waitingForLock(2);
+    await holder.finish("COMMIT");
+    const [claimed] = await Promise.all([claiming, unsubscribing]);
+    expect(claimed.kind).toBe("send");
+    const [made] = await digestSends(w.workspaceId);
+    expect(made).toMatchObject({ state: "cancelled", attempts: 0 });
+  });
+
+  it("an outbox row committed after a digest's claim, though stamped before it, goes in the next digest", async () => {
+    const { w, bo } = await digestWorld();
+    await guestComment(w, "c2", { body: "Committed late" });
+    await db.query("DELETE FROM guest_notifications WHERE workspace_id = $1 AND item_id = 'c2'", [
+      w.workspaceId,
+    ]);
+    // A guest's write whose transaction began (and so stamped its row) before the claim, and
+    // commits only after the claim has read its span.
+    const writer = await openTransaction();
+    await writer.tx.query("SELECT now()");
+    await writer.tx.query(
+      `INSERT INTO guest_notifications (workspace_id, project_id, share_id, kind, item_id)
+       VALUES ($1, $2, $3, 'comment', 'c2')`,
+      [w.workspaceId, w.projectId, w.shareId],
+    );
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000);
+    expect(await claimDigest(db, bo, tomorrow, notifyTestDeps())).toMatchObject({ kind: "send" });
+    await writer.finish("COMMIT");
+    await letTimePass(db);
+    expect(await claimDigest(db, bo, tomorrow, notifyTestDeps())).toMatchObject({ kind: "send" });
+    const texts = (await digestSends(w.workspaceId)).map((send) => send.emails[0]?.text ?? "");
+    expect(texts).toHaveLength(2);
+    expect(texts[0]).toContain("Comment c1");
+    expect(texts[0]).not.toContain("Committed late");
+    expect(texts[1]).toContain("Committed late");
+    expect(texts[1]).not.toContain("Comment c1");
+  });
+
+  /** Resolves once `count` statements wait on a lock, or once `done` settles without waiting. */
+  async function waitingOrDone(count: number, done: Promise<unknown>) {
+    let settled = false;
+    void done.then(
+      () => (settled = true),
+      () => (settled = true),
+    );
+    while (!settled) {
+      const { rows } = await db.query<{ waiting: number }>(
+        `SELECT count(*)::int AS waiting FROM pg_stat_activity
+         WHERE wait_event_type = 'Lock' AND datname = current_database()`,
+      );
+      if ((rows[0]?.waiting ?? 0) >= count) return;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+
+  /** Bo, on the digest, able to delete his account; and how to delete it. */
+  async function deletableBo() {
+    const { w, bo } = await digestWorld();
+    const { rows } = await db.query<{ email: string }>(
+      "UPDATE users SET password_hash = $2 WHERE id = $1 RETURNING email",
+      [bo.userId, await hashPassword(PASSWORD)],
+    );
+    const email = rows[0]?.email ?? "";
+    const user = { id: bo.userId, email, name: null, role: "company" as const };
+    const request = { confirmText: email, currentPassword: PASSWORD, ip: "203.0.113.9" };
+    const deleteBo = () => scheduleAccountDeletion(db, user, request, Date.now());
+    const untriedToBo = async () =>
+      (await sends(db, w.workspaceId)).filter(
+        (send) =>
+          send.attempts === 0 &&
+          ["pending", "held"].includes(send.state) &&
+          send.emails.some((frozen) => frozen.userId === bo.userId),
+      );
+    return { w, bo, deleteBo, untriedToBo };
+  }
+
+  it("a digest that read its recipient first makes an account deletion wait, which then prunes its send", async () => {
+    const { w, bo, deleteBo, untriedToBo } = await deletableBo();
+    // Holds Bo's settings row: the digest stops after the members lock (shared) and reading Bo.
+    const holder = await openTransaction();
+    await holder.tx.query(
+      "SELECT 1 FROM member_notification_settings WHERE user_id = $1 FOR UPDATE",
+      [bo.userId],
+    );
+    const claiming = claimDigest(db, bo, new Date(), notifyTestDeps());
+    await waitingForLock(1);
+    const deleting = deleteBo();
+    await waitingOrDone(2, deleting);
+    await holder.finish("COMMIT");
+    const [claimed, deleted] = await Promise.all([claiming, deleting]);
+    expect(claimed.kind).toBe("send");
+    expect(deleted).toMatchObject({ ok: true });
+    expect(await untriedToBo()).toEqual([]);
+    expect((await digestSends(w.workspaceId))[0]?.state).toBe("cancelled");
+  });
+
+  it("an account deletion under way makes a digest wait, which then leaves the account out", async () => {
+    const { w, bo, deleteBo, untriedToBo } = await deletableBo();
+    // Holds the workspace (FOR SHARE, which a send's insert doesn't wait on): the deletion stops
+    // after taking the members lock and Bo's account row.
+    const holder = await openTransaction();
+    await holder.tx.query("SELECT 1 FROM workspaces WHERE id = $1 FOR SHARE", [w.workspaceId]);
+    const deleting = deleteBo();
+    await waitingForLock(1);
+    const claiming = claimDigest(db, bo, new Date(), notifyTestDeps());
+    await waitingOrDone(2, claiming);
+    await holder.finish("COMMIT");
+    const [claimed, deleted] = await Promise.all([claiming, deleting]);
+    expect(deleted).toMatchObject({ ok: true });
+    expect(claimed).toEqual({ kind: "skipped" });
+    expect(await untriedToBo()).toEqual([]);
+    expect(await digestSends(w.workspaceId)).toEqual([]);
   });
 
   it("the lease compares with the database's now(): a skewed app clock doesn't lease early", async () => {

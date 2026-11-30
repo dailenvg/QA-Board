@@ -106,6 +106,28 @@ const thumbLink = (accent: string) =>
 export const textLink = (href: string, label: string, accent: string) =>
   `<p style="margin:0 0 24px;font:15px/20px ${FONT}"><a href="${escapeHtml(href)}" style="${thumbLink(accent)}">${escapeHtml(label)}</a></p>`;
 
+/**
+ * A section's title as a link, such as a project in a daily digest: 17 px
+ * bold in `accent` and underlined, so it reads as a link and not a colored
+ * heading. 48 px tall for a thumb (a 24 px line, which keeps a long name
+ * that wraps readable, + 12 px above and below). After the first
+ * (`divided`), a thin rule sets the section off from the one above, as
+ * `commentItem` does: 12 px of cell padding + the link's 12 px puts the
+ * title 24 px under the rule. The rule and spacing sit on a table cell,
+ * since Outlook drops margins on tables; `table-layout:fixed` lets a long
+ * unbroken name wrap instead of widening the table.
+ */
+export const linkHeading = (href: string, text: string, accent: string, divided: boolean) =>
+  `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="table-layout:fixed"><tr><td style="${divided ? `border-top:1px solid ${RULE};padding:12px 0 0` : "padding:0"}"><h2 dir="auto" style="margin:0;font:700 17px/24px ${FONT};color:${INK}"><a href="${escapeHtml(href)}" style="display:inline-block;padding:12px 0;color:${accent};text-decoration:underline">${escapeHtml(text)}</a></h2></td></tr></table>`;
+
+/**
+ * A short muted line under a heading, such as a project's counts. 24 px
+ * after it, as after each `commentItem`, so what follows (the first item,
+ * or the next section's rule) keeps the list's rhythm.
+ */
+export const metaLine = (text: string) =>
+  `<p style="margin:0 0 24px;font:13px/1.4 ${FONT};color:${MUTED}">${escapeHtml(text)}</p>`;
+
 /** The footer's links, muted and underlined, on one line, each 44 px tall (20 px line + 12 px above and below). */
 export const footerLinks = (links: ReadonlyArray<{ href: string; label: string }>) =>
   `<p style="margin:0;font:13px/20px ${FONT};color:${MUTED}">${links

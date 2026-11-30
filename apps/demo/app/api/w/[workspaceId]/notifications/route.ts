@@ -22,10 +22,10 @@ export const GET = withMember<Params>(async (_request, { db, user, workspaceId }
 });
 
 /**
- * `PUT { guestActivity }`: `off` or `immediate` for the signed-in member,
- * in one transaction with taking them out of untried sends on Off (D44).
- * `daily` is refused (400) until the daily digest ships. Answers the
- * settings as `GET` does.
+ * `PUT { guestActivity }`: `off`, `immediate` or `daily` for the signed-in
+ * member, in one transaction with taking them out of untried sends it no
+ * longer covers (D44) and, on a switch to `daily`, starting its span (D48).
+ * Answers the settings as `GET` does.
  */
 export const PUT = withMember<Params>(async (request, { db, user, workspaceId }) => {
   const body = await readBody(request, notificationsSchema);

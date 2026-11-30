@@ -127,7 +127,8 @@ function itemContent(item: NotifyItem, linked: boolean): CommentItemContent {
   };
 }
 
-function itemText(content: CommentItemContent): string {
+/** An item in a text part: its lines as the HTML shows them, the link written out. */
+export function itemText(content: CommentItemContent): string {
   return [
     content.meta,
     ...(content.quoted === null ? [] : [`> ${oneLine(content.quoted)}`]),

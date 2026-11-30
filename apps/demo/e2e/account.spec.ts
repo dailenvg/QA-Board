@@ -237,7 +237,14 @@ test.describe("client activity emails", () => {
     await page.reload();
     const reloaded = page.getByRole("group", { name: "Email me" });
     await expect(reloaded.getByRole("radio", { name: "Off" })).toBeChecked();
-    await reloaded.getByTestId("notification-choice-immediate").click();
+    await expect(reloaded.getByRole("radio")).toHaveCount(3);
+    await reloaded.getByTestId("notification-choice-daily").click();
+    await expect(reloaded.getByRole("radio", { name: "Daily digest" })).toBeChecked();
+    await expect(page.getByTestId("notifications-status")).toHaveText("Saved");
+    await page.reload();
+    const daily = page.getByRole("group", { name: "Email me" });
+    await expect(daily.getByRole("radio", { name: "Daily digest" })).toBeChecked();
+    await daily.getByTestId("notification-choice-immediate").click();
     await expect(page.getByTestId("notifications-status")).toHaveText("Saved");
   });
 

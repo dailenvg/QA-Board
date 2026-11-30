@@ -1,0 +1,23 @@
+Client activity in Acme Studio since yesterday
+
+Home page: https://squint.test/p/p1
+2 new comments · 1 reply · Cleo Park finished the review
+
+Comment 1 · Must fix · Desktop
+Cleo Park
+The hero image is cropped on mobile.
+
+Reply to comment 1
+Dev
+Same on tablet.
+
+Comment 2 · Page 2
+Ana
+The hero image is cropped on mobile.
+
+Open Squint: https://squint.test/
+
+-- 
+You got this email because you get client activity emails for Acme Studio as a daily digest.
+Change email settings: https://squint.test/account/notifications
+Unsubscribe: https://squint.test/notifications/unsubscribe?t=payload.signature
