@@ -28,6 +28,7 @@ import { commentsFor, pageCounts } from "@/lib/store/selectors";
 import { countComments, deriveStatus } from "@/lib/store/status";
 import type { Comment, CommentPriority, Project, Reply, SquintData } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
+import { useElementBottom } from "@/lib/use-element-bottom";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useNow } from "@/lib/use-now";
 import { useShortcut } from "@/lib/use-shortcut";
@@ -200,6 +201,7 @@ export function ViewerView({
   const reduce = useReducedMotion();
   const reveal = useRevealVariants();
   const docked = !useMediaQuery("(min-width: 1024px)");
+  const [topBarRef, topBarBottom] = useElementBottom<HTMLDivElement>();
   const [draft, setDraft] = useViewerDraft(draftStorage);
   const canvasAreaRef = useRef<HTMLElement>(null);
   const pages = useViewerPage(project, draft?.pageId ?? null, () => canvasAreaRef.current);
@@ -1064,39 +1066,42 @@ export function ViewerView({
 
   return (
     <div className={`flex h-dvh flex-col gap-3 p-3 sm:gap-4 sm:p-4 ${sheetSpace}`}>
-      <ViewerTopBar
-        project={project}
-        leading={leading}
-        status={deriveStatus(counts)}
-        stage={stage}
-        mode={view.modeDecided ? mode : null}
-        onMode={chooseMode}
-        commentLocked={commentLocked}
-        accentRule={accentRule}
-        titleFirst={!owner}
-        originalUrl={originalUrl}
-        breakpoints={
-          website ? (
-            <BreakpointSwitch
-              value={breakpoint}
-              onChange={setBreakpoint}
-              counts={breakpointCounts}
-            />
-          ) : null
-        }
-        actions={
-          <>
-            <ExportMenu
-              data={data}
-              project={project}
-              commentCount={comments.length}
-              team={owner}
-              handle={exportMenuRef}
-            />
-            {actions}
-          </>
-        }
-      />
+      {/* Measured, so the docked comments sheet stops below it. */}
+      <div ref={topBarRef}>
+        <ViewerTopBar
+          project={project}
+          leading={leading}
+          status={deriveStatus(counts)}
+          stage={stage}
+          mode={view.modeDecided ? mode : null}
+          onMode={chooseMode}
+          commentLocked={commentLocked}
+          accentRule={accentRule}
+          titleFirst={!owner}
+          originalUrl={originalUrl}
+          breakpoints={
+            website ? (
+              <BreakpointSwitch
+                value={breakpoint}
+                onChange={setBreakpoint}
+                counts={breakpointCounts}
+              />
+            ) : null
+          }
+          actions={
+            <>
+              <ExportMenu
+                data={data}
+                project={project}
+                commentCount={comments.length}
+                team={owner}
+                handle={exportMenuRef}
+              />
+              {actions}
+            </>
+          }
+        />
+      </div>
       {/* Empty until then, so the sentence is announced when it arrives (and only once). */}
       <p role="status" className="sr-only">
         {openedOnSnapshot
@@ -1185,6 +1190,7 @@ export function ViewerView({
           resolved={listedCounts.resolved}
           celebrating={celebrating}
           note={sheetNote}
+          topBarBottom={docked ? topBarBottom : 0}
           tools={
             <CommentViewMenu
               view={commentView}
