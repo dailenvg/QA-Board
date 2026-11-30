@@ -7,6 +7,7 @@ import { absoluteTime, relativeTime } from "@/lib/relative-time";
 import { BREAKPOINT_LABEL, type Breakpoint } from "@/lib/store/breakpoints";
 import type { Comment, CommentPriority, Reply } from "@/lib/store/types";
 import type { EditOutcome, EditRefusal } from "@/lib/viewer-backend/backend";
+import { HighlightedText } from "../search/HighlightedText";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { BREAKPOINT_ICON } from "./BreakpointSwitch";
@@ -16,6 +17,8 @@ import { CommentBadge } from "./CommentBadge";
 import { CommentCropThumb } from "./CommentCropThumb";
 import { CommentEdited } from "./CommentEdited";
 import { CommentEditor, EMPTY_CLIENT_EDIT } from "./CommentEditor";
+import { useCommentMatch } from "./comment-matches";
+import { replyOnlyMatches } from "./comment-search";
 import { CommentMoreMenu } from "./CommentMoreMenu";
 import { CopyLinkButton } from "./CopyLinkButton";
 import { CommentTeamNote } from "./CommentTeamNote";
@@ -163,10 +166,13 @@ export function CommentCard({
   const priorityId = useId();
   const threads = useCommentThreads();
   const replies = threads?.repliesOf(comment.id) ?? NO_REPLIES;
+  const match = useCommentMatch(comment.id);
   // The thread and its box show in one place at a time: the popover, while it's open.
   const threadHere = selected && !threadInPopover;
   const summary =
-    threads && !threadHere ? threadSummary(replies, now, comment.teamOnly === true) : null;
+    threads && !threadHere
+      ? threadSummary(replies, now, comment.teamOnly === true, replyOnlyMatches(match))
+      : null;
   const boxHere = threads !== null && showsReplyBox(threads, comment);
   // The card's resolved note already says there's no replying (`RESOLVED_NOTE`).
   const closedNote = threads && !resolvedNote ? replyClosedNote(threads.viewer, comment) : null;
@@ -327,7 +333,7 @@ export function CommentCard({
                   {/* One line, not the popover's two: the list is scanned, and the card has the room. */}
                   <span className="min-w-0 truncate">
                     <span className="sr-only">by </span>
-                    {comment.author}
+                    <HighlightedText text={comment.author} ranges={match?.author} />
                     <CommentTeamNote comment={comment} />
                   </span>
                   <ClientMark comment={comment} owner={canModerate} />
@@ -344,7 +350,7 @@ export function CommentCard({
               </span>
             </button>
             <p id={bodyId} className="mt-2 text-body break-words whitespace-pre-wrap text-ink-2">
-              {comment.body}
+              <HighlightedText text={comment.body} ranges={match?.body} />
             </p>
             <CommentEdited id={editedId} editedAt={comment.editedAt} now={now} className="mt-1" />
             {resolvedNote ? (

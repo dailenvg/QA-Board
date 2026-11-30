@@ -5,12 +5,14 @@ import { useId, useRef, useState } from "react";
 import { useRevealVariants, useSwapVariants } from "@/lib/motion";
 import { absoluteTime, relativeTime } from "@/lib/relative-time";
 import type { Reply } from "@/lib/store/types";
+import { HighlightedText } from "../search/HighlightedText";
 import type { AvatarSurface } from "../ui/PersonAvatar";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { ClientMark } from "./ClientMark";
 import { CommentAuthorAvatar } from "./CommentAuthorAvatar";
 import { CommentEdited } from "./CommentEdited";
 import { CommentEditor } from "./CommentEditor";
+import { useReplyMatch } from "./comment-matches";
 import { teamOnlyItem } from "./CommentMoreMenu";
 import { CommentTeamNote } from "./CommentTeamNote";
 import type { ReplyRights } from "./reply-rights";
@@ -102,6 +104,7 @@ export function ReplyItem({
   const reveal = useRevealVariants();
   const swap = useSwapVariants();
   const editedId = useId();
+  const match = useReplyMatch(reply);
   /** Focus is owed to the More button once the words are back (`focusOnReturn`). */
   const refocus = useRef(false);
 
@@ -170,7 +173,7 @@ export function ReplyItem({
                 <div className={`flex min-w-0 flex-1 flex-col ${menu ? "pt-2" : ""}`}>
                   <p className="flex min-h-6 min-w-0 items-center gap-2 text-body font-semibold">
                     <span className="min-w-0 truncate">
-                      {reply.author}
+                      <HighlightedText text={reply.author} ranges={match?.author} />
                       <CommentTeamNote comment={reply} />
                     </span>
                     <ClientMark comment={reply} owner={owner} />
@@ -201,7 +204,7 @@ export function ReplyItem({
                 data-testid="reply-body"
                 className="mt-1 text-body break-words whitespace-pre-wrap text-ink-2"
               >
-                {reply.body}
+                <HighlightedText text={reply.body} ranges={match?.body} />
               </p>
               <CommentEdited id={editedId} editedAt={reply.editedAt} now={now} className="mt-1" />
             </div>

@@ -7,6 +7,7 @@ import { absoluteTime, relativeTime } from "@/lib/relative-time";
 import type { Comment, CommentPriority, Reply } from "@/lib/store/types";
 import { useDockAboveKeyboard } from "@/lib/use-fit-above-keyboard";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { HighlightedText } from "../search/HighlightedText";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { ClientMark } from "./ClientMark";
@@ -17,6 +18,7 @@ import { CommentMoreMenu } from "./CommentMoreMenu";
 import { CommentTeamNote } from "./CommentTeamNote";
 import { CommentThread } from "./CommentThread";
 import { CopyLinkButton } from "./CopyLinkButton";
+import { useCommentMatch } from "./comment-matches";
 import { commentRights } from "./comment-rights";
 import { replyVisibility, showsReplyBox, useCommentThreads } from "./comment-threads";
 import { PlacementChip } from "./PlacementChip";
@@ -169,6 +171,7 @@ export function PinPopover({
   const resolved = comment.status === "resolved";
   const threads = useCommentThreads();
   const replies = threads?.repliesOf(comment.id) ?? NO_REPLIES;
+  const match = useCommentMatch(comment.id);
   const { boxRef, contentRef, overflowing, contentHeight } = useOverflowing();
   // Docked, the reply box sits at the bottom of the screen, where a phone's keyboard opens.
   useDockAboveKeyboard(ref, docked, DOCKED_MAX);
@@ -315,7 +318,7 @@ export function PinPopover({
              */}
             <span className="line-clamp-2 min-w-0 wrap-break-word">
               <span className="sr-only">Comment {number} by </span>
-              {comment.author}
+              <HighlightedText text={comment.author} ranges={match?.author} />
               <CommentTeamNote comment={comment} />
             </span>
             <ClientMark comment={comment} owner={canModerate} />
@@ -357,7 +360,7 @@ export function PinPopover({
       >
         <div ref={contentRef} className="flex flex-col gap-2 px-4 py-1">
           <p id={bodyId} className="text-body break-words whitespace-pre-wrap text-ink-2">
-            {comment.body}
+            <HighlightedText text={comment.body} ranges={match?.body} />
           </p>
           <CommentEdited id={editedId} editedAt={comment.editedAt} now={now} />
           <PriorityChip id={priorityId} priority={comment.priority} className="self-start" />

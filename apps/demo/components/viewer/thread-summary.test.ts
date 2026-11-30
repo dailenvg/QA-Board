@@ -23,6 +23,7 @@ describe("threadSummary", () => {
     expect(threadSummary([reply("r-1", "Ben", NOW - 5 * MINUTE)], NOW)).toEqual({
       count: "1 reply",
       teamOnly: 0,
+      matching: 0,
       spoken: "1 reply",
       author: "Ben",
       when: "5 minutes ago",
@@ -55,6 +56,22 @@ describe("threadSummary", () => {
       teamOnly: 0,
       spoken: "1 reply",
     });
+  });
+
+  it("counts the replies the search found under a comment that matched only there (U8)", () => {
+    const thread = [reply("r-1", "Ben", NOW), reply("r-2", "Cleo", NOW), reply("r-3", "Ben", NOW)];
+    expect(threadSummary(thread, NOW, false, 2)).toMatchObject({
+      count: "3 replies",
+      matching: 2,
+      spoken: "3 replies, 2 matching your search",
+    });
+    expect(threadSummary([reply("r-1", "Ben", NOW)], NOW, false, 1)?.spoken).toBe(
+      "1 reply, 1 matching your search",
+    );
+    const kept: Reply = { ...reply("r-4", "Ben", NOW), teamOnly: true };
+    expect(threadSummary([...thread, kept], NOW, false, 2)?.spoken).toBe(
+      "4 replies, 1 of them team only, 2 matching your search",
+    );
   });
 
   it("never says a time to come when this clock is behind the server's", () => {

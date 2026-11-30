@@ -1,5 +1,6 @@
 import { relativeTime } from "@/lib/relative-time";
 import type { Reply } from "@/lib/store/types";
+import { matchingRepliesSpoken } from "./comment-search-copy";
 
 export interface ThreadSummary {
   /** "1 reply", "3 replies". */
@@ -9,7 +10,12 @@ export interface ThreadSummary {
    * it was shown, or were written so. 0 under a team-only comment, whose chip covers them all.
    */
   teamOnly: number;
-  /** All of them together, for screen readers: "3 replies, 1 of them team only" (`teamOnly` > 0). */
+  /** How many matched the panel's search, under a comment that matched only in its replies (U8). */
+  matching: number;
+  /**
+   * All of them together, for screen readers: "3 replies, 1 of them team only, 2 matching your
+   * search" (read instead of the visible parts while `teamOnly` or `matching` is above 0).
+   */
   spoken: string;
   /** Who replied last. */
   author: string;
@@ -29,13 +35,15 @@ function spokenCount(total: number, count: string, teamOnly: number): string {
 
 /**
  * The line an unselected card shows for its thread (U1): how many replies,
- * how many of those are team only (U20), and the latest one's author and
- * time. Null without replies. `replies` are oldest first (`threadsOf`).
+ * how many of those are team only (U20), how many match the search (U8),
+ * and the latest one's author and time. Null without replies. `replies` are
+ * oldest first (`threadsOf`).
  */
 export function threadSummary(
   replies: readonly Reply[],
   now: number,
   commentTeamOnly = false,
+  matching = 0,
 ): ThreadSummary | null {
   const latest = replies.at(-1);
   if (!latest) return null;
@@ -44,7 +52,8 @@ export function threadSummary(
   return {
     count,
     teamOnly,
-    spoken: spokenCount(replies.length, count, teamOnly),
+    matching,
+    spoken: `${spokenCount(replies.length, count, teamOnly)}${matching > 0 ? matchingRepliesSpoken(matching) : ""}`,
     author: latest.author,
     when: relativeTime(Math.min(latest.createdAt, now || latest.createdAt), now),
     at: latest.createdAt,
