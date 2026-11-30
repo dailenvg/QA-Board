@@ -6,9 +6,11 @@ import {
   hideComments,
   openFolder,
   postComment,
+  shareImageProject,
   showComments,
   skipReviewGuide,
 } from "./squint-fixtures";
+import { addWaitingClientComment } from "./workspace-db";
 
 function card(page: Page, text: string): Locator {
   return page.getByTestId("comment-card").filter({ hasText: text });
@@ -76,6 +78,98 @@ test("a search narrows the comment list and the pins, and Escape brings them bac
   await hideComments(page);
   await page.keyboard.press("/");
   await expect(searchField(page)).toBeFocused();
+});
+
+test("`/` leaves an open menu alone, and finds the field once it closes", async ({ page }) => {
+  await openFolder(page);
+  await createImageProject(page, "search-menu.png");
+  await postComment(page, "The logo is blurry.", { x: 100, y: 80 }, "Ana");
+  await showComments(page);
+
+  await page.getByRole("button", { name: "Sort and filter" }).click();
+  const menu = page.getByRole("menu", { name: "Sort and filter" });
+  const focusedOption = menu.locator(":focus");
+  await expect(focusedOption).toHaveCount(1);
+  await page.keyboard.press("/");
+  await expect(searchField(page)).not.toBeFocused();
+  await expect(menu).toBeVisible();
+  await expect(focusedOption).toHaveCount(1);
+
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await page.keyboard.press("/");
+  await expect(searchField(page)).toBeFocused();
+});
+
+test("posting a comment the search would hide clears the search; one it finds keeps it", async ({
+  page,
+}) => {
+  await openFolder(page);
+  await createImageProject(page, "search-post.png");
+  await postComment(page, "The logo is blurry.", { x: 100, y: 80 }, "Ana");
+  await postComment(page, "The footer wraps.", { x: 300, y: 160 });
+  await showComments(page);
+  const field = searchField(page);
+  const cards = page.getByTestId("comment-card");
+  await field.fill("logo");
+  await expect(cards).toHaveCount(1);
+
+  await hideComments(page);
+  await postComment(page, "Swap the logo too.", { x: 200, y: 240 });
+  await showComments(page);
+  await expect(field).toHaveValue("logo");
+  await expect(cards).toHaveCount(2);
+
+  await hideComments(page);
+  await postComment(page, "Hero copy is long.", { x: 250, y: 100 });
+  await showComments(page);
+  await expect(field).toHaveValue("");
+  await expect(cards).toHaveCount(4);
+  await expect(card(page, "Hero copy is long.")).toBeVisible();
+});
+
+test("a team link to a guest's comment the search hides clears the search once the pull brings it", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "One desktop browser is enough for this.");
+  await shareImageProject(page, "search-link.png");
+  const projectId = new URL(page.url()).pathname.split("/").pop()!;
+  await postComment(page, "The footer wraps.", { x: 300, y: 160 }, "Ana");
+  // Leave the viewer, so nothing of the team's pulls the guest's comment before the link is opened.
+  await page.goto("about:blank");
+  await addWaitingClientComment(projectId, {
+    id: "search-link-guest",
+    body: "Is this the final logo?",
+    author: "Cleo",
+    createdAt: Date.now(),
+  });
+
+  // The first pull waits until a search that hides the guest's comment is on.
+  let pullAsked!: () => void;
+  const pulling = new Promise<void>((done) => (pullAsked = done));
+  let releasePull!: () => void;
+  const released = new Promise<void>((done) => (releasePull = done));
+  await page.route(
+    (url) => url.pathname.endsWith("/changes"),
+    async (route) => {
+      pullAsked();
+      await released;
+      await route.continue();
+    },
+  );
+  await page.goto(`/p/${projectId}?comment=search-link-guest`);
+  await pulling;
+  await showComments(page);
+  const field = searchField(page);
+  const cards = page.getByTestId("comment-card");
+  await field.fill("footer");
+  // Applied once typing pauses: only then does the list say how far it's narrowed.
+  await expect(page.getByTestId("comments-summary")).toBeVisible();
+
+  releasePull();
+  await expect(page.getByTestId("pin-popover")).toContainText("Is this the final logo?");
+  await expect(field).toHaveValue("");
+  await expect(cards).toHaveCount(2);
 });
 
 async function guestBrowser(page: Page): Promise<{ client: Page; close: () => Promise<void> }> {
