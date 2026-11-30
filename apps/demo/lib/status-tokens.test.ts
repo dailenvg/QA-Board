@@ -124,6 +124,12 @@ describe.each([
     }
   });
 
+  it("reads a search match's lime mark at 4.5:1", () => {
+    expect(
+      contrast(color(tokens, "highlight"), color(tokens, "on-highlight")),
+    ).toBeGreaterThanOrEqual(TEXT);
+  });
+
   it("numbers resolved pins at 4.5:1", () => {
     expect(
       contrast(color(tokens, "resolved-pin"), color(tokens, "on-resolved-pin")),
