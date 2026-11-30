@@ -45,13 +45,15 @@ function foldChar(char: string): string {
   return char.normalize("NFD").replace(MARKS, "").toLowerCase();
 }
 
-/**
- * Where `needle` (already folded) appears in `name`, case- and accent-insensitively,
- * mapped back to `name`'s own offsets so the highlight covers the accented letters.
- */
-export function matchName(name: string, needle: string): MatchRange | null {
-  if (!needle) return null;
-  let folded = "";
+/** Text folded for comparison, with each folded unit's span in the original text. */
+interface Folded {
+  text: string;
+  starts: number[];
+  ends: number[];
+}
+
+function foldWithOffsets(name: string): Folded {
+  let text = "";
   const starts: number[] = [];
   const ends: number[] = [];
   let offset = 0;
@@ -63,12 +65,48 @@ export function matchName(name: string, needle: string): MatchRange | null {
       starts.push(offset);
       ends.push(offset + char.length);
     }
-    folded += piece;
+    text += piece;
     offset += char.length;
   }
-  const at = folded.indexOf(needle);
-  if (at < 0) return null;
-  return { start: starts[at] ?? 0, end: ends[at + needle.length - 1] ?? name.length };
+  return { text, starts, ends };
+}
+
+/** The folded match at `at`, `length` units long, in the original text's offsets. */
+function rangeAt(folded: Folded, at: number, length: number, fallbackEnd: number): MatchRange {
+  return { start: folded.starts[at] ?? 0, end: folded.ends[at + length - 1] ?? fallbackEnd };
+}
+
+/**
+ * Where `needle` (already folded) appears in `name`, case- and accent-insensitively,
+ * mapped back to `name`'s own offsets so the highlight covers the accented letters.
+ */
+export function matchName(name: string, needle: string): MatchRange | null {
+  if (!needle) return null;
+  const folded = foldWithOffsets(name);
+  const at = folded.text.indexOf(needle);
+  return at < 0 ? null : rangeAt(folded, at, needle.length, name.length);
+}
+
+/**
+ * Every place `needle` (already folded) appears in `text`, left to right and never
+ * overlapping, as `matchName` finds the first. Plain substring search, no patterns.
+ */
+export function matchAll(text: string, needle: string): MatchRange[] {
+  if (!needle) return [];
+  const folded = foldWithOffsets(text);
+  const ranges: MatchRange[] = [];
+  for (
+    let at = folded.text.indexOf(needle);
+    at >= 0;
+    at = folded.text.indexOf(needle, at + needle.length)
+  ) {
+    const range = rangeAt(folded, at, needle.length, text.length);
+    const previous = ranges.at(-1);
+    // Two matches inside one character that folds to several letters share it: one mark.
+    if (previous && range.start < previous.end) previous.end = Math.max(previous.end, range.end);
+    else ranges.push(range);
+  }
+  return ranges;
 }
 
 /** The query as names are compared: trimmed, lower case, no accents. */

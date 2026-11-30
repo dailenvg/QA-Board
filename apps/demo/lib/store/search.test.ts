@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { foldQuery, matchName, searchWorkspace } from "./search";
+import { foldQuery, matchAll, matchName, searchWorkspace } from "./search";
 import type { Folder, Project } from "./types";
 
 const folder = (id: string, name: string, parentId: string | null): Folder => ({
@@ -120,5 +120,37 @@ describe("matchName", () => {
     const decomposed = "Café menus";
     expect(matchName(decomposed, foldQuery("café"))).toEqual({ start: 0, end: 5 });
     expect(matchName("Homepage", foldQuery("x"))).toBeNull();
+  });
+});
+
+describe("matchAll", () => {
+  it("finds every place the query appears, ignoring case and accents", () => {
+    expect(matchAll("Café, CAFE and cafe", foldQuery("cafe"))).toEqual([
+      { start: 0, end: 4 },
+      { start: 6, end: 10 },
+      { start: 15, end: 19 },
+    ]);
+  });
+
+  it("keeps a decomposed accent inside its letter's mark", () => {
+    const decomposed = "Cafe\u0301 and cafe\u0301";
+    expect(matchAll(decomposed, foldQuery("café"))).toEqual([
+      { start: 0, end: 5 },
+      { start: 10, end: 15 },
+    ]);
+  });
+
+  it("never overlaps two matches, and reads the query as plain text", () => {
+    expect(matchAll("aaaa", "aa")).toEqual([
+      { start: 0, end: 2 },
+      { start: 2, end: 4 },
+    ]);
+    expect(matchAll("a.b axb", foldQuery("a.b"))).toEqual([{ start: 0, end: 3 }]);
+    expect(matchAll("(1+1)?", foldQuery("+1)?"))).toEqual([{ start: 2, end: 6 }]);
+  });
+
+  it("finds nothing for an empty query or a missing one", () => {
+    expect(matchAll("Homepage", "")).toEqual([]);
+    expect(matchAll("Homepage", foldQuery("x"))).toEqual([]);
   });
 });
