@@ -91,7 +91,7 @@ import { sendDraft } from "./send-draft";
 import { StageZoom } from "./StageZoom";
 import { commentSurfaceKey, pinInSurface, placementOf, surfaceKey } from "./surface";
 import { useCommentActions } from "./use-comment-actions";
-import { useCommentSearch } from "./use-comment-search";
+import { useCommentSearch, useSettledAnnouncement } from "./use-comment-search";
 import { useTeamOnlyChange } from "./use-team-only-change";
 import { pullSourceOf } from "./comment-link-wait";
 import { LINK_MISSING, useCommentLink } from "./use-comment-link";
@@ -704,9 +704,12 @@ export function ViewerView({
 
   /**
    * `/` focuses the search field and selects its text (U6). On a phone it opens the comments
-   * sheet first, synchronously, so the field is there to take focus.
+   * sheet first, synchronously, so the field is there to take focus. Not while a menu is open:
+   * menus close only on Escape, Tab, a choice or a click away, so Sort and filter's would stay
+   * open over the field and hide what's typed (WCAG 2.4.11).
    */
   const focusSearch = () => {
+    if (document.querySelector('[role="menu"]')) return;
     if (docked) flushSync(() => setSheetOpen(true));
     searchRef.current?.focus();
     searchRef.current?.select();
@@ -999,6 +1002,7 @@ export function ViewerView({
       : listedWhere
         ? `${listedSummary}${listedWhere}`
         : "";
+  const spokenListed = useSettledAnnouncement(listedAnnouncement);
   /** Search or the priority filter narrows the list: the summary line says how far (U11). */
   const narrowed = matches !== null || priorityFilter !== "all";
   // While a search is on, an empty tab says why and offers the way back (U10). Without one, it
@@ -1199,8 +1203,15 @@ export function ViewerView({
             />
           }
         >
-          {/* `relative`: popLayout positions the search row and its summary line as they leave. */}
-          <div className="relative flex min-h-0 flex-1 flex-col gap-3">
+          {/*
+           * `relative`: popLayout positions the search row and its summary line as they leave.
+           * 12px under the search row in the panel (its gap); 8px in the docked sheet (U4), where
+           * the list's height is scarcer. The sheet's body clips (it animates its height), so 4px
+           * on top keep Clear's focus ring whole, and the row 12px under the header, as on the panel.
+           */}
+          <div
+            className={`relative flex min-h-0 flex-1 flex-col ${docked ? "gap-2 pt-1" : "gap-3"}`}
+          >
             <AnimatePresence initial={false} mode="popLayout">
               {searchable ? (
                 <motion.div
@@ -1261,7 +1272,7 @@ export function ViewerView({
                * nothing out, so they stay quiet.
                */}
               <p aria-live="polite" className="sr-only" data-testid="comments-shown">
-                {listedAnnouncement}
+                {spokenListed}
               </p>
               {commentsBody}
             </motion.div>
