@@ -74,9 +74,10 @@ function setup(address: string) {
   let comments: Comment[] = [];
   let selectedId: string | null = null;
   let pullSource: PullSource | null = null;
+  let searched: Comment[] | null = null;
   const options = (): Options => ({
     comments,
-    view: { tab: "active", filter: "all", draftSurfaceKey: null, scoped: comments },
+    view: { tab: "active", filter: "all", draftSurfaceKey: null, scoped: comments, searched },
     selectedId,
     missing: LINK_MISSING.team,
     pullSource,
@@ -98,8 +99,14 @@ function setup(address: string) {
     calls,
     replaceState,
     render,
-    with: (next: { comments?: Comment[]; selectedId?: string | null; source?: PullSource }) => {
+    with: (next: {
+      comments?: Comment[];
+      selectedId?: string | null;
+      source?: PullSource;
+      searched?: Comment[] | null;
+    }) => {
       comments = next.comments ?? comments;
+      searched = next.searched === undefined ? searched : next.searched;
       selectedId = next.selectedId === undefined ? selectedId : next.selectedId;
       pullSource = next.source ?? pullSource;
     },
@@ -216,5 +223,39 @@ describe("useCommentLink waiting for the first pull", () => {
     expect(vi.getTimerCount()).toBe(0);
     set({ pulledAt: 5 });
     expect(view.calls.toast).not.toHaveBeenCalled();
+  });
+});
+
+describe("useCommentLink and the panel's search", () => {
+  it("clears a search that hides the linked comment, then selects it", () => {
+    const view = setup("/p/p1?comment=here");
+    view.with({ comments: [comment("here"), comment("other")], searched: [comment("other")] });
+    view.render();
+    expect(view.calls.widen).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "here", clearSearch: true }),
+    );
+    expect(view.calls.select).toHaveBeenCalledWith("here", false);
+  });
+
+  it("leaves a search that already shows the linked comment", () => {
+    const view = setup("/p/p1?comment=here");
+    view.with({ comments: [comment("here")], searched: [comment("here")] });
+    view.render();
+    expect(view.calls.widen).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "here", clearSearch: false }),
+    );
+  });
+
+  it("clears a search typed while it waited for the pull", () => {
+    const { source, set } = fakeSource();
+    const view = setup("/p/p1?comment=late");
+    view.with({ comments: [], source });
+    view.render();
+    view.with({ comments: [comment("late")], searched: [] });
+    set({ pulledAt: 5 });
+    expect(view.calls.widen).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "late", clearSearch: true }),
+    );
+    expect(view.calls.select).toHaveBeenCalledWith("late", false);
   });
 });

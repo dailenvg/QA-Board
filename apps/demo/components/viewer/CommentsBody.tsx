@@ -10,6 +10,7 @@ import { Button } from "../ui/Button";
 import { StateArt } from "../ui/line-art/StateArt";
 import { CommentCard, type CommentCardActions } from "./CommentCard";
 import { commentRights } from "./comment-rights";
+import type { EmptyIntent, NarrowedEmpty } from "./comment-search-copy";
 import { listedOnTab } from "./listed-on-tab";
 import type { Placement } from "./surface";
 import type { CommentTab } from "./types";
@@ -44,13 +45,13 @@ interface CommentsBodyProps extends CommentCardActions {
   /** Pins in surface px by comment id (`pinInSurface`), for the crop thumbnails. */
   cropPins: ReadonlyMap<string, { x: number; y: number } | null>;
   /**
-   * Set while the priority filter hides comments on this tab: an empty list then says so
-   * (`title`, "No Must fix comments here") and offers Show all.
+   * Set while search or the priority filter hides comments on this tab: an empty list then says
+   * so ("No Must fix comments here", "No comments match “logo”") and offers the ways back.
    */
-  filteredOut?: { title: string; onShowAll: () => void } | null;
+  filteredOut?: NarrowedEmpty | null;
+  /** One of `filteredOut`'s buttons was pressed. */
+  onEmptyAction?: (intent: EmptyIntent) => void;
 }
-
-const FILTERED_OUT_BODY = "Change the filter to see the rest.";
 
 function emptyCopy(tab: CommentTab, total: number, scope: string | undefined) {
   if (tab === "resolved") {
@@ -121,6 +122,7 @@ export function CommentsBody({
   breakpoints,
   cropPins,
   filteredOut = null,
+  onEmptyAction,
   ...actions
 }: CommentsBodyProps) {
   const variants = useRevealVariants();
@@ -180,7 +182,7 @@ export function CommentsBody({
           })}
           {shown.length === 0 ? (
             <motion.li
-              key={`empty-${tab}${filteredOut ? "-filtered" : ""}`}
+              key={`empty-${tab}${filteredOut ? `-${filteredOut.kind}` : ""}`}
               variants={variants}
               initial="hidden"
               animate="visible"
@@ -191,17 +193,23 @@ export function CommentsBody({
               {filteredOut ? (
                 <>
                   <StateArt scene="noMatch" size="md" still className="mb-3" />
-                  <p className="text-body font-semibold">{filteredOut.title}</p>
-                  <p className="mt-1 text-meta text-muted">{FILTERED_OUT_BODY}</p>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    className="mt-3"
-                    onClick={filteredOut.onShowAll}
-                    data-testid="comments-show-all"
-                  >
-                    Show all
-                  </Button>
+                  <p className="text-body font-semibold break-words">{filteredOut.title}</p>
+                  {filteredOut.body ? (
+                    <p className="mt-1 text-meta text-muted">{filteredOut.body}</p>
+                  ) : null}
+                  <div className="mt-3 flex flex-wrap justify-center gap-2">
+                    {filteredOut.actions.map((action) => (
+                      <Button
+                        key={action.testId}
+                        variant={action.variant}
+                        size="sm"
+                        onClick={() => onEmptyAction?.(action.intent)}
+                        data-testid={action.testId}
+                      >
+                        {action.label}
+                      </Button>
+                    ))}
+                  </div>
                 </>
               ) : (
                 <>

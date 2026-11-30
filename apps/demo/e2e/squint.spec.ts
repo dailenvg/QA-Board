@@ -612,7 +612,7 @@ test("a comment's priority is picked when posting, changed from More, and sorts 
   // Show only those without a priority: the Must fix card and pin leave.
   await view.click();
   await page
-    .getByRole("group", { name: "Show" })
+    .getByRole("group", { name: "Priority" })
     .getByRole("menuitemradio", { name: "No priority" })
     .click();
   await expect(cards).toHaveCount(1);
@@ -656,7 +656,7 @@ test("a comment's priority is picked when posting, changed from More, and sorts 
   await view.click();
   await expect(page.getByRole("menuitemradio", { name: "Pin number" })).toBeFocused();
   await page
-    .getByRole("group", { name: "Show" })
+    .getByRole("group", { name: "Priority" })
     .getByRole("menuitemradio", { name: "Must fix" })
     .click();
   await expect(cards).toHaveCount(1);

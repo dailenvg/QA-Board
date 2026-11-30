@@ -16,9 +16,11 @@ const FILTERS: readonly PriorityFilter[] = ["all", "must", "should", "nit", "non
 interface CommentViewMenuProps {
   view: CommentView;
   onChange: (view: CommentView) => void;
+  /** A search narrows the list too: the dot says so, as for a changed view. */
+  searching: boolean;
 }
 
-function viewItems({ view, onChange }: CommentViewMenuProps): MenuItem[] {
+function viewItems({ view, onChange }: Omit<CommentViewMenuProps, "searching">): MenuItem[] {
   return [
     ...SORTS.map((sort) => ({
       label: SORT_LABEL[sort],
@@ -29,7 +31,7 @@ function viewItems({ view, onChange }: CommentViewMenuProps): MenuItem[] {
     })),
     ...FILTERS.map((filter) => ({
       label: FILTER_LABEL[filter],
-      group: "Show",
+      group: "Priority",
       checked: view.filter === filter,
       onSelect: () => onChange({ ...view, filter }),
       testId: `comment-filter-${filter}`,
@@ -40,14 +42,15 @@ function viewItems({ view, onChange }: CommentViewMenuProps): MenuItem[] {
 /**
  * The comments panel's "Sort and filter" button (U5): one menu to sort by pin
  * number or priority, and to show every priority or one. A dot marks it while
- * either is changed; the viewer says how many comments show.
+ * either is changed or a search is on (the sheet may be collapsed over the
+ * field); the viewer says how many comments show.
  */
-export function CommentViewMenu(props: CommentViewMenuProps) {
+export function CommentViewMenu({ searching, ...props }: CommentViewMenuProps) {
   return (
     <Menu
       label="Sort and filter"
       icon="arrowUpDown"
-      indicator={!isDefaultView(props.view)}
+      indicator={searching || !isDefaultView(props.view)}
       items={viewItems(props)}
       testId="comment-view"
     />
