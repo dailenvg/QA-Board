@@ -173,6 +173,12 @@ export interface CommentCrop {
   blobKey: string;
   /** The region shown, in surface px (the snapshot's page px, or the page's natural px). */
   rect: Rect;
+  /**
+   * Where its marker is drawn, in surface px like `rect`: the pin's place when it was posted,
+   * recorded when the pin first moves (D43), so the thumbnail stays centred on the marker.
+   * Missing while the pin hasn't moved (the marker is where the pin is).
+   */
+  pin?: { x: number; y: number };
 }
 
 export interface Comment {

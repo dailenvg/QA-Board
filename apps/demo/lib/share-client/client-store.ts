@@ -230,7 +230,7 @@ function toComment(comment: ClientComment, own: ReadonlySet<string>): Comment {
   return {
     ...rest,
     projectId: SHARED_PROJECT_ID,
-    ...(crop ? { crop: { blobKey: cropBlobKey(comment.id), rect: crop.rect } } : {}),
+    ...(crop ? { crop: { blobKey: cropBlobKey(comment.id), ...crop } } : {}),
     ...(own.has(comment.id) ? { mine: true as const } : {}),
   };
 }

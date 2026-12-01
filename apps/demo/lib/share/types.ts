@@ -71,8 +71,11 @@ export interface SharedComment {
   snapshotId?: string;
   /** The page the pin is on: one of the project's pages (page projects, when not on a snapshot). */
   pageId?: string;
-  /** The picture is the blob `crop:<id>`. */
-  crop?: { rect: Rect };
+  /**
+   * The picture is the blob `crop:<id>`. `pin`: where its marker is drawn, once the pin has
+   * moved (D43); the owner's push sets it, a client's row included (D45).
+   */
+  crop?: { rect: Rect; pin?: { x: number; y: number } };
   /**
    * Must fix, Should fix or Nit; missing for none. A guest's is what they
    * picked when posting, until the team changes it: the owner's push sets it

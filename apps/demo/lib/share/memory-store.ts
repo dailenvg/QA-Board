@@ -147,17 +147,22 @@ export function createMemoryStore(): ShareStore {
     upsertComment(id, comment, origin) {
       const comments = shares.get(id)?.comments;
       const existing = comments?.get(comment.id);
-      // A client's row only takes where the pin is (4.12) and the team's priority (D26), as
-      // `UPSERT_COMMENT` does: a push without a priority clears it.
+      // A client's row only takes where the pin is (4.12, D45), the team's priority (D26) and the
+      // later `updatedAt`, as `UPSERT_COMMENT` does: a push without a priority clears it.
       if (existing?.origin === "client") {
         const { priority: _previous, ...item } = existing.item;
         const pageId = comment.pageId ?? item.pageId;
+        const pin = comment.crop?.pin;
         comments?.set(comment.id, {
           ...existing,
           item: {
             ...item,
+            x: comment.x,
+            y: comment.y,
+            updatedAt: Math.max(item.updatedAt, comment.updatedAt),
             ...(pageId === undefined ? {} : { pageId }),
             ...(comment.priority ? { priority: comment.priority } : {}),
+            ...(item.crop && pin ? { crop: { ...item.crop, pin } } : {}),
           },
         });
       } else upsert(comments, comment, origin);

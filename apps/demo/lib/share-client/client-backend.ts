@@ -174,7 +174,7 @@ function asPosted(posted: PostedComment, crop: ReadyCrop | null): ClientComment 
 function shownAs(store: ClientStore, comment: Comment): Comment {
   const shown = store.getSnapshot().view.comments.find((entry) => entry.id === comment.id);
   if (shown?.crop) {
-    return { ...comment, crop: { blobKey: `crop:${comment.id}`, rect: shown.crop.rect } };
+    return { ...comment, crop: { blobKey: `crop:${comment.id}`, ...shown.crop } };
   }
   return shown?.screenshotPending ? { ...comment, screenshotPending: true } : comment;
 }
@@ -326,6 +326,8 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
     setCommentPriority: ownerOnly,
     editComment: ownerOnly,
     setCommentTeamOnly: () => Promise.resolve(ownerOnly()),
+    // Guests never move pins, not even their own (D41).
+    moveComment: () => Promise.resolve(ownerOnly()),
     /**
      * Only with the key this browser got when posting it. A refusal for good
      * reads the link again, which the open editor outlasts (its card stays

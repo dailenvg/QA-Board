@@ -276,16 +276,28 @@ const upsertSql = (table: string) => `INSERT INTO ${table} (share_id, id, data, 
   ON CONFLICT (share_id, id) DO UPDATE SET data = EXCLUDED.data`;
 
 /**
- * `upsertSql` for comments, except that a client's row only takes the pushed
- * `pageId` (4.12), when there's one, and `priority` (D26): the team's, so a
- * push without one clears it.
+ * `upsertSql` for comments, except that a client's row only takes where its
+ * pin is: the pushed `pageId` (4.12), when there's one, `x` and `y`, and
+ * `crop.pin` once the team has moved it (D45), onto the crop it already has;
+ * `priority` (D26): the team's, so a push without one clears it; and the
+ * later `updatedAt`, so the row then reads as pushed and the next push sends
+ * it no more. Its words, edits, status and crop region stay the client's. A guest's edit
+ * (`editClientComment`) updates the row from what it holds too, so whichever
+ * commits second keeps the other's fields.
  */
 const UPSERT_COMMENT = `INSERT INTO squint_share_comments AS t (share_id, id, data, origin)
   VALUES ($1, $2, $3::jsonb, $4)
   ON CONFLICT (share_id, id) DO UPDATE SET data = CASE
     WHEN t.origin = 'client'
       THEN (t.data - 'priority') || jsonb_strip_nulls(jsonb_build_object(
-        'pageId', EXCLUDED.data->'pageId', 'priority', EXCLUDED.data->'priority'))
+        'pageId', EXCLUDED.data->'pageId', 'priority', EXCLUDED.data->'priority',
+        'x', EXCLUDED.data->'x', 'y', EXCLUDED.data->'y',
+        'updatedAt', to_jsonb(GREATEST((t.data->>'updatedAt')::bigint,
+          (EXCLUDED.data->>'updatedAt')::bigint))))
+        || CASE WHEN t.data ? 'crop' AND EXCLUDED.data->'crop' ? 'pin'
+             THEN jsonb_build_object('crop',
+               (t.data->'crop') || jsonb_build_object('pin', EXCLUDED.data->'crop'->'pin'))
+             ELSE '{}'::jsonb END
     ELSE EXCLUDED.data
   END`;
 
