@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Rect } from "@/lib/store/types";
-import { cropFrame, type CropFrame } from "./crop-window";
+import { cropFrame, cropFrameOf, type CropFrame } from "./crop-window";
 
 function expectFrame(actual: CropFrame, expected: CropFrame) {
   expect(actual.left).toBeCloseTo(expected.left, 6);
@@ -76,5 +76,28 @@ describe("cropFrame", () => {
   it("fits the whole crop in the box without a pin", () => {
     const crop: Rect = { x: 0, y: 0, width: 1600, height: 800 };
     expectFrame(cropFrame(crop, null), { left: 0, top: 12.5, width: 100, height: 75 });
+  });
+});
+
+describe("cropFrameOf", () => {
+  const rect: Rect = { x: 0, y: 0, width: 1600, height: 1000 };
+
+  it("centres on the pin while it hasn't moved", () => {
+    const pin = { x: 800, y: 500 };
+    expectFrame(cropFrameOf({ rect }, pin), cropFrame(rect, pin));
+  });
+
+  it("centres on the crop's own marker once the pin moved away (D43)", () => {
+    const marker = { x: 400, y: 300 };
+    const frame = cropFrameOf({ rect, pin: marker }, { x: 1500, y: 900 });
+    expectFrame(frame, cropFrame(rect, marker));
+    const centre = inBox(frame, rect, marker);
+    expect(centre.x).toBeCloseTo(50, 6);
+    expect(centre.y).toBeCloseTo(50, 6);
+  });
+
+  it("centres on the marker even when the pin's surface size isn't known", () => {
+    const marker = { x: 400, y: 300 };
+    expectFrame(cropFrameOf({ rect, pin: marker }, null), cropFrame(rect, marker));
   });
 });

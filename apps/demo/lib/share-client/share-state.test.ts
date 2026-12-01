@@ -242,6 +242,25 @@ describe("toShareState", () => {
     });
   });
 
+  it("carries where a moved pin's crop marker is, through the push's schema and back (D43)", () => {
+    const pin = { x: 3, y: 4 };
+    const moved: Comment = { ...comment, crop: { ...comment.crop!, pin } };
+    const state = toShareState(project, [moved], [snapshot], []);
+    expect(state.comments[0]?.crop).toEqual({ rect: comment.crop?.rect, pin });
+    expect(stateSchema.parse(state).comments[0]?.crop).toEqual({ rect: comment.crop?.rect, pin });
+    // Before the first move there's no marker to send.
+    expect(toShareState(project, [comment], [], []).comments[0]?.crop).toEqual({
+      rect: comment.crop?.rect,
+    });
+    const [shared] = state.comments;
+    if (!shared) throw new Error("no comment");
+    expect(fromSharedComment(shared, "p1").crop).toEqual({
+      blobKey: "crop:c1",
+      rect: comment.crop?.rect,
+      pin,
+    });
+  });
+
   it("carries each comment's page", () => {
     const [shared] = toShareState(project, [pageComment], [], []).comments;
     expect(shared).toMatchObject({ id: "c2", pageId: "pg2" });

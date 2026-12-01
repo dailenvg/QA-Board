@@ -9,6 +9,7 @@ describe("auditCategory", () => {
     ["membership.added", "people"],
     ["member.invited", "people"],
     ["project.clickup_sent", "projects"],
+    ["comment.moved", "projects"],
     ["share.invites_sent", "reviewLinks"],
     ["admin.workspace_suspended", "admin"],
     ["admin.sweep_run", "admin"],
