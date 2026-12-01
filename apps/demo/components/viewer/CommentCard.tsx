@@ -56,6 +56,8 @@ export interface CommentCardActions {
    * (`canShare`, D9); guests get none.
    */
   onSetTeamOnly?: (comment: Comment, teamOnly: boolean) => void;
+  /** "Move pin" in the card's More menu (U13), where the member may (`canMove`); guests get none. */
+  onMove?: (comment: Comment) => void;
   /**
    * Copies the comment's link; resolves true once the clipboard has it. First in the team's
    * More menu (U6); a guest's card has it as a button of its own.
@@ -87,6 +89,8 @@ interface CommentCardProps extends CommentCardActions {
   canDelete: boolean;
   /** Offers "Make team only" / "Show to client": its author or the owner (`commentRights`, D9). */
   canShare?: boolean;
+  /** Offers "Move pin": its team author or the owner, on a pin that can move (`canMove`, D41). */
+  canMove?: boolean;
   /** Says the team resolved it, so its words are locked: a guest's own (`commentRights`). */
   resolvedNote: boolean;
   /** Its editor opened or closed, so the list can keep the card in place meanwhile. */
@@ -134,6 +138,7 @@ export function CommentCard({
   canEdit,
   canDelete,
   canShare = false,
+  canMove = false,
   resolvedNote,
   onEditing,
   selected,
@@ -147,6 +152,7 @@ export function CommentCard({
   onGetInfo,
   onSetPriority,
   onSetTeamOnly,
+  onMove,
   onCopyLink,
 }: CommentCardProps) {
   const [editing, setEditing] = useState(false);
@@ -430,6 +436,7 @@ export function CommentCard({
               priority={comment.priority ?? null}
               onSetPriority={(priority) => onSetPriority(comment, priority)}
               onGetInfo={() => onGetInfo(comment)}
+              onMove={canMove && onMove ? () => onMove(comment) : undefined}
               visibility={
                 canShare && onSetTeamOnly
                   ? {

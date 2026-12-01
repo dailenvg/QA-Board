@@ -50,7 +50,7 @@ import { CommentsBody } from "./CommentsBody";
 import { CommentSearchField } from "./CommentSearchField";
 import { CommentsPanel } from "./CommentsPanel";
 import { CommentMatchesContext } from "./comment-matches";
-import { commentRights } from "./comment-rights";
+import { canMove, commentRights } from "./comment-rights";
 import {
   bySearch,
   matchComment,
@@ -76,6 +76,7 @@ import { rememberedMode, rememberMode } from "./mode-memory";
 import { openingMode } from "./opening-mode";
 import { PageFilter, type PageScope } from "./PageFilter";
 import { PageStrip } from "./PageStrip";
+import { PinMoveBar } from "./PinMoveBar";
 import { PinPopover } from "./PinPopover";
 import { TeamOnlyConfirm } from "./TeamOnlyConfirm";
 import {
@@ -92,6 +93,7 @@ import { StageZoom } from "./StageZoom";
 import { commentSurfaceKey, pinInSurface, placementOf, surfaceKey } from "./surface";
 import { useCommentActions } from "./use-comment-actions";
 import { useCommentSearch, useSettledAnnouncement } from "./use-comment-search";
+import { usePinMove } from "./use-pin-move";
 import { useTeamOnlyChange } from "./use-team-only-change";
 import { pullSourceOf } from "./comment-link-wait";
 import { LINK_MISSING, useCommentLink } from "./use-comment-link";
@@ -418,6 +420,33 @@ export function ViewerView({
       comments.map((comment) => [comment.id, pinInSurface(comment, snapshots, projectPages)]),
     );
   }, [comments, snapshots, project]);
+  /**
+   * Moving pins (U12-U14): a lift closes the popover; move mode from More also selects the
+   * comment, shows its surface and scrolls its pin into view, with the docked sheet collapsed
+   * so the stage shows.
+   */
+  const pinMove = usePinMove({
+    backend,
+    toast,
+    numberOf,
+    commentOf: (id) => projectComments(project.id).find((comment) => comment.id === id),
+    surfacePinOf: (id) => cropPins.get(id) ?? null,
+    onLift: (comment, kind) => {
+      setOpenId(null);
+      if (kind === "drag") return;
+      setSelectedId(comment.id);
+      if (docked) setSheetOpen(false);
+      if (commentSurfaceKey(comment) !== stageKey) view.showSurfaceOf(comment);
+      setScrollRequest({ id: comment.id, target: "pin", nonce: Date.now() });
+    },
+  });
+  // A lifted pin that leaves the stage (deleted, filtered out, another surface) is let go.
+  const liftedId = pinMove.lift?.id;
+  if (liftedId && !pins.some((comment) => comment.id === liftedId)) pinMove.release();
+  /** A pin is lifted: the viewer's own shortcuts wait until it's down. */
+  const lifting = pinMove.lift !== null;
+  /** The comment in move mode, for its bar. */
+  const moving = pinMove.lift?.kind === "move" ? pinMove.lift : null;
   const counts = countComments(comments);
   const scopedCounts = countComments(scoped);
   const listedCounts = countComments(listed);
@@ -467,12 +496,16 @@ export function ViewerView({
     if (locked && !draft) setMode("browse");
   }
 
-  useShortcut("c", () => chooseMode(mode === "comment" ? "browse" : "comment"), !locked);
-  // The open popover takes Escape first.
+  useShortcut(
+    "c",
+    () => chooseMode(mode === "comment" ? "browse" : "comment"),
+    !locked && !lifting,
+  );
+  // The open popover, and a lifted pin, take Escape first.
   useShortcut(
     "escape",
     () => chooseMode("browse"),
-    mode === "comment" && !stageDraft && !openComment,
+    mode === "comment" && !stageDraft && !openComment && !lifting,
   );
 
   /** The comments panel's heading, focusable from script: where focus goes when nothing nearer is left. */
@@ -714,7 +747,7 @@ export function ViewerView({
     searchRef.current?.focus();
     searchRef.current?.select();
   };
-  useShortcut("/", focusSearch, searchable);
+  useShortcut("/", focusSearch, searchable && !lifting);
 
   /** "Sort and filter": on a phone, a collapsed sheet opens to show the result, as a tab does. */
   const changeView = (next: CommentView) => {
@@ -891,6 +924,17 @@ export function ViewerView({
     return result.ok ? null : result.error;
   };
 
+  /**
+   * "Move pin" from a comment's More (U13). The menu has just put focus back on its trigger:
+   * the card's is where focus returns after; the popover's leaves with the popover, and a
+   * phone's card with the sheet, which collapses to show the stage, so those go to the pin.
+   */
+  const startMove = (comment: Comment, from: "card" | "popover") => {
+    const trigger = document.activeElement;
+    const card = from === "card" && !docked && trigger instanceof HTMLElement;
+    pinMove.start(comment, card ? trigger : null);
+  };
+
   // The threads reach the popover and the cards through context (U1); a review link's guest reads them.
   const popover = openComment ? (
     <CommentThreadsContext key={openComment.id} value={replyThreads.value}>
@@ -911,6 +955,7 @@ export function ViewerView({
           onSetTeamOnly={
             owner ? (teamOnly) => teamOnlyChange.setComment(openComment, teamOnly) : undefined
           }
+          onMove={owner ? () => startMove(openComment, "popover") : undefined}
           onCopyLink={() => copyLink(openComment)}
           onClose={closePopover}
         />
@@ -962,6 +1007,13 @@ export function ViewerView({
         setDraft(null);
         returnFocusToCanvas();
       }}
+      lift={pinMove.lift}
+      dragOf={(comment) =>
+        owner && canMove(comment, viewer) ? pinMove.dragOf(comment) : undefined
+      }
+      onMoveStep={pinMove.step}
+      onMoveSave={pinMove.save}
+      onMoveCancel={pinMove.cancel}
     />
   );
 
@@ -1060,6 +1112,7 @@ export function ViewerView({
           onGetInfo={owner ? getInfo : undefined}
           onSetPriority={owner ? setPriority : undefined}
           onSetTeamOnly={owner ? teamOnlyChange.setComment : undefined}
+          onMove={owner ? (comment) => startMove(comment, "card") : undefined}
           onCopyLink={copyLink}
           filteredOut={filteredOut}
           onEmptyAction={onEmptyAction}
@@ -1115,6 +1168,10 @@ export function ViewerView({
       {/* Always present and empty until a priority is changed from More, so each change is heard. */}
       <p role="status" className="sr-only" data-testid="priority-status">
         {priorityNote}
+      </p>
+      {/* Says a cancelled move only: a save is the toast's to say (W6). */}
+      <p role="status" className="sr-only" data-testid="pin-move-status">
+        {pinMove.note}
       </p>
       <AnimatePresence>
         {notice}
@@ -1182,6 +1239,17 @@ export function ViewerView({
                 onScreenshot={owner ? saveScreenshot : null}
               />
             </main>
+            <AnimatePresence>
+              {moving ? (
+                <PinMoveBar
+                  key="pin-move-bar"
+                  number={moving.number}
+                  moved={moving.at.x !== moving.from.x || moving.at.y !== moving.from.y}
+                  onSave={pinMove.save}
+                  onCancel={pinMove.cancel}
+                />
+              ) : null}
+            </AnimatePresence>
           </StageZoom>
         </div>
         <CommentsPanel

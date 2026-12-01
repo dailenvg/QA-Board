@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Comment } from "@/lib/store/types";
-import { commentRights } from "./comment-rights";
+import { canMove, commentRights } from "./comment-rights";
 
 const TEAM: Comment = {
   id: "c-1",
@@ -104,5 +104,27 @@ describe("commentRights", () => {
       share: false,
     });
     expect(commentRights(resolved, { ...guest, reviewOpen: false }).resolvedNote).toBe(true);
+  });
+});
+
+describe("canMove (D41, D42)", () => {
+  const onPage = (comment: Comment): Comment => ({ ...comment, pageId: "page-1" });
+  const onSnapshot = (comment: Comment): Comment => ({ ...comment, snapshotId: "snap-1" });
+
+  it("lets a comment's team author move its pin, and the owner anyone's, a client's included", () => {
+    expect(canMove(onPage(MINE), member)).toBe(true);
+    expect(canMove(onSnapshot(TEAM), owner)).toBe(true);
+    expect(canMove(onPage(CLIENT), owner)).toBe(true);
+  });
+
+  it("never lets another member, or a guest, even on their own", () => {
+    expect(canMove(onPage(TEAM), member)).toBe(false);
+    expect(canMove(onPage(CLIENT), member)).toBe(false);
+    expect(canMove(onPage(MINE), guest)).toBe(false);
+  });
+
+  it("never moves a website comment from before snapshots", () => {
+    expect(canMove(MINE, owner)).toBe(false);
+    expect(canMove(CLIENT, owner)).toBe(false);
   });
 });
