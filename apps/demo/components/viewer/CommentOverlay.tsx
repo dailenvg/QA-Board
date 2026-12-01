@@ -10,6 +10,7 @@ import {
   type Ref,
 } from "react";
 import { lastInputWasKeyboard } from "@/lib/last-input";
+import { pointAt, steppedPoint, visibleCentre } from "./pin-cursor";
 import { spacePressStep, type SpacePress, type SpacePressEvent } from "./space-place";
 import type { PinPoint } from "./types";
 
@@ -18,30 +19,6 @@ interface CommentOverlayProps {
   onExit: () => void;
   /** Lets the viewer return focus here after the composer closes. */
   ref?: Ref<HTMLDivElement>;
-}
-
-const STEP = 2;
-const BIG_STEP = 10;
-const clamp = (value: number) => Math.min(100, Math.max(0, value));
-const round = (value: number) => Math.round(value * 100) / 100;
-
-/**
- * Centre of the part of the canvas on screen, so the keyboard crosshair
- * starts where the user is looking on a tall snapshot.
- */
-function visibleCentre(node: HTMLElement): PinPoint {
-  const box = node.getBoundingClientRect();
-  if (box.width === 0 || box.height === 0) return { x: 50, y: 50 };
-  const frame = node.closest("main")?.getBoundingClientRect();
-  const top = Math.max(box.top, frame?.top ?? 0, 0);
-  const bottom = Math.min(box.bottom, frame?.bottom ?? window.innerHeight, window.innerHeight);
-  const left = Math.max(box.left, frame?.left ?? 0, 0);
-  const right = Math.min(box.right, frame?.right ?? window.innerWidth, window.innerWidth);
-  if (bottom <= top || right <= left) return { x: 50, y: 50 };
-  return {
-    x: round(clamp((((left + right) / 2 - box.left) / box.width) * 100)),
-    y: round(clamp((((top + bottom) / 2 - box.top) / box.height) * 100)),
-  };
 }
 
 /**
@@ -79,28 +56,21 @@ export function CommentOverlay({ onPlace, onExit, ref }: CommentOverlayProps) {
   const spacePress = useSpacePress();
 
   const onClick = (event: MouseEvent<HTMLDivElement>) => {
-    const box = event.currentTarget.getBoundingClientRect();
-    if (box.width === 0 || box.height === 0) return;
-    onPlace({
-      x: round(clamp(((event.clientX - box.left) / box.width) * 100)),
-      y: round(clamp(((event.clientY - box.top) / box.height) * 100)),
-    });
+    const point = pointAt(
+      event.currentTarget.getBoundingClientRect(),
+      event.clientX,
+      event.clientY,
+    );
+    if (point) onPlace(point);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     setKeyboardFocus(true);
-    const step = event.shiftKey ? BIG_STEP : STEP;
     const current = cursor ?? visibleCentre(event.currentTarget);
-    const moves: Record<string, PinPoint> = {
-      ArrowLeft: { x: current.x - step, y: current.y },
-      ArrowRight: { x: current.x + step, y: current.y },
-      ArrowUp: { x: current.x, y: current.y - step },
-      ArrowDown: { x: current.x, y: current.y + step },
-    };
-    const move = moves[event.key];
+    const move = steppedPoint(current, event.key, event.shiftKey);
     if (move) {
       event.preventDefault();
-      setCursor({ x: clamp(move.x), y: clamp(move.y) });
+      setCursor(move);
     } else if (event.key === "Enter") {
       event.preventDefault();
       onPlace(current);
