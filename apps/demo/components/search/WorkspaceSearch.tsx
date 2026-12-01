@@ -15,6 +15,7 @@ import { Button } from "../ui/Button";
 import { FIELD_CLASS } from "../ui/field-styles";
 import { Icon } from "../ui/Icon";
 import { Kbd } from "../ui/Kbd";
+import { FieldButton } from "./FieldButton";
 import { SEARCH_HINT, SearchPanel } from "./SearchPanel";
 import { useSearchQuery } from "./SearchQueryProvider";
 import { moreNote, resultsAnnouncement, searchEntries, type SearchEntry } from "./search-entries";
@@ -302,28 +303,5 @@ export function WorkspaceSearch({ data }: WorkspaceSearchProps) {
         {announcement}
       </p>
     </div>
-  );
-}
-
-interface FieldButtonProps {
-  label: string;
-  testId?: string;
-  onPress: () => void;
-}
-
-/** The 44px icon button at the field's right end: clear, or close on phones. */
-function FieldButton({ label, testId, onPress }: FieldButtonProps) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      data-testid={testId}
-      // Keep focus in the field, so the results stay open (and phones keep their keyboard).
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={onPress}
-      className="absolute top-0 right-0 grid size-11 place-items-center rounded-field text-muted transition-colors hover:text-ink active:text-ink"
-    >
-      <Icon name="close" className="size-4" />
-    </button>
   );
 }

@@ -1,13 +1,15 @@
 "use client";
 
-import { AnimatePresence, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { RESOLVED_HOP } from "../brand/mascot/moods";
 import { captureClientInfo } from "@/lib/client-info/capture";
 import { toPagePx } from "@/lib/crop/geometry";
 import { planCommentCrop } from "@/lib/crop/plan-comment-crop";
 import { onSurface } from "@/lib/crop/prepare-crop";
 import { renderCrop } from "@/lib/crop/render-crop";
+import { spring, useRevealVariants } from "@/lib/motion";
 import {
   activeByBreakpoint,
   BREAKPOINT_LABEL,
@@ -26,6 +28,7 @@ import { commentsFor, pageCounts } from "@/lib/store/selectors";
 import { countComments, deriveStatus } from "@/lib/store/status";
 import type { Comment, CommentPriority, Project, Reply, SquintData } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
+import { useElementBottom } from "@/lib/use-element-bottom";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useNow } from "@/lib/use-now";
 import { useShortcut } from "@/lib/use-shortcut";
@@ -42,9 +45,26 @@ import { useWorkspaceAccess } from "@/lib/workspace-client/use-workspace-access"
 import { BreakpointFilter, type BreakpointScope } from "./BreakpointFilter";
 import { BreakpointSwitch } from "./BreakpointSwitch";
 import { CanvasLayer } from "./CanvasLayer";
+import { CommentFilterSummary } from "./CommentFilterSummary";
 import { CommentsBody } from "./CommentsBody";
+import { CommentSearchField } from "./CommentSearchField";
 import { CommentsPanel } from "./CommentsPanel";
+import { CommentMatchesContext } from "./comment-matches";
 import { commentRights } from "./comment-rights";
+import {
+  bySearch,
+  matchComment,
+  narrowComments,
+  searchComments,
+  searchEmpty,
+} from "./comment-search";
+import {
+  SHOW_ALL_ACTION,
+  searchEmptyState,
+  searchStatus,
+  type EmptyIntent,
+  type NarrowedEmpty,
+} from "./comment-search-copy";
 import { CommentThreadsContext } from "./comment-threads";
 import { CommentViewMenu } from "./CommentViewMenu";
 import { copyCommentLink } from "./copy-comment-link";
@@ -60,7 +80,7 @@ import { PinPopover } from "./PinPopover";
 import { TeamOnlyConfirm } from "./TeamOnlyConfirm";
 import {
   DEFAULT_VIEW,
-  filterByPriority,
+  FILTERED_OUT_BODY,
   filteredOutTitle,
   priorityChangeNote,
   showsPriority,
@@ -71,6 +91,7 @@ import { sendDraft } from "./send-draft";
 import { StageZoom } from "./StageZoom";
 import { commentSurfaceKey, pinInSurface, placementOf, surfaceKey } from "./surface";
 import { useCommentActions } from "./use-comment-actions";
+import { useCommentSearch, useSettledAnnouncement } from "./use-comment-search";
 import { useTeamOnlyChange } from "./use-team-only-change";
 import { pullSourceOf } from "./comment-link-wait";
 import { LINK_MISSING, useCommentLink } from "./use-comment-link";
@@ -178,7 +199,9 @@ export function ViewerView({
   const moderator = owner && access !== null && can(access, "comment.moderate");
   const now = useNow();
   const reduce = useReducedMotion();
+  const reveal = useRevealVariants();
   const docked = !useMediaQuery("(min-width: 1024px)");
+  const [topBarRef, topBarBottom] = useElementBottom<HTMLDivElement>();
   const [draft, setDraft] = useViewerDraft(draftStorage);
   const canvasAreaRef = useRef<HTMLElement>(null);
   const pages = useViewerPage(project, draft?.pageId ?? null, () => canvasAreaRef.current);
@@ -203,6 +226,8 @@ export function ViewerView({
   /** "Sort and filter": for this visit only; pin numbers never change with it. */
   const [commentView, setCommentView] = useState<CommentView>(DEFAULT_VIEW);
   const priorityFilter = commentView.filter;
+  /** The panel's search, for this visit only, like the sort and filter (D40). */
+  const search = useCommentSearch();
   /** The live region's line after a priority is changed from More (`priorityChangeNote`). */
   const [priorityNote, setPriorityNote] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -225,6 +250,7 @@ export function ViewerView({
   /** Whose browser details are open (Get info, the team's), named as when it opened. */
   const inspecting = useDialogState<Inspected>();
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<MenuHandle>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
@@ -330,8 +356,21 @@ export function ViewerView({
       ? comments.filter((comment) => comment.pageId === pageId)
       : comments;
   }, [website, allBreakpoints, comments, onBreakpoint, severalPages, pageScope, pageId]);
-  /** `scoped`, less those the priority filter hides: the list, its counts and the pins. */
-  const listed = useMemo(() => filterByPriority(scoped, priorityFilter), [scoped, priorityFilter]);
+  /** The search field shows once there's a comment to find; it takes its query when it goes. */
+  const searchable = comments.length > 0;
+  if (!searchable && search.query) search.setQuery("");
+  /** What the search finds among every comment and its replies, by id; null without a search. */
+  const matches = useMemo(
+    () => searchComments(comments, (id) => replyThreads.byComment.get(id), search.needle),
+    [comments, replyThreads.byComment, search.needle],
+  );
+  /** `scoped`, less those the search hides: what the priority filter narrows further. */
+  const searched = useMemo(() => bySearch(scoped, matches), [scoped, matches]);
+  /** `scoped`, less those search and the priority filter hide: the list, its counts and the pins. */
+  const listed = useMemo(
+    () => narrowComments(scoped, matches, priorityFilter),
+    [scoped, matches, priorityFilter],
+  );
   /** The list in the order picked: pin number, or priority (D11). */
   const ordered = useMemo(
     () => sortComments(listed, commentView.sort, order),
@@ -354,7 +393,7 @@ export function ViewerView({
     [severalPages, project],
   );
   // Not `listed`: with "All breakpoints", Desktop's frame-anchored pins would land on a narrower frame.
-  const onStage = (website ? filterByPriority(onBreakpoint, priorityFilter) : listed).filter(
+  const onStage = (website ? narrowComments(onBreakpoint, matches, priorityFilter) : listed).filter(
     (comment) => commentSurfaceKey(comment) === stageKey,
   );
   // Resolved pins only show on the Resolved tab.
@@ -380,6 +419,7 @@ export function ViewerView({
     );
   }, [comments, snapshots, project]);
   const counts = countComments(comments);
+  const scopedCounts = countComments(scoped);
   const listedCounts = countComments(listed);
   const breakpointCounts = useMemo(
     () => activeByBreakpoint(comments, snapshots),
@@ -642,8 +682,10 @@ export function ViewerView({
     }
     setDraft((current) => (current?.commentId === commentId ? null : current));
     setTab("active");
-    // The new comment is selected, so a filter that would hide it shows every priority again.
+    // The new comment is selected, so a filter that would hide it shows every priority again,
+    // and a search that wouldn't find it is cleared.
     if (!showsPriority(priority, priorityFilter)) setFilter("all");
+    if (search.needle && !matchComment({ body, author }, [], search.needle)) search.setQuery("");
     setSelectedId(result.value.id);
     returnFocusToCanvas();
     // Posted without its screenshot (every try failed): said here, since the card's mark may be
@@ -660,6 +702,20 @@ export function ViewerView({
   const setFilter = (filter: CommentView["filter"]) =>
     setCommentView((current) => ({ ...current, filter }));
 
+  /**
+   * `/` focuses the search field and selects its text (U6). On a phone it opens the comments
+   * sheet first, synchronously, so the field is there to take focus. Not while a menu is open:
+   * menus close only on Escape, Tab, a choice or a click away, so Sort and filter's would stay
+   * open over the field and hide what's typed (WCAG 2.4.11).
+   */
+  const focusSearch = () => {
+    if (document.querySelector('[role="menu"]')) return;
+    if (docked) flushSync(() => setSheetOpen(true));
+    searchRef.current?.focus();
+    searchRef.current?.select();
+  };
+  useShortcut("/", focusSearch, searchable);
+
   /** "Sort and filter": on a phone, a collapsed sheet opens to show the result, as a tab does. */
   const changeView = (next: CommentView) => {
     setCommentView(next);
@@ -669,13 +725,20 @@ export function ViewerView({
   // A `?comment=` link, followed once now that the data is here (D15, D16).
   useCommentLink({
     comments,
-    view: { tab, filter: priorityFilter, draftSurfaceKey: draft?.surfaceKey ?? null, scoped },
+    view: {
+      tab,
+      filter: priorityFilter,
+      draftSurfaceKey: draft?.surfaceKey ?? null,
+      scoped,
+      searched: matches ? bySearch(comments, matches) : null,
+    },
     selectedId,
     missing: owner ? LINK_MISSING.team : LINK_MISSING.guest,
     toast,
-    widen: ({ tab: linkedTab, showAllPriorities, showAllScope }) => {
+    widen: ({ tab: linkedTab, showAllPriorities, clearSearch, showAllScope }) => {
       if (linkedTab) setTab(linkedTab);
       if (showAllPriorities) setFilter("all");
+      if (clearSearch) search.setQuery("");
       if (!showAllScope) return;
       setPageScope("all");
       setBreakpointScope("all");
@@ -767,14 +830,39 @@ export function ViewerView({
     returnFocusToCanvas();
   };
 
-  /** "Show all" in the filtered-out list: every priority again, focus on the list's first card. */
-  const showAllPriorities = () => {
-    setFilter("all");
+  /** Focus on the list's first card, two frames on: once it holds what was hidden. */
+  const focusFirstCard = () =>
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
         listRef.current?.querySelector<HTMLElement>("[data-card-select]")?.focus(),
       ),
     );
+
+  /**
+   * "Show all" (W3): no search and every priority again; the sort stays. From an empty list,
+   * focus goes to its first card; from the summary line, which leaves with it, to the field.
+   */
+  const showAll = (focus: "list" | "field") => {
+    search.setQuery("");
+    setFilter("all");
+    if (focus === "list") focusFirstCard();
+    else searchRef.current?.focus();
+  };
+
+  /** "Clear search" in an empty list: every comment the filters show, focus back in the field. */
+  const clearSearch = () => {
+    search.setQuery("");
+    searchRef.current?.focus();
+  };
+
+  /** A narrowed empty list's button: Clear search, "Show 3 in Resolved" (the search kept), Show all. */
+  const onEmptyAction = (intent: EmptyIntent) => {
+    if (intent.kind === "clear-search") clearSearch();
+    else if (intent.kind === "show-all") showAll("list");
+    else {
+      changeTab(intent.tab);
+      focusFirstCard();
+    }
   };
 
   /** Escape and the close button hand focus back to the pin; a click elsewhere keeps it there. */
@@ -806,25 +894,27 @@ export function ViewerView({
   // The threads reach the popover and the cards through context (U1); a review link's guest reads them.
   const popover = openComment ? (
     <CommentThreadsContext key={openComment.id} value={replyThreads.value}>
-      <PinPopover
-        id={popoverId}
-        comment={openComment}
-        number={numberOf(openComment.id)}
-        placement={placements.get(openComment.id) ?? null}
-        now={now}
-        canModerate={owner}
-        onResolve={resolveFromPopover}
-        onReopen={commentActions.reopen}
-        onGetInfo={owner ? () => getInfo(openComment) : undefined}
-        onSetPriority={
-          owner ? (priority) => setPriority(openComment, priority, "popover") : undefined
-        }
-        onSetTeamOnly={
-          owner ? (teamOnly) => teamOnlyChange.setComment(openComment, teamOnly) : undefined
-        }
-        onCopyLink={() => copyLink(openComment)}
-        onClose={closePopover}
-      />
+      <CommentMatchesContext value={matches}>
+        <PinPopover
+          id={popoverId}
+          comment={openComment}
+          number={numberOf(openComment.id)}
+          placement={placements.get(openComment.id) ?? null}
+          now={now}
+          canModerate={owner}
+          onResolve={resolveFromPopover}
+          onReopen={commentActions.reopen}
+          onGetInfo={owner ? () => getInfo(openComment) : undefined}
+          onSetPriority={
+            owner ? (priority) => setPriority(openComment, priority, "popover") : undefined
+          }
+          onSetTeamOnly={
+            owner ? (teamOnly) => teamOnlyChange.setComment(openComment, teamOnly) : undefined
+          }
+          onCopyLink={() => copyLink(openComment)}
+          onClose={closePopover}
+        />
+      </CommentMatchesContext>
     </CommentThreadsContext>
   ) : null;
 
@@ -901,97 +991,121 @@ export function ViewerView({
       : severalBreakpoints && breakpointScope === "breakpoint"
         ? ` on ${BREAKPOINT_LABEL[breakpoint]}`
         : null;
-  /** The live region's line: "{n} comments shown" while the priority filter is on. */
-  const listedAnnouncement =
-    priorityFilter !== "all"
+  /**
+   * The live region's line: "{n} comments match" while a search is on (U9), else "{n} comments
+   * shown" while the priority filter is on.
+   */
+  const listedAnnouncement = matches
+    ? searchStatus(listed.length, listedWhere)
+    : priorityFilter !== "all"
       ? `${listedSummary} shown${listedWhere ?? ""}`
       : listedWhere
         ? `${listedSummary}${listedWhere}`
         : "";
-  // An empty tab says the filter hid its comments only when it did: else the usual empty state.
-  const filteredOut =
-    priorityFilter !== "all" &&
-    scoped.some(
-      (comment) => comment.status === tab && !showsPriority(comment.priority, priorityFilter),
-    )
-      ? { title: filteredOutTitle(priorityFilter), onShowAll: showAllPriorities }
+  const spokenListed = useSettledAnnouncement(listedAnnouncement);
+  /** Search or the priority filter narrows the list: the summary line says how far (U11). */
+  const narrowed = matches !== null || priorityFilter !== "all";
+  // While a search is on, an empty tab says why and offers the way back (U10). Without one, it
+  // says the filter hid its comments only when it did: else the usual empty state.
+  const filteredOut: NarrowedEmpty | null = matches
+    ? searchEmptyState(
+        searchEmpty(tab, countComments(searched), listedCounts, priorityFilter !== "all"),
+        tab,
+        search.applied,
+      )
+    : priorityFilter !== "all" &&
+        scoped.some(
+          (comment) => comment.status === tab && !showsPriority(comment.priority, priorityFilter),
+        )
+      ? {
+          kind: "priority",
+          title: filteredOutTitle(priorityFilter),
+          body: FILTERED_OUT_BODY,
+          actions: [SHOW_ALL_ACTION],
+        }
       : null;
 
   const commentsBody = (
     <CommentThreadsContext value={replyThreads.value}>
-      <CommentsBody
-        comments={ordered}
-        numbers={numbers}
-        placements={placements}
-        tab={tab}
-        selectedId={selectedId}
-        openId={openComment?.id ?? null}
-        now={now}
-        listRef={listRef}
-        // With comments at another breakpoint (or page) left out, an empty list names this one.
-        // "All breakpoints" leaves none out, so it gets the unscoped copy.
-        scope={
-          comments.length > scoped.length
-            ? website
-              ? BREAKPOINT_LABEL[breakpoint]
-              : `page ${pages.number}`
-            : undefined
-        }
-        pageNumbers={pageNumbers}
-        breakpoints={listedBreakpoints}
-        cropPins={cropPins}
-        canModerate={owner}
-        moderator={moderator}
-        reviewOpen={!locked}
-        onSelect={(id) => select(id, "card")}
-        onEdit={commentActions.edit}
-        onResolve={commentActions.resolve}
-        onReopen={commentActions.reopen}
-        onDelete={askToDelete}
-        onGetInfo={owner ? getInfo : undefined}
-        onSetPriority={owner ? setPriority : undefined}
-        onSetTeamOnly={owner ? teamOnlyChange.setComment : undefined}
-        onCopyLink={copyLink}
-        filteredOut={filteredOut}
-      />
+      <CommentMatchesContext value={matches}>
+        <CommentsBody
+          comments={ordered}
+          numbers={numbers}
+          placements={placements}
+          tab={tab}
+          selectedId={selectedId}
+          openId={openComment?.id ?? null}
+          now={now}
+          listRef={listRef}
+          // With comments at another breakpoint (or page) left out, an empty list names this one.
+          // "All breakpoints" leaves none out, so it gets the unscoped copy.
+          scope={
+            comments.length > scoped.length
+              ? website
+                ? BREAKPOINT_LABEL[breakpoint]
+                : `page ${pages.number}`
+              : undefined
+          }
+          pageNumbers={pageNumbers}
+          breakpoints={listedBreakpoints}
+          cropPins={cropPins}
+          canModerate={owner}
+          moderator={moderator}
+          reviewOpen={!locked}
+          onSelect={(id) => select(id, "card")}
+          onEdit={commentActions.edit}
+          onResolve={commentActions.resolve}
+          onReopen={commentActions.reopen}
+          onDelete={askToDelete}
+          onGetInfo={owner ? getInfo : undefined}
+          onSetPriority={owner ? setPriority : undefined}
+          onSetTeamOnly={owner ? teamOnlyChange.setComment : undefined}
+          onCopyLink={copyLink}
+          filteredOut={filteredOut}
+          onEmptyAction={onEmptyAction}
+        />
+      </CommentMatchesContext>
     </CommentThreadsContext>
   );
 
   return (
     <div className={`flex h-dvh flex-col gap-3 p-3 sm:gap-4 sm:p-4 ${sheetSpace}`}>
-      <ViewerTopBar
-        project={project}
-        leading={leading}
-        status={deriveStatus(counts)}
-        stage={stage}
-        mode={view.modeDecided ? mode : null}
-        onMode={chooseMode}
-        commentLocked={commentLocked}
-        accentRule={accentRule}
-        titleFirst={!owner}
-        originalUrl={originalUrl}
-        breakpoints={
-          website ? (
-            <BreakpointSwitch
-              value={breakpoint}
-              onChange={setBreakpoint}
-              counts={breakpointCounts}
-            />
-          ) : null
-        }
-        actions={
-          <>
-            <ExportMenu
-              data={data}
-              project={project}
-              commentCount={comments.length}
-              team={owner}
-              handle={exportMenuRef}
-            />
-            {actions}
-          </>
-        }
-      />
+      {/* Measured, so the docked comments sheet stops below it. */}
+      <div ref={topBarRef}>
+        <ViewerTopBar
+          project={project}
+          leading={leading}
+          status={deriveStatus(counts)}
+          stage={stage}
+          mode={view.modeDecided ? mode : null}
+          onMode={chooseMode}
+          commentLocked={commentLocked}
+          accentRule={accentRule}
+          titleFirst={!owner}
+          originalUrl={originalUrl}
+          breakpoints={
+            website ? (
+              <BreakpointSwitch
+                value={breakpoint}
+                onChange={setBreakpoint}
+                counts={breakpointCounts}
+              />
+            ) : null
+          }
+          actions={
+            <>
+              <ExportMenu
+                data={data}
+                project={project}
+                commentCount={comments.length}
+                team={owner}
+                handle={exportMenuRef}
+              />
+              {actions}
+            </>
+          }
+        />
+      </div>
       {/* Empty until then, so the sentence is announced when it arrives (and only once). */}
       <p role="status" className="sr-only">
         {openedOnSnapshot
@@ -1080,29 +1194,88 @@ export function ViewerView({
           resolved={listedCounts.resolved}
           celebrating={celebrating}
           note={sheetNote}
-          tools={<CommentViewMenu view={commentView} onChange={changeView} />}
+          topBarBottom={docked ? topBarBottom : 0}
+          tools={
+            <CommentViewMenu
+              view={commentView}
+              onChange={changeView}
+              searching={matches !== null}
+            />
+          }
         >
-          <div className="flex min-h-0 flex-1 flex-col gap-3">
-            {panelNotice && !docked ? panelNotice : null}
-            {severalPages ? (
-              <PageFilter value={pageScope} onChange={setPageScope} number={pages.number} />
-            ) : null}
-            {severalBreakpoints ? (
-              <BreakpointFilter
-                value={breakpointScope}
-                onChange={setBreakpointScope}
-                breakpoint={breakpoint}
-              />
-            ) : null}
-            {/*
-             * Like "n projects shown" on folder pages: what "This page", the one breakpoint, or
-             * the priority filter leaves in the list. The "All" options leave nothing out, so
-             * they stay quiet.
-             */}
-            <p aria-live="polite" className="sr-only" data-testid="comments-shown">
-              {listedAnnouncement}
-            </p>
-            {commentsBody}
+          {/*
+           * `relative`: popLayout positions the search row and its summary line as they leave.
+           * 12px under the search row in the panel (its gap); 8px in the docked sheet (U4), where
+           * the list's height is scarcer. The sheet's body clips (it animates its height), so 4px
+           * on top keep Clear's focus ring whole, and the row 12px under the header, as on the panel.
+           */}
+          <div
+            className={`relative flex min-h-0 flex-1 flex-col ${docked ? "gap-2 pt-1" : "gap-3"}`}
+          >
+            <AnimatePresence initial={false} mode="popLayout">
+              {searchable ? (
+                <motion.div
+                  key="comment-search"
+                  variants={reveal}
+                  initial="hidden"
+                  animate="visible"
+                  exit="exit"
+                  className="relative flex flex-col"
+                >
+                  <CommentSearchField
+                    query={search.query}
+                    onQuery={search.setQuery}
+                    inputRef={searchRef}
+                    onLeave={focusPanelHeading}
+                  />
+                  <AnimatePresence initial={false} mode="popLayout">
+                    {narrowed ? (
+                      <motion.div
+                        key="summary"
+                        variants={reveal}
+                        initial="hidden"
+                        animate="visible"
+                        exit="exit"
+                      >
+                        <CommentFilterSummary
+                          shown={listedCounts[tab]}
+                          total={scopedCounts[tab]}
+                          onShowAll={() => showAll("field")}
+                        />
+                      </motion.div>
+                    ) : null}
+                  </AnimatePresence>
+                </motion.div>
+              ) : null}
+            </AnimatePresence>
+            {/* Follows the search row as it, or its summary line, comes and goes. */}
+            <motion.div
+              layout={reduce ? false : "position"}
+              layoutDependency={`${searchable}-${narrowed}`}
+              transition={spring.soft}
+              className="flex min-h-0 flex-1 flex-col gap-3"
+            >
+              {panelNotice && !docked ? panelNotice : null}
+              {severalPages ? (
+                <PageFilter value={pageScope} onChange={setPageScope} number={pages.number} />
+              ) : null}
+              {severalBreakpoints ? (
+                <BreakpointFilter
+                  value={breakpointScope}
+                  onChange={setBreakpointScope}
+                  breakpoint={breakpoint}
+                />
+              ) : null}
+              {/*
+               * Like "n projects shown" on folder pages: what "This page", the one breakpoint,
+               * the priority filter or the search leaves in the list. The "All" options leave
+               * nothing out, so they stay quiet.
+               */}
+              <p aria-live="polite" className="sr-only" data-testid="comments-shown">
+                {spokenListed}
+              </p>
+              {commentsBody}
+            </motion.div>
           </div>
         </CommentsPanel>
       </div>

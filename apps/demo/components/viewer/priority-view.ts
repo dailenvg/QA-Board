@@ -85,6 +85,9 @@ export function priorityChangeNote(number: string, priority: CommentPriority | n
     : `Comment ${number} has no priority now.`;
 }
 
+/** The empty list's line under `filteredOutTitle`'s. */
+export const FILTERED_OUT_BODY = "Change the filter to see the rest.";
+
 /** The empty list's title when the filter hides every comment on the tab. */
 export function filteredOutTitle(filter: Exclude<PriorityFilter, "all">): string {
   return filter === "none"

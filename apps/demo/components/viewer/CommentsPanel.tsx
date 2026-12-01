@@ -20,6 +20,11 @@ interface CommentsPanelProps {
   note?: string;
   /** Beside the Active / Resolved switcher, such as the "Sort and filter" button. */
   tools?: ReactNode;
+  /**
+   * Where the viewer's top bar ends (px from the viewport's top), so the docked sheet never
+   * rises under it: a guest's top bar takes three rows on a phone. 0 until measured.
+   */
+  topBarBottom?: number;
   children: ReactNode;
 }
 
@@ -39,6 +44,7 @@ export function CommentsPanel({
   celebrating,
   note,
   tools,
+  topBarBottom = 0,
   children,
 }: CommentsPanelProps) {
   const headingId = useId();
@@ -78,6 +84,12 @@ export function CommentsPanel({
     <aside
       aria-labelledby={headingId}
       data-testid="comments-panel"
+      // 12px under the top bar at most, so its header (and the toggle) stays in reach.
+      style={
+        topBarBottom > 0
+          ? { maxHeight: `min(78dvh, calc(100dvh - ${topBarBottom + 12}px))` }
+          : undefined
+      }
       className="fixed inset-x-0 bottom-0 z-30 flex max-h-[78dvh] flex-col rounded-t-panel bg-panel pb-[env(safe-area-inset-bottom)] shadow-pop"
     >
       {/*

@@ -30,12 +30,14 @@ const VIEW: LinkedView = {
   filter: "all",
   draftSurfaceKey: null,
   scoped: COMMENTS,
+  searched: null,
 };
 
 const NOTHING_TO_WIDEN = {
   found: true,
   tab: null,
   showAllPriorities: false,
+  clearSearch: false,
   showAllScope: false,
   keepStage: false,
 };
@@ -78,6 +80,19 @@ describe("planCommentLink", () => {
     });
   });
 
+  it("clears a search only when it hides the comment", () => {
+    expect(planCommentLink("must", COMMENTS, { ...VIEW, searched: [ACTIVE] })).toMatchObject({
+      clearSearch: true,
+    });
+    expect(planCommentLink("must", COMMENTS, { ...VIEW, searched: [MUST] })).toMatchObject({
+      clearSearch: false,
+    });
+    // A search that finds nothing hides everything.
+    expect(planCommentLink("must", COMMENTS, { ...VIEW, searched: [] })).toMatchObject({
+      clearSearch: true,
+    });
+  });
+
   it("brings another page's comment onto the stage, leaving the scope to follow it", () => {
     const view = { ...VIEW, scoped: [ACTIVE] };
     expect(planCommentLink("page-two", COMMENTS, view)).toEqual({
@@ -111,6 +126,7 @@ describe("planCommentLink", () => {
         id: "both",
         tab: "resolved",
         showAllPriorities: true,
+        clearSearch: false,
         showAllScope: false,
         keepStage: false,
       },
