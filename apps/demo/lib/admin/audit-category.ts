@@ -22,6 +22,7 @@ const BY_PREFIX: Readonly<Record<string, AuditCategory>> = {
   membership: "people",
   member: "people",
   project: "projects",
+  comment: "projects",
   share: "reviewLinks",
   admin: "admin",
 };

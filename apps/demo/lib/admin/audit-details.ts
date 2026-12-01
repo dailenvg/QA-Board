@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { PinPosition } from "../account/audit";
 import { MEMBER_SWITCHES, type MemberSwitch } from "../auth/permissions";
 import {
   EXTENSIONS,
@@ -15,9 +16,10 @@ import type { ProjectStage } from "../store/types";
  * Field names; a review link's new window, or how much it was extended by; a
  * project's new stage (null for none); that a membership came from an
  * invite; a member's switches before and after; how many people an
- * invitation went to (never the keyed HMACs themselves); and whether a
- * project sent to ClickUp was assigned (never its ClickUp ids). Anything else
- * in `meta` is dropped, whatever it holds.
+ * invitation went to (never the keyed HMACs themselves); whether a project
+ * sent to ClickUp was assigned (never its ClickUp ids); and where a moved pin
+ * went from and to (never which comment). Anything else in `meta` is dropped,
+ * whatever it holds.
  */
 export interface AuditDetails {
   fields: string[];
@@ -28,6 +30,7 @@ export interface AuditDetails {
   switches?: { before: MemberSwitch[]; after: MemberSwitch[] };
   recipients?: number;
   assigned?: boolean;
+  moved?: { from: PinPosition; to: PinPosition };
 }
 
 /**
@@ -40,6 +43,12 @@ const FIELD_NAME = /^[a-z][A-Za-z0-9_-]{0,39}$/;
 
 const switchList = z.array(z.enum(MEMBER_SWITCHES as [MemberSwitch, ...MemberSwitch[]]));
 
+/** A pin's place as `comment.moved` records it: percentages of its surface. */
+const pinPosition = z.object({
+  x: z.number().finite().min(0).max(100),
+  y: z.number().finite().min(0).max(100),
+});
+
 /** Each key read on its own, so one odd value never hides the others. */
 const metaSchema = z.object({
   fields: z.array(z.unknown()).optional().catch(undefined),
@@ -51,13 +60,26 @@ const metaSchema = z.object({
   after: switchList.optional().catch(undefined),
   recipients: z.array(z.unknown()).optional().catch(undefined),
   assigned: z.number().optional().catch(undefined),
+  from: pinPosition.optional().catch(undefined),
+  to: pinPosition.optional().catch(undefined),
 });
 
 export function auditDetails(meta: unknown): AuditDetails {
   const parsed = metaSchema.safeParse(meta);
   if (!parsed.success) return { fields: [] };
-  const { fields, reviewWindow, extendBy, stage, source, before, after, recipients, assigned } =
-    parsed.data;
+  const {
+    fields,
+    reviewWindow,
+    extendBy,
+    stage,
+    source,
+    before,
+    after,
+    recipients,
+    assigned,
+    from,
+    to,
+  } = parsed.data;
   return {
     fields: (fields ?? []).filter(
       (field): field is string => typeof field === "string" && FIELD_NAME.test(field),
@@ -69,5 +91,6 @@ export function auditDetails(meta: unknown): AuditDetails {
     ...(before && after ? { switches: { before, after } } : {}),
     ...(recipients ? { recipients: recipients.length } : {}),
     ...(assigned !== undefined ? { assigned: assigned > 0 } : {}),
+    ...(from && to ? { moved: { from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y } } } : {}),
   };
 }
