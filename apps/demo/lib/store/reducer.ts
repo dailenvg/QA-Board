@@ -66,6 +66,19 @@ export type Action =
   /** Sets how much a comment matters, or clears it (null). Never an edit: `editedAt` stays. */
   | { type: "comment/set-priority"; id: string; priority: CommentPriority | null; at: number }
   /**
+   * Moves a comment's pin on its surface (D42); a website comment from before snapshots can't.
+   * `cropPin`, where the pin was in surface px, becomes its crop's `pin` on the first move only
+   * (D43). Never an edit: `editedAt` stays.
+   */
+  | {
+      type: "comment/move";
+      id: string;
+      x: number;
+      y: number;
+      cropPin?: { x: number; y: number };
+      at: number;
+    }
+  /**
    * Keeps a team comment to the team, or shows it to clients again (057). Its
    * replies written while it's team only stay so (the server's rule too).
    */
@@ -280,6 +293,14 @@ function updateComment(
   };
 }
 
+/**
+ * Whether a comment's pin can move (D42): it sits on a snapshot or a page. A website comment
+ * from before snapshots is placed on a live frame whose layout changes, so it stays put.
+ */
+export function isMovable(comment: Pick<Comment, "snapshotId" | "pageId">): boolean {
+  return Boolean(comment.snapshotId || comment.pageId);
+}
+
 /** `item` with `teamOnly` set, or without it: the flag is only ever there as true. */
 function withTeamOnly<T extends { teamOnly?: true }>(item: T, teamOnly: boolean): T {
   const { teamOnly: _previous, ...rest } = item;
@@ -460,6 +481,20 @@ export function reduce(data: SquintData, action: Action): SquintData {
           ? { ...comment, updatedAt: action.at }
           : { ...comment, priority: action.priority, updatedAt: action.at },
       );
+    case "comment/move": {
+      const target = data.comments.find((comment) => comment.id === action.id);
+      if (!target || !isMovable(target)) return data;
+      if (target.x === action.x && target.y === action.y) return data;
+      return updateComment(data, action.id, action.at, (comment) => ({
+        ...comment,
+        x: action.x,
+        y: action.y,
+        updatedAt: action.at,
+        ...(comment.crop && !comment.crop.pin && action.cropPin
+          ? { crop: { ...comment.crop, pin: action.cropPin } }
+          : {}),
+      }));
+    }
     case "comment/set-team-only": {
       const target = data.comments.find((comment) => comment.id === action.id);
       if (!target || Boolean(target.teamOnly) === action.teamOnly || target.fromClient) return data;
