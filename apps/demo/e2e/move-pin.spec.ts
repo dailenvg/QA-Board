@@ -1,0 +1,176 @@
+import type { Locator, Page } from "@playwright/test";
+import { expect, test } from "./test";
+import { SIGNED_OUT } from "./auth-fixtures";
+import {
+  createImageProject,
+  openFolder,
+  postComment,
+  shareImageProject,
+  showComments,
+  skipReviewGuide,
+} from "./squint-fixtures";
+
+/** Pin 1 on the stage, by Ana. */
+function pin(page: Page): Locator {
+  return page.getByRole("button", { name: "Comment 1 by Ana", exact: true });
+}
+
+/** Where a pin sits, as the percentages it's placed at. */
+async function placeOf(target: Locator): Promise<{ x: number; y: number }> {
+  return target.evaluate((node: HTMLElement) => ({
+    x: parseFloat(node.style.left),
+    y: parseFloat(node.style.top),
+  }));
+}
+
+const toast = (page: Page, text: string) => page.getByTestId("toast").filter({ hasText: text });
+
+/** Resolves with the next save of a moved pin, once the server has answered it. */
+function nextMove(page: Page) {
+  return page.waitForResponse(
+    (response) =>
+      response.request().method() === "PATCH" &&
+      /\/comments\/[^/]+$/.test(new URL(response.url()).pathname) &&
+      (response.request().postData() ?? "").includes('"position"'),
+  );
+}
+
+/** Drags `target` by (`dx`, `dy`) px with the mouse, in small steps as a hand would. */
+async function drag(page: Page, target: Locator, dx: number, dy: number): Promise<void> {
+  const box = await target.boundingBox();
+  if (!box) throw new Error("no pin to drag");
+  const start = { x: box.x + box.width / 4, y: box.y + box.height * 0.75 };
+  await page.mouse.move(start.x, start.y);
+  await page.mouse.down();
+  await page.mouse.move(start.x + dx, start.y + dy, { steps: 12 });
+  await page.mouse.up();
+}
+
+test("a dragged pin stays where it was dropped after a reload, and Undo puts it back", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Dragging is for a mouse or a pen.");
+  await openFolder(page);
+  await createImageProject(page, "move-drag.png");
+  await postComment(page, "Move me.", { x: 100, y: 80 }, "Ana");
+  const posted = await placeOf(pin(page));
+
+  const saved = nextMove(page);
+  await drag(page, pin(page), 160, 90);
+  expect((await saved).status()).toBe(200);
+  await expect(toast(page, "Pin 1 moved")).toBeVisible();
+  // The drop doesn't open the popover, and the ghost has gone.
+  await expect(page.getByTestId("pin-popover")).toHaveCount(0);
+  await expect(page.getByTestId("pin-ghost")).toHaveCount(0);
+  const dropped = await placeOf(pin(page));
+  expect(dropped.x).toBeGreaterThan(posted.x);
+  expect(dropped.y).toBeGreaterThan(posted.y);
+
+  await page.reload();
+  await expect(pin(page)).toBeVisible();
+  expect(await placeOf(pin(page))).toEqual(dropped);
+
+  // Moved again, then undone: back where the reload found it.
+  const again = nextMove(page);
+  await drag(page, pin(page), -120, 40);
+  await again;
+  const undone = nextMove(page);
+  await toast(page, "Pin 1 moved").getByRole("button", { name: "Undo" }).click();
+  expect((await undone).status()).toBe(200);
+  await expect.poll(() => placeOf(pin(page))).toEqual(dropped);
+});
+
+test("Move pin: arrow keys and Save move it; a click places a preview that Cancel puts back", async ({
+  page,
+}, testInfo) => {
+  await openFolder(page);
+  await createImageProject(page, "move-mode.png");
+  await postComment(page, "Move me.", { x: 100, y: 80 }, "Ana");
+  const posted = await placeOf(pin(page));
+  await showComments(page);
+  const card = page.getByTestId("comment-card");
+  const more = card.getByRole("button", { name: "Actions for comment 1" });
+
+  await more.click();
+  await page.getByRole("menuitem", { name: "Move pin" }).click();
+  const layer = page.getByRole("application", { name: "Move pin 1" });
+  const bar = page.getByTestId("pin-move-bar");
+  const save = bar.getByRole("button", { name: "Save" });
+  await expect(layer).toBeFocused();
+  await expect(bar).toContainText("Moving pin 1");
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  await expect(page.getByTestId("pin-ghost")).toHaveCount(1);
+
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Shift+ArrowDown");
+  await expect(save).toHaveAttribute("aria-disabled", "false");
+  const saved = nextMove(page);
+  await page.keyboard.press("Enter");
+  expect((await saved).status()).toBe(200);
+  await expect(toast(page, "Pin 1 moved")).toBeVisible();
+  await expect(bar).toHaveCount(0);
+  const moved = await placeOf(pin(page));
+  expect(moved.x).toBeCloseTo(posted.x + 4, 5);
+  expect(moved.y).toBeCloseTo(posted.y + 10, 5);
+  // Focus goes back to where the mode started: the card's More on a wide screen; on a phone
+  // the sheet collapsed to show the stage, so the pin.
+  if (testInfo.project.name === "chromium") await expect(more).toBeFocused();
+  else await expect(pin(page)).toBeFocused();
+
+  // A click places a preview only; Cancel puts it back, says so, and saves nothing.
+  let sent = 0;
+  page.on("request", (request) => {
+    if (request.method() === "PATCH" && (request.postData() ?? "").includes('"position"'))
+      sent += 1;
+  });
+  await showComments(page);
+  await more.click();
+  await page.getByRole("menuitem", { name: "Move pin" }).click();
+  await layer.click({ position: { x: 40, y: 40 } });
+  // The pin is the layer's cursor while it moves, so it's out of the accessibility tree.
+  const preview = page.locator('[data-testid="pin"][data-lifted]');
+  await expect.poll(async () => (await placeOf(preview)).x).toBeLessThan(moved.x);
+  await bar.getByRole("button", { name: "Cancel" }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByTestId("pin-move-status")).toHaveText("Pin 1 stays where it was.");
+  await expect.poll(() => placeOf(pin(page))).toEqual(moved);
+  expect(sent).toBe(0);
+});
+
+test("a moved pin reaches the review link's guest", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "One desktop browser is enough for this.");
+  const link = await shareImageProject(page, "move-guest.png");
+  await postComment(page, "Move me.", { x: 100, y: 80 }, "Ana");
+  await showComments(page);
+  await page
+    .getByTestId("comment-card")
+    .getByRole("button", { name: "Actions for comment 1" })
+    .click();
+  await page.getByRole("menuitem", { name: "Move pin" }).click();
+  await page.keyboard.press("Shift+ArrowRight");
+  await page.keyboard.press("Shift+ArrowDown");
+  const saved = nextMove(page);
+  await page.keyboard.press("Enter");
+  await saved;
+  const moved = await placeOf(pin(page));
+
+  const context = await page.context().browser()!.newContext({ storageState: SIGNED_OUT });
+  const client = await context.newPage();
+  await skipReviewGuide(client);
+  await client.goto(link);
+  const guestPin = client.getByRole("button", { name: "Comment 1 by Ana", exact: true });
+  await expect(guestPin).toBeVisible();
+  // The owner's push carries it within moments; the link shows it on the next load.
+  await expect
+    .poll(async () => {
+      await client.reload();
+      await expect(guestPin).toBeVisible();
+      return placeOf(guestPin);
+    })
+    .toEqual(moved);
+  // Guests never move pins: their pin has no More, and doesn't follow a drag.
+  await drag(client, guestPin, 120, 60);
+  expect(await placeOf(guestPin)).toEqual(moved);
+  await context.close();
+});
