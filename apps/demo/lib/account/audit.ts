@@ -51,6 +51,15 @@ export type MemberInviteAction =
  */
 export type ProjectAction = "project.deleted" | "project.clickup_sent" | "project.stage_changed";
 
+/** A member moved a comment's pin (D44): targets its project, with the comment's id. */
+export type CommentAction = "comment.moved";
+
+/** A pin's place on its surface, as percentages (0 to 100), as comments store it. */
+export interface PinPosition {
+  x: number;
+  y: number;
+}
+
 /**
  * A member changed a project's review link settings or password, emailed its
  * invitation, extended its review window, paused or resumed its comments, or
@@ -108,6 +117,7 @@ export interface AuditEntry {
     | MembershipAction
     | MemberInviteAction
     | ProjectAction
+    | CommentAction
     | ShareAction
     | AdminAction;
   /** What it was done to; null for the admin's actions on Squint as a whole. */
@@ -123,8 +133,9 @@ export interface AuditEntry {
    * someone (never the message, a ClickUp user or the token); that a
    * membership came from accepting an invite; a member's switches before
    * and after the owner changed them (their names only); a project's new
-   * stage (a fixed choice, null for none); or how much a review link was
-   * extended by (a fixed choice).
+   * stage (a fixed choice, null for none); how much a review link was
+   * extended by (a fixed choice); or which comment's pin moved, from where to
+   * where (percentages of its surface, never anything the comment says).
    */
   meta?:
     | { reviewWindow: ReviewWindowChoice }
@@ -133,6 +144,7 @@ export interface AuditEntry {
     | { source: "invite" }
     | { before: readonly MemberSwitch[]; after: readonly MemberSwitch[] }
     | { shareId: string; recipients: readonly string[] }
+    | { comment: string; from: PinPosition; to: PinPosition }
     | ClickUpSentMeta;
 }
 

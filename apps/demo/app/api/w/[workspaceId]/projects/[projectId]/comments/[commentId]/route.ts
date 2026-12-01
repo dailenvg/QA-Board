@@ -1,6 +1,11 @@
 import { can } from "@/lib/auth/permissions";
 import { json } from "@/lib/share/http";
-import { changeComment, deleteComment, setCommentTeamOnly } from "@/lib/workspace/comments";
+import {
+  changeComment,
+  deleteComment,
+  moveComment,
+  setCommentTeamOnly,
+} from "@/lib/workspace/comments";
 import { noContent, notFound, param, readBody, refusal } from "@/lib/workspace/http";
 import { discardLinkFiles } from "@/lib/workspace/share-links";
 import { commentPatchSchema, idSchema } from "@/lib/workspace/schemas";
@@ -28,6 +33,10 @@ function ids(params: Params) {
  * (its author or the owner). Making it team only takes it off the review
  * link at once, with its team replies and crop; 409 `has-client-replies`
  * once a client has replied to it (`setCommentTeamOnly`).
+ *
+ * `PATCH { position, cropPin? }`, on its own: moves the pin on its surface
+ * (its team author, or the owner on anyone's), audited (`moveComment`). 404
+ * for anyone else, and for a website comment from before snapshots.
  */
 export const PATCH = withMember<Params>(
   async (request, { db, user, membership, workspaceId, now }, params) => {
@@ -35,9 +44,14 @@ export const PATCH = withMember<Params>(
     if (!target) return notFound();
     const body = await readBody(request, commentPatchSchema);
     if (!body.ok) return body.response;
+    const actor = { userId: user.id, canModerate: can(membership, "comment.moderate") };
+    const where = { workspaceId, projectId: target.projectId, id: target.commentId };
+    const { position, cropPin } = body.value;
+    if (position) {
+      const moved = await moveComment(db, where, { position, cropPin }, now, actor);
+      return moved.ok ? json(moved.value) : refusal(moved.reason);
+    }
     if (body.value.teamOnly !== undefined) {
-      const actor = { userId: user.id, canModerate: can(membership, "comment.moderate") };
-      const where = { workspaceId, projectId: target.projectId, id: target.commentId };
       const changed = await setCommentTeamOnly(db, where, body.value.teamOnly, now, actor);
       if (!changed.ok) return refusal(changed.reason);
       await discardLinkFiles(changed.value.discard);
@@ -50,7 +64,7 @@ export const PATCH = withMember<Params>(
       target.commentId,
       body.value,
       now,
-      { userId: user.id },
+      actor,
     );
     return comment ? json(comment) : notFound();
   },
