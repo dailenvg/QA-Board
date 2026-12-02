@@ -158,6 +158,8 @@ type ScrollRequest = {
   target: "pin" | "card";
   nonce: number;
   alsoCard?: true;
+  /** A phone's card that collapsed the sheet: its pin takes focus, as the card has gone. */
+  focusPin?: true;
 } | null;
 
 /** Browser details open on a comment or a reply, by its id, so they close once it's gone. */
@@ -576,6 +578,9 @@ export function ViewerView({
     if (!element) return;
     handledScroll.current = scrollRequest.nonce;
     element.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
+    if (scrollRequest.focusPin && element instanceof HTMLElement) {
+      element.focus({ preventScroll: true });
+    }
   }, [scrollRequest, reduce, stageVersion]);
 
   /** `alsoCard`: a comment link's, so the list shows the card too (`ScrollRequest`). */
@@ -591,16 +596,22 @@ export function ViewerView({
     // comments sheet stays as it is rather than opening over it.
     setOpenId(from === "pin" && openId !== id ? id : null);
     if (!next) return;
+    // On a phone the open sheet covers the stage. A card whose pin is on another snapshot, page
+    // or breakpoint collapses it, so the pin and the bar saying which snapshot this is show; the
+    // pin takes focus from the card, which goes with the sheet. A link's select keeps the sheet.
+    const collapse = from === "card" && !alsoCard && docked && !shown;
     if (from === "pin") {
       if (comment.status === "resolved") setTab("resolved");
     } else {
       view.showSurfaceOf(comment);
     }
+    if (collapse) setSheetOpen(false);
     setScrollRequest({
       id,
       target: from === "pin" ? "card" : "pin",
       nonce: Date.now(),
       ...(alsoCard ? { alsoCard: true } : {}),
+      ...(collapse ? { focusPin: true } : {}),
     });
   };
 
