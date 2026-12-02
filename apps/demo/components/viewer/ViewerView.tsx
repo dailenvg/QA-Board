@@ -56,6 +56,7 @@ import { sendDraft } from "./send-draft";
 import { StageZoom } from "./StageZoom";
 import { commentSurfaceKey, surfaceKey } from "./surface";
 import { useCommentActions } from "./use-comment-actions";
+import { useCanvasFocus } from "./use-canvas-focus";
 import { useCommentScope } from "./use-comment-scope";
 import { useCommentSearch } from "./use-comment-search";
 import { useGetInfo } from "./use-get-info";
@@ -219,7 +220,6 @@ export function ViewerView({
   const handledScroll = useRef(0);
   /** The request (`nonce`) whose `alsoCard` scroll is done. */
   const handledCardScroll = useRef(0);
-  const focusCanvasPending = useRef(false);
 
   const { mode, surface, breakpoint, snapshots, latestOf } = view;
   // Screen readers heard the frame check start ("Checking whether…"), so they hear how it ended
@@ -236,6 +236,11 @@ export function ViewerView({
     );
   }
   const stageKey = surfaceKey(surface);
+  /** The surface on stage now, for a send's retries to check (`onSurface`). */
+  const stageKeyRef = useRef(stageKey);
+  useEffect(() => {
+    stageKeyRef.current = stageKey;
+  }, [stageKey]);
   const comments = useMemo(() => commentsFor(data, project.id), [data, project.id]);
   const numbers = useMemo(() => pinNumbers(comments), [comments]);
   const order = useMemo(() => pinOrder(comments), [comments]);
@@ -313,6 +318,13 @@ export function ViewerView({
     repliesByComment: replyThreads.byComment,
     needle: search.needle,
   });
+  const { pendCanvasFocus, focusPanelHeading, returnFocusToCanvas } = useCanvasFocus({
+    mode,
+    modeDecided: view.modeDecided,
+    hasDraft: Boolean(draft),
+    overlayRef,
+    stageVersion,
+  });
   const pageId = pages.page?.id;
   const openComment = pins.find((comment) => comment.id === openId) ?? null;
   /**
@@ -344,11 +356,6 @@ export function ViewerView({
   const moving = pinMove.lift?.kind === "move" ? pinMove.lift : null;
   const originalUrl = source.kind === "url" ? source.url : (source.referenceUrl ?? null);
   const stageDraft = draft?.surfaceKey === stageKey ? draft : null;
-  /** The surface on stage now, for a send's retries to check (`onSurface`). */
-  const stageKeyRef = useRef(stageKey);
-  useEffect(() => {
-    stageKeyRef.current = stageKey;
-  }, [stageKey]);
   const deletion = expiresAt === undefined ? null : deletionWhen(expiresAt, now);
   // The owner's notice offers Export (the top bar's menu, so formats and progress stay in one place).
   const canExport = owner && comments.length > 0;
@@ -364,7 +371,7 @@ export function ViewerView({
    * canvas, even when picked before the opening mode was known.
    */
   const chooseMode = (next: ViewerMode) => {
-    if (next !== mode) focusCanvasPending.current = next === "comment";
+    if (next !== mode) pendCanvasFocus(next === "comment");
     setMode(next);
     rememberMode(modeScope, next);
   };
@@ -395,45 +402,6 @@ export function ViewerView({
     () => chooseMode("browse"),
     mode === "comment" && !stageDraft && !openComment && !lifting,
   );
-
-  /** The comments panel's heading, focusable from script: where focus goes when nothing nearer is left. */
-  const focusPanelHeading = () => {
-    const heading = document.querySelector<HTMLElement>('[data-testid="comments-panel"] h2');
-    if (!heading) return;
-    heading.tabIndex = -1;
-    heading.focus();
-  };
-
-  /**
-   * After the composer or a pin's popover closes, keyboard users carry on from the canvas instead
-   * of the page top. Browse mode has no comment layer to take focus, so the panel's heading does.
-   */
-  const returnFocusToCanvas = () => {
-    if (overlayRef.current) overlayRef.current.focus({ preventScroll: true });
-    else focusPanelHeading();
-  };
-
-  // Entering Comment mode (toolbar or C) puts focus on the canvas, so the arrow keys and
-  // Enter place a pin right away. A snapshot may still be loading, so this waits for it.
-  // The mode the viewer opens in leaves focus where the page puts it (a remembered Comment,
-  // a site that refuses framing), unless it reopened a draft; one picked meanwhile is
-  // `chooseMode`'s to focus.
-  const [openedOnDraft] = useState(Boolean(draft));
-  /** The mode this effect last acted on; null until the opening mode is known. */
-  const focusedFor = useRef<ViewerMode | null>(null);
-  useEffect(() => {
-    if (!view.modeDecided) return;
-    const previous = focusedFor.current;
-    focusedFor.current = mode;
-    // Unchanged (an effect run twice in development) or the opening mode: nothing to do.
-    if (previous === mode || (previous === null && !openedOnDraft)) return;
-    focusCanvasPending.current = mode === "comment";
-  }, [mode, view.modeDecided, openedOnDraft]);
-  useEffect(() => {
-    if (!focusCanvasPending.current || !overlayRef.current) return;
-    focusCanvasPending.current = false;
-    overlayRef.current.focus({ preventScroll: true });
-  }, [mode, stageVersion]);
 
   // Another page starts at its top, not wherever the last one was scrolled to. Declared
   // before the effect below, so a card that switches pages still scrolls to its pin.
@@ -509,7 +477,7 @@ export function ViewerView({
     setSelectedId(id);
     setOpenId(null);
     setScrollRequest({ id, target: "card", nonce: Date.now() });
-    focusCanvasPending.current = false;
+    pendCanvasFocus(false);
     // Two frames: once the widened list has the card.
     requestAnimationFrame(() =>
       requestAnimationFrame(() =>
