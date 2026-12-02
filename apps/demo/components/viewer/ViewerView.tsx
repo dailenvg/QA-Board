@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { RESOLVED_HOP } from "../brand/mascot/moods";
@@ -9,7 +9,6 @@ import { toPagePx } from "@/lib/crop/geometry";
 import { planCommentCrop } from "@/lib/crop/plan-comment-crop";
 import { onSurface } from "@/lib/crop/prepare-crop";
 import { renderCrop } from "@/lib/crop/render-crop";
-import { spring, useRevealVariants } from "@/lib/motion";
 import { BREAKPOINT_LABEL, BREAKPOINT_WIDTH, type Breakpoint } from "@/lib/store/breakpoints";
 import { projectComments } from "@/lib/store/actions";
 import { newId } from "@/lib/store/id";
@@ -34,13 +33,12 @@ import { useViewerBackend, type PendingCrop } from "@/lib/viewer-backend/backend
 import { useFrameCheck } from "@/lib/frame-check/use-frame-check";
 import { can } from "@/lib/auth/permissions";
 import { useWorkspaceAccess } from "@/lib/workspace-client/use-workspace-access";
-import { BreakpointFilter, type BreakpointScope } from "./BreakpointFilter";
+import type { BreakpointScope } from "./BreakpointFilter";
 import { BreakpointSwitch } from "./BreakpointSwitch";
 import { CanvasLayer } from "./CanvasLayer";
-import { CommentFilterSummary } from "./CommentFilterSummary";
 import { CommentsBody } from "./CommentsBody";
-import { CommentSearchField } from "./CommentSearchField";
 import { CommentsPanel } from "./CommentsPanel";
+import { CommentsPanelContent } from "./CommentsPanelContent";
 import { CommentMatchesContext } from "./comment-matches";
 import { canMove, commentRights } from "./comment-rights";
 import { bySearch, matchComment } from "./comment-search";
@@ -53,7 +51,7 @@ import { ExportMenu } from "./ExportMenu";
 import { GetInfoDialog } from "./GetInfoDialog";
 import { rememberedMode, rememberMode } from "./mode-memory";
 import { openingMode } from "./opening-mode";
-import { PageFilter, type PageScope } from "./PageFilter";
+import type { PageScope } from "./PageFilter";
 import { PageStrip } from "./PageStrip";
 import { PinMoveBar } from "./PinMoveBar";
 import { PinPopover } from "./PinPopover";
@@ -169,7 +167,6 @@ export function ViewerView({
   const moderator = owner && access !== null && can(access, "comment.moderate");
   const now = useNow();
   const reduce = useReducedMotion();
-  const reveal = useRevealVariants();
   const docked = !useMediaQuery("(min-width: 1024px)");
   const [topBarRef, topBarBottom] = useElementBottom<HTMLDivElement>();
   const [draft, setDraft] = useViewerDraft(draftStorage);
@@ -1118,80 +1115,30 @@ export function ViewerView({
             />
           }
         >
-          {/*
-           * `relative`: popLayout positions the search row and its summary line as they leave.
-           * 12px under the search row in the panel (its gap); 8px in the docked sheet (U4), where
-           * the list's height is scarcer. The sheet's body clips (it animates its height), so 4px
-           * on top keep Clear's focus ring whole, and the row 12px under the header, as on the panel.
-           */}
-          <div
-            className={`relative flex min-h-0 flex-1 flex-col ${docked ? "gap-2 pt-1" : "gap-3"}`}
+          <CommentsPanelContent
+            docked={docked}
+            searchable={searchable}
+            query={search.query}
+            onQuery={search.setQuery}
+            searchRef={searchRef}
+            onLeaveSearch={focusPanelHeading}
+            narrowed={narrowed}
+            shown={listedCounts[tab]}
+            total={scopedCounts[tab]}
+            onShowAll={() => showAll("field")}
+            panelNotice={panelNotice}
+            severalPages={severalPages}
+            pageScope={pageScope}
+            onPageScope={setPageScope}
+            pageNumber={pages.number}
+            severalBreakpoints={severalBreakpoints}
+            breakpointScope={breakpointScope}
+            onBreakpointScope={setBreakpointScope}
+            breakpoint={breakpoint}
+            spokenListed={spokenListed}
           >
-            <AnimatePresence initial={false} mode="popLayout">
-              {searchable ? (
-                <motion.div
-                  key="comment-search"
-                  variants={reveal}
-                  initial="hidden"
-                  animate="visible"
-                  exit="exit"
-                  className="relative flex flex-col"
-                >
-                  <CommentSearchField
-                    query={search.query}
-                    onQuery={search.setQuery}
-                    inputRef={searchRef}
-                    onLeave={focusPanelHeading}
-                  />
-                  <AnimatePresence initial={false} mode="popLayout">
-                    {narrowed ? (
-                      <motion.div
-                        key="summary"
-                        variants={reveal}
-                        initial="hidden"
-                        animate="visible"
-                        exit="exit"
-                      >
-                        <CommentFilterSummary
-                          shown={listedCounts[tab]}
-                          total={scopedCounts[tab]}
-                          onShowAll={() => showAll("field")}
-                        />
-                      </motion.div>
-                    ) : null}
-                  </AnimatePresence>
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
-            {/* Follows the search row as it, or its summary line, comes and goes. */}
-            <motion.div
-              layout={reduce ? false : "position"}
-              layoutDependency={`${searchable}-${narrowed}`}
-              transition={spring.soft}
-              className="flex min-h-0 flex-1 flex-col gap-3"
-            >
-              {panelNotice && !docked ? panelNotice : null}
-              {severalPages ? (
-                <PageFilter value={pageScope} onChange={setPageScope} number={pages.number} />
-              ) : null}
-              {severalBreakpoints ? (
-                <BreakpointFilter
-                  value={breakpointScope}
-                  onChange={setBreakpointScope}
-                  breakpoint={breakpoint}
-                />
-              ) : null}
-              {/*
-               * Like "n projects shown" on folder pages: what "This page", the one breakpoint,
-               * the priority filter or the search leaves in the list. The "All" options leave
-               * nothing out, so they stay quiet.
-               */}
-              <p aria-live="polite" className="sr-only" data-testid="comments-shown">
-                {spokenListed}
-              </p>
-              {commentsBody}
-            </motion.div>
-          </div>
+            {commentsBody}
+          </CommentsPanelContent>
         </CommentsPanel>
       </div>
       <ConfirmDialog
