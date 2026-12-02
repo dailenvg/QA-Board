@@ -24,7 +24,6 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { useNow } from "@/lib/use-now";
 import { useShortcut } from "@/lib/use-shortcut";
 import { useTimedFlag } from "@/lib/use-timed-flag";
-import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { DeletionNotice } from "../ui/DeletionNotice";
 import { DELETION_EXPLANATION, deletionWhen } from "../ui/deletion-when";
 import type { MenuHandle } from "../ui/Menu";
@@ -45,17 +44,14 @@ import { bySearch, matchComment } from "./comment-search";
 import { CommentThreadsContext } from "./comment-threads";
 import { CommentViewMenu } from "./CommentViewMenu";
 import { copyCommentLink } from "./copy-comment-link";
-import { DeleteOthersCommentDialog, type ForGoodComment } from "./DeleteOthersCommentDialog";
-import { DeleteOthersReplyDialog } from "./DeleteOthersReplyDialog";
+import type { ForGoodComment } from "./DeleteOthersCommentDialog";
 import { ExportMenu } from "./ExportMenu";
-import { GetInfoDialog } from "./GetInfoDialog";
 import { rememberedMode, rememberMode } from "./mode-memory";
 import { openingMode } from "./opening-mode";
 import type { PageScope } from "./PageFilter";
 import { PageStrip } from "./PageStrip";
 import { PinMoveBar } from "./PinMoveBar";
 import { PinPopover } from "./PinPopover";
-import { TeamOnlyConfirm } from "./TeamOnlyConfirm";
 import { DEFAULT_VIEW, priorityChangeNote, showsPriority, type CommentView } from "./priority-view";
 import { sendDraft } from "./send-draft";
 import { StageZoom } from "./StageZoom";
@@ -73,6 +69,7 @@ import { useViewerDraft } from "./use-viewer-draft";
 import { useViewerPage } from "./use-viewer-page";
 import { useViewerSurface } from "./use-viewer-surface";
 import { useViewerThreads } from "./use-viewer-threads";
+import { ViewerDialogs } from "./ViewerDialogs";
 import { ViewerStage } from "./ViewerStage";
 import { ViewerTopBar } from "./ViewerTopBar";
 import type { DraftStorage } from "@/lib/share-client/draft-storage";
@@ -1141,48 +1138,17 @@ export function ViewerView({
           </CommentsPanelContent>
         </CommentsPanel>
       </div>
-      <ConfirmDialog
-        open={deleting.open}
-        onClose={deleting.close}
-        title={
-          deleting.payload ? `Delete comment ${numberOf(deleting.payload.id)}?` : "Delete comment?"
-        }
-        description="The comment and its pin will be removed. You'll have a few seconds to undo it."
-        confirmLabel="Delete comment"
-        onConfirm={() => {
-          const target = deleting.payload;
-          deleting.close();
-          if (target) commentActions.remove(target, replyThreads.byComment.get(target.id));
-        }}
-      />
-      <TeamOnlyConfirm
-        asking={teamOnlyChange.asking}
+      <ViewerDialogs
+        deleting={deleting}
+        moderating={moderating}
+        inspecting={inspecting}
+        commentActions={commentActions}
+        replyThreads={replyThreads}
+        teamOnlyChange={teamOnlyChange}
         numberOf={numberOf}
-        keptBack={(commentId) =>
-          (replyThreads.byComment.get(commentId) ?? []).filter((reply) => reply.teamOnly).length
-        }
         linked={linked}
-        onConfirm={teamOnlyChange.confirm}
-      />
-      <GetInfoDialog
-        open={inspecting.open}
-        subject={inspecting.payload?.subject ?? null}
-        onClose={inspecting.close}
-      />
-      <DeleteOthersCommentDialog
-        open={moderating.open}
-        target={moderating.payload}
         ownerName={access?.ownerName ?? null}
-        onClose={moderating.close}
-        onDeleted={focusAfterRemoval}
-        toast={toast}
-      />
-      <DeleteOthersReplyDialog
-        open={replyThreads.moderating.open}
-        reply={replyThreads.moderating.payload?.reply ?? null}
-        ownerName={access?.ownerName ?? null}
-        onClose={replyThreads.moderating.close}
-        onDeleted={() => replyThreads.moderating.payload?.afterRemoval()}
+        onDeletedOthers={focusAfterRemoval}
         toast={toast}
       />
     </div>
