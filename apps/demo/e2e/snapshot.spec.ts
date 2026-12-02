@@ -248,6 +248,8 @@ test("refreshing the snapshot keeps earlier comments on their own snapshot", asy
   const bar = page.getByTestId("snapshot-bar");
   await expect(bar).toContainText("Earlier snapshot");
   await expect(pin).toBeVisible();
+  // On a phone the open sheet covers the stage, bar and all (the card keeps focus there).
+  await hideComments(page);
   await bar.getByRole("button", { name: "Back to latest" }).click();
   await expect(bar).not.toContainText("Earlier snapshot");
   await expect(pin).toHaveCount(0);
