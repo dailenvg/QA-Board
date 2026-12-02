@@ -17,7 +17,7 @@ import { pagesOf } from "@/lib/store/pages";
 import { commentDeleteMode } from "@/lib/store/replies";
 import { pinNumbers, pinOrder } from "@/lib/store/pin-numbers";
 import { commentsFor } from "@/lib/store/selectors";
-import { countComments, deriveStatus } from "@/lib/store/status";
+import { deriveStatus } from "@/lib/store/status";
 import type { Comment, CommentPriority, Project, SquintData } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
 import { useElementBottom } from "@/lib/use-element-bottom";
@@ -43,14 +43,7 @@ import { CommentSearchField } from "./CommentSearchField";
 import { CommentsPanel } from "./CommentsPanel";
 import { CommentMatchesContext } from "./comment-matches";
 import { canMove, commentRights } from "./comment-rights";
-import { bySearch, matchComment, searchEmpty } from "./comment-search";
-import {
-  SHOW_ALL_ACTION,
-  searchEmptyState,
-  searchStatus,
-  type EmptyIntent,
-  type NarrowedEmpty,
-} from "./comment-search-copy";
+import { bySearch, matchComment } from "./comment-search";
 import { CommentThreadsContext } from "./comment-threads";
 import { CommentViewMenu } from "./CommentViewMenu";
 import { copyCommentLink } from "./copy-comment-link";
@@ -65,21 +58,15 @@ import { PageStrip } from "./PageStrip";
 import { PinMoveBar } from "./PinMoveBar";
 import { PinPopover } from "./PinPopover";
 import { TeamOnlyConfirm } from "./TeamOnlyConfirm";
-import {
-  DEFAULT_VIEW,
-  FILTERED_OUT_BODY,
-  filteredOutTitle,
-  priorityChangeNote,
-  showsPriority,
-  type CommentView,
-} from "./priority-view";
+import { DEFAULT_VIEW, priorityChangeNote, showsPriority, type CommentView } from "./priority-view";
 import { sendDraft } from "./send-draft";
 import { StageZoom } from "./StageZoom";
 import { commentSurfaceKey, surfaceKey } from "./surface";
 import { useCommentActions } from "./use-comment-actions";
 import { useCommentScope } from "./use-comment-scope";
-import { useCommentSearch, useSettledAnnouncement } from "./use-comment-search";
+import { useCommentSearch } from "./use-comment-search";
 import { useGetInfo } from "./use-get-info";
+import { useListNarrowing } from "./use-list-narrowing";
 import { usePinMove } from "./use-pin-move";
 import { useTeamOnlyChange } from "./use-team-only-change";
 import { pullSourceOf } from "./comment-link-wait";
@@ -780,41 +767,6 @@ export function ViewerView({
     returnFocusToCanvas();
   };
 
-  /** Focus on the list's first card, two frames on: once it holds what was hidden. */
-  const focusFirstCard = () =>
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
-        listRef.current?.querySelector<HTMLElement>("[data-card-select]")?.focus(),
-      ),
-    );
-
-  /**
-   * "Show all" (W3): no search and every priority again; the sort stays. From an empty list,
-   * focus goes to its first card; from the summary line, which leaves with it, to the field.
-   */
-  const showAll = (focus: "list" | "field") => {
-    search.setQuery("");
-    setFilter("all");
-    if (focus === "list") focusFirstCard();
-    else searchRef.current?.focus();
-  };
-
-  /** "Clear search" in an empty list: every comment the filters show, focus back in the field. */
-  const clearSearch = () => {
-    search.setQuery("");
-    searchRef.current?.focus();
-  };
-
-  /** A narrowed empty list's button: Clear search, "Show 3 in Resolved" (the search kept), Show all. */
-  const onEmptyAction = (intent: EmptyIntent) => {
-    if (intent.kind === "clear-search") clearSearch();
-    else if (intent.kind === "show-all") showAll("list");
-    else {
-      changeTab(intent.tab);
-      focusFirstCard();
-    }
-  };
-
   /** Escape and the close button hand focus back to the pin; a click elsewhere keeps it there. */
   const closePopover = (returnFocus: boolean) => {
     const id = openId;
@@ -951,48 +903,26 @@ export function ViewerView({
   const scrollInset =
     surface.kind !== "snapshot" ? "" : barNotice ? "scroll-pt-40" : "scroll-pt-28";
 
-  /** How many comments the list holds, for the scope filters' live region. */
-  const listedSummary = listed.length === 1 ? "1 comment" : `${listed.length} comments`;
-  /** Where the scope filters narrow the list to, as the live region says it; null for all. */
-  const listedWhere =
-    severalPages && pageScope === "page"
-      ? ` on page ${pages.number}`
-      : severalBreakpoints && breakpointScope === "breakpoint"
-        ? ` on ${BREAKPOINT_LABEL[breakpoint]}`
-        : null;
-  /**
-   * The live region's line: "{n} comments match" while a search is on (U9), else "{n} comments
-   * shown" while the priority filter is on.
-   */
-  const listedAnnouncement = matches
-    ? searchStatus(listed.length, listedWhere)
-    : priorityFilter !== "all"
-      ? `${listedSummary} shown${listedWhere ?? ""}`
-      : listedWhere
-        ? `${listedSummary}${listedWhere}`
-        : "";
-  const spokenListed = useSettledAnnouncement(listedAnnouncement);
-  /** Search or the priority filter narrows the list: the summary line says how far (U11). */
-  const narrowed = matches !== null || priorityFilter !== "all";
-  // While a search is on, an empty tab says why and offers the way back (U10). Without one, it
-  // says the filter hid its comments only when it did: else the usual empty state.
-  const filteredOut: NarrowedEmpty | null = matches
-    ? searchEmptyState(
-        searchEmpty(tab, countComments(searched), listedCounts, priorityFilter !== "all"),
-        tab,
-        search.applied,
-      )
-    : priorityFilter !== "all" &&
-        scoped.some(
-          (comment) => comment.status === tab && !showsPriority(comment.priority, priorityFilter),
-        )
-      ? {
-          kind: "priority",
-          title: filteredOutTitle(priorityFilter),
-          body: FILTERED_OUT_BODY,
-          actions: [SHOW_ALL_ACTION],
-        }
-      : null;
+  const { showAll, onEmptyAction, spokenListed, narrowed, filteredOut } = useListNarrowing({
+    tab,
+    changeTab,
+    search,
+    setFilter,
+    priorityFilter,
+    matches,
+    scoped,
+    searched,
+    listed,
+    listedCounts,
+    pages,
+    severalPages,
+    severalBreakpoints,
+    pageScope,
+    breakpointScope,
+    breakpoint,
+    listRef,
+    searchRef,
+  });
 
   const commentsBody = (
     <CommentThreadsContext value={replyThreads.value}>
