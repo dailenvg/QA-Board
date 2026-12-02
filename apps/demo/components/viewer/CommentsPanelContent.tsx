@@ -20,8 +20,9 @@ interface CommentsPanelContentProps {
   onLeaveSearch: () => void;
   /** Search or the priority filter narrows the list: the summary line shows. */
   narrowed: boolean;
-  /** The tab's comments that search and the filters leave, and before them. */
+  /** How many of the tab's comments search and the filters leave. */
   shown: number;
+  /** How many the tab has before search and the filters. */
   total: number;
   onShowAll: () => void;
   /** Shown above the comment list on wide screens, such as what a client can do on a shared link. */
