@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { RESOLVED_HOP } from "../brand/mascot/moods";
@@ -9,31 +9,21 @@ import { toPagePx } from "@/lib/crop/geometry";
 import { planCommentCrop } from "@/lib/crop/plan-comment-crop";
 import { onSurface } from "@/lib/crop/prepare-crop";
 import { renderCrop } from "@/lib/crop/render-crop";
-import { spring, useRevealVariants } from "@/lib/motion";
-import {
-  activeByBreakpoint,
-  BREAKPOINT_LABEL,
-  BREAKPOINT_WIDTH,
-  breakpointOfComment,
-  commentsAtBreakpoint,
-  spansBreakpoints,
-  type Breakpoint,
-} from "@/lib/store/breakpoints";
+import { BREAKPOINT_LABEL, BREAKPOINT_WIDTH, type Breakpoint } from "@/lib/store/breakpoints";
 import { projectComments } from "@/lib/store/actions";
 import { newId } from "@/lib/store/id";
 import { pagesOf } from "@/lib/store/pages";
 import { commentDeleteMode } from "@/lib/store/replies";
 import { pinNumbers, pinOrder } from "@/lib/store/pin-numbers";
-import { commentsFor, pageCounts } from "@/lib/store/selectors";
-import { countComments, deriveStatus } from "@/lib/store/status";
-import type { Comment, CommentPriority, Project, Reply, SquintData } from "@/lib/store/types";
+import { commentsFor } from "@/lib/store/selectors";
+import { deriveStatus } from "@/lib/store/status";
+import type { Comment, CommentPriority, Project, SquintData } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
 import { useElementBottom } from "@/lib/use-element-bottom";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useNow } from "@/lib/use-now";
 import { useShortcut } from "@/lib/use-shortcut";
 import { useTimedFlag } from "@/lib/use-timed-flag";
-import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { DeletionNotice } from "../ui/DeletionNotice";
 import { DELETION_EXPLANATION, deletionWhen } from "../ui/deletion-when";
 import type { MenuHandle } from "../ui/Menu";
@@ -42,57 +32,34 @@ import { useViewerBackend, type PendingCrop } from "@/lib/viewer-backend/backend
 import { useFrameCheck } from "@/lib/frame-check/use-frame-check";
 import { can } from "@/lib/auth/permissions";
 import { useWorkspaceAccess } from "@/lib/workspace-client/use-workspace-access";
-import { BreakpointFilter, type BreakpointScope } from "./BreakpointFilter";
+import type { BreakpointScope } from "./BreakpointFilter";
 import { BreakpointSwitch } from "./BreakpointSwitch";
 import { CanvasLayer } from "./CanvasLayer";
-import { CommentFilterSummary } from "./CommentFilterSummary";
 import { CommentsBody } from "./CommentsBody";
-import { CommentSearchField } from "./CommentSearchField";
+import { CommentContexts } from "./CommentContexts";
 import { CommentsPanel } from "./CommentsPanel";
-import { CommentMatchesContext } from "./comment-matches";
+import { CommentsPanelContent } from "./CommentsPanelContent";
 import { canMove, commentRights } from "./comment-rights";
-import {
-  bySearch,
-  matchComment,
-  narrowComments,
-  searchComments,
-  searchEmpty,
-} from "./comment-search";
-import {
-  SHOW_ALL_ACTION,
-  searchEmptyState,
-  searchStatus,
-  type EmptyIntent,
-  type NarrowedEmpty,
-} from "./comment-search-copy";
-import { CommentThreadsContext } from "./comment-threads";
+import { bySearch, matchComment } from "./comment-search";
 import { CommentViewMenu } from "./CommentViewMenu";
 import { copyCommentLink } from "./copy-comment-link";
-import { DeleteOthersCommentDialog, type ForGoodComment } from "./DeleteOthersCommentDialog";
-import { DeleteOthersReplyDialog } from "./DeleteOthersReplyDialog";
+import type { ForGoodComment } from "./DeleteOthersCommentDialog";
 import { ExportMenu } from "./ExportMenu";
-import { GetInfoDialog, type InfoSubject } from "./GetInfoDialog";
 import { rememberedMode, rememberMode } from "./mode-memory";
 import { openingMode } from "./opening-mode";
-import { PageFilter, type PageScope } from "./PageFilter";
+import type { PageScope } from "./PageFilter";
 import { PageStrip } from "./PageStrip";
 import { PinMoveBar } from "./PinMoveBar";
 import { PinPopover } from "./PinPopover";
-import { TeamOnlyConfirm } from "./TeamOnlyConfirm";
-import {
-  DEFAULT_VIEW,
-  FILTERED_OUT_BODY,
-  filteredOutTitle,
-  priorityChangeNote,
-  showsPriority,
-  sortComments,
-  type CommentView,
-} from "./priority-view";
+import { DEFAULT_VIEW, priorityChangeNote, showsPriority, type CommentView } from "./priority-view";
 import { sendDraft } from "./send-draft";
 import { StageZoom } from "./StageZoom";
-import { commentSurfaceKey, pinInSurface, placementOf, surfaceKey } from "./surface";
+import { commentSurfaceKey, surfaceKey } from "./surface";
 import { useCommentActions } from "./use-comment-actions";
-import { useCommentSearch, useSettledAnnouncement } from "./use-comment-search";
+import { useCommentScope } from "./use-comment-scope";
+import { useCommentSearch } from "./use-comment-search";
+import { useGetInfo } from "./use-get-info";
+import { useListNarrowing } from "./use-list-narrowing";
 import { usePinMove } from "./use-pin-move";
 import { useTeamOnlyChange } from "./use-team-only-change";
 import { pullSourceOf } from "./comment-link-wait";
@@ -101,6 +68,7 @@ import { useViewerDraft } from "./use-viewer-draft";
 import { useViewerPage } from "./use-viewer-page";
 import { useViewerSurface } from "./use-viewer-surface";
 import { useViewerThreads } from "./use-viewer-threads";
+import { ViewerDialogs } from "./ViewerDialogs";
 import { ViewerStage } from "./ViewerStage";
 import { ViewerTopBar } from "./ViewerTopBar";
 import type { DraftStorage } from "@/lib/share-client/draft-storage";
@@ -162,14 +130,6 @@ type ScrollRequest = {
   focusPin?: true;
 } | null;
 
-/** Browser details open on a comment or a reply, by its id, so they close once it's gone. */
-type Inspected = { kind: "comment" | "reply"; id: string; subject: InfoSubject };
-
-/** What Get info reads from a comment or a reply. */
-function infoOf({ clientInfo, fromClient }: Pick<Reply, "clientInfo" | "fromClient">) {
-  return { ...(clientInfo ? { clientInfo } : {}), ...(fromClient ? { fromClient } : {}) };
-}
-
 /**
  * Viewer layout and state: mode, breakpoint, surface, tab, selection, the open
  * pin popover, draft pin, and comment actions. Changes go through the viewer
@@ -203,7 +163,6 @@ export function ViewerView({
   const moderator = owner && access !== null && can(access, "comment.moderate");
   const now = useNow();
   const reduce = useReducedMotion();
-  const reveal = useRevealVariants();
   const docked = !useMediaQuery("(min-width: 1024px)");
   const [topBarRef, topBarBottom] = useElementBottom<HTMLDivElement>();
   const [draft, setDraft] = useViewerDraft(draftStorage);
@@ -251,8 +210,6 @@ export function ViewerView({
   const [celebrating, celebrate] = useTimedFlag(CELEBRATION_MS);
   const deleting = useDialogState<Comment>();
   const moderating = useDialogState<ForGoodComment>();
-  /** Whose browser details are open (Get info, the team's), named as when it opened. */
-  const inspecting = useDialogState<Inspected>();
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<MenuHandle>(null);
@@ -302,126 +259,62 @@ export function ViewerView({
       ),
     linked,
   });
+  const { inspecting, getInfo, getReplyInfo } = useGetInfo({
+    data,
+    projectId: project.id,
+    numbers,
+    numberOf,
+  });
   const replyThreads = useViewerThreads({
     data,
     projectId: project.id,
     backend,
     viewer,
     toast,
-    onGetInfo: (reply) =>
-      inspecting.show({
-        kind: "reply",
-        id: reply.id,
-        subject: { ...infoOf(reply), caption: `Reply by ${reply.author}` },
-      }),
+    onGetInfo: getReplyInfo,
     onSetTeamOnly: teamOnlyChange.setReply,
   });
-  // A comment or reply deleted while its details are open (here, in another tab, by the owner)
-  // takes them with it; the dialog leaves named as it was opened.
-  const inspected = inspecting.open ? inspecting.payload : null;
-  if (
-    inspected &&
-    !(inspected.kind === "comment"
-      ? numbers.has(inspected.id)
-      : data.replies.some((reply) => reply.id === inspected.id && reply.projectId === project.id))
-  ) {
-    inspecting.close();
-  }
-  const getInfo = (comment: Comment) =>
-    inspecting.show({
-      kind: "comment",
-      id: comment.id,
-      subject: {
-        ...infoOf(comment),
-        caption: `Comment ${numberOf(comment.id)} by ${comment.author}`,
-      },
-    });
-  const severalPages = pages.total > 1;
-  const pageId = pages.page?.id;
-  /** A website's comments at the current breakpoint: the only ones it can pin. */
-  const onBreakpoint = useMemo(
-    () => (website ? commentsAtBreakpoint(comments, snapshots, breakpoint) : comments),
-    [website, comments, snapshots, breakpoint],
-  );
-  // "All breakpoints" is offered once comments sit at two of them, so it stays put as the
-  // breakpoint changes (as "All pages" does on page projects).
-  const severalBreakpoints = useMemo(
-    () => website && spansBreakpoints(comments, snapshots),
-    [website, comments, snapshots],
-  );
-  const allBreakpoints = severalBreakpoints && breakpointScope === "all";
-  /**
-   * On websites the comments at the current breakpoint, or all of them ("All breakpoints");
-   * on page projects all of them, or those on the page shown ("This page").
-   */
-  const scoped = useMemo(() => {
-    if (website) return allBreakpoints ? comments : onBreakpoint;
-    return severalPages && pageScope === "page"
-      ? comments.filter((comment) => comment.pageId === pageId)
-      : comments;
-  }, [website, allBreakpoints, comments, onBreakpoint, severalPages, pageScope, pageId]);
   /** The search field shows once there's a comment to find; it takes its query when it goes. */
   const searchable = comments.length > 0;
   if (!searchable && search.query) search.setQuery("");
-  /** What the search finds among every comment and its replies, by id; null without a search. */
-  const matches = useMemo(
-    () => searchComments(comments, (id) => replyThreads.byComment.get(id), search.needle),
-    [comments, replyThreads.byComment, search.needle],
-  );
-  /** `scoped`, less those the search hides: what the priority filter narrows further. */
-  const searched = useMemo(() => bySearch(scoped, matches), [scoped, matches]);
-  /** `scoped`, less those search and the priority filter hide: the list, its counts and the pins. */
-  const listed = useMemo(
-    () => narrowComments(scoped, matches, priorityFilter),
-    [scoped, matches, priorityFilter],
-  );
-  /** The list in the order picked: pin number, or priority (D11). */
-  const ordered = useMemo(
-    () => sortComments(listed, commentView.sort, order),
-    [listed, commentView.sort, order],
-  );
-  /** Each listed comment's breakpoint, while the list shows them all: cards name it. */
-  const listedBreakpoints = useMemo(
-    () =>
-      allBreakpoints
-        ? new Map(comments.map((comment) => [comment.id, breakpointOfComment(comment, snapshots)]))
-        : undefined,
-    [allBreakpoints, comments, snapshots],
-  );
-  const perPage = useMemo(() => pageCounts(data, project), [data, project]);
-  const pageNumbers = useMemo(
-    () =>
-      severalPages
-        ? new Map(pagesOf(project).map((page, index) => [page.id, index + 1]))
-        : undefined,
-    [severalPages, project],
-  );
-  // Not `listed`: with "All breakpoints", Desktop's frame-anchored pins would land on a narrower frame.
-  const onStage = (website ? narrowComments(onBreakpoint, matches, priorityFilter) : listed).filter(
-    (comment) => commentSurfaceKey(comment) === stageKey,
-  );
-  // Resolved pins only show on the Resolved tab.
-  const pins =
-    tab === "active" ? onStage.filter((comment) => comment.status === "active") : onStage;
+  const {
+    severalPages,
+    severalBreakpoints,
+    scoped,
+    matches,
+    searched,
+    listed,
+    ordered,
+    listedBreakpoints,
+    perPage,
+    pageNumbers,
+    pins,
+    placements,
+    cropPins,
+    counts,
+    scopedCounts,
+    listedCounts,
+    breakpointCounts,
+  } = useCommentScope({
+    data,
+    project,
+    comments,
+    order,
+    website,
+    pages,
+    snapshots,
+    breakpoint,
+    latestOf,
+    breakpointScope,
+    pageScope,
+    commentView,
+    tab,
+    stageKey,
+    repliesByComment: replyThreads.byComment,
+    needle: search.needle,
+  });
+  const pageId = pages.page?.id;
   const openComment = pins.find((comment) => comment.id === openId) ?? null;
-  const placements = useMemo(
-    () =>
-      new Map(
-        comments.map((comment) => {
-          const at = website ? breakpointOfComment(comment, snapshots) : breakpoint;
-          const latestId = latestOf(at)?.id ?? null;
-          return [comment.id, placementOf(comment, source.kind, snapshots, latestId)];
-        }),
-      ),
-    [comments, website, source.kind, snapshots, breakpoint, latestOf],
-  );
-  /** Pins in surface px, so each card's thumbnail can centre on its own. */
-  const cropPins = useMemo(() => {
-    const projectPages = pagesOf(project);
-    return new Map(
-      comments.map((comment) => [comment.id, pinInSurface(comment, snapshots, projectPages)]),
-    );
-  }, [comments, snapshots, project]);
   /**
    * Moving pins (U12-U14): a lift closes the popover; move mode from More also selects the
    * comment, shows its surface and scrolls its pin into view, with the docked sheet collapsed
@@ -449,13 +342,6 @@ export function ViewerView({
   const lifting = pinMove.lift !== null;
   /** The comment in move mode, for its bar. */
   const moving = pinMove.lift?.kind === "move" ? pinMove.lift : null;
-  const counts = countComments(comments);
-  const scopedCounts = countComments(scoped);
-  const listedCounts = countComments(listed);
-  const breakpointCounts = useMemo(
-    () => activeByBreakpoint(comments, snapshots),
-    [comments, snapshots],
-  );
   const originalUrl = source.kind === "url" ? source.url : (source.referenceUrl ?? null);
   const stageDraft = draft?.surfaceKey === stageKey ? draft : null;
   /** The surface on stage now, for a send's retries to check (`onSurface`). */
@@ -874,41 +760,6 @@ export function ViewerView({
     returnFocusToCanvas();
   };
 
-  /** Focus on the list's first card, two frames on: once it holds what was hidden. */
-  const focusFirstCard = () =>
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
-        listRef.current?.querySelector<HTMLElement>("[data-card-select]")?.focus(),
-      ),
-    );
-
-  /**
-   * "Show all" (W3): no search and every priority again; the sort stays. From an empty list,
-   * focus goes to its first card; from the summary line, which leaves with it, to the field.
-   */
-  const showAll = (focus: "list" | "field") => {
-    search.setQuery("");
-    setFilter("all");
-    if (focus === "list") focusFirstCard();
-    else searchRef.current?.focus();
-  };
-
-  /** "Clear search" in an empty list: every comment the filters show, focus back in the field. */
-  const clearSearch = () => {
-    search.setQuery("");
-    searchRef.current?.focus();
-  };
-
-  /** A narrowed empty list's button: Clear search, "Show 3 in Resolved" (the search kept), Show all. */
-  const onEmptyAction = (intent: EmptyIntent) => {
-    if (intent.kind === "clear-search") clearSearch();
-    else if (intent.kind === "show-all") showAll("list");
-    else {
-      changeTab(intent.tab);
-      focusFirstCard();
-    }
-  };
-
   /** Escape and the close button hand focus back to the pin; a click elsewhere keeps it there. */
   const closePopover = (returnFocus: boolean) => {
     const id = openId;
@@ -948,30 +799,28 @@ export function ViewerView({
 
   // The threads reach the popover and the cards through context (U1); a review link's guest reads them.
   const popover = openComment ? (
-    <CommentThreadsContext key={openComment.id} value={replyThreads.value}>
-      <CommentMatchesContext value={matches}>
-        <PinPopover
-          id={popoverId}
-          comment={openComment}
-          number={numberOf(openComment.id)}
-          placement={placements.get(openComment.id) ?? null}
-          now={now}
-          canModerate={owner}
-          onResolve={resolveFromPopover}
-          onReopen={commentActions.reopen}
-          onGetInfo={owner ? () => getInfo(openComment) : undefined}
-          onSetPriority={
-            owner ? (priority) => setPriority(openComment, priority, "popover") : undefined
-          }
-          onSetTeamOnly={
-            owner ? (teamOnly) => teamOnlyChange.setComment(openComment, teamOnly) : undefined
-          }
-          onMove={owner ? () => startMove(openComment, "popover") : undefined}
-          onCopyLink={() => copyLink(openComment)}
-          onClose={closePopover}
-        />
-      </CommentMatchesContext>
-    </CommentThreadsContext>
+    <CommentContexts key={openComment.id} threads={replyThreads.value} matches={matches}>
+      <PinPopover
+        id={popoverId}
+        comment={openComment}
+        number={numberOf(openComment.id)}
+        placement={placements.get(openComment.id) ?? null}
+        now={now}
+        canModerate={owner}
+        onResolve={resolveFromPopover}
+        onReopen={commentActions.reopen}
+        onGetInfo={owner ? () => getInfo(openComment) : undefined}
+        onSetPriority={
+          owner ? (priority) => setPriority(openComment, priority, "popover") : undefined
+        }
+        onSetTeamOnly={
+          owner ? (teamOnly) => teamOnlyChange.setComment(openComment, teamOnly) : undefined
+        }
+        onMove={owner ? () => startMove(openComment, "popover") : undefined}
+        onCopyLink={() => copyLink(openComment)}
+        onClose={closePopover}
+      />
+    </CommentContexts>
   ) : null;
 
   const overlay = (
@@ -1045,91 +894,67 @@ export function ViewerView({
   const scrollInset =
     surface.kind !== "snapshot" ? "" : barNotice ? "scroll-pt-40" : "scroll-pt-28";
 
-  /** How many comments the list holds, for the scope filters' live region. */
-  const listedSummary = listed.length === 1 ? "1 comment" : `${listed.length} comments`;
-  /** Where the scope filters narrow the list to, as the live region says it; null for all. */
-  const listedWhere =
-    severalPages && pageScope === "page"
-      ? ` on page ${pages.number}`
-      : severalBreakpoints && breakpointScope === "breakpoint"
-        ? ` on ${BREAKPOINT_LABEL[breakpoint]}`
-        : null;
-  /**
-   * The live region's line: "{n} comments match" while a search is on (U9), else "{n} comments
-   * shown" while the priority filter is on.
-   */
-  const listedAnnouncement = matches
-    ? searchStatus(listed.length, listedWhere)
-    : priorityFilter !== "all"
-      ? `${listedSummary} shown${listedWhere ?? ""}`
-      : listedWhere
-        ? `${listedSummary}${listedWhere}`
-        : "";
-  const spokenListed = useSettledAnnouncement(listedAnnouncement);
-  /** Search or the priority filter narrows the list: the summary line says how far (U11). */
-  const narrowed = matches !== null || priorityFilter !== "all";
-  // While a search is on, an empty tab says why and offers the way back (U10). Without one, it
-  // says the filter hid its comments only when it did: else the usual empty state.
-  const filteredOut: NarrowedEmpty | null = matches
-    ? searchEmptyState(
-        searchEmpty(tab, countComments(searched), listedCounts, priorityFilter !== "all"),
-        tab,
-        search.applied,
-      )
-    : priorityFilter !== "all" &&
-        scoped.some(
-          (comment) => comment.status === tab && !showsPriority(comment.priority, priorityFilter),
-        )
-      ? {
-          kind: "priority",
-          title: filteredOutTitle(priorityFilter),
-          body: FILTERED_OUT_BODY,
-          actions: [SHOW_ALL_ACTION],
-        }
-      : null;
+  const { showAll, onEmptyAction, spokenListed, narrowed, filteredOut } = useListNarrowing({
+    tab,
+    changeTab,
+    search,
+    setFilter,
+    priorityFilter,
+    matches,
+    scoped,
+    searched,
+    listed,
+    listedCounts,
+    pages,
+    severalPages,
+    severalBreakpoints,
+    pageScope,
+    breakpointScope,
+    breakpoint,
+    listRef,
+    searchRef,
+  });
 
   const commentsBody = (
-    <CommentThreadsContext value={replyThreads.value}>
-      <CommentMatchesContext value={matches}>
-        <CommentsBody
-          comments={ordered}
-          numbers={numbers}
-          placements={placements}
-          tab={tab}
-          selectedId={selectedId}
-          openId={openComment?.id ?? null}
-          now={now}
-          listRef={listRef}
-          // With comments at another breakpoint (or page) left out, an empty list names this one.
-          // "All breakpoints" leaves none out, so it gets the unscoped copy.
-          scope={
-            comments.length > scoped.length
-              ? website
-                ? BREAKPOINT_LABEL[breakpoint]
-                : `page ${pages.number}`
-              : undefined
-          }
-          pageNumbers={pageNumbers}
-          breakpoints={listedBreakpoints}
-          cropPins={cropPins}
-          canModerate={owner}
-          moderator={moderator}
-          reviewOpen={!locked}
-          onSelect={(id) => select(id, "card")}
-          onEdit={commentActions.edit}
-          onResolve={commentActions.resolve}
-          onReopen={commentActions.reopen}
-          onDelete={askToDelete}
-          onGetInfo={owner ? getInfo : undefined}
-          onSetPriority={owner ? setPriority : undefined}
-          onSetTeamOnly={owner ? teamOnlyChange.setComment : undefined}
-          onMove={owner ? (comment) => startMove(comment, "card") : undefined}
-          onCopyLink={copyLink}
-          filteredOut={filteredOut}
-          onEmptyAction={onEmptyAction}
-        />
-      </CommentMatchesContext>
-    </CommentThreadsContext>
+    <CommentContexts threads={replyThreads.value} matches={matches}>
+      <CommentsBody
+        comments={ordered}
+        numbers={numbers}
+        placements={placements}
+        tab={tab}
+        selectedId={selectedId}
+        openId={openComment?.id ?? null}
+        now={now}
+        listRef={listRef}
+        // With comments at another breakpoint (or page) left out, an empty list names this one.
+        // "All breakpoints" leaves none out, so it gets the unscoped copy.
+        scope={
+          comments.length > scoped.length
+            ? website
+              ? BREAKPOINT_LABEL[breakpoint]
+              : `page ${pages.number}`
+            : undefined
+        }
+        pageNumbers={pageNumbers}
+        breakpoints={listedBreakpoints}
+        cropPins={cropPins}
+        canModerate={owner}
+        moderator={moderator}
+        reviewOpen={!locked}
+        onSelect={(id) => select(id, "card")}
+        onEdit={commentActions.edit}
+        onResolve={commentActions.resolve}
+        onReopen={commentActions.reopen}
+        onDelete={askToDelete}
+        onGetInfo={owner ? getInfo : undefined}
+        onSetPriority={owner ? setPriority : undefined}
+        onSetTeamOnly={owner ? teamOnlyChange.setComment : undefined}
+        onMove={owner ? (comment) => startMove(comment, "card") : undefined}
+        onCopyLink={copyLink}
+        filteredOut={filteredOut}
+        onEmptyAction={onEmptyAction}
+      />
+    </CommentContexts>
   );
 
   return (
@@ -1282,124 +1107,43 @@ export function ViewerView({
             />
           }
         >
-          {/*
-           * `relative`: popLayout positions the search row and its summary line as they leave.
-           * 12px under the search row in the panel (its gap); 8px in the docked sheet (U4), where
-           * the list's height is scarcer. The sheet's body clips (it animates its height), so 4px
-           * on top keep Clear's focus ring whole, and the row 12px under the header, as on the panel.
-           */}
-          <div
-            className={`relative flex min-h-0 flex-1 flex-col ${docked ? "gap-2 pt-1" : "gap-3"}`}
+          <CommentsPanelContent
+            docked={docked}
+            searchable={searchable}
+            query={search.query}
+            onQuery={search.setQuery}
+            searchRef={searchRef}
+            onLeaveSearch={focusPanelHeading}
+            narrowed={narrowed}
+            shown={listedCounts[tab]}
+            total={scopedCounts[tab]}
+            onShowAll={() => showAll("field")}
+            panelNotice={panelNotice}
+            severalPages={severalPages}
+            pageScope={pageScope}
+            onPageScope={setPageScope}
+            pageNumber={pages.number}
+            severalBreakpoints={severalBreakpoints}
+            breakpointScope={breakpointScope}
+            onBreakpointScope={setBreakpointScope}
+            breakpoint={breakpoint}
+            spokenListed={spokenListed}
           >
-            <AnimatePresence initial={false} mode="popLayout">
-              {searchable ? (
-                <motion.div
-                  key="comment-search"
-                  variants={reveal}
-                  initial="hidden"
-                  animate="visible"
-                  exit="exit"
-                  className="relative flex flex-col"
-                >
-                  <CommentSearchField
-                    query={search.query}
-                    onQuery={search.setQuery}
-                    inputRef={searchRef}
-                    onLeave={focusPanelHeading}
-                  />
-                  <AnimatePresence initial={false} mode="popLayout">
-                    {narrowed ? (
-                      <motion.div
-                        key="summary"
-                        variants={reveal}
-                        initial="hidden"
-                        animate="visible"
-                        exit="exit"
-                      >
-                        <CommentFilterSummary
-                          shown={listedCounts[tab]}
-                          total={scopedCounts[tab]}
-                          onShowAll={() => showAll("field")}
-                        />
-                      </motion.div>
-                    ) : null}
-                  </AnimatePresence>
-                </motion.div>
-              ) : null}
-            </AnimatePresence>
-            {/* Follows the search row as it, or its summary line, comes and goes. */}
-            <motion.div
-              layout={reduce ? false : "position"}
-              layoutDependency={`${searchable}-${narrowed}`}
-              transition={spring.soft}
-              className="flex min-h-0 flex-1 flex-col gap-3"
-            >
-              {panelNotice && !docked ? panelNotice : null}
-              {severalPages ? (
-                <PageFilter value={pageScope} onChange={setPageScope} number={pages.number} />
-              ) : null}
-              {severalBreakpoints ? (
-                <BreakpointFilter
-                  value={breakpointScope}
-                  onChange={setBreakpointScope}
-                  breakpoint={breakpoint}
-                />
-              ) : null}
-              {/*
-               * Like "n projects shown" on folder pages: what "This page", the one breakpoint,
-               * the priority filter or the search leaves in the list. The "All" options leave
-               * nothing out, so they stay quiet.
-               */}
-              <p aria-live="polite" className="sr-only" data-testid="comments-shown">
-                {spokenListed}
-              </p>
-              {commentsBody}
-            </motion.div>
-          </div>
+            {commentsBody}
+          </CommentsPanelContent>
         </CommentsPanel>
       </div>
-      <ConfirmDialog
-        open={deleting.open}
-        onClose={deleting.close}
-        title={
-          deleting.payload ? `Delete comment ${numberOf(deleting.payload.id)}?` : "Delete comment?"
-        }
-        description="The comment and its pin will be removed. You'll have a few seconds to undo it."
-        confirmLabel="Delete comment"
-        onConfirm={() => {
-          const target = deleting.payload;
-          deleting.close();
-          if (target) commentActions.remove(target, replyThreads.byComment.get(target.id));
-        }}
-      />
-      <TeamOnlyConfirm
-        asking={teamOnlyChange.asking}
+      <ViewerDialogs
+        deleting={deleting}
+        moderating={moderating}
+        inspecting={inspecting}
+        commentActions={commentActions}
+        replyThreads={replyThreads}
+        teamOnlyChange={teamOnlyChange}
         numberOf={numberOf}
-        keptBack={(commentId) =>
-          (replyThreads.byComment.get(commentId) ?? []).filter((reply) => reply.teamOnly).length
-        }
         linked={linked}
-        onConfirm={teamOnlyChange.confirm}
-      />
-      <GetInfoDialog
-        open={inspecting.open}
-        subject={inspecting.payload?.subject ?? null}
-        onClose={inspecting.close}
-      />
-      <DeleteOthersCommentDialog
-        open={moderating.open}
-        target={moderating.payload}
         ownerName={access?.ownerName ?? null}
-        onClose={moderating.close}
-        onDeleted={focusAfterRemoval}
-        toast={toast}
-      />
-      <DeleteOthersReplyDialog
-        open={replyThreads.moderating.open}
-        reply={replyThreads.moderating.payload?.reply ?? null}
-        ownerName={access?.ownerName ?? null}
-        onClose={replyThreads.moderating.close}
-        onDeleted={() => replyThreads.moderating.payload?.afterRemoval()}
+        onDeletedOthers={focusAfterRemoval}
         toast={toast}
       />
     </div>
