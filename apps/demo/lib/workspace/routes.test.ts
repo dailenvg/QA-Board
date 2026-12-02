@@ -309,10 +309,12 @@ describe("happy paths", () => {
 
   it("attaches a link as its inviter with the chosen window, then changes the window and audits it", async () => {
     vi.stubEnv("AUTH_SECRET", TEST_AUTH_SECRET);
+    // The route checks the link against the real clock, so it's made now, not at `NOW`.
+    const madeAt = Date.now();
     const created = await createShare(
       { store: createPostgresStore(db), blobs: inlineBackend },
       STATE,
-      NOW,
+      madeAt,
     );
     const link = `/api/w/${a.workspaceId}/projects/p1/share-link`;
     const proof = { shareId: created.shareId, token: created.token, ownerKey: created.ownerKey };
@@ -323,7 +325,7 @@ describe("happy paths", () => {
     expect(await attached.json()).toMatchObject({
       id: created.shareId,
       reviewWindowHours: 24,
-      reviewEndsAt: NOW + 24 * HOUR,
+      reviewEndsAt: madeAt + 24 * HOUR,
     });
     const { rows: shares } = await db.query("SELECT invited_by_user_id FROM squint_shares");
     expect(shares).toEqual([{ invited_by_user_id: a.userId }]);
@@ -370,7 +372,7 @@ describe("happy paths", () => {
     const created = await createShare(
       { store: createPostgresStore(db), blobs: inlineBackend },
       STATE,
-      NOW,
+      Date.now(),
     );
     const link = `/api/w/${a.workspaceId}/projects/p1/share-link`;
     const proof = { shareId: created.shareId, token: created.token, ownerKey: created.ownerKey };
@@ -432,7 +434,7 @@ describe("happy paths", () => {
     const created = await createShare(
       { store: createPostgresStore(db), blobs: inlineBackend },
       STATE,
-      NOW,
+      Date.now(),
     );
     const link = `/api/w/${a.workspaceId}/projects/p1/share-link`;
     const proof = { shareId: created.shareId, token: created.token, ownerKey: created.ownerKey };
@@ -477,7 +479,7 @@ describe("happy paths", () => {
     const created = await createShare(
       { store: createPostgresStore(db), blobs: inlineBackend },
       STATE,
-      NOW,
+      Date.now(),
     );
     const link = `/api/w/${a.workspaceId}/projects/p1/share-link`;
     const proof = { shareId: created.shareId, token: created.token, ownerKey: created.ownerKey };
@@ -533,7 +535,7 @@ describe("happy paths", () => {
     const created = await createShare(
       { store: createPostgresStore(db), blobs: inlineBackend },
       STATE,
-      NOW,
+      Date.now(),
     );
     const link = `/api/w/${a.workspaceId}/projects/p1/share-link`;
     const proof = { shareId: created.shareId, token: created.token, ownerKey: created.ownerKey };

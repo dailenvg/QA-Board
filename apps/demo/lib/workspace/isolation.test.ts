@@ -98,7 +98,7 @@ beforeEach(async () => {
   const created = await createShare(
     { store: createPostgresStore(db), blobs: inlineBackend },
     STATE,
-    NOW,
+    Date.now(),
   );
   share = { shareId: created.shareId, token: created.token, ownerKey: created.ownerKey };
   expect((await as("PUT", "/projects/deck/share-link", share)).status).toBe(200);
