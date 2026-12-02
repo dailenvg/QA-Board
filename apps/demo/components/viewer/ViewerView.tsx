@@ -36,12 +36,11 @@ import type { BreakpointScope } from "./BreakpointFilter";
 import { BreakpointSwitch } from "./BreakpointSwitch";
 import { CanvasLayer } from "./CanvasLayer";
 import { CommentsBody } from "./CommentsBody";
+import { CommentContexts } from "./CommentContexts";
 import { CommentsPanel } from "./CommentsPanel";
 import { CommentsPanelContent } from "./CommentsPanelContent";
-import { CommentMatchesContext } from "./comment-matches";
 import { canMove, commentRights } from "./comment-rights";
 import { bySearch, matchComment } from "./comment-search";
-import { CommentThreadsContext } from "./comment-threads";
 import { CommentViewMenu } from "./CommentViewMenu";
 import { copyCommentLink } from "./copy-comment-link";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
@@ -800,30 +799,28 @@ export function ViewerView({
 
   // The threads reach the popover and the cards through context (U1); a review link's guest reads them.
   const popover = openComment ? (
-    <CommentThreadsContext key={openComment.id} value={replyThreads.value}>
-      <CommentMatchesContext value={matches}>
-        <PinPopover
-          id={popoverId}
-          comment={openComment}
-          number={numberOf(openComment.id)}
-          placement={placements.get(openComment.id) ?? null}
-          now={now}
-          canModerate={owner}
-          onResolve={resolveFromPopover}
-          onReopen={commentActions.reopen}
-          onGetInfo={owner ? () => getInfo(openComment) : undefined}
-          onSetPriority={
-            owner ? (priority) => setPriority(openComment, priority, "popover") : undefined
-          }
-          onSetTeamOnly={
-            owner ? (teamOnly) => teamOnlyChange.setComment(openComment, teamOnly) : undefined
-          }
-          onMove={owner ? () => startMove(openComment, "popover") : undefined}
-          onCopyLink={() => copyLink(openComment)}
-          onClose={closePopover}
-        />
-      </CommentMatchesContext>
-    </CommentThreadsContext>
+    <CommentContexts key={openComment.id} threads={replyThreads.value} matches={matches}>
+      <PinPopover
+        id={popoverId}
+        comment={openComment}
+        number={numberOf(openComment.id)}
+        placement={placements.get(openComment.id) ?? null}
+        now={now}
+        canModerate={owner}
+        onResolve={resolveFromPopover}
+        onReopen={commentActions.reopen}
+        onGetInfo={owner ? () => getInfo(openComment) : undefined}
+        onSetPriority={
+          owner ? (priority) => setPriority(openComment, priority, "popover") : undefined
+        }
+        onSetTeamOnly={
+          owner ? (teamOnly) => teamOnlyChange.setComment(openComment, teamOnly) : undefined
+        }
+        onMove={owner ? () => startMove(openComment, "popover") : undefined}
+        onCopyLink={() => copyLink(openComment)}
+        onClose={closePopover}
+      />
+    </CommentContexts>
   ) : null;
 
   const overlay = (
@@ -919,47 +916,45 @@ export function ViewerView({
   });
 
   const commentsBody = (
-    <CommentThreadsContext value={replyThreads.value}>
-      <CommentMatchesContext value={matches}>
-        <CommentsBody
-          comments={ordered}
-          numbers={numbers}
-          placements={placements}
-          tab={tab}
-          selectedId={selectedId}
-          openId={openComment?.id ?? null}
-          now={now}
-          listRef={listRef}
-          // With comments at another breakpoint (or page) left out, an empty list names this one.
-          // "All breakpoints" leaves none out, so it gets the unscoped copy.
-          scope={
-            comments.length > scoped.length
-              ? website
-                ? BREAKPOINT_LABEL[breakpoint]
-                : `page ${pages.number}`
-              : undefined
-          }
-          pageNumbers={pageNumbers}
-          breakpoints={listedBreakpoints}
-          cropPins={cropPins}
-          canModerate={owner}
-          moderator={moderator}
-          reviewOpen={!locked}
-          onSelect={(id) => select(id, "card")}
-          onEdit={commentActions.edit}
-          onResolve={commentActions.resolve}
-          onReopen={commentActions.reopen}
-          onDelete={askToDelete}
-          onGetInfo={owner ? getInfo : undefined}
-          onSetPriority={owner ? setPriority : undefined}
-          onSetTeamOnly={owner ? teamOnlyChange.setComment : undefined}
-          onMove={owner ? (comment) => startMove(comment, "card") : undefined}
-          onCopyLink={copyLink}
-          filteredOut={filteredOut}
-          onEmptyAction={onEmptyAction}
-        />
-      </CommentMatchesContext>
-    </CommentThreadsContext>
+    <CommentContexts threads={replyThreads.value} matches={matches}>
+      <CommentsBody
+        comments={ordered}
+        numbers={numbers}
+        placements={placements}
+        tab={tab}
+        selectedId={selectedId}
+        openId={openComment?.id ?? null}
+        now={now}
+        listRef={listRef}
+        // With comments at another breakpoint (or page) left out, an empty list names this one.
+        // "All breakpoints" leaves none out, so it gets the unscoped copy.
+        scope={
+          comments.length > scoped.length
+            ? website
+              ? BREAKPOINT_LABEL[breakpoint]
+              : `page ${pages.number}`
+            : undefined
+        }
+        pageNumbers={pageNumbers}
+        breakpoints={listedBreakpoints}
+        cropPins={cropPins}
+        canModerate={owner}
+        moderator={moderator}
+        reviewOpen={!locked}
+        onSelect={(id) => select(id, "card")}
+        onEdit={commentActions.edit}
+        onResolve={commentActions.resolve}
+        onReopen={commentActions.reopen}
+        onDelete={askToDelete}
+        onGetInfo={owner ? getInfo : undefined}
+        onSetPriority={owner ? setPriority : undefined}
+        onSetTeamOnly={owner ? teamOnlyChange.setComment : undefined}
+        onMove={owner ? (comment) => startMove(comment, "card") : undefined}
+        onCopyLink={copyLink}
+        filteredOut={filteredOut}
+        onEmptyAction={onEmptyAction}
+      />
+    </CommentContexts>
   );
 
   return (
