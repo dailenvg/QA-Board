@@ -39,6 +39,29 @@ function countMoves(page: Page): () => number {
   return () => sent;
 }
 
+/** Comment `n`'s More, on its card. */
+function moreOf(page: Page, n: number): Locator {
+  return page
+    .getByTestId("comment-card")
+    .getByRole("button", { name: `Actions for comment ${n}`, exact: true });
+}
+
+/**
+ * Whether Chrome leaves `selector` out of the accessibility tree a screen reader reads (Playwright's
+ * own role queries don't apply `inert`).
+ */
+async function hiddenFromScreenReaders(page: Page, selector: string): Promise<boolean> {
+  const cdp = await page.context().newCDPSession(page);
+  const { root } = await cdp.send("DOM.getDocument");
+  const { nodeId } = await cdp.send("DOM.querySelector", { nodeId: root.nodeId, selector });
+  const { nodes } = await cdp.send("Accessibility.getPartialAXTree", {
+    nodeId,
+    fetchRelatives: false,
+  });
+  await cdp.detach();
+  return nodes[0]?.ignored === true;
+}
+
 /** Resolves with the next save of a moved pin, once the server has answered it. */
 function nextMove(page: Page) {
   return page.waitForResponse(
@@ -160,6 +183,32 @@ test("Move pin: arrow keys and Save move it; a click places a preview that Cance
   await expect(page.getByTestId("pin-move-status")).toHaveText("Pin 1 stays where it was.");
   await expect.poll(() => placeOf(pin(page))).toEqual(moved);
   expect(sent()).toBe(1);
+});
+
+test("while a pin moves, the others are inert: nothing, a screen reader included, opens one", async ({
+  page,
+}) => {
+  await openFolder(page);
+  await createImageProject(page, "move-inert.png");
+  await postComment(page, "Move me.", { x: 100, y: 80 }, "Ana");
+  await postComment(page, "Stay put.", { x: 260, y: 200 });
+  await showComments(page);
+  await moreOf(page, 1).click();
+  await page.getByRole("menuitem", { name: "Move pin" }).click();
+  const layer = page.getByRole("application", { name: "Move pin 1" });
+  await expect(layer).toBeFocused();
+
+  const selector = '[data-testid="pin"][aria-label="Comment 2 by Ana"]';
+  const other = page.locator(selector);
+  await expect(other).toHaveAttribute("inert", "");
+  await expect.poll(() => hiddenFromScreenReaders(page, selector)).toBe(true);
+  // A click no pointer can make here, as assistive tech might send: it opens nothing.
+  await other.dispatchEvent("click");
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("pin-move-status")).toHaveText("Pin 1 stays where it was.");
+  await expect(page.getByTestId("pin-popover")).toHaveCount(0);
+  await expect(other).not.toHaveAttribute("inert");
+  await expect.poll(() => hiddenFromScreenReaders(page, selector)).toBe(false);
 });
 
 test("a moved pin reaches the review link's guest", async ({ page }, testInfo) => {

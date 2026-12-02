@@ -37,7 +37,10 @@ interface PinProps {
    * keyboard focus of its own; clicks go to the layer under it.
    */
   moving?: boolean;
-  /** Another pin is lifted: faded to 40%, and out of the way of the pointer and the Tab key. */
+  /**
+   * Another pin is lifted: faded to 40%, and inert, so out of the way of the pointer, the Tab key
+   * and a screen reader's virtual cursor, none of which may open it mid-move.
+   */
   dimmed?: boolean;
 }
 
@@ -96,12 +99,13 @@ export function Pin({
       // The draft pin only marks where the composer points; the composer itself is announced.
       aria-hidden={interactive ? undefined : true}
       tabIndex={reachable ? 0 : -1}
+      inert={dimmed}
       data-lifted={lifted || undefined}
       {...handlers}
       ref={ref}
       onClick={(event) => {
         event.stopPropagation();
-        if (endsDrag(event)) return;
+        if (endsDrag(event) || dimmed) return;
         onSelect?.();
       }}
       // Scales from the tip so a selected pin never drifts off its point. The drag's offset and
