@@ -136,7 +136,7 @@ beforeEach(async () => {
   services = { store: createPostgresStore(db), blobs: inlineBackend };
   (globalThis as { squintShares?: Promise<ShareServices> }).squintShares =
     Promise.resolve(services);
-  const created = await createShare(services, { ...STATE, comments: [], replies: [] }, NOW);
+  const created = await createShare(services, { ...STATE, comments: [], replies: [] }, Date.now());
   shareId = created.shareId;
   const { token, ownerKey } = created;
   await db.transaction((tx) =>
@@ -350,7 +350,7 @@ describe("attaching a link purges team-only content (layer 3)", () => {
         comments: [shared("visible"), shared("hidden", { crop: CROP })],
         replies: [sharedReply("r-hidden", "visible")],
       },
-      NOW,
+      Date.now(),
     );
     await services.store.putBlob(made.shareId, {
       key: "crop:hidden",
