@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import type { Locator, Page, Request } from "@playwright/test";
 import { expect, test } from "./test";
 import { SIGNED_OUT } from "./auth-fixtures";
 import {
@@ -25,13 +25,25 @@ async function placeOf(target: Locator): Promise<{ x: number; y: number }> {
 
 const toast = (page: Page, text: string) => page.getByTestId("toast").filter({ hasText: text });
 
+/** Whether a request saves a moved pin. */
+function isMove(request: Request): boolean {
+  return request.method() === "PATCH" && (request.postData() ?? "").includes('"position"');
+}
+
+/** Counts the saves of moved pins from here on. */
+function countMoves(page: Page): () => number {
+  let sent = 0;
+  page.on("request", (request) => {
+    if (isMove(request)) sent += 1;
+  });
+  return () => sent;
+}
+
 /** Resolves with the next save of a moved pin, once the server has answered it. */
 function nextMove(page: Page) {
   return page.waitForResponse(
     (response) =>
-      response.request().method() === "PATCH" &&
-      /\/comments\/[^/]+$/.test(new URL(response.url()).pathname) &&
-      (response.request().postData() ?? "").includes('"position"'),
+      isMove(response.request()) && /\/comments\/[^/]+$/.test(new URL(response.url()).pathname),
   );
 }
 
@@ -101,6 +113,22 @@ test("Move pin: arrow keys and Save move it; a click places a preview that Cance
   await expect(save).toHaveAttribute("aria-disabled", "true");
   await expect(page.getByTestId("pin-ghost")).toHaveCount(1);
 
+  // Nothing to save until it has moved: Enter and the dimmed Save leave move mode as it was, and
+  // send and say nothing. The layer leaves at once when the mode ends (the bar fades out).
+  const sent = countMoves(page);
+  await page.keyboard.press("Enter");
+  await expect(layer).toHaveCount(1);
+  // Save refuses Playwright's click while it's aria-disabled, so it's forced; a trial click on
+  // Cancel first waits until the bar has finished rising into place, so the force lands on Save.
+  await bar.getByRole("button", { name: "Cancel" }).click({ trial: true });
+  await save.click({ force: true });
+  await expect(layer).toHaveCount(1);
+  await expect(bar).toBeVisible();
+  await expect(save).toHaveAttribute("aria-disabled", "true");
+  await expect(toast(page, "Pin 1 moved")).toHaveCount(0);
+  expect(sent()).toBe(0);
+  await layer.focus();
+
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("Shift+ArrowDown");
@@ -119,11 +147,7 @@ test("Move pin: arrow keys and Save move it; a click places a preview that Cance
   else await expect(pin(page)).toBeFocused();
 
   // A click places a preview only; Cancel puts it back, says so, and saves nothing.
-  let sent = 0;
-  page.on("request", (request) => {
-    if (request.method() === "PATCH" && (request.postData() ?? "").includes('"position"'))
-      sent += 1;
-  });
+  expect(sent()).toBe(1);
   await showComments(page);
   await more.click();
   await page.getByRole("menuitem", { name: "Move pin" }).click();
@@ -135,7 +159,7 @@ test("Move pin: arrow keys and Save move it; a click places a preview that Cance
   await expect(bar).toHaveCount(0);
   await expect(page.getByTestId("pin-move-status")).toHaveText("Pin 1 stays where it was.");
   await expect.poll(() => placeOf(pin(page))).toEqual(moved);
-  expect(sent).toBe(0);
+  expect(sent()).toBe(1);
 });
 
 test("a moved pin reaches the review link's guest", async ({ page }, testInfo) => {
