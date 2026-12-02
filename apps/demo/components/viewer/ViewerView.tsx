@@ -67,6 +67,7 @@ import { pullSourceOf } from "./comment-link-wait";
 import { LINK_MISSING, useCommentLink } from "./use-comment-link";
 import { useViewerDraft } from "./use-viewer-draft";
 import { useViewerPage } from "./use-viewer-page";
+import { useViewerSelection } from "./use-viewer-selection";
 import { useViewerSurface } from "./use-viewer-surface";
 import { useViewerThreads } from "./use-viewer-threads";
 import { ViewerDialogs } from "./ViewerDialogs";
@@ -117,19 +118,6 @@ interface ViewerViewProps {
   /** A comment's link, as Copy link puts it on the clipboard: the project's, or the review link's. */
   commentHref: (commentId: string) => string;
 }
-
-/**
- * The other half of a selection to bring into view. `alsoCard` (a comment link's): the card
- * too, at once, before the pin's smooth scroll, which an instant one can't cancel.
- */
-type ScrollRequest = {
-  id: string;
-  target: "pin" | "card";
-  nonce: number;
-  alsoCard?: true;
-  /** A phone's card that collapsed the sheet: its pin takes focus, as the card has gone. */
-  focusPin?: true;
-} | null;
 
 /**
  * Viewer layout and state: mode, breakpoint, surface, tab, selection, the open
@@ -194,18 +182,8 @@ export function ViewerView({
   const search = useCommentSearch();
   /** The live region's line after a priority is changed from More (`priorityChangeNote`). */
   const [priorityNote, setPriorityNote] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  /** The pin whose comment popover is open. */
-  const [openId, setOpenId] = useState<string | null>(null);
-  // Another page swaps the stage, so it closes an open popover, as mode and breakpoint do.
-  const [shownPageId, setShownPageId] = useState(pages.page?.id);
-  if (shownPageId !== pages.page?.id) {
-    setShownPageId(pages.page?.id);
-    setOpenId(null);
-  }
   const popoverId = useId();
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [scrollRequest, setScrollRequest] = useState<ScrollRequest>(null);
   /** Bumped whenever an image surface finishes loading, so pins drawn on it can be found. */
   const [stageVersion, setStageVersion] = useState(0);
   const [celebrating, celebrate] = useTimedFlag(CELEBRATION_MS);
@@ -217,9 +195,6 @@ export function ViewerView({
   const overlayRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
-  const handledScroll = useRef(0);
-  /** The request (`nonce`) whose `alsoCard` scroll is done. */
-  const handledCardScroll = useRef(0);
 
   const { mode, surface, breakpoint, snapshots, latestOf } = view;
   // Screen readers heard the frame check start ("Checking whether…"), so they hear how it ended
@@ -326,6 +301,36 @@ export function ViewerView({
     stageVersion,
   });
   const pageId = pages.page?.id;
+  // Another page starts at its top, not wherever the last one was scrolled to. Declared
+  // before the effect below, so a card that switches pages still scrolls to its pin.
+  useEffect(() => {
+    canvasAreaRef.current?.scrollTo({ top: 0, left: 0 });
+  }, [pageId]);
+
+  const {
+    selectedId,
+    setSelectedId,
+    openId,
+    setOpenId,
+    setScrollRequest,
+    select,
+    selectInList,
+    forget,
+    closePopover,
+  } = useViewerSelection({
+    comments,
+    pages,
+    view,
+    stageKey,
+    docked,
+    setSheetOpen,
+    setTab,
+    reduce,
+    listRef,
+    stageVersion,
+    pendCanvasFocus,
+    returnFocusToCanvas,
+  });
   const openComment = pins.find((comment) => comment.id === openId) ?? null;
   /**
    * Moving pins (U12-U14): a lift closes the popover; move mode from More also selects the
@@ -402,91 +407,6 @@ export function ViewerView({
     () => chooseMode("browse"),
     mode === "comment" && !stageDraft && !openComment && !lifting,
   );
-
-  // Another page starts at its top, not wherever the last one was scrolled to. Declared
-  // before the effect below, so a card that switches pages still scrolls to its pin.
-  useEffect(() => {
-    canvasAreaRef.current?.scrollTo({ top: 0, left: 0 });
-  }, [pageId]);
-
-  // Bring the other half of a selection into view once React has rendered it (and, for a
-  // pin on another snapshot, once that snapshot has loaded).
-  useEffect(() => {
-    if (!scrollRequest || handledScroll.current === scrollRequest.nonce) return;
-    if (scrollRequest.alsoCard && handledCardScroll.current !== scrollRequest.nonce) {
-      const card = listRef.current?.querySelector(
-        `[data-comment-id="${CSS.escape(scrollRequest.id)}"]`,
-      );
-      if (card) {
-        handledCardScroll.current = scrollRequest.nonce;
-        card.scrollIntoView({ block: "nearest", behavior: "auto" });
-      }
-    }
-    const behavior: ScrollBehavior = reduce ? "auto" : "smooth";
-    const selector =
-      scrollRequest.target === "pin"
-        ? `[data-pin-id="${CSS.escape(scrollRequest.id)}"]`
-        : `[data-comment-id="${CSS.escape(scrollRequest.id)}"]`;
-    const root = scrollRequest.target === "card" ? listRef.current : document;
-    const element = root?.querySelector(selector);
-    if (!element) return;
-    handledScroll.current = scrollRequest.nonce;
-    element.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
-    if (scrollRequest.focusPin && element instanceof HTMLElement) {
-      element.focus({ preventScroll: true });
-    }
-  }, [scrollRequest, reduce, stageVersion]);
-
-  /** `alsoCard`: a comment link's, so the list shows the card too (`ScrollRequest`). */
-  const select = (id: string, from: "pin" | "card", alsoCard = false) => {
-    const comment = comments.find((entry) => entry.id === id);
-    if (!comment) return;
-    // A second click on a card deselects it, unless its pin is on another surface: then it shows
-    // it; or its popover is open: then the thread moves from the popover to the card, which closes it.
-    const shown = commentSurfaceKey(comment) === stageKey;
-    const next = selectedId === id && from === "card" && shown && openId !== id ? null : id;
-    setSelectedId(next);
-    // A pin toggles its popover. On phones and tablets it's the pin's detail view, so the
-    // comments sheet stays as it is rather than opening over it.
-    setOpenId(from === "pin" && openId !== id ? id : null);
-    if (!next) return;
-    // On a phone the open sheet covers the stage. A card whose pin is on another snapshot, page
-    // or breakpoint collapses it, so the pin and the bar saying which snapshot this is show; the
-    // pin takes focus from the card, which goes with the sheet. A link's select keeps the sheet.
-    const collapse = from === "card" && !alsoCard && docked && !shown;
-    if (from === "pin") {
-      if (comment.status === "resolved") setTab("resolved");
-    } else {
-      view.showSurfaceOf(comment);
-    }
-    if (collapse) setSheetOpen(false);
-    setScrollRequest({
-      id,
-      target: from === "pin" ? "card" : "pin",
-      nonce: Date.now(),
-      ...(alsoCard ? { alsoCard: true } : {}),
-      ...(collapse ? { focusPin: true } : {}),
-    });
-  };
-
-  /**
-   * Selects a card without touching the stage, as a comment link does while a restored draft
-   * holds it: the list scrolls to the card, which takes focus, rather than the draft's canvas.
-   */
-  const selectInList = (id: string) => {
-    setSelectedId(id);
-    setOpenId(null);
-    setScrollRequest({ id, target: "card", nonce: Date.now() });
-    pendCanvasFocus(false);
-    // Two frames: once the widened list has the card.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>(`[data-comment-id="${CSS.escape(id)}"] [data-card-select]`)
-          ?.focus({ preventScroll: true }),
-      ),
-    );
-  };
 
   const place = (point: PinPoint) => {
     if (locked) return;
@@ -594,8 +514,6 @@ export function ViewerView({
       : result.value.screenshotPending === true;
     if (withoutScreenshot) toast({ message: POSTED_WITHOUT_SCREENSHOT });
   };
-
-  const forget = (id: string) => setSelectedId((current) => (current === id ? null : current));
 
   const setFilter = (filter: CommentView["filter"]) =>
     setCommentView((current) => ({ ...current, filter }));
@@ -726,16 +644,6 @@ export function ViewerView({
     }
     setOpenId(null);
     returnFocusToCanvas();
-  };
-
-  /** Escape and the close button hand focus back to the pin; a click elsewhere keeps it there. */
-  const closePopover = (returnFocus: boolean) => {
-    const id = openId;
-    setOpenId(null);
-    if (!returnFocus || !id) return;
-    const pin = document.querySelector<HTMLElement>(`[data-pin-id="${CSS.escape(id)}"]`);
-    if (pin) pin.focus({ preventScroll: true });
-    else returnFocusToCanvas();
   };
 
   /** On the Active tab a resolved pin leaves the stage, so its popover closes with it. */
