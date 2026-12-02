@@ -18,7 +18,7 @@ import { commentDeleteMode } from "@/lib/store/replies";
 import { pinNumbers, pinOrder } from "@/lib/store/pin-numbers";
 import { commentsFor } from "@/lib/store/selectors";
 import { countComments, deriveStatus } from "@/lib/store/status";
-import type { Comment, CommentPriority, Project, Reply, SquintData } from "@/lib/store/types";
+import type { Comment, CommentPriority, Project, SquintData } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
 import { useElementBottom } from "@/lib/use-element-bottom";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -57,7 +57,7 @@ import { copyCommentLink } from "./copy-comment-link";
 import { DeleteOthersCommentDialog, type ForGoodComment } from "./DeleteOthersCommentDialog";
 import { DeleteOthersReplyDialog } from "./DeleteOthersReplyDialog";
 import { ExportMenu } from "./ExportMenu";
-import { GetInfoDialog, type InfoSubject } from "./GetInfoDialog";
+import { GetInfoDialog } from "./GetInfoDialog";
 import { rememberedMode, rememberMode } from "./mode-memory";
 import { openingMode } from "./opening-mode";
 import { PageFilter, type PageScope } from "./PageFilter";
@@ -79,6 +79,7 @@ import { commentSurfaceKey, surfaceKey } from "./surface";
 import { useCommentActions } from "./use-comment-actions";
 import { useCommentScope } from "./use-comment-scope";
 import { useCommentSearch, useSettledAnnouncement } from "./use-comment-search";
+import { useGetInfo } from "./use-get-info";
 import { usePinMove } from "./use-pin-move";
 import { useTeamOnlyChange } from "./use-team-only-change";
 import { pullSourceOf } from "./comment-link-wait";
@@ -147,14 +148,6 @@ type ScrollRequest = {
   /** A phone's card that collapsed the sheet: its pin takes focus, as the card has gone. */
   focusPin?: true;
 } | null;
-
-/** Browser details open on a comment or a reply, by its id, so they close once it's gone. */
-type Inspected = { kind: "comment" | "reply"; id: string; subject: InfoSubject };
-
-/** What Get info reads from a comment or a reply. */
-function infoOf({ clientInfo, fromClient }: Pick<Reply, "clientInfo" | "fromClient">) {
-  return { ...(clientInfo ? { clientInfo } : {}), ...(fromClient ? { fromClient } : {}) };
-}
 
 /**
  * Viewer layout and state: mode, breakpoint, surface, tab, selection, the open
@@ -237,8 +230,6 @@ export function ViewerView({
   const [celebrating, celebrate] = useTimedFlag(CELEBRATION_MS);
   const deleting = useDialogState<Comment>();
   const moderating = useDialogState<ForGoodComment>();
-  /** Whose browser details are open (Get info, the team's), named as when it opened. */
-  const inspecting = useDialogState<Inspected>();
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const exportMenuRef = useRef<MenuHandle>(null);
@@ -288,40 +279,21 @@ export function ViewerView({
       ),
     linked,
   });
+  const { inspecting, getInfo, getReplyInfo } = useGetInfo({
+    data,
+    projectId: project.id,
+    numbers,
+    numberOf,
+  });
   const replyThreads = useViewerThreads({
     data,
     projectId: project.id,
     backend,
     viewer,
     toast,
-    onGetInfo: (reply) =>
-      inspecting.show({
-        kind: "reply",
-        id: reply.id,
-        subject: { ...infoOf(reply), caption: `Reply by ${reply.author}` },
-      }),
+    onGetInfo: getReplyInfo,
     onSetTeamOnly: teamOnlyChange.setReply,
   });
-  // A comment or reply deleted while its details are open (here, in another tab, by the owner)
-  // takes them with it; the dialog leaves named as it was opened.
-  const inspected = inspecting.open ? inspecting.payload : null;
-  if (
-    inspected &&
-    !(inspected.kind === "comment"
-      ? numbers.has(inspected.id)
-      : data.replies.some((reply) => reply.id === inspected.id && reply.projectId === project.id))
-  ) {
-    inspecting.close();
-  }
-  const getInfo = (comment: Comment) =>
-    inspecting.show({
-      kind: "comment",
-      id: comment.id,
-      subject: {
-        ...infoOf(comment),
-        caption: `Comment ${numberOf(comment.id)} by ${comment.author}`,
-      },
-    });
   /** The search field shows once there's a comment to find; it takes its query when it goes. */
   const searchable = comments.length > 0;
   if (!searchable && search.query) search.setQuery("");
