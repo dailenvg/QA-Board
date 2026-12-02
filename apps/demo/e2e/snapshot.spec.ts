@@ -161,6 +161,7 @@ test("each breakpoint keeps its own snapshot and comments, and a pin opens its c
 test("All breakpoints lists every breakpoint's comments, and a card switches to its breakpoint", async ({
   page,
   baseURL,
+  isMobile,
 }) => {
   await mockCapture(page);
   await sandboxProject(page, baseURL, "All breakpoints review");
@@ -198,12 +199,22 @@ test("All breakpoints lists every breakpoint's comments, and a card switches to 
   await expect(page.getByTestId("breakpoint-desktop")).toHaveAttribute("aria-checked", "true");
   await expect(desktopPin).toBeVisible();
   await expect(mobilePin).toHaveCount(0);
+  if (isMobile) {
+    // On a phone the sheet collapses to show the stage, and the pin takes the card's focus.
+    await expect(page.getByRole("button", { name: "Show comments" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await expect(desktopPin).toBeFocused();
+    await showComments(page);
+  } else {
+    // Beside the stage, focus stays on the card that was chosen.
+    await expect(desktopCard.getByRole("button", { name: /Comment 1 by Ana/ })).toBeFocused();
+  }
   await expect(desktopCard.getByRole("button", { name: /Comment 1 by Ana/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  // Switching breakpoints leaves focus on the card that was chosen.
-  await expect(desktopCard.getByRole("button", { name: /Comment 1 by Ana/ })).toBeFocused();
   // The list keeps showing every breakpoint, and the other option names the new one.
   await expect(cards).toHaveCount(2);
   await expect(one).toHaveText("Desktop");
@@ -223,6 +234,7 @@ test("All breakpoints lists every breakpoint's comments, and a card switches to 
 test("refreshing the snapshot keeps earlier comments on their own snapshot", async ({
   page,
   baseURL,
+  isMobile,
 }) => {
   const captures = await mockCapture(page);
   await sandboxProject(page, baseURL, "Refresh review");
@@ -248,8 +260,14 @@ test("refreshing the snapshot keeps earlier comments on their own snapshot", asy
   const bar = page.getByTestId("snapshot-bar");
   await expect(bar).toContainText("Earlier snapshot");
   await expect(pin).toBeVisible();
-  // On a phone the open sheet covers the stage, bar and all (the card keeps focus there).
-  await hideComments(page);
+  if (isMobile) {
+    // The open sheet covered the stage, bar and all: it collapses, and the pin takes focus.
+    await expect(page.getByRole("button", { name: "Show comments" })).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await expect(pin).toBeFocused();
+  }
   await bar.getByRole("button", { name: "Back to latest" }).click();
   await expect(bar).not.toContainText("Earlier snapshot");
   await expect(pin).toHaveCount(0);
