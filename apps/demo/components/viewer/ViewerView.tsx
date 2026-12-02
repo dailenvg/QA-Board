@@ -10,21 +10,13 @@ import { planCommentCrop } from "@/lib/crop/plan-comment-crop";
 import { onSurface } from "@/lib/crop/prepare-crop";
 import { renderCrop } from "@/lib/crop/render-crop";
 import { spring, useRevealVariants } from "@/lib/motion";
-import {
-  activeByBreakpoint,
-  BREAKPOINT_LABEL,
-  BREAKPOINT_WIDTH,
-  breakpointOfComment,
-  commentsAtBreakpoint,
-  spansBreakpoints,
-  type Breakpoint,
-} from "@/lib/store/breakpoints";
+import { BREAKPOINT_LABEL, BREAKPOINT_WIDTH, type Breakpoint } from "@/lib/store/breakpoints";
 import { projectComments } from "@/lib/store/actions";
 import { newId } from "@/lib/store/id";
 import { pagesOf } from "@/lib/store/pages";
 import { commentDeleteMode } from "@/lib/store/replies";
 import { pinNumbers, pinOrder } from "@/lib/store/pin-numbers";
-import { commentsFor, pageCounts } from "@/lib/store/selectors";
+import { commentsFor } from "@/lib/store/selectors";
 import { countComments, deriveStatus } from "@/lib/store/status";
 import type { Comment, CommentPriority, Project, Reply, SquintData } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
@@ -51,13 +43,7 @@ import { CommentSearchField } from "./CommentSearchField";
 import { CommentsPanel } from "./CommentsPanel";
 import { CommentMatchesContext } from "./comment-matches";
 import { canMove, commentRights } from "./comment-rights";
-import {
-  bySearch,
-  matchComment,
-  narrowComments,
-  searchComments,
-  searchEmpty,
-} from "./comment-search";
+import { bySearch, matchComment, searchEmpty } from "./comment-search";
 import {
   SHOW_ALL_ACTION,
   searchEmptyState,
@@ -85,13 +71,13 @@ import {
   filteredOutTitle,
   priorityChangeNote,
   showsPriority,
-  sortComments,
   type CommentView,
 } from "./priority-view";
 import { sendDraft } from "./send-draft";
 import { StageZoom } from "./StageZoom";
-import { commentSurfaceKey, pinInSurface, placementOf, surfaceKey } from "./surface";
+import { commentSurfaceKey, surfaceKey } from "./surface";
 import { useCommentActions } from "./use-comment-actions";
+import { useCommentScope } from "./use-comment-scope";
 import { useCommentSearch, useSettledAnnouncement } from "./use-comment-search";
 import { usePinMove } from "./use-pin-move";
 import { useTeamOnlyChange } from "./use-team-only-change";
@@ -336,92 +322,47 @@ export function ViewerView({
         caption: `Comment ${numberOf(comment.id)} by ${comment.author}`,
       },
     });
-  const severalPages = pages.total > 1;
-  const pageId = pages.page?.id;
-  /** A website's comments at the current breakpoint: the only ones it can pin. */
-  const onBreakpoint = useMemo(
-    () => (website ? commentsAtBreakpoint(comments, snapshots, breakpoint) : comments),
-    [website, comments, snapshots, breakpoint],
-  );
-  // "All breakpoints" is offered once comments sit at two of them, so it stays put as the
-  // breakpoint changes (as "All pages" does on page projects).
-  const severalBreakpoints = useMemo(
-    () => website && spansBreakpoints(comments, snapshots),
-    [website, comments, snapshots],
-  );
-  const allBreakpoints = severalBreakpoints && breakpointScope === "all";
-  /**
-   * On websites the comments at the current breakpoint, or all of them ("All breakpoints");
-   * on page projects all of them, or those on the page shown ("This page").
-   */
-  const scoped = useMemo(() => {
-    if (website) return allBreakpoints ? comments : onBreakpoint;
-    return severalPages && pageScope === "page"
-      ? comments.filter((comment) => comment.pageId === pageId)
-      : comments;
-  }, [website, allBreakpoints, comments, onBreakpoint, severalPages, pageScope, pageId]);
   /** The search field shows once there's a comment to find; it takes its query when it goes. */
   const searchable = comments.length > 0;
   if (!searchable && search.query) search.setQuery("");
-  /** What the search finds among every comment and its replies, by id; null without a search. */
-  const matches = useMemo(
-    () => searchComments(comments, (id) => replyThreads.byComment.get(id), search.needle),
-    [comments, replyThreads.byComment, search.needle],
-  );
-  /** `scoped`, less those the search hides: what the priority filter narrows further. */
-  const searched = useMemo(() => bySearch(scoped, matches), [scoped, matches]);
-  /** `scoped`, less those search and the priority filter hide: the list, its counts and the pins. */
-  const listed = useMemo(
-    () => narrowComments(scoped, matches, priorityFilter),
-    [scoped, matches, priorityFilter],
-  );
-  /** The list in the order picked: pin number, or priority (D11). */
-  const ordered = useMemo(
-    () => sortComments(listed, commentView.sort, order),
-    [listed, commentView.sort, order],
-  );
-  /** Each listed comment's breakpoint, while the list shows them all: cards name it. */
-  const listedBreakpoints = useMemo(
-    () =>
-      allBreakpoints
-        ? new Map(comments.map((comment) => [comment.id, breakpointOfComment(comment, snapshots)]))
-        : undefined,
-    [allBreakpoints, comments, snapshots],
-  );
-  const perPage = useMemo(() => pageCounts(data, project), [data, project]);
-  const pageNumbers = useMemo(
-    () =>
-      severalPages
-        ? new Map(pagesOf(project).map((page, index) => [page.id, index + 1]))
-        : undefined,
-    [severalPages, project],
-  );
-  // Not `listed`: with "All breakpoints", Desktop's frame-anchored pins would land on a narrower frame.
-  const onStage = (website ? narrowComments(onBreakpoint, matches, priorityFilter) : listed).filter(
-    (comment) => commentSurfaceKey(comment) === stageKey,
-  );
-  // Resolved pins only show on the Resolved tab.
-  const pins =
-    tab === "active" ? onStage.filter((comment) => comment.status === "active") : onStage;
+  const {
+    severalPages,
+    severalBreakpoints,
+    scoped,
+    matches,
+    searched,
+    listed,
+    ordered,
+    listedBreakpoints,
+    perPage,
+    pageNumbers,
+    pins,
+    placements,
+    cropPins,
+    counts,
+    scopedCounts,
+    listedCounts,
+    breakpointCounts,
+  } = useCommentScope({
+    data,
+    project,
+    comments,
+    order,
+    website,
+    pages,
+    snapshots,
+    breakpoint,
+    latestOf,
+    breakpointScope,
+    pageScope,
+    commentView,
+    tab,
+    stageKey,
+    repliesByComment: replyThreads.byComment,
+    needle: search.needle,
+  });
+  const pageId = pages.page?.id;
   const openComment = pins.find((comment) => comment.id === openId) ?? null;
-  const placements = useMemo(
-    () =>
-      new Map(
-        comments.map((comment) => {
-          const at = website ? breakpointOfComment(comment, snapshots) : breakpoint;
-          const latestId = latestOf(at)?.id ?? null;
-          return [comment.id, placementOf(comment, source.kind, snapshots, latestId)];
-        }),
-      ),
-    [comments, website, source.kind, snapshots, breakpoint, latestOf],
-  );
-  /** Pins in surface px, so each card's thumbnail can centre on its own. */
-  const cropPins = useMemo(() => {
-    const projectPages = pagesOf(project);
-    return new Map(
-      comments.map((comment) => [comment.id, pinInSurface(comment, snapshots, projectPages)]),
-    );
-  }, [comments, snapshots, project]);
   /**
    * Moving pins (U12-U14): a lift closes the popover; move mode from More also selects the
    * comment, shows its surface and scrolls its pin into view, with the docked sheet collapsed
@@ -449,13 +390,6 @@ export function ViewerView({
   const lifting = pinMove.lift !== null;
   /** The comment in move mode, for its bar. */
   const moving = pinMove.lift?.kind === "move" ? pinMove.lift : null;
-  const counts = countComments(comments);
-  const scopedCounts = countComments(scoped);
-  const listedCounts = countComments(listed);
-  const breakpointCounts = useMemo(
-    () => activeByBreakpoint(comments, snapshots),
-    [comments, snapshots],
-  );
   const originalUrl = source.kind === "url" ? source.url : (source.referenceUrl ?? null);
   const stageDraft = draft?.surfaceKey === stageKey ? draft : null;
   /** The surface on stage now, for a send's retries to check (`onSurface`). */
