@@ -19,6 +19,11 @@ interface PinMoveBarProps {
  * Move mode's Cancel and Save (U13), floating at the bottom centre of the stage, above the
  * zoom control on phones: phones have no Enter or Escape. Save stays focusable while there's
  * nothing to save (`aria-disabled`), so its state is read out. Escape here cancels too.
+ *
+ * Wherever the stage is too narrow for the bar (about 270px, centred) and the zoom control
+ * (168px, 20px in from the right) side by side, the bar sits above the control, 8px clear of
+ * its top (20px inset + 52px tall): on 640-767px screens, and on 1024-1120px ones, where the
+ * comments panel leaves the stage only about 616-712px.
  */
 export function PinMoveBar({ number, moved, onSave, onCancel }: PinMoveBarProps) {
   const variants = useRevealVariants();
@@ -34,7 +39,7 @@ export function PinMoveBar({ number, moved, onSave, onCancel }: PinMoveBarProps)
       initial="hidden"
       animate="visible"
       exit="exit"
-      className="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-30 flex justify-center px-3 max-sm:bottom-[calc(env(safe-area-inset-bottom)+4.5rem)]"
+      className="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-30 flex justify-center px-3 max-sm:bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] sm:max-md:bottom-[calc(env(safe-area-inset-bottom)+5rem)] lg:max-[70rem]:bottom-[calc(env(safe-area-inset-bottom)+5rem)]"
     >
       <div
         role="group"

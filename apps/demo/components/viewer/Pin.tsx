@@ -117,8 +117,9 @@ export function Pin({
       className={`absolute flex size-11 items-end justify-start focus-visible:outline-none ${
         lifted ? "z-30" : selected ? "z-20" : "z-10"
       } ${reachable ? "pointer-events-auto" : "pointer-events-none"} ${
-        drag ? "pointer-fine:cursor-grab" : ""
-      } ${dragged ? "pointer-fine:cursor-grabbing" : ""}`}
+        // One or the other, so the dragged pin's cursor never depends on the CSS's order.
+        dragged ? "pointer-fine:cursor-grabbing" : drag ? "pointer-fine:cursor-grab" : ""
+      }`}
       initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
       animate={{ opacity: dimmed ? 0.4 : 1, scale: scaled ? 1.15 : 1 }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}

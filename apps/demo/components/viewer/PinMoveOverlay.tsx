@@ -74,14 +74,19 @@ export function PinMoveOverlay({
       data-testid="pin-move-layer"
       onClick={onClick}
       onKeyDown={onKeyDown}
-      className="pointer-events-auto absolute inset-0 z-[5] cursor-crosshair focus-visible:outline-none"
+      className="group pointer-events-auto absolute inset-0 z-[5] cursor-crosshair focus-visible:outline-none"
     >
       <span id={helpId} className="sr-only">
         {COPY.help}
       </span>
+      {/*
+       * The comment canvas's ring, always on in move mode. Keyboard focus thickens it to the pins'
+       * focus blue (the same in both themes, as it's over the page), so a Tab back from the move
+       * bar shows where the arrow keys now go (WCAG 2.4.7).
+       */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-brand/60 ring-inset"
+        className="pointer-events-none absolute inset-0 rounded-[inherit] ring-2 ring-brand/60 ring-inset group-focus-visible:ring-4 group-focus-visible:ring-pin-focus"
       />
     </div>
   );
