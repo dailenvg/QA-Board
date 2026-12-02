@@ -3,6 +3,7 @@
 import { COMMENT_PRIORITIES, PRIORITY_LABEL } from "@/lib/store/priority";
 import type { CommentPriority } from "@/lib/store/types";
 import { Menu, type MenuItem } from "../ui/Menu";
+import { PIN_MOVE_COPY } from "./pin-move-copy";
 import { TEAM_ONLY_COPY } from "./team-only-copy";
 
 interface CommentMoreMenuProps {
@@ -19,6 +20,11 @@ interface CommentMoreMenuProps {
   onSetPriority: (priority: CommentPriority | null) => void;
   /** Opens "Browser details" for the comment (`GetInfoDialog`). */
   onGetInfo: () => void;
+  /**
+   * "Move pin" (U13): puts its pin in move mode, for its team author or the owner, on a pin
+   * that can move (`canMove`). Missing for anyone else.
+   */
+  onMove?: () => void;
   /**
    * Who sees it (057): "Make team only" or "Show to client", for its author or the owner (D9).
    * Missing for anyone else.
@@ -61,23 +67,28 @@ function priorityItems(
 }
 
 /**
- * The items in their menu's order (U6): Copy link (the card's), Priority, who sees it (after the
- * Priority group, set apart), then Get info.
+ * The items in their menu's order (U6, U13): Copy link (the card's), Priority, then, set apart
+ * after the Priority group, Move pin and who sees it, then Get info.
  */
 function commentMenuItems({
   onCopyLink,
   priority,
   onSetPriority,
   onGetInfo,
+  onMove,
   visibility,
 }: Omit<CommentMoreMenuProps, "number">): MenuItem[] {
   const copy: MenuItem[] = onCopyLink
     ? [{ label: "Copy link", icon: "link", onSelect: onCopyLink, testId: "comment-copy-link" }]
     : [];
+  const move: MenuItem[] = onMove
+    ? [{ label: PIN_MOVE_COPY.item, icon: "move", onSelect: onMove, testId: "comment-move-pin" }]
+    : [];
   return [
     ...copy,
     ...priorityItems(priority, onSetPriority),
-    ...(visibility ? [teamOnlyItem(visibility, true)] : []),
+    ...move,
+    ...(visibility ? [teamOnlyItem(visibility, !onMove)] : []),
     { label: "Get info", icon: "info", onSelect: onGetInfo, testId: "comment-get-info" },
   ];
 }

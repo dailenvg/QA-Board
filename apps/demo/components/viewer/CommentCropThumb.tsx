@@ -9,11 +9,11 @@ import type { CommentCrop } from "@/lib/store/types";
 import { Dialog } from "../ui/Dialog";
 import { Icon } from "../ui/Icon";
 import { Skeleton } from "../ui/Skeleton";
-import { cropFrame } from "./crop-window";
+import { cropFrameOf } from "./crop-window";
 
 interface CommentCropThumbProps {
   crop: CommentCrop;
-  /** The pin in surface px, like `crop.rect`; null when unknown. */
+  /** The pin in surface px, like `crop.rect`; null when unknown. `crop.pin` wins once it moved. */
   pin: { x: number; y: number } | null;
   /** The comment's pin number as shown ("4", "T1"). */
   number: string;
@@ -21,7 +21,7 @@ interface CommentCropThumbProps {
 
 /**
  * What the commenter saw, as a thumbnail that opens larger: the part of the
- * crop around the pin (`cropFrame`); the dialog shows all of it. Hidden if
+ * crop around its marker (`cropFrameOf`); the dialog shows all of it. Hidden if
  * the picture is gone.
  */
 export function CommentCropThumb({ crop, pin, number }: CommentCropThumbProps) {
@@ -31,7 +31,7 @@ export function CommentCropThumb({ crop, pin, number }: CommentCropThumbProps) {
   const loadingId = useId();
   if (image.status === "missing") return null;
   const ready = image.status === "ready";
-  const frame = cropFrame(crop.rect, pin);
+  const frame = cropFrameOf(crop, pin);
 
   return (
     // `relative` lifts the thumbnail above the select button's card-wide ::after.

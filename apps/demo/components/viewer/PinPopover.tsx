@@ -19,7 +19,7 @@ import { CommentTeamNote } from "./CommentTeamNote";
 import { CommentThread } from "./CommentThread";
 import { CopyLinkButton } from "./CopyLinkButton";
 import { useCommentMatch } from "./comment-matches";
-import { commentRights } from "./comment-rights";
+import { canMove, commentRights } from "./comment-rights";
 import { replyVisibility, showsReplyBox, useCommentThreads } from "./comment-threads";
 import { PlacementChip } from "./PlacementChip";
 import { popoverSide, visibleBounds, type PopoverSide } from "./popover-side";
@@ -52,6 +52,8 @@ interface PinPopoverProps {
    * comment's author or the owner (`commentRights`, D9); guests get none.
    */
   onSetTeamOnly?: (teamOnly: boolean) => void;
+  /** The team's "Move pin" in the More menu (U13), where the member may (`canMove`); guests get none. */
+  onMove?: () => void;
   /** Copies the comment's link (the header's button, everyone's); true once the clipboard has it. */
   onCopyLink: () => Promise<boolean>;
   /** `returnFocus`: closed from the keyboard or the close button, so focus goes back to the pin. */
@@ -155,6 +157,7 @@ export function PinPopover({
   onGetInfo,
   onSetPriority,
   onSetTeamOnly,
+  onMove,
   onCopyLink,
   onClose,
 }: PinPopoverProps) {
@@ -384,6 +387,9 @@ export function PinPopover({
                   priority={comment.priority ?? null}
                   onSetPriority={onSetPriority}
                   onGetInfo={onGetInfo}
+                  onMove={
+                    onMove && threads && canMove(comment, threads.viewer) ? onMove : undefined
+                  }
                   visibility={
                     onSetTeamOnly && threads && commentRights(comment, threads.viewer).share
                       ? { teamOnly: comment.teamOnly === true, onChange: onSetTeamOnly }

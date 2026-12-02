@@ -30,6 +30,12 @@ const rect = z.object({
   height: z.number().finite().positive(),
 });
 
+/** A point in surface px, as a crop's `rect` is. */
+const surfacePoint = z.object({
+  x: z.number().finite().nonnegative(),
+  y: z.number().finite().nonnegative(),
+});
+
 const edge = z.number().int().min(1).max(SHARE_LIMITS.pageEdge);
 
 const pageSchema = z
@@ -94,9 +100,13 @@ const commentFields = {
   priority: z.enum(COMMENT_PRIORITIES).optional(),
 };
 
-/** A comment as the owner pushes it: any status, the owner's timestamps. */
+/**
+ * A comment as the owner pushes it: any status, the owner's timestamps, and where its crop's
+ * marker is drawn once the pin has moved (`crop.pin`, D43). A guest's post never sets it.
+ */
 export const commentSchema = z.object({
   ...commentFields,
+  crop: z.object({ rect, pin: surfacePoint.optional() }).optional(),
   status: z.enum(["active", "resolved"]),
   createdAt: time,
   updatedAt: time,

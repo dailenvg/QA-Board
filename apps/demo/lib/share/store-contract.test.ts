@@ -157,13 +157,13 @@ describe.each(stores)("%s share store", (_name, make) => {
     expect(snapshot?.seq).toBeLessThan(after?.seq ?? 0);
   });
 
-  it("lets an owner's push move a client's comment to another page, and change nothing else", async () => {
+  it("lets an owner's push move a client's comment to another page and place, and change nothing else", async () => {
     const store = await make();
     await store.create(RECORD);
     const posted = { ...COMMENT, pageId: "page-1" };
     expect(await store.insertComment(RECORD.id, posted, "client", undefined, KEY_HASH)).toBe(true);
     const [before] = await store.comments(RECORD.id);
-    // A stale tab's copy: other words, another name and place, resolved, and on page 2.
+    // A stale tab's copy: other words, another name, resolved, and moved (page 2, x 90, D45).
     await store.upsertComment(
       RECORD.id,
       {
@@ -179,9 +179,13 @@ describe.each(stores)("%s share store", (_name, make) => {
       "owner",
     );
     expect(await store.comments(RECORD.id)).toEqual([
-      { item: { ...posted, pageId: "page-2" }, origin: "client", seq: before?.seq },
+      {
+        item: { ...posted, x: 90, updatedAt: 9_000, pageId: "page-2" },
+        origin: "client",
+        seq: before?.seq,
+      },
     ]);
-    // Without a page, it stays where it was.
+    // Without a page, it stays on its page.
     const { pageId: _page, ...pageless } = posted;
     await store.upsertComment(RECORD.id, pageless, "owner");
     expect((await store.comments(RECORD.id))[0]?.item.pageId).toBe("page-2");
@@ -198,14 +202,14 @@ describe.each(stores)("%s share store", (_name, make) => {
     await store.insertComment(RECORD.id, posted, "client", undefined, KEY_HASH);
     const [before] = await store.comments(RECORD.id);
     const { priority: _nit, ...unmarked } = posted;
-    // A stale tab's words and place change nothing; its priority is the team's.
+    // A stale tab's words change nothing; its place and priority are the team's.
     await store.upsertComment(
       RECORD.id,
       { ...unmarked, body: "Old words", x: 90, priority: "must" },
       "owner",
     );
     expect(await store.comments(RECORD.id)).toEqual([
-      { item: { ...posted, priority: "must" }, origin: "client", seq: before?.seq },
+      { item: { ...posted, x: 90, priority: "must" }, origin: "client", seq: before?.seq },
     ]);
     // A push without one clears it; without a page, the pin stays where it was.
     const { pageId: _page, ...pageless } = unmarked;
@@ -216,6 +220,42 @@ describe.each(stores)("%s share store", (_name, make) => {
     expect(await store.editClientComment(RECORD.id, COMMENT.id, KEY_HASH, "Mine", 5_000)).toEqual(
       expect.objectContaining({ body: "Mine", priority: "should" }),
     );
+  });
+
+  it("puts the team's marker on a client's crop once the pin moved, keeping its region (D43, D45)", async () => {
+    const store = await make();
+    await store.create(RECORD);
+    await store.insertComment(RECORD.id, COMMENT, "client", undefined, KEY_HASH);
+    const pin = { x: 128, y: 160 };
+    const region = { x: 1, y: 1, width: 9, height: 9 };
+    // A push carrying another region changes only where the marker is.
+    await store.upsertComment(
+      RECORD.id,
+      { ...COMMENT, x: 40, y: 50, updatedAt: 6_000, crop: { rect: region, pin } },
+      "owner",
+    );
+    expect((await store.comments(RECORD.id))[0]?.item).toEqual({
+      ...COMMENT,
+      x: 40,
+      y: 50,
+      updatedAt: 6_000,
+      crop: { rect: COMMENT.crop?.rect, pin },
+    });
+    // A stale push without the marker, or an older one, keeps it and the later time.
+    await store.upsertComment(RECORD.id, { ...COMMENT, x: 40, y: 50 }, "owner");
+    expect((await store.comments(RECORD.id))[0]?.item).toMatchObject({
+      updatedAt: 6_000,
+      crop: { rect: COMMENT.crop?.rect, pin },
+    });
+    // A client's comment posted without a crop never gets one from a push.
+    const { crop: _crop, ...bare } = COMMENT;
+    await store.insertComment(RECORD.id, { ...bare, id: "bare" }, "client");
+    await store.upsertComment(
+      RECORD.id,
+      { ...COMMENT, id: "bare", crop: { rect: region, pin } },
+      "owner",
+    );
+    expect((await store.comments(RECORD.id))[1]?.item).not.toHaveProperty("crop");
   });
 
   it("takes an owner's comment's priority from each push, as the rest of it", async () => {

@@ -1,4 +1,4 @@
-import type { Rect } from "@/lib/store/types";
+import type { CommentCrop, Rect } from "@/lib/store/types";
 
 /** How much of a crop a card's thumbnail shows, in surface px. Its 3:2 is the thumbnail's aspect. */
 export const CROP_WINDOW = { width: 480, height: 320 } as const;
@@ -41,4 +41,15 @@ export function cropFrame(rect: Rect, pin: { x: number; y: number } | null): Cro
     width: (rect.width / boxWidth) * 100,
     height: (rect.height / boxHeight) * 100,
   };
+}
+
+/**
+ * `cropFrame` around the crop's own marker (`crop.pin`, D43) once the pin has moved, else
+ * around the pin (`pin`), so the thumbnail always centres on the marker drawn in the picture.
+ */
+export function cropFrameOf(
+  crop: Pick<CommentCrop, "rect" | "pin">,
+  pin: { x: number; y: number } | null,
+): CropFrame {
+  return cropFrame(crop.rect, crop.pin ?? pin);
 }

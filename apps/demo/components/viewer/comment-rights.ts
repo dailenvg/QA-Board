@@ -1,3 +1,4 @@
+import { isMovable } from "@/lib/store/reducer";
 import type { Comment } from "@/lib/store/types";
 
 /** Who's looking at a comment: the workspace's team (or a shared link's guest), and its owner. */
@@ -76,4 +77,17 @@ export function commentRights(comment: Comment, viewer: CommentViewer): CommentR
     resolvedNote: false,
     share: !comment.fromClient,
   };
+}
+
+/**
+ * Whether `viewer` may move `comment`'s pin (D41, D42): its team author, or the owner on any
+ * comment, a client's included; never a guest, not even on their own. Only pins on a snapshot
+ * or a page move: a website comment from before snapshots sits on a frame whose layout changes.
+ */
+export function canMove(
+  comment: Comment,
+  viewer: Pick<CommentViewer, "team" | "moderator">,
+): boolean {
+  if (!viewer.team || !isMovable(comment)) return false;
+  return comment.mine === true || viewer.moderator;
 }

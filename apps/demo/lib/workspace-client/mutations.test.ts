@@ -153,6 +153,36 @@ describe("writesFor", () => {
     );
   });
 
+  it("sends a moved pin with where it was, and an Undo as another move (D44)", () => {
+    const rect = { x: 0, y: 0, width: 800, height: 600 };
+    const onPage: Comment = { ...comment, pageId: "page-1", crop: { blobKey: "crop:c1", rect } };
+    const data: SquintData = { ...DATA, comments: [onPage] };
+    const moved: Action = {
+      type: "comment/move",
+      id: "c1",
+      x: 40,
+      y: 50,
+      cropPin: { x: 80, y: 120 },
+      at: 9,
+    };
+    const after = reduce(data, moved);
+    expect(writesFor(moved, data, after)).toEqual([
+      {
+        method: "PATCH",
+        path: "/projects/p1/comments/c1",
+        body: { position: { x: 40, y: 50 }, cropPin: { x: 80, y: 120 } },
+      },
+    ]);
+    const undo: Action = { type: "comment/move", id: "c1", x: 10, y: 20, at: 10 };
+    expect(writesFor(undo, after, reduce(after, undo))).toEqual([
+      { method: "PATCH", path: "/projects/p1/comments/c1", body: { position: { x: 10, y: 20 } } },
+    ]);
+    expect(refusalMessage(moved, 404, null, CONTEXT)).toBe(
+      "This comment is no longer here. It may have been deleted in another tab.",
+    );
+    expect(refusalMessage(moved, 500, null, CONTEXT)).toBe(SAVE_FAILED);
+  });
+
   it("restores a deleted comment with its priority, the member's own and a client's", () => {
     for (const restored of [
       { ...comment, id: "c2", priority: "must" as const, mine: true as const },

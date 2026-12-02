@@ -439,6 +439,25 @@ export function setCommentStatus(id: string, status: CommentStatus): Result {
 export const setCommentPriority = (id: string, priority: CommentPriority | null) =>
   commit({ type: "comment/set-priority", id, priority, at: Date.now() });
 
+/**
+ * Moves a comment's pin to `to` (percentages of its surface) and resolves once the server has
+ * it; a refusal rolls it back, and its `error` says why. `cropPin`: where the pin was, in
+ * surface px, kept as its crop's `pin` on the first move (D43). Undo is another move.
+ */
+export const moveComment = (
+  id: string,
+  to: { x: number; y: number },
+  cropPin?: { x: number; y: number },
+) =>
+  dispatchConfirmed({
+    type: "comment/move",
+    id,
+    x: to.x,
+    y: to.y,
+    ...(cropPin ? { cropPin } : {}),
+    at: Date.now(),
+  });
+
 /** The project's comments in pin order as the store has them now; none while it isn't loaded. */
 export function projectComments(projectId: string): readonly Comment[] {
   const state = getSnapshot();

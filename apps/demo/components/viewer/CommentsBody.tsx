@@ -9,7 +9,7 @@ import type { Comment } from "@/lib/store/types";
 import { Button } from "../ui/Button";
 import { StateArt } from "../ui/line-art/StateArt";
 import { CommentCard, type CommentCardActions } from "./CommentCard";
-import { commentRights } from "./comment-rights";
+import { canMove, commentRights } from "./comment-rights";
 import type { EmptyIntent, NarrowedEmpty } from "./comment-search-copy";
 import { listedOnTab } from "./listed-on-tab";
 import type { Placement } from "./surface";
@@ -171,6 +171,7 @@ export function CommentsBody({
                 canEdit={rights.edit}
                 canDelete={rights.delete !== null}
                 canShare={rights.share}
+                canMove={canMove(comment, { team: canModerate, moderator })}
                 resolvedNote={rights.resolvedNote}
                 onEditing={onEditing}
                 selected={comment.id === selectedId}

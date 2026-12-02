@@ -1,12 +1,13 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { press, spring } from "@/lib/motion";
+import { duration, instant, press, spring } from "@/lib/motion";
 import type { CommentPriority } from "@/lib/store/types";
 import { commentTone, type CommentTone } from "./comment-tone";
 import { PinNumberText } from "./PinNumberText";
 import { PriorityDot } from "./PriorityDot";
 import { TeamOnlyBadge } from "./TeamOnlyBadge";
+import { usePinDrag, type PinDragHandlers } from "./use-pin-drag";
 
 type PinTone = "active" | "resolved" | "draft" | "unsent";
 
@@ -29,6 +30,18 @@ interface PinProps {
   popoverId?: string;
   label: string;
   onSelect?: () => void;
+  /** Dragged with a mouse or pen (D46): the comment's team author's, or the owner's, on a surface. */
+  drag?: PinDragHandlers;
+  /**
+   * Being moved from More (U13): lifted, and the move layer's cursor, so it takes no pointer or
+   * keyboard focus of its own; clicks go to the layer under it.
+   */
+  moving?: boolean;
+  /**
+   * Another pin is lifted: faded to 40%, and inert, so out of the way of the pointer, the Tab key
+   * and a screen reader's virtual cursor, none of which may open it mid-move.
+   */
+  dimmed?: boolean;
 }
 
 const DRAFT_TONES: Record<"draft" | "unsent", CommentTone> = {
@@ -42,6 +55,8 @@ const DRAFT_TONES: Record<"draft" | "unsent", CommentTone> = {
  * point; the 44px button around it keeps the touch target generous. Halo,
  * selection and focus rings come from `.pin-marker` in globals.css so they
  * stay visible over any page or image. Pressing it opens the comment's popover.
+ * A movable one drags with a mouse or pen (`usePinDrag`): lifted, it grows to the
+ * selected scale above the others, which dim.
  */
 export function Pin({
   id,
@@ -57,9 +72,16 @@ export function Pin({
   popoverId,
   label,
   onSelect,
+  drag,
+  moving = false,
+  dimmed = false,
 }: PinProps) {
   const reduce = useReducedMotion();
-  const interactive = Boolean(onSelect);
+  const { ref, offset, dragged, endsDrag, handlers } = usePinDrag({ x, y }, drag);
+  const lifted = dragged || moving;
+  const interactive = Boolean(onSelect) && !moving;
+  const reachable = interactive && !dimmed;
+  const scaled = (selected || lifted) && !reduce;
   const paint =
     tone === "draft" || tone === "unsent"
       ? DRAFT_TONES[tone]
@@ -76,22 +98,39 @@ export function Pin({
       aria-controls={expanded ? popoverId : undefined}
       // The draft pin only marks where the composer points; the composer itself is announced.
       aria-hidden={interactive ? undefined : true}
-      tabIndex={interactive ? 0 : -1}
+      tabIndex={reachable ? 0 : -1}
+      inert={dimmed}
+      data-lifted={lifted || undefined}
+      {...handlers}
+      ref={ref}
       onClick={(event) => {
         event.stopPropagation();
+        if (endsDrag(event) || dimmed) return;
         onSelect?.();
       }}
-      // Scales from the tip so a selected pin never drifts off its point.
-      style={{ left: `${x}%`, top: `${y}%`, translate: "0 -100%", transformOrigin: "0 100%" }}
+      // Scales from the tip so a selected pin never drifts off its point. The drag's offset and
+      // the glide to a new place (`usePinDrag`) are transforms on top of its place.
+      style={{
+        left: `${x}%`,
+        top: `${y}%`,
+        translate: "0 -100%",
+        transformOrigin: "0 100%",
+        x: offset.x,
+        y: offset.y,
+      }}
       className={`absolute flex size-11 items-end justify-start focus-visible:outline-none ${
-        selected ? "z-20" : "z-10"
-      } ${interactive ? "pointer-events-auto" : "pointer-events-none"}`}
+        lifted ? "z-30" : selected ? "z-20" : "z-10"
+      } ${reachable ? "pointer-events-auto" : "pointer-events-none"} ${
+        // One or the other, so the dragged pin's cursor never depends on the CSS's order.
+        dragged ? "pointer-fine:cursor-grabbing" : drag ? "pointer-fine:cursor-grab" : ""
+      }`}
       initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
-      animate={{ opacity: 1, scale: selected && !reduce ? 1.15 : 1 }}
+      animate={{ opacity: dimmed ? 0.4 : 1, scale: scaled ? 1.15 : 1 }}
       exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
-      transition={spring.snappy}
-      whileHover={reduce || !interactive ? undefined : { scale: selected ? 1.18 : 1.08 }}
-      whileTap={reduce || !interactive ? undefined : press.whileTap}
+      // Dimming is a quick fade (U12), at once under reduced motion.
+      transition={{ ...spring.snappy, opacity: reduce ? instant : { duration: duration.micro } }}
+      whileHover={reduce || !reachable || lifted ? undefined : { scale: selected ? 1.18 : 1.08 }}
+      whileTap={reduce || !reachable || drag ? undefined : press.whileTap}
     >
       <span
         aria-hidden="true"

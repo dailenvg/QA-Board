@@ -1,3 +1,4 @@
+import { audit, type PinPosition } from "../account/audit";
 import type { ClientInfo } from "../client-info/schema";
 import type { Database } from "../db/database";
 import { personAvatarSrc } from "../routes";
@@ -458,6 +459,79 @@ export async function takeOffLink(
   );
   if (kind === "reply" || rows.length === 0) return [];
   return createPostgresStore(tx).deleteBlobs(shareId, [`crop:${id}`]);
+}
+
+/** Where a moved pin was before: the row's own place, read under its lock. */
+interface MovedRow extends CommentRow {
+  from_x: number;
+  from_y: number;
+}
+
+/**
+ * Moves a comment's pin on its surface (D41-D44): its team author's, or for
+ * the owner (`canModerate`) anyone's, a client's included. `not-found` (a
+ * 404) for anything else, as for a comment that isn't there, and for a
+ * website comment from before snapshots (no snapshot or page: its place is
+ * relative to a frame whose layout changes). One transaction: the row is
+ * locked, moved, and the move audited (`comment.moved`) with where it was
+ * as read under that lock, so two racing moves each record their true
+ * predecessor. `cropPin` (where the pin was, in surface px) becomes the
+ * crop's `pin` on the first move only, so its thumbnail stays centred on the
+ * marker drawn in it. Never an edit: `edited_at` stays; `updated_at` moves.
+ */
+export async function moveComment(
+  db: Database,
+  target: { workspaceId: string; projectId: string; id: string },
+  move: { position: PinPosition; cropPin?: PinPosition },
+  now: number,
+  actor: CommentActor,
+): Promise<QueryResult<Comment>> {
+  const { workspaceId, projectId, id } = target;
+  const { position, cropPin } = move;
+  return db.transaction(async (tx) => {
+    const { rows } = await tx.query<MovedRow>(
+      `WITH prior AS (
+         SELECT comment.x, comment.y FROM comments AS comment
+         JOIN projects AS project ON project.id = comment.project_id
+         WHERE project.workspace_id = $1 AND project.id = $2 AND project.deleted_at IS NULL
+           AND comment.id = $3 AND (comment.snapshot_id IS NOT NULL OR comment.page_id IS NOT NULL)
+           AND ($5::boolean OR (comment.origin = 'team' AND comment.author_user_id = $4::uuid))
+         FOR UPDATE OF comment)
+       UPDATE comments AS comment SET x = $6, y = $7, updated_at = $8,
+         crop = CASE
+           WHEN $9::jsonb IS NOT NULL AND comment.crop IS NOT NULL AND NOT (comment.crop ? 'pin')
+             THEN jsonb_set(comment.crop, '{pin}', $9::jsonb)
+           ELSE comment.crop END
+       FROM prior WHERE comment.project_id = $2 AND comment.id = $3
+       RETURNING ${COLUMNS}, prior.x AS from_x, prior.y AS from_y`,
+      [
+        workspaceId,
+        projectId,
+        id,
+        actor.userId,
+        actor.canModerate,
+        position.x,
+        position.y,
+        toDate(now),
+        cropPin ? JSON.stringify(cropPin) : null,
+      ],
+    );
+    const row = rows[0];
+    if (!row) return refuse("not-found");
+    await audit(
+      tx,
+      {
+        actorUserId: actor.userId,
+        workspaceId,
+        action: "comment.moved",
+        target: { type: "project", id: projectId },
+        fields: ["position"],
+        meta: { comment: id, from: { x: row.from_x, y: row.from_y }, to: position },
+      },
+      now,
+    );
+    return done(toComment(row, workspaceId, actor.userId));
+  });
 }
 
 /**

@@ -298,6 +298,13 @@ export function writesFor(action: Action, before: SquintData, after: SquintData)
       return commentWrite(before, action.id, (projectId) =>
         write("PATCH", commentPath(projectId, action.id), { priority: action.priority }),
       );
+    case "comment/move":
+      return commentWrite(before, action.id, (projectId) =>
+        write("PATCH", commentPath(projectId, action.id), {
+          position: { x: action.x, y: action.y },
+          ...(action.cropPin ? { cropPin: action.cropPin } : {}),
+        }),
+      );
     case "comment/set-team-only":
       return commentWrite(before, action.id, (projectId) =>
         write("PATCH", commentPath(projectId, action.id), { teamOnly: action.teamOnly }),

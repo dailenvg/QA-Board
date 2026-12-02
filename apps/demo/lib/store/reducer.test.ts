@@ -153,6 +153,56 @@ describe("snapshots in the reducer", () => {
     ).toBe(nit);
   });
 
+  it("moves a pin on its surface, marks its crop's marker once, and never marks it edited", () => {
+    const rect = { x: 0, y: 0, width: 800, height: 600 };
+    const data = legacy();
+    const start: SquintData = {
+      ...data,
+      comments: data.comments.map((entry) =>
+        entry.id === "c1"
+          ? { ...entry, pageId: "page-1", crop: { blobKey: "crop:c1", rect } }
+          : entry,
+      ),
+    };
+    const first = reduce(start, {
+      type: "comment/move",
+      id: "c1",
+      x: 40,
+      y: 50,
+      cropPin: { x: 80, y: 120 },
+      at: 40,
+    });
+    const moved = first.comments.find((entry) => entry.id === "c1");
+    expect(moved).toMatchObject({
+      x: 40,
+      y: 50,
+      updatedAt: 40,
+      crop: { blobKey: "crop:c1", rect, pin: { x: 80, y: 120 } },
+    });
+    expect(moved).not.toHaveProperty("editedAt");
+    // The marker stays where the first move found it; Undo is just another move.
+    const back = reduce(first, {
+      type: "comment/move",
+      id: "c1",
+      x: 10,
+      y: 10,
+      cropPin: { x: 320, y: 300 },
+      at: 41,
+    });
+    expect(back.comments.find((entry) => entry.id === "c1")?.crop?.pin).toEqual({ x: 80, y: 120 });
+    // The same place, a comment that isn't here, or one on a live frame (D42) changes nothing.
+    expect(reduce(back, { type: "comment/move", id: "c1", x: 10, y: 10, at: 42 })).toBe(back);
+    expect(reduce(back, { type: "comment/move", id: "gone", x: 1, y: 1, at: 42 })).toBe(back);
+    const { pageId: _page, snapshotId: _snapshot, ...base } = moved ?? start.comments[0]!;
+    const onFrame: SquintData = {
+      ...back,
+      comments: [...back.comments, { ...base, id: "framed" }],
+    };
+    expect(reduce(onFrame, { type: "comment/move", id: "framed", x: 1, y: 1, at: 42 })).toBe(
+      onFrame,
+    );
+  });
+
   it("keeps a team comment to the team and back, never a client's, and never marks it edited", () => {
     const hidden = reduce(legacy(), {
       type: "comment/set-team-only",

@@ -192,6 +192,15 @@ describe("a guest's reply", () => {
     expect(store.getSnapshot().locked).toBe(true);
   });
 
+  it("never moves a pin, not even the guest's own (D41), sending nothing", async () => {
+    const { backend, calls } = setup([]);
+    expect(await backend.moveComment("c1", { x: 1, y: 2 })).toEqual({
+      ok: false,
+      error: OWNER_ONLY,
+    });
+    expect(calls).toEqual([]);
+  });
+
   it("can't change or delete a reply (D2), sending nothing", () => {
     const { backend, calls } = setup([]);
     expect(backend.editReply("r1", "Hi")).toEqual({ ok: false, error: OWNER_ONLY });

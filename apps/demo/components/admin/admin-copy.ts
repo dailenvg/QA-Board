@@ -7,6 +7,7 @@ import type { AdminActionError } from "@/lib/admin/workspaces-client";
 import type { CronRunStatus } from "@/lib/cron/cron-runs";
 import type { CronTrigger, ExpiryStep } from "@/lib/cron/expiry-steps";
 import type { CRON_SCHEDULE } from "@/lib/cron/schedule";
+import type { PinPosition } from "@/lib/account/audit";
 import type { MemberSwitch } from "@/lib/auth/permissions";
 import {
   EXTENSION_LABELS,
@@ -21,6 +22,13 @@ import { MEMBERS_COPY } from "../account/members-copy";
 /** Every line the admin panel shows, in one place for review. */
 
 const number = new Intl.NumberFormat("en");
+
+/** A pin's position on its surface, to one decimal place ("12.5", "40.0"). */
+const pinPercent = new Intl.NumberFormat("en", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+const percent = (value: number) => pinPercent.format(value);
 
 /** Switches by their short names ("review links, trash"), or "none". */
 function switchNames(switches: readonly MemberSwitch[]): string {
@@ -145,6 +153,7 @@ export const FIELD_LABELS: Readonly<Record<string, string>> = {
   commentsPaused: "paused comments",
   clientName: "client name",
   stage: "stage",
+  position: "pin position",
   signOff: "client sign-off",
   "archive-expired": "archive period ended",
 };
@@ -594,6 +603,9 @@ export const ADMIN_COPY = {
       `Switches before: ${switchNames(before)}; after: ${switchNames(after)}`,
     recipients: (n: number) => `Sent to ${number.format(n)} ${n === 1 ? "person" : "people"}`,
     assigned: (assigned: boolean) => (assigned ? "Assigned in ClickUp" : "Not assigned in ClickUp"),
+    /** "Moved from 12.5%, 40.0% to 30.2%, 41.1%": each to one decimal place. */
+    moved: (from: PinPosition, to: PinPosition) =>
+      `Moved from ${percent(from.x)}%, ${percent(from.y)}% to ${percent(to.x)}%, ${percent(to.y)}%`,
   },
 } as const;
 
@@ -638,6 +650,7 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   "project.deleted": "Deleted project",
   "project.clickup_sent": "Sent project to ClickUp",
   "project.stage_changed": "Changed project stage",
+  "comment.moved": "Moved comment pin",
   "share.settings_changed": "Changed review link settings",
   "share.password_set": "Set review link password",
   "share.password_removed": "Removed review link password",

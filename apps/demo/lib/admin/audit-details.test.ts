@@ -55,6 +55,27 @@ describe("auditDetails", () => {
     expect(JSON.stringify([shared, sent])).not.toMatch(/hmac|share-123|team-9|channel-7/);
   });
 
+  it("keeps where a moved pin went from and to, never which comment (D44)", () => {
+    const moved = auditDetails({
+      fields: ["position"],
+      comment: "comment-42",
+      from: { x: 12.5, y: 40 },
+      to: { x: 30.25, y: 41.1 },
+    });
+    expect(moved).toEqual({
+      fields: ["position"],
+      moved: { from: { x: 12.5, y: 40 }, to: { x: 30.25, y: 41.1 } },
+    });
+    expect(JSON.stringify(moved)).not.toContain("comment-42");
+    // Half a move, or one off its surface, is no detail at all.
+    expect(auditDetails({ fields: ["position"], from: { x: 1, y: 2 } })).toEqual({
+      fields: ["position"],
+    });
+    expect(
+      auditDetails({ fields: ["position"], from: { x: 1, y: 2 }, to: { x: 101, y: 2 } }),
+    ).toEqual({ fields: ["position"] });
+  });
+
   it("drops anything else: unknown keys, odd values, anything shaped like a value", () => {
     expect(
       auditDetails({

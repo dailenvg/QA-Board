@@ -127,7 +127,17 @@ export const snapshotSchema = z.object({
   scale: z.number().positive().max(1).optional(),
 });
 
-const cropSchema = z.object({ blobKey: blobKeySchema, rect });
+/** A point in surface px (a snapshot's page px, a page's natural px), as a crop's `rect` is. */
+const surfacePoint = z.object({
+  x: z.number().finite().nonnegative(),
+  y: z.number().finite().nonnegative(),
+});
+
+/**
+ * `pin`: where the crop's marker is drawn, set when the pin first moves (D43), so its
+ * thumbnail stays centred on the marker. An Undo of a delete sends it back.
+ */
+const cropSchema = z.object({ blobKey: blobKeySchema, rect, pin: surfacePoint.optional() });
 
 /** Must fix, Should fix or Nit; null for none. */
 const prioritySchema = z.enum(COMMENT_PRIORITIES).nullable();
@@ -190,6 +200,16 @@ export const commentPatchSchema = z
      * it, both ways, and always on its own (`setCommentTeamOnly`).
      */
     teamOnly: z.boolean().optional(),
+    /**
+     * Where its pin goes on the same surface (D42): its team author or the owner moves it,
+     * always on its own but for `cropPin` (`moveComment`).
+     */
+    position: z.object({ x: percent, y: percent }).optional(),
+    /**
+     * Where the pin was before the move, in surface px: kept as the crop's `pin` on the first
+     * move only (D43). Never without `position`.
+     */
+    cropPin: surfacePoint.optional(),
   })
   .refine((patch) => Object.values(patch).some((value) => value !== undefined), {
     message: "Nothing to change",
@@ -198,6 +218,13 @@ export const commentPatchSchema = z
     ({ teamOnly, ...rest }) =>
       teamOnly === undefined || Object.values(rest).every((value) => value === undefined),
     { message: "Who sees a comment changes on its own" },
+  )
+  .refine(
+    ({ position, cropPin, ...rest }) =>
+      position === undefined
+        ? cropPin === undefined
+        : Object.values(rest).every((value) => value === undefined),
+    { message: "A pin moves on its own" },
   );
 
 /**

@@ -8,7 +8,11 @@ import type { Comment, CommentPriority } from "@/lib/store/types";
 import { CommentOverlay } from "./CommentOverlay";
 import { Composer } from "./Composer";
 import { Pin } from "./Pin";
+import { PinGhost } from "./PinGhost";
+import { PinMoveOverlay } from "./PinMoveOverlay";
 import type { Draft, PinPoint, ViewerMode } from "./types";
+import type { PinDragHandlers } from "./use-pin-drag";
+import type { PinLift } from "./use-pin-move";
 
 interface CanvasLayerProps {
   /** The pins to draw: this surface's comments shown on the current tab. */
@@ -35,6 +39,14 @@ interface CanvasLayerProps {
   onDraftTeamOnlyChange?: (teamOnly: boolean) => void;
   onDraftSubmit: (body: string, author: string) => void;
   onDraftCancel: () => void;
+  /** The pin lifted from the stage, dragged or in move mode (U12, U13); null for none. */
+  lift: PinLift | null;
+  /** A pin's drag, where its comment may move (`canMove`); undefined where it can't. */
+  dragOf: (comment: Comment) => PinDragHandlers | undefined;
+  /** Move mode's layer: the pin's preview goes there, and Save or Cancel ends it. */
+  onMoveStep: (to: PinPoint) => void;
+  onMoveSave: () => void;
+  onMoveCancel: () => void;
 }
 
 /**
@@ -52,7 +64,9 @@ const spoken = (priority: CommentPriority) => PRIORITY_LABEL[priority].toLowerCa
 /**
  * Everything drawn over the preview. Pins never block the page in Browse mode;
  * the click catcher only exists in Comment mode. A pin opens its comment's
- * popover beside it.
+ * popover beside it. A lifted pin (dragged, or moved from More) leaves a ghost
+ * where it was and dims the others; in move mode, the move layer takes the
+ * click catcher's place, and the pin shows at its preview.
  */
 export function CanvasLayer({
   comments,
@@ -75,25 +89,46 @@ export function CanvasLayer({
   onDraftTeamOnlyChange,
   onDraftSubmit,
   onDraftCancel,
+  lift,
+  dragOf,
+  onMoveStep,
+  onMoveSave,
+  onMoveCancel,
 }: CanvasLayerProps) {
+  const moving = lift?.kind === "move" ? lift : null;
+  const lifted = lift ? comments.find((comment) => comment.id === lift.id) : undefined;
   return (
     <div className="pointer-events-none absolute inset-0 rounded-[inherit]">
-      {mode === "comment" ? (
+      {moving && lifted ? (
+        <PinMoveOverlay
+          key={moving.started}
+          number={moving.number}
+          at={moving.at}
+          moved={moving.at.x !== moving.from.x || moving.at.y !== moving.from.y}
+          onMove={onMoveStep}
+          onSave={onMoveSave}
+          onCancel={onMoveCancel}
+        />
+      ) : mode === "comment" ? (
         <div className="pointer-events-auto absolute inset-0">
           <CommentOverlay ref={overlayRef} onPlace={onPlace} onExit={onExitComment} />
         </div>
       ) : null}
       <AnimatePresence>
+        {lifted ? <PinGhost key={`ghost-${lifted.id}`} at={lifted} /> : null}
+      </AnimatePresence>
+      <AnimatePresence>
         {comments.map((comment) => {
           const number = numbers.get(comment.id)?.label ?? "";
           const resolved = comment.status === "resolved";
+          const preview = moving?.id === comment.id ? moving.at : comment;
           return (
             <Pin
               key={comment.id}
               id={comment.id}
               number={number}
-              x={comment.x}
-              y={comment.y}
+              x={preview.x}
+              y={preview.y}
               tone={resolved ? "resolved" : "active"}
               author={comment.author}
               priority={comment.priority}
@@ -103,6 +138,9 @@ export function CanvasLayer({
               popoverId={popoverId}
               label={pinLabel(number, comment)}
               onSelect={() => onSelect(comment.id)}
+              drag={moving ? undefined : dragOf(comment)}
+              moving={moving?.id === comment.id}
+              dimmed={lift !== null && lift.id !== comment.id}
             />
           );
         })}
@@ -118,9 +156,9 @@ export function CanvasLayer({
           />
         ) : null}
       </AnimatePresence>
-      <AnimatePresence>{draft ? null : popover}</AnimatePresence>
+      <AnimatePresence>{draft || lift ? null : popover}</AnimatePresence>
       <AnimatePresence>
-        {draft ? (
+        {draft && !moving ? (
           // Keyed by the draft: a click while the last composer fades out mounts a fresh one
           // (its own state and focus) instead of reviving the leaving one. A retry keeps the draft.
           <div key={draft.commentId}>

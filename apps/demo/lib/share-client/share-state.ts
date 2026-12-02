@@ -12,13 +12,18 @@ import type {
   ShareState,
 } from "../share/types";
 import { pagesOf } from "../store/pages";
-import type { Comment, Page, Project, Reply, Snapshot } from "../store/types";
+import type { Comment, CommentCrop, Page, Project, Reply, Snapshot } from "../store/types";
 
 /**
  * Trimmed and capped exactly as the server's schema stores it, so content
  * digests match and unchanged items are never sent again.
  */
 const cap = (text: string, max: number) => text.trim().slice(0, max).trim();
+
+/** A crop as the link keeps it: its region, and where its marker is once the pin has moved (D43). */
+function sharedCrop({ rect, pin }: CommentCrop): NonNullable<SharedComment["crop"]> {
+  return { rect, ...(pin ? { pin } : {}) };
+}
 
 function sharedComment(comment: Comment): SharedComment {
   return {
@@ -35,7 +40,7 @@ function sharedComment(comment: Comment): SharedComment {
     ...(comment.editedAt !== undefined ? { editedAt: comment.editedAt } : {}),
     ...(comment.snapshotId ? { snapshotId: comment.snapshotId } : {}),
     ...(comment.pageId ? { pageId: comment.pageId } : {}),
-    ...(comment.crop ? { crop: { rect: comment.crop.rect } } : {}),
+    ...(comment.crop ? { crop: sharedCrop(comment.crop) } : {}),
     ...(comment.priority ? { priority: comment.priority } : {}),
   };
 }
@@ -155,7 +160,7 @@ export function fromSharedComment(comment: PulledComment, projectId: string): Co
   return {
     ...rest,
     projectId,
-    ...(crop ? { crop: { blobKey: cropBlobKey(comment.id), rect: crop.rect } } : {}),
+    ...(crop ? { crop: { blobKey: cropBlobKey(comment.id), ...crop } } : {}),
   };
 }
 

@@ -110,6 +110,16 @@ export interface ViewerBackend {
    * owner). Resolves once the server has it; a refusal is rolled back, and its `error` says why.
    */
   setCommentTeamOnly(id: string, teamOnly: boolean): Promise<Result>;
+  /**
+   * The team's: moves a comment's pin to `to` (percentages of its surface), its team author's
+   * or, for the owner, anyone's (D41). Resolves once the server has it; a refusal is rolled
+   * back, and its `error` says why. `cropPin`: where the pin was, in surface px (D43).
+   */
+  moveComment(
+    id: string,
+    to: { x: number; y: number },
+    cropPin?: { x: number; y: number },
+  ): Promise<Result>;
   deleteComment(id: string): Result;
   /** Undo for `deleteComment`, with the comment's replies when they're all the member's own (D25). */
   restoreComment(comment: Comment, replies?: Reply[]): Result;
