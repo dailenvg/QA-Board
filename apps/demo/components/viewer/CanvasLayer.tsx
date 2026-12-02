@@ -101,6 +101,7 @@ export function CanvasLayer({
     <div className="pointer-events-none absolute inset-0 rounded-[inherit]">
       {moving && lifted ? (
         <PinMoveOverlay
+          key={moving.started}
           number={moving.number}
           at={moving.at}
           moved={moving.at.x !== moving.from.x || moving.at.y !== moving.from.y}

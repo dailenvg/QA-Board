@@ -69,7 +69,8 @@ export function pinMoves({ backend, toast, numberOf, commentOf, surfacePinOf }: 
 
 /**
  * A pin lifted from the stage: dragged, or in move mode from its place (`from`) with its preview
- * (`at`), under its number as it was when the mode started.
+ * (`at`), under its number as it was when the mode started (`started`, the move layer's key, so
+ * each start remounts it and it takes focus).
  */
 export type PinLift =
   | { kind: "drag"; id: string }
@@ -80,6 +81,7 @@ export type PinLift =
       from: PinPoint;
       at: PinPoint;
       returnTo: HTMLElement | null;
+      started: number;
     };
 
 interface PinMoveOptions extends PinMovesOptions {
@@ -99,9 +101,13 @@ export function usePinMove(options: PinMoveOptions) {
   const [note, setNote] = useState("");
   const moves = pinMoves(options);
 
-  /** Focus back where move mode started, once the layer has gone. */
-  const focusBack = (left: Extract<PinLift, { kind: "move" }>) =>
+  /**
+   * Focus back where move mode started, once the layer has gone. `ifLost`: only if focus went with
+   * it, not when it's somewhere the person put it (a card on another surface, the search field).
+   */
+  const focusBack = (left: Extract<PinLift, { kind: "move" }>, ifLost = false) =>
     requestAnimationFrame(() => {
+      if (ifLost && document.activeElement && document.activeElement !== document.body) return;
       const pin = document.querySelector<HTMLElement>(`[data-pin-id="${CSS.escape(left.id)}"]`);
       const target = left.returnTo?.isConnected ? left.returnTo : pin;
       target?.focus({ preventScroll: true });
@@ -129,12 +135,17 @@ export function usePinMove(options: PinMoveOptions) {
         stays(comment.id);
       },
     }),
-    /** "Move pin" from More: `returnTo` is where focus goes back to after. */
+    /**
+     * "Move pin" from More: `returnTo` is where focus goes back to after. A pin already in move
+     * mode (its card's More is still in reach on a wide screen) goes back first, said as a cancel
+     * is; the new move's layer takes focus.
+     */
     start: (comment: Comment, returnTo: HTMLElement | null) => {
-      setNote("");
+      setNote(lift?.kind === "move" ? COPY.stays(numberOf(lift.id)) : "");
       const from = { x: comment.x, y: comment.y };
       const number = numberOf(comment.id);
-      setLift({ kind: "move", id: comment.id, number, from, at: from, returnTo });
+      const started = Date.now();
+      setLift({ kind: "move", id: comment.id, number, from, at: from, returnTo, started });
       onLift(comment, "move");
     },
     /** Move mode's preview goes to `at`. */
@@ -153,7 +164,15 @@ export function usePinMove(options: PinMoveOptions) {
       stays(lift.id);
       focusBack(lift);
     },
-    /** The lifted pin left the stage (deleted, filtered out, another surface): let it go quietly. */
-    release: () => setLift(null),
+    /**
+     * The lifted pin left the stage (filtered out, another surface, deleted): it goes back, said as
+     * a cancel is unless it's gone, and focus returns only if it went with the layer.
+     */
+    release: () => {
+      if (!lift) return;
+      setLift(null);
+      if (commentOf(lift.id)) stays(lift.id);
+      if (lift.kind === "move") focusBack(lift, true);
+    },
   };
 }

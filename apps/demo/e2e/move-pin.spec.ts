@@ -4,7 +4,9 @@ import { SIGNED_OUT } from "./auth-fixtures";
 import {
   createImageProject,
   openFolder,
+  pickImages,
   postComment,
+  samplePngFiles,
   shareImageProject,
   showComments,
   skipReviewGuide,
@@ -209,6 +211,61 @@ test("while a pin moves, the others are inert: nothing, a screen reader included
   await expect(page.getByTestId("pin-popover")).toHaveCount(0);
   await expect(other).not.toHaveAttribute("inert");
   await expect.poll(() => hiddenFromScreenReaders(page, selector)).toBe(false);
+});
+
+test("on a wide screen, another card's Move pin or a card on another page puts the moving pin back", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "Only a wide screen keeps the cards in reach.");
+  await openFolder(page);
+  const dialog = await pickImages(page, await samplePngFiles(page, ["Home", "About"]));
+  await dialog.getByTestId("grouping-combine").click();
+  await dialog.getByTestId("create-project").click();
+  const position = page.getByTestId("page-position");
+  await expect(position).toHaveText("Page 1 of 2");
+  await postComment(page, "Home note.", { x: 100, y: 80 }, "Ana");
+  await page.getByRole("button", { name: "Next page" }).click();
+  await expect(position).toHaveText("Page 2 of 2");
+  await postComment(page, "About note.", { x: 100, y: 80 });
+  const second = page.locator('[data-testid="pin"][aria-label="Comment 2 by Ana"]');
+  const posted = await placeOf(second);
+  await showComments(page);
+  const sent = countMoves(page);
+  const status = page.getByTestId("pin-move-status");
+  const bar = page.getByTestId("pin-move-bar");
+  const movePin = async (n: number) => {
+    await moreOf(page, n).click();
+    // By its menu: the last one may still be fading out.
+    await page
+      .getByRole("menu", { name: `Actions for comment ${n}` })
+      .getByRole("menuitem", { name: "Move pin" })
+      .click();
+    await expect(page.getByRole("application", { name: `Move pin ${n}` })).toBeFocused();
+  };
+
+  // Another card's Move pin: the first preview goes back, said as a cancel is.
+  await movePin(2);
+  await page.keyboard.press("ArrowRight");
+  await movePin(1);
+  await expect(status).toHaveText("Pin 2 stays where it was.");
+  await expect(position).toHaveText("Page 1 of 2");
+  await expect(bar).toContainText("Moving pin 1");
+  await page.keyboard.press("Escape");
+  await expect(status).toHaveText("Pin 1 stays where it was.");
+  await expect(moreOf(page, 1)).toBeFocused();
+
+  // A card on another page ends the move there: said, and focus stays on the card.
+  await movePin(1);
+  await expect(status).toHaveText("");
+  await page.keyboard.press("ArrowDown");
+  const card = page.getByTestId("comment-card").filter({ hasText: "About note." });
+  await card.locator("[data-card-select]").click();
+  await expect(position).toHaveText("Page 2 of 2");
+  await expect(bar).toHaveCount(0);
+  await expect(status).toHaveText("Pin 1 stays where it was.");
+  await expect(card.locator("[data-card-select]")).toBeFocused();
+  expect(await placeOf(second)).toEqual(posted);
+  expect(sent()).toBe(0);
 });
 
 test("a moved pin reaches the review link's guest", async ({ page }, testInfo) => {
