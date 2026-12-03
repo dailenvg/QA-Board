@@ -4,20 +4,13 @@ import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { RESOLVED_HOP } from "../brand/mascot/moods";
-import { captureClientInfo } from "@/lib/client-info/capture";
-import { toPagePx } from "@/lib/crop/geometry";
-import { planCommentCrop } from "@/lib/crop/plan-comment-crop";
-import { onSurface } from "@/lib/crop/prepare-crop";
-import { renderCrop } from "@/lib/crop/render-crop";
-import { BREAKPOINT_LABEL, BREAKPOINT_WIDTH, type Breakpoint } from "@/lib/store/breakpoints";
+import { BREAKPOINT_LABEL, BREAKPOINT_WIDTH } from "@/lib/store/breakpoints";
 import { projectComments } from "@/lib/store/actions";
-import { newId } from "@/lib/store/id";
 import { pagesOf } from "@/lib/store/pages";
-import { commentDeleteMode } from "@/lib/store/replies";
 import { pinNumbers, pinOrder } from "@/lib/store/pin-numbers";
 import { commentsFor } from "@/lib/store/selectors";
 import { deriveStatus } from "@/lib/store/status";
-import type { Comment, CommentPriority, Project, SquintData } from "@/lib/store/types";
+import type { Comment, Project, SquintData } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
 import { useElementBottom } from "@/lib/use-element-bottom";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -28,7 +21,7 @@ import { DeletionNotice } from "../ui/DeletionNotice";
 import { DELETION_EXPLANATION, deletionWhen } from "../ui/deletion-when";
 import type { MenuHandle } from "../ui/Menu";
 import { useToast } from "../ui/ToastProvider";
-import { useViewerBackend, type PendingCrop } from "@/lib/viewer-backend/backend";
+import { useViewerBackend } from "@/lib/viewer-backend/backend";
 import { useFrameCheck } from "@/lib/frame-check/use-frame-check";
 import { can } from "@/lib/auth/permissions";
 import { useWorkspaceAccess } from "@/lib/workspace-client/use-workspace-access";
@@ -39,25 +32,25 @@ import { CommentsBody } from "./CommentsBody";
 import { CommentContexts } from "./CommentContexts";
 import { CommentsPanel } from "./CommentsPanel";
 import { CommentsPanelContent } from "./CommentsPanelContent";
-import { canMove, commentRights } from "./comment-rights";
-import { bySearch, matchComment } from "./comment-search";
+import { canMove } from "./comment-rights";
+import { bySearch } from "./comment-search";
 import { CommentViewMenu } from "./CommentViewMenu";
-import { copyCommentLink } from "./copy-comment-link";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
 import { ExportMenu } from "./ExportMenu";
-import { rememberedMode, rememberMode } from "./mode-memory";
+import { rememberedMode } from "./mode-memory";
 import { openingMode } from "./opening-mode";
 import type { PageScope } from "./PageFilter";
 import { PageStrip } from "./PageStrip";
 import { PinMoveBar } from "./PinMoveBar";
 import { PinPopover } from "./PinPopover";
-import { DEFAULT_VIEW, priorityChangeNote, showsPriority, type CommentView } from "./priority-view";
-import { sendDraft } from "./send-draft";
+import { DEFAULT_VIEW, type CommentView } from "./priority-view";
 import { StageZoom } from "./StageZoom";
 import { commentSurfaceKey, surfaceKey } from "./surface";
-import { useCommentActions } from "./use-comment-actions";
+import { useCommentHandlers } from "./use-comment-handlers";
+import { useCanvasFocus } from "./use-canvas-focus";
 import { useCommentScope } from "./use-comment-scope";
 import { useCommentSearch } from "./use-comment-search";
+import { useDraftComposer } from "./use-draft-composer";
 import { useGetInfo } from "./use-get-info";
 import { useListNarrowing } from "./use-list-narrowing";
 import { usePinMove } from "./use-pin-move";
@@ -66,19 +59,18 @@ import { pullSourceOf } from "./comment-link-wait";
 import { LINK_MISSING, useCommentLink } from "./use-comment-link";
 import { useViewerDraft } from "./use-viewer-draft";
 import { useViewerPage } from "./use-viewer-page";
+import { useViewerModes } from "./use-viewer-modes";
+import { useViewerSelection } from "./use-viewer-selection";
 import { useViewerSurface } from "./use-viewer-surface";
 import { useViewerThreads } from "./use-viewer-threads";
 import { ViewerDialogs } from "./ViewerDialogs";
 import { ViewerStage } from "./ViewerStage";
 import { ViewerTopBar } from "./ViewerTopBar";
 import type { DraftStorage } from "@/lib/share-client/draft-storage";
-import type { CommentTab, Draft, PinPoint, ScreenshotHandler, ViewerMode } from "./types";
+import type { CommentTab, ScreenshotHandler } from "./types";
 
 /** One celebration: the mascot's hop plus its rest beat. */
 const CELEBRATION_MS = RESOLVED_HOP * 2 * 1000;
-
-/** A comment that posted without its screenshot, once every try to add it failed. */
-const POSTED_WITHOUT_SCREENSHOT = "Comment posted without its screenshot.";
 
 interface ViewerViewProps {
   data: SquintData;
@@ -116,19 +108,6 @@ interface ViewerViewProps {
   /** A comment's link, as Copy link puts it on the clipboard: the project's, or the review link's. */
   commentHref: (commentId: string) => string;
 }
-
-/**
- * The other half of a selection to bring into view. `alsoCard` (a comment link's): the card
- * too, at once, before the pin's smooth scroll, which an instant one can't cancel.
- */
-type ScrollRequest = {
-  id: string;
-  target: "pin" | "card";
-  nonce: number;
-  alsoCard?: true;
-  /** A phone's card that collapsed the sheet: its pin takes focus, as the card has gone. */
-  focusPin?: true;
-} | null;
 
 /**
  * Viewer layout and state: mode, breakpoint, surface, tab, selection, the open
@@ -191,20 +170,8 @@ export function ViewerView({
   const priorityFilter = commentView.filter;
   /** The panel's search, for this visit only, like the sort and filter (D40). */
   const search = useCommentSearch();
-  /** The live region's line after a priority is changed from More (`priorityChangeNote`). */
-  const [priorityNote, setPriorityNote] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  /** The pin whose comment popover is open. */
-  const [openId, setOpenId] = useState<string | null>(null);
-  // Another page swaps the stage, so it closes an open popover, as mode and breakpoint do.
-  const [shownPageId, setShownPageId] = useState(pages.page?.id);
-  if (shownPageId !== pages.page?.id) {
-    setShownPageId(pages.page?.id);
-    setOpenId(null);
-  }
   const popoverId = useId();
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [scrollRequest, setScrollRequest] = useState<ScrollRequest>(null);
   /** Bumped whenever an image surface finishes loading, so pins drawn on it can be found. */
   const [stageVersion, setStageVersion] = useState(0);
   const [celebrating, celebrate] = useTimedFlag(CELEBRATION_MS);
@@ -216,26 +183,14 @@ export function ViewerView({
   const overlayRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
-  const handledScroll = useRef(0);
-  /** The request (`nonce`) whose `alsoCard` scroll is done. */
-  const handledCardScroll = useRef(0);
-  const focusCanvasPending = useRef(false);
 
   const { mode, surface, breakpoint, snapshots, latestOf } = view;
-  // Screen readers heard the frame check start ("Checking whether…"), so they hear how it ended
-  // when it put the viewer in Comment mode: the toggle changed on its own and focus stays put.
-  // Decided at that moment only, so a mode picked during the wait (or later) says nothing.
-  const [wasDecided, setWasDecided] = useState(view.modeDecided);
-  const [openedOnSnapshot, setOpenedOnSnapshot] = useState(false);
-  if (!wasDecided && view.modeDecided) {
-    setWasDecided(true);
-    setOpenedOnSnapshot(
-      mode === "comment" &&
-        frame.state.status === "done" &&
-        frame.state.result.verdict === "blocked",
-    );
-  }
   const stageKey = surfaceKey(surface);
+  /** The surface on stage now, for a send's retries to check (`onSurface`). */
+  const stageKeyRef = useRef(stageKey);
+  useEffect(() => {
+    stageKeyRef.current = stageKey;
+  }, [stageKey]);
   const comments = useMemo(() => commentsFor(data, project.id), [data, project.id]);
   const numbers = useMemo(() => pinNumbers(comments), [comments]);
   const order = useMemo(() => pinOrder(comments), [comments]);
@@ -313,7 +268,51 @@ export function ViewerView({
     repliesByComment: replyThreads.byComment,
     needle: search.needle,
   });
+  const { pendCanvasFocus, focusPanelHeading, returnFocusToCanvas } = useCanvasFocus({
+    mode,
+    modeDecided: view.modeDecided,
+    hasDraft: Boolean(draft),
+    overlayRef,
+    stageVersion,
+  });
   const pageId = pages.page?.id;
+  // Another page starts at its top, not wherever the last one was scrolled to. Declared
+  // before the effect below, so a card that switches pages still scrolls to its pin.
+  useEffect(() => {
+    canvasAreaRef.current?.scrollTo({ top: 0, left: 0 });
+  }, [pageId]);
+
+  const {
+    selectedId,
+    setSelectedId,
+    openId,
+    setOpenId,
+    setScrollRequest,
+    select,
+    selectInList,
+    forget,
+    closePopover,
+  } = useViewerSelection({
+    comments,
+    pages,
+    view,
+    stageKey,
+    docked,
+    setSheetOpen,
+    setTab,
+    reduce,
+    listRef,
+    stageVersion,
+    pendCanvasFocus,
+    returnFocusToCanvas,
+  });
+  const { openedOnSnapshot, setMode, chooseMode, setBreakpoint } = useViewerModes({
+    view,
+    frame,
+    modeScope,
+    setOpenId,
+    pendCanvasFocus,
+  });
   const openComment = pins.find((comment) => comment.id === openId) ?? null;
   /**
    * Moving pins (U12-U14): a lift closes the popover; move mode from More also selects the
@@ -344,38 +343,42 @@ export function ViewerView({
   const moving = pinMove.lift?.kind === "move" ? pinMove.lift : null;
   const originalUrl = source.kind === "url" ? source.url : (source.referenceUrl ?? null);
   const stageDraft = draft?.surfaceKey === stageKey ? draft : null;
-  /** The surface on stage now, for a send's retries to check (`onSurface`). */
-  const stageKeyRef = useRef(stageKey);
-  useEffect(() => {
-    stageKeyRef.current = stageKey;
-  }, [stageKey]);
   const deletion = expiresAt === undefined ? null : deletionWhen(expiresAt, now);
   // The owner's notice offers Export (the top bar's menu, so formats and progress stay in one place).
   const canExport = owner && comments.length > 0;
 
-  /** Mode and breakpoint changes swap the stage, so they close an open popover. */
-  const setMode = (next: ViewerMode) => {
-    setOpenId(null);
-    view.setMode(next);
-  };
-  /**
-   * A mode picked by the person (toolbar, C, Escape, Browse buttons), remembered for next
-   * time; a mode the viewer opened in or was put in isn't. Entering Comment focuses the
-   * canvas, even when picked before the opening mode was known.
-   */
-  const chooseMode = (next: ViewerMode) => {
-    if (next !== mode) focusCanvasPending.current = next === "comment";
-    setMode(next);
-    rememberMode(modeScope, next);
-  };
-  const setBreakpoint = (next: Breakpoint) => {
-    setOpenId(null);
-    view.setBreakpoint(next);
-  };
   const changeTab = (next: CommentTab) => {
     if (next !== tab) setOpenId(null);
     setTab(next);
   };
+
+  const setFilter = (filter: CommentView["filter"]) =>
+    setCommentView((current) => ({ ...current, filter }));
+
+  const layer = useDraftComposer({
+    data,
+    projectId: project.id,
+    backend,
+    toast,
+    owner,
+    locked,
+    draft,
+    setDraft,
+    stageDraft,
+    surface,
+    stageKey,
+    stageKeyRef,
+    composerRef,
+    imageRef,
+    canvasAreaRef,
+    setSelectedId,
+    setOpenId,
+    setTab,
+    setFilter,
+    priorityFilter,
+    search,
+    returnFocusToCanvas,
+  });
 
   // Locking ends Comment mode, unless a draft is open: its text stays on screen to copy.
   const [wasLocked, setWasLocked] = useState(locked);
@@ -395,242 +398,6 @@ export function ViewerView({
     () => chooseMode("browse"),
     mode === "comment" && !stageDraft && !openComment && !lifting,
   );
-
-  /** The comments panel's heading, focusable from script: where focus goes when nothing nearer is left. */
-  const focusPanelHeading = () => {
-    const heading = document.querySelector<HTMLElement>('[data-testid="comments-panel"] h2');
-    if (!heading) return;
-    heading.tabIndex = -1;
-    heading.focus();
-  };
-
-  /**
-   * After the composer or a pin's popover closes, keyboard users carry on from the canvas instead
-   * of the page top. Browse mode has no comment layer to take focus, so the panel's heading does.
-   */
-  const returnFocusToCanvas = () => {
-    if (overlayRef.current) overlayRef.current.focus({ preventScroll: true });
-    else focusPanelHeading();
-  };
-
-  // Entering Comment mode (toolbar or C) puts focus on the canvas, so the arrow keys and
-  // Enter place a pin right away. A snapshot may still be loading, so this waits for it.
-  // The mode the viewer opens in leaves focus where the page puts it (a remembered Comment,
-  // a site that refuses framing), unless it reopened a draft; one picked meanwhile is
-  // `chooseMode`'s to focus.
-  const [openedOnDraft] = useState(Boolean(draft));
-  /** The mode this effect last acted on; null until the opening mode is known. */
-  const focusedFor = useRef<ViewerMode | null>(null);
-  useEffect(() => {
-    if (!view.modeDecided) return;
-    const previous = focusedFor.current;
-    focusedFor.current = mode;
-    // Unchanged (an effect run twice in development) or the opening mode: nothing to do.
-    if (previous === mode || (previous === null && !openedOnDraft)) return;
-    focusCanvasPending.current = mode === "comment";
-  }, [mode, view.modeDecided, openedOnDraft]);
-  useEffect(() => {
-    if (!focusCanvasPending.current || !overlayRef.current) return;
-    focusCanvasPending.current = false;
-    overlayRef.current.focus({ preventScroll: true });
-  }, [mode, stageVersion]);
-
-  // Another page starts at its top, not wherever the last one was scrolled to. Declared
-  // before the effect below, so a card that switches pages still scrolls to its pin.
-  useEffect(() => {
-    canvasAreaRef.current?.scrollTo({ top: 0, left: 0 });
-  }, [pageId]);
-
-  // Bring the other half of a selection into view once React has rendered it (and, for a
-  // pin on another snapshot, once that snapshot has loaded).
-  useEffect(() => {
-    if (!scrollRequest || handledScroll.current === scrollRequest.nonce) return;
-    if (scrollRequest.alsoCard && handledCardScroll.current !== scrollRequest.nonce) {
-      const card = listRef.current?.querySelector(
-        `[data-comment-id="${CSS.escape(scrollRequest.id)}"]`,
-      );
-      if (card) {
-        handledCardScroll.current = scrollRequest.nonce;
-        card.scrollIntoView({ block: "nearest", behavior: "auto" });
-      }
-    }
-    const behavior: ScrollBehavior = reduce ? "auto" : "smooth";
-    const selector =
-      scrollRequest.target === "pin"
-        ? `[data-pin-id="${CSS.escape(scrollRequest.id)}"]`
-        : `[data-comment-id="${CSS.escape(scrollRequest.id)}"]`;
-    const root = scrollRequest.target === "card" ? listRef.current : document;
-    const element = root?.querySelector(selector);
-    if (!element) return;
-    handledScroll.current = scrollRequest.nonce;
-    element.scrollIntoView({ block: "nearest", inline: "nearest", behavior });
-    if (scrollRequest.focusPin && element instanceof HTMLElement) {
-      element.focus({ preventScroll: true });
-    }
-  }, [scrollRequest, reduce, stageVersion]);
-
-  /** `alsoCard`: a comment link's, so the list shows the card too (`ScrollRequest`). */
-  const select = (id: string, from: "pin" | "card", alsoCard = false) => {
-    const comment = comments.find((entry) => entry.id === id);
-    if (!comment) return;
-    // A second click on a card deselects it, unless its pin is on another surface: then it shows
-    // it; or its popover is open: then the thread moves from the popover to the card, which closes it.
-    const shown = commentSurfaceKey(comment) === stageKey;
-    const next = selectedId === id && from === "card" && shown && openId !== id ? null : id;
-    setSelectedId(next);
-    // A pin toggles its popover. On phones and tablets it's the pin's detail view, so the
-    // comments sheet stays as it is rather than opening over it.
-    setOpenId(from === "pin" && openId !== id ? id : null);
-    if (!next) return;
-    // On a phone the open sheet covers the stage. A card whose pin is on another snapshot, page
-    // or breakpoint collapses it, so the pin and the bar saying which snapshot this is show; the
-    // pin takes focus from the card, which goes with the sheet. A link's select keeps the sheet.
-    const collapse = from === "card" && !alsoCard && docked && !shown;
-    if (from === "pin") {
-      if (comment.status === "resolved") setTab("resolved");
-    } else {
-      view.showSurfaceOf(comment);
-    }
-    if (collapse) setSheetOpen(false);
-    setScrollRequest({
-      id,
-      target: from === "pin" ? "card" : "pin",
-      nonce: Date.now(),
-      ...(alsoCard ? { alsoCard: true } : {}),
-      ...(collapse ? { focusPin: true } : {}),
-    });
-  };
-
-  /**
-   * Selects a card without touching the stage, as a comment link does while a restored draft
-   * holds it: the list scrolls to the card, which takes focus, rather than the draft's canvas.
-   */
-  const selectInList = (id: string) => {
-    setSelectedId(id);
-    setOpenId(null);
-    setScrollRequest({ id, target: "card", nonce: Date.now() });
-    focusCanvasPending.current = false;
-    // Two frames: once the widened list has the card.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() =>
-        document
-          .querySelector<HTMLElement>(`[data-comment-id="${CSS.escape(id)}"] [data-card-select]`)
-          ?.focus({ preventScroll: true }),
-      ),
-    );
-  };
-
-  const place = (point: PinPoint) => {
-    if (locked) return;
-    if (stageDraft?.body.trim()) {
-      composerRef.current?.focus();
-      return;
-    }
-    setSelectedId(null);
-    setOpenId(null);
-    setDraft({
-      ...point,
-      body: draft?.body ?? "",
-      ...(draft?.priority ? { priority: draft.priority } : {}),
-      // Moving the draft pin keeps its "Team only"; a new draft starts with it off (D15).
-      ...(draft?.teamOnly ? { teamOnly: true } : {}),
-      surfaceKey: stageKey,
-      snapshotId: surface.kind === "snapshot" ? (surface.snapshot?.id ?? null) : null,
-      pageId: surface.kind === "page" ? surface.page.id : null,
-      commentId: newId(),
-      sending: false,
-      error: null,
-      crop: null,
-    });
-  };
-
-  /** Reads what's on screen now; null when the stage's image isn't there to read. */
-  const cropFor = (point: PinPoint): PendingCrop | null => {
-    const image = imageRef.current;
-    const area = canvasAreaRef.current;
-    if (!image || !area) return null;
-    const plan = planCommentCrop(image, area, point);
-    if (!plan) return null;
-    // Crops are cut in image px; the stored rect is in page px (they differ on a scaled-down snapshot).
-    const scale = surface.kind === "snapshot" ? (surface.snapshot?.scale ?? 1) : 1;
-    return { blob: renderCrop(image, plan), rect: toPagePx(plan.rect, scale) };
-  };
-
-  /**
-   * Posts the draft, its screenshot first (`sendDraft`). The composer stays
-   * open with its text until the comment is saved; a failure shows inline with
-   * Retry, and the pin is marked unsent.
-   */
-  const submitDraft = async (body: string, author: string) => {
-    if (!draft || draft.sending) return;
-    if (author.trim() !== data.authorName) backend.setAuthorName(author);
-    const { commentId, x, y, snapshotId, pageId, priority, surfaceKey: draftSurface } = draft;
-    // Only the team's composer has the switch, so only its drafts can be team only.
-    const teamOnly = owner && draft.teamOnly === true;
-    const update = (change: Partial<Draft>) =>
-      setDraft((current) =>
-        current?.commentId === commentId ? { ...current, ...change } : current,
-      );
-    setDraft({ ...draft, body, sending: "posting", error: null });
-    const takeCrop =
-      surface.kind === "frame"
-        ? null
-        : onSurface(
-            () => cropFor({ x, y }),
-            () => stageKeyRef.current === draftSurface,
-          );
-    // The browser as it is when Post is pressed; read while the screenshot is prepared.
-    const browser = captureClientInfo();
-    const { result, crop } = await sendDraft({
-      crop: draft.crop,
-      takeCrop,
-      onCropRetry: () => update({ sending: "screenshot" }),
-      post: async (ready) => {
-        update({ sending: "posting" });
-        const clientInfo = await browser;
-        return backend.addComment(
-          {
-            id: commentId,
-            projectId: project.id,
-            x,
-            y,
-            body,
-            author,
-            ...(snapshotId ? { snapshotId } : {}),
-            ...(pageId ? { pageId } : {}),
-            ...(priority ? { priority } : {}),
-            ...(clientInfo ? { clientInfo } : {}),
-            ...(teamOnly ? { teamOnly } : {}),
-          },
-          ready,
-        );
-      },
-    });
-    if (!result.ok) {
-      update({ sending: false, error: result.error, crop });
-      return;
-    }
-    setDraft((current) => (current?.commentId === commentId ? null : current));
-    setTab("active");
-    // The new comment is selected, so a filter that would hide it shows every priority again,
-    // and a search that wouldn't find it is cleared.
-    if (!showsPriority(priority, priorityFilter)) setFilter("all");
-    if (search.needle && !matchComment({ body, author }, [], search.needle)) search.setQuery("");
-    setSelectedId(result.value.id);
-    returnFocusToCanvas();
-    // Posted without its screenshot (every try failed): said here, since the card's mark may be
-    // out of sight (a phone's closed comments sheet) and the composer that was busy is gone. On a
-    // review link, its answer says so; for the owner, it's when one was wanted and none rendered.
-    const withoutScreenshot = owner
-      ? takeCrop !== null && crop === null
-      : result.value.screenshotPending === true;
-    if (withoutScreenshot) toast({ message: POSTED_WITHOUT_SCREENSHOT });
-  };
-
-  const forget = (id: string) => setSelectedId((current) => (current === id ? null : current));
-
-  const setFilter = (filter: CommentView["filter"]) =>
-    setCommentView((current) => ({ ...current, filter }));
 
   /**
    * `/` focuses the search field and selects its text (U6). On a phone it opens the comments
@@ -678,105 +445,35 @@ export function ViewerView({
     pullSource: owner && linked ? pullSourceOf(project.id) : null,
   });
 
-  const copyLink = (comment: Comment) => copyCommentLink(commentHref(comment.id), toast);
-
-  const commentActions = useCommentActions({
+  const {
+    commentActions,
+    priorityNote,
+    copyLink,
+    askToDelete,
+    focusAfterRemoval,
+    setPriority,
+    resolveFromPopover,
+    startMove,
+  } = useCommentHandlers({
     backend,
     toast,
-    onResolved: (id) => {
-      forget(id);
-      celebrate();
-      // On the Active tab a resolved pin leaves the stage (from its card too), so Undo
-      // mustn't bring its popover back.
-      if (tab === "active") setOpenId((current) => (current === id ? null : current));
-    },
-    // Undo brings a deleted comment back, but not its popover.
-    onRemoved: (id) => {
-      forget(id);
-      setOpenId((current) => (current === id ? null : current));
-    },
+    ordered,
+    tab,
+    priorityFilter,
+    viewer,
+    replyThreads,
+    deleting,
+    moderating,
+    pinMove,
+    docked,
+    numberOf,
+    commentHref,
+    forget,
+    setOpenId,
+    celebrate,
+    focusPanelHeading,
+    returnFocusToCanvas,
   });
-
-  /**
-   * Someone else's comment (`commentRights`), or one anyone else replied to (D25), asks first
-   * and has no Undo; the rest have Undo, which brings their own replies back too.
-   */
-  const askToDelete = (comment: Comment) => {
-    const replies = replyThreads.byComment.get(comment.id) ?? [];
-    const forGood = { comment, number: numberOf(comment.id), replyCount: replies.length };
-    if (commentRights(comment, viewer).delete === "confirm") {
-      moderating.show({ ...forGood, reason: "others" });
-    } else if (commentDeleteMode(replies) === "confirm") {
-      moderating.show({ ...forGood, reason: "replied" });
-    } else deleting.show(comment);
-  };
-
-  /**
-   * After someone else's comment is deleted, focus goes to the card after it
-   * on this tab, else the one before, else the panel's heading: never the page.
-   */
-  const focusAfterRemoval = (removed: Comment) => {
-    const shown = ordered.filter((comment) => comment.status === tab);
-    const at = shown.findIndex((comment) => comment.id === removed.id);
-    const neighbour = shown[at + 1] ?? shown[at - 1];
-    forget(removed.id);
-    setOpenId((current) => (current === removed.id ? null : current));
-    // Two frames: after the dialog has handed focus back to the card that's leaving.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        const card = neighbour
-          ? document.querySelector<HTMLElement>(
-              `[data-comment-id="${CSS.escape(neighbour.id)}"] [data-card-select]`,
-            )
-          : null;
-        if (card) card.focus();
-        else focusPanelHeading();
-      }),
-    );
-  };
-
-  /**
-   * The team's priority change (any member, D10), said out loud, since focus goes back to the
-   * More button. One the filter now hides leaves the list and the stage, so focus moves on: from
-   * a card as after a delete; from the pin's popover, which closes with its pin, to the canvas,
-   * as after a resolve there.
-   */
-  const setPriority = (
-    comment: Comment,
-    priority: CommentPriority | null,
-    from: "card" | "popover" = "card",
-  ) => {
-    const saved = commentActions.setPriority(comment.id, priority);
-    if (!saved) return;
-    if (priority !== (comment.priority ?? null)) {
-      setPriorityNote(priorityChangeNote(numberOf(comment.id), priority));
-    }
-    if (showsPriority(priority ?? undefined, priorityFilter)) return;
-    if (from === "card") {
-      focusAfterRemoval(comment);
-      return;
-    }
-    setOpenId(null);
-    returnFocusToCanvas();
-  };
-
-  /** Escape and the close button hand focus back to the pin; a click elsewhere keeps it there. */
-  const closePopover = (returnFocus: boolean) => {
-    const id = openId;
-    setOpenId(null);
-    if (!returnFocus || !id) return;
-    const pin = document.querySelector<HTMLElement>(`[data-pin-id="${CSS.escape(id)}"]`);
-    if (pin) pin.focus({ preventScroll: true });
-    else returnFocusToCanvas();
-  };
-
-  /** On the Active tab a resolved pin leaves the stage, so its popover closes with it. */
-  const resolveFromPopover = (id: string) => {
-    commentActions.resolve(id);
-    if (tab !== "active") return;
-    setOpenId(null);
-    returnFocusToCanvas();
-  };
 
   const saveScreenshot: ScreenshotHandler = async (image) => {
     const referenceUrl = source.kind === "url" ? source.url : source.referenceUrl;
@@ -784,17 +481,6 @@ export function ViewerView({
     const result = await backend.replaceWithImage(project.id, image, { referenceUrl, pageId });
     if (result.ok) view.showLatest();
     return result.ok ? null : result.error;
-  };
-
-  /**
-   * "Move pin" from a comment's More (U13). The menu has just put focus back on its trigger:
-   * the card's is where focus returns after; the popover's leaves with the popover, and a
-   * phone's card with the sheet, which collapses to show the stage, so those go to the pin.
-   */
-  const startMove = (comment: Comment, from: "card" | "popover") => {
-    const trigger = document.activeElement;
-    const card = from === "card" && !docked && trigger instanceof HTMLElement;
-    pinMove.start(comment, card ? trigger : null);
   };
 
   // The threads reach the popover and the cards through context (U1); a review link's guest reads them.
@@ -837,36 +523,8 @@ export function ViewerView({
       composerRef={composerRef}
       overlayRef={overlayRef}
       onSelect={(id) => select(id, "pin")}
-      onPlace={place}
       onExitComment={() => chooseMode("browse")}
-      onDraftChange={(body) => setDraft((current) => (current ? { ...current, body } : current))}
-      onDraftAuthorChange={(author) =>
-        setDraft((current) => (current ? { ...current, author } : current))
-      }
-      onDraftPriorityChange={(priority) =>
-        setDraft((current) => {
-          if (!current) return current;
-          const { priority: _previous, ...rest } = current;
-          return priority ? { ...rest, priority } : rest;
-        })
-      }
-      onDraftTeamOnlyChange={
-        owner
-          ? (teamOnly) =>
-              setDraft((current) => {
-                if (!current) return current;
-                const { teamOnly: _previous, ...rest } = current;
-                return teamOnly ? { ...rest, teamOnly } : rest;
-              })
-          : undefined
-      }
-      onDraftSubmit={(body, author) => void submitDraft(body, author)}
-      onDraftCancel={() => {
-        // A draft being posted can't be cancelled: it would still arrive.
-        if (draft?.sending) return;
-        setDraft(null);
-        returnFocusToCanvas();
-      }}
+      {...layer}
       lift={pinMove.lift}
       dragOf={(comment) =>
         owner && canMove(comment, viewer) ? pinMove.dragOf(comment) : undefined
