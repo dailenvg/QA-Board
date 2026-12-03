@@ -260,6 +260,13 @@ export interface Comment {
    * review link (`toShareState`), never in a guest's view.
    */
   clientInfo?: ClientInfo;
+  /**
+   * The workspace members its words mention (062), by person key (never a user id), while they
+   * are members; missing for none. The words keep the plain "@Name". Set by the server on every
+   * read, and by the member's own post or edit. Team only: never pushed to a review link
+   * (`toShareState`), never in a guest's view, so guests see the words alone (D23).
+   */
+  mentions?: string[];
 }
 
 /**
@@ -293,6 +300,8 @@ export interface Reply {
   team?: true;
   /** The browser it was posted from, as on `Comment.clientInfo`. Team only: never pushed. */
   clientInfo?: ClientInfo;
+  /** Who its words mention, as on `Comment.mentions`. Team only: never pushed. */
+  mentions?: string[];
 }
 
 /** A client's edit to their comment, pulled from its review link (4.12): new words, and when. */

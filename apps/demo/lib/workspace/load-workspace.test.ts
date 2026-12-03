@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addFolder,
   memberSeat,
   NOW,
   PAGES_PROJECT,
   PNG,
+  TEST_AUTH_SECRET,
   twoWorkspaces,
   URL_PROJECT,
 } from "@/test/workspace-fixture";
@@ -18,6 +19,11 @@ import { addSnapshot } from "./snapshots";
 import { storeInline } from "./uploads";
 
 const team = (userId: string) => ({ kind: "team" as const, userId });
+
+// Each member's person key (`people`) is an HMAC keyed from it.
+beforeEach(() => {
+  vi.stubEnv("AUTH_SECRET", TEST_AUTH_SECRET);
+});
 
 describe("loadWorkspace", () => {
   it("reads the whole workspace, without trashed projects or anything of another workspace", async () => {

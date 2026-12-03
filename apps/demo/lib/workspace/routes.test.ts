@@ -37,6 +37,8 @@ afterEach(() => {
 });
 
 beforeEach(async () => {
+  // The workspace's read keys each member by an HMAC of this (`people`).
+  vi.stubEnv("AUTH_SECRET", TEST_AUTH_SECRET);
   ({ db, a, b } = await twoWorkspaces());
   holder.db = db;
   await addFolder(db, a.workspaceId);

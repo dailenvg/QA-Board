@@ -139,6 +139,14 @@ const surfacePoint = z.object({
  */
 const cropSchema = z.object({ blobKey: blobKeySchema, rect, pin: surfacePoint.optional() });
 
+/**
+ * The members a comment's or a reply's words mention (D22), by their person key in the workspace
+ * (`PERSON_KEY` in members/person-key.ts, which this file can't import: the browser loads it).
+ * The whole set, replacing the stored one; the server keeps active members other than the author,
+ * at most 20, and drops the rest without a word (W24). Never on a guest's (`fromShare`).
+ */
+const mentionsSchema = z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)).max(100);
+
 /** Must fix, Should fix or Nit; null for none. */
 const prioritySchema = z.enum(COMMENT_PRIORITIES).nullable();
 
@@ -183,9 +191,14 @@ export const commentCreateSchema = z
      * `fromShare`. An Undo of a team-only comment sends it back.
      */
     teamOnly: z.boolean().optional(),
+    /** Who its words mention (`mentionsSchema`): sent only when someone is. An Undo sends them back. */
+    mentions: mentionsSchema.optional(),
   })
   .refine((comment) => !(comment.fromShare && comment.teamOnly), {
     message: "A client's comment is never team only",
+  })
+  .refine((comment) => !(comment.fromShare && comment.mentions), {
+    message: "A client's comment mentions nobody",
   });
 
 export const commentPatchSchema = z
@@ -210,9 +223,17 @@ export const commentPatchSchema = z
      * move only (D43). Never without `position`.
      */
     cropPin: surfacePoint.optional(),
+    /**
+     * Who the new words mention (`mentionsSchema`): only with `body`, since mentions belong to the
+     * words, which are the author's alone. Sent only when the set changes.
+     */
+    mentions: mentionsSchema.optional(),
   })
   .refine((patch) => Object.values(patch).some((value) => value !== undefined), {
     message: "Nothing to change",
+  })
+  .refine((patch) => patch.mentions === undefined || patch.body !== undefined, {
+    message: "Mentions change with the words",
   })
   .refine(
     ({ teamOnly, ...rest }) =>
@@ -253,19 +274,31 @@ export const replyCreateSchema = z
      * `fromShare`. A reply under a team-only comment is stored team only anyway.
      */
     teamOnly: z.boolean().optional(),
+    /** Who its words mention (`mentionsSchema`), as on a comment. */
+    mentions: mentionsSchema.optional(),
   })
   .refine((reply) => !(reply.fromShare && reply.teamOnly), {
     message: "A client's reply is never team only",
+  })
+  .refine((reply) => !(reply.fromShare && reply.mentions), {
+    message: "A client's reply mentions nobody",
   });
 
 /**
- * A reply's new words, or whether review links leave it out (057): one of
- * the two at a time.
+ * A reply's new words, with who they mention when that changes, or whether review links leave it
+ * out (057): the words or who sees it, one at a time.
  */
 export const replyPatchSchema = z
-  .object({ body: text(LIMITS.body).optional(), teamOnly: z.boolean().optional() })
+  .object({
+    body: text(LIMITS.body).optional(),
+    teamOnly: z.boolean().optional(),
+    mentions: mentionsSchema.optional(),
+  })
   .refine((patch) => (patch.body === undefined) !== (patch.teamOnly === undefined), {
     message: "Change the words or who sees it",
+  })
+  .refine((patch) => patch.mentions === undefined || patch.body !== undefined, {
+    message: "Mentions change with the words",
   });
 
 const reviewWindow = z.enum(REVIEW_WINDOWS);

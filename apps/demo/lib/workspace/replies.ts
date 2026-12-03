@@ -6,7 +6,14 @@ import type { Queryable } from "../share/migrate";
 import { lockShare } from "../share/share-lock";
 import type { Reply } from "../store/types";
 import { clampEditedAt, MAY_SHARE, takeOffLink, type CommentActor } from "./comments";
-import { personKey } from "./members/person-key";
+import {
+  mentionsField,
+  personKeys,
+  replaceMentions,
+  replyMentionIds,
+  withMentionLock,
+  withMentions,
+} from "./mentions";
 import { done, refuse, type QueryResult } from "./query-result";
 import type { ReplyCreate, ReplyPatch } from "./schemas";
 import { linkedShareId, type GuestReply } from "./share-links";
@@ -36,6 +43,8 @@ interface ReplyRow {
   team_only: boolean;
   /** A team reply's author's avatar key while they're an active member with a photo. Server-side only. */
   author_avatar_key: string | null;
+  /** The active members its words mention (062), by user id. Server-side only: sent as keys. */
+  mention_ids: string[];
 }
 
 /**
@@ -48,7 +57,7 @@ interface ReplyRow {
 const SELECT = (source: string) => `SELECT reply.project_id, reply.comment_id, reply.id,
     reply.body, COALESCE(author.name, reply.author_name) AS author_name, reply.author_user_id,
     reply.created_at, reply.edited_at, reply.client_info, reply.origin = 'client' AS from_client,
-    reply.team_only, avatar.key AS author_avatar_key
+    reply.team_only, avatar.key AS author_avatar_key, ${replyMentionIds("reply")}
   FROM ${source} AS reply
   JOIN projects AS project ON project.id = reply.project_id
   LEFT JOIN users AS author ON reply.origin = 'team' AND author.id = reply.author_user_id
@@ -86,31 +95,37 @@ function postedAs(input: ReplyCreate, author: ReplyAuthor): ReplyCreate {
   };
 }
 
-/** A team author's photo URL from a reply row, or null without one. */
-type AvatarOf = (row: ReplyRow) => string | null;
+/** For one read in `workspaceId`: a team author's photo URL, and each user's person key. */
+interface ReadKeys {
+  avatarOf: (row: ReplyRow) => string | null;
+  keyOf: (userId: string) => string;
+}
 
 /**
- * Photo URLs for one read in `workspaceId`, each author's worked out once:
- * their person key is an HMAC, and a workspace's replies are many and by few people.
+ * Photo URLs and mentions' keys for one read in `workspaceId`, each author's
+ * and member's worked out once: their person key is an HMAC, and a
+ * workspace's replies are many and by few people.
  */
-function avatarSources(workspaceId: string): AvatarOf {
+function readKeys(workspaceId: string): ReadKeys {
   const known = new Map<string, string>();
-  return (row) => {
+  const keyOf = personKeys(workspaceId);
+  const avatarOf = (row: ReplyRow) => {
     if (!row.author_avatar_key || !row.author_user_id) return null;
     const cacheKey = `${row.author_user_id}/${row.author_avatar_key}`;
     const cached = known.get(cacheKey);
     if (cached) return cached;
     const src = personAvatarSrc(
       workspaceId,
-      personKey(workspaceId, row.author_user_id),
+      keyOf(row.author_user_id),
       logoVersion(row.author_avatar_key),
     );
     known.set(cacheKey, src);
     return src;
   };
+  return { avatarOf, keyOf };
 }
 
-function toReply(row: ReplyRow, avatarOf: AvatarOf, viewerId?: string): Reply {
+function toReply(row: ReplyRow, { avatarOf, keyOf }: ReadKeys, viewerId?: string): Reply {
   const mine = !row.from_client && viewerId !== undefined && row.author_user_id === viewerId;
   const authorAvatar = avatarOf(row);
   return {
@@ -126,6 +141,7 @@ function toReply(row: ReplyRow, avatarOf: AvatarOf, viewerId?: string): Reply {
     ...(row.team_only ? { teamOnly: true as const } : {}),
     ...(mine ? { mine: true as const } : {}),
     ...(authorAvatar ? { authorAvatar } : {}),
+    ...mentionsField(row.mention_ids, keyOf),
   };
 }
 
@@ -146,8 +162,8 @@ export async function listReplies(
      ORDER BY reply.created_at, reply.id`,
     [workspaceId, projectId ?? null],
   );
-  const avatarOf = avatarSources(workspaceId);
-  return rows.map((row) => toReply(row, avatarOf, viewerId));
+  const keys = readKeys(workspaceId);
+  return rows.map((row) => toReply(row, keys, viewerId));
 }
 
 /** Whether the live project has the comment: tells a taken id (409) from a missing comment (404). */
@@ -224,10 +240,38 @@ export async function addReply(
       author.kind === "team" && sent.teamOnly === true,
     ],
   );
-  if (rows[0]) return done(toReply(rows[0], avatarSources(workspaceId), userId ?? undefined));
+  if (rows[0]) return done(toReply(rows[0], readKeys(workspaceId), userId ?? undefined));
   return refuse(
     (await commentExists(db, workspaceId, projectId, commentId)) ? "exists" : "not-found",
   );
+}
+
+/**
+ * `addReply` for a member's reply whose words mention someone (`sent.mentions`, D22): the reply
+ * and its mentions in one transaction, under the members lock shared (`withMentionLock`). An
+ * Undo bringing the reply back writes them too.
+ */
+export function addMentioningReply(
+  db: Database,
+  workspaceId: string,
+  target: { projectId: string; commentId: string },
+  sent: ReplyCreate & { mentions: string[] },
+  userId: string,
+  now: number,
+): Promise<QueryResult<Reply>> {
+  return withMentionLock(db, workspaceId, async (tx) => {
+    const { projectId, commentId } = target;
+    const author: ReplyAuthor = { kind: "team", userId };
+    const added = await addReply(tx, workspaceId, projectId, commentId, sent, author, now);
+    if (!added.ok) return added;
+    const item = { projectId, commentId, replyId: added.value.id };
+    return done(
+      withMentions(
+        added.value,
+        await replaceMentions(tx, workspaceId, item, sent.mentions, userId),
+      ),
+    );
+  });
 }
 
 /**
@@ -264,7 +308,36 @@ export async function updateReply(
       actor.userId,
     ],
   );
-  return rows[0] ? toReply(rows[0], avatarSources(workspaceId), actor.userId) : null;
+  return rows[0] ? toReply(rows[0], readKeys(workspaceId), actor.userId) : null;
+}
+
+/**
+ * `updateReply`, and when the new words carry who they mention (`mentions`), the reply's
+ * mentions replaced in the same transaction, under the members lock shared (`withMentionLock`).
+ * Without them the mentions stay as they are, and no members lock is taken. Null as
+ * `updateReply`: someone else's reply keeps its words and its mentions.
+ */
+export async function changeReply(
+  db: Database,
+  workspaceId: string,
+  target: { projectId: string; commentId: string; id: string },
+  patch: { body: string; mentions?: string[] },
+  now: number,
+  actor: Pick<CommentActor, "userId">,
+): Promise<Reply | null> {
+  const { body, mentions } = patch;
+  if (mentions === undefined) {
+    return updateReply(db, workspaceId, target, { body }, now, actor);
+  }
+  return withMentionLock(db, workspaceId, async (tx) => {
+    const reply = await updateReply(tx, workspaceId, target, { body }, now, actor);
+    if (!reply) return null;
+    const item = { projectId: target.projectId, commentId: target.commentId, replyId: target.id };
+    return withMentions(
+      reply,
+      await replaceMentions(tx, workspaceId, item, mentions, actor.userId),
+    );
+  });
 }
 
 /**
@@ -308,7 +381,7 @@ export async function setReplyTeamOnly(
     );
     if (!rows[0]) return refuse("not-found");
     if (shareId) await takeOffLink(tx, shareId, "reply", target.id);
-    return done(toReply(rows[0], avatarSources(workspaceId), actor.userId));
+    return done(toReply(rows[0], readKeys(workspaceId), actor.userId));
   });
 }
 

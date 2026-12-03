@@ -1,7 +1,7 @@
 import { can } from "@/lib/auth/permissions";
 import { json } from "@/lib/share/http";
 import { noContent, notFound, param, readBody, refusal } from "@/lib/workspace/http";
-import { deleteReply, setReplyTeamOnly, updateReply } from "@/lib/workspace/replies";
+import { changeReply, deleteReply, setReplyTeamOnly } from "@/lib/workspace/replies";
 import { idSchema, replyPatchSchema } from "@/lib/workspace/schemas";
 import { withMember } from "@/lib/workspace/with-member";
 
@@ -18,9 +18,10 @@ function ids(params: Params) {
 }
 
 /**
- * `PATCH { body }`: changes the words of the caller's own reply. Nobody
- * edits anyone else's, the owner included, nor a client's. 404 for a reply
- * the caller may not change, as for one that isn't there.
+ * `PATCH { body, mentions? }`: changes the words of the caller's own reply,
+ * and with `mentions`, who they mention. Nobody edits anyone else's, the
+ * owner included, nor a client's. 404 for a reply the caller may not change,
+ * as for one that isn't there: its words and mentions stay.
  *
  * `PATCH { teamOnly }`: makes a team reply team only or shows it to clients
  * (its author or the owner), under a comment clients see; making it team
@@ -32,14 +33,14 @@ export const PATCH = withMember<Params>(
     if (!target) return notFound();
     const body = await readBody(request, replyPatchSchema);
     if (!body.ok) return body.response;
-    const { body: words, teamOnly } = body.value;
+    const { body: words, teamOnly, mentions } = body.value;
     if (teamOnly !== undefined) {
       const actor = { userId: user.id, canModerate: can(membership, "comment.moderate") };
       const changed = await setReplyTeamOnly(db, workspaceId, target, teamOnly, actor);
       return changed.ok ? json(changed.value) : refusal(changed.reason);
     }
     if (words === undefined) return notFound();
-    const reply = await updateReply(db, workspaceId, target, { body: words }, now, {
+    const reply = await changeReply(db, workspaceId, target, { body: words, mentions }, now, {
       userId: user.id,
     });
     return reply ? json(reply) : notFound();
