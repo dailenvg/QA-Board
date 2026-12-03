@@ -130,3 +130,37 @@ describe("a field mounted again from a draft", () => {
     expect(box.render().picks).toEqual([{ key: "k-cleo", name: "Cleo Park" }]);
   });
 });
+
+describe("the picker's keys in the field", () => {
+  it("takes Escape for itself alone: the composer or editor around it never hears it", () => {
+    const box = field("");
+    box.type("ping @Cl");
+    const { taken, event, after } = box.press("Escape");
+    expect(taken).toBe(true);
+    expect(event.stopPropagation).toHaveBeenCalled();
+    expect(event.preventDefault).toHaveBeenCalled();
+    expect(after.picker.open).toBe(false);
+    expect(box.value()).toBe("ping @Cl");
+  });
+
+  it("takes Enter while open, so it never posts or saves", () => {
+    const box = field("");
+    box.type("ping @Cl");
+    const { taken, event } = box.press("Enter");
+    expect(taken).toBe(true);
+    expect(event.stopPropagation).toHaveBeenCalled();
+  });
+
+  it("leaves keys alone while shut, and Safari's input method Enter while open", () => {
+    const box = field("");
+    box.type("no mention");
+    const shut = box.press("Escape");
+    expect(shut.taken).toBe(false);
+    expect(shut.event.stopPropagation).not.toHaveBeenCalled();
+    box.type("ping @Cl");
+    const ime = box.press("Enter", 229);
+    expect(ime.taken).toBe(false);
+    expect(ime.event.stopPropagation).not.toHaveBeenCalled();
+    expect(box.value()).toBe("ping @Cl");
+  });
+});
