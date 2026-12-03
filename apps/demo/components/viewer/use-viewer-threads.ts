@@ -83,6 +83,7 @@ export function useViewerThreads({
         author: draft.author,
         ...(clientInfo ? { clientInfo } : {}),
         ...(draft.teamOnly ? { teamOnly: true } : {}),
+        ...(draft.mentions ? { mentions: draft.mentions } : {}),
       });
     });
     if (result.ok) setKeptBoxes((ids) => withoutId(ids, comment.id));

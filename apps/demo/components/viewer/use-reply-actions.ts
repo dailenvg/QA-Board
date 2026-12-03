@@ -15,8 +15,12 @@ export function useReplyActions({ backend, toast }: ReplyActionsOptions) {
   };
 
   return {
-    /** New words show at once; a refusal puts the old ones back, with a toast. */
-    edit: (reply: Reply, body: string) => void report(backend.editReply(reply.id, body)),
+    /**
+     * New words show at once; a refusal puts the old ones back, with a toast. `mentions` only
+     * when who they mention changed.
+     */
+    edit: (reply: Reply, body: string, mentions?: string[]) =>
+      void report(backend.editReply(reply.id, body, mentions)),
     /**
      * Deletes the member's own reply at once, with Undo, which posts it back
      * with its times. `afterRemoval` moves focus on from it.

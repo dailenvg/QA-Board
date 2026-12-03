@@ -26,6 +26,7 @@ import { popoverSide, visibleBounds, type PopoverSide } from "./popover-side";
 import { PriorityChip } from "./PriorityChip";
 import { replyClosedNote } from "./reply-rights";
 import { ReplyComposer } from "./ReplyComposer";
+import { MentionText } from "./MentionText";
 import { ReplySlot } from "./ReplySlot";
 import { TeamOnlyMark } from "./TeamOnlyMark";
 import { useOverflowing } from "./use-overflowing";
@@ -363,7 +364,7 @@ export function PinPopover({
       >
         <div ref={contentRef} className="flex flex-col gap-2 px-4 py-1">
           <p id={bodyId} className="text-body break-words whitespace-pre-wrap text-ink-2">
-            <HighlightedText text={comment.body} ranges={match?.body} />
+            <MentionText text={comment.body} mentions={comment.mentions} ranges={match?.body} />
           </p>
           <CommentEdited id={editedId} editedAt={comment.editedAt} now={now} />
           <PriorityChip id={priorityId} priority={comment.priority} className="self-start" />

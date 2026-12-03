@@ -9,6 +9,7 @@ import type { CommentPriority, SquintData } from "@/lib/store/types";
 import type { ViewerBackend, PendingCrop } from "@/lib/viewer-backend/backend";
 import type { ToastInput } from "../ui/ToastProvider";
 import { matchComment } from "./comment-search";
+import { mentionsToSend, type MentionPick } from "./mention-picks";
 import { showsPriority, type CommentView } from "./priority-view";
 import { sendDraft } from "./send-draft";
 import type { CommentTab, Draft, PinPoint } from "./types";
@@ -89,6 +90,8 @@ export function useDraftComposer({
       ...(draft?.priority ? { priority: draft.priority } : {}),
       // Moving the draft pin keeps its "Team only"; a new draft starts with it off (D15).
       ...(draft?.teamOnly ? { teamOnly: true } : {}),
+      // And the people its words mention, with the words.
+      ...(draft?.mentionPicks ? { mentionPicks: draft.mentionPicks } : {}),
       surfaceKey: stageKey,
       snapshotId: surface.kind === "snapshot" ? (surface.snapshot?.id ?? null) : null,
       pageId: surface.kind === "page" ? surface.page.id : null,
@@ -122,6 +125,8 @@ export function useDraftComposer({
     const { commentId, x, y, snapshotId, pageId, priority, surfaceKey: draftSurface } = draft;
     // Only the team's composer has the switch, so only its drafts can be team only.
     const teamOnly = owner && draft.teamOnly === true;
+    // And the picker: the people picked whose "@Name" is still in the words (D22).
+    const mentions = owner ? mentionsToSend(body, draft.mentionPicks ?? []) : undefined;
     const update = (change: Partial<Draft>) =>
       setDraft((current) =>
         current?.commentId === commentId ? { ...current, ...change } : current,
@@ -156,6 +161,7 @@ export function useDraftComposer({
             ...(priority ? { priority } : {}),
             ...(clientInfo ? { clientInfo } : {}),
             ...(teamOnly ? { teamOnly } : {}),
+            ...(mentions ? { mentions } : {}),
           },
           ready,
         );
@@ -201,6 +207,10 @@ export function useDraftComposer({
             const { teamOnly: _previous, ...rest } = current;
             return teamOnly ? { ...rest, teamOnly } : rest;
           })
+      : undefined,
+    onDraftMentionPicksChange: owner
+      ? (mentionPicks: MentionPick[]) =>
+          setDraft((current) => (current ? { ...current, mentionPicks } : current))
       : undefined,
     onDraftSubmit: (body: string, author: string) => void submitDraft(body, author),
     onDraftCancel: () => {

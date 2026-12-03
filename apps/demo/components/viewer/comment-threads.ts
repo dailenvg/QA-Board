@@ -12,6 +12,8 @@ export interface ReplyDraft {
   author: string;
   /** The team's reply box: kept to the team (057). */
   teamOnly?: boolean;
+  /** The team's reply box: who its words mention, by person key; missing for nobody. */
+  mentions?: string[];
 }
 
 /**
@@ -34,8 +36,8 @@ export interface CommentThreads extends ReplyDrafts {
   authorName: string | null;
   /** Resolves once the reply is saved or refused, never rejecting; on a refusal the box keeps it. */
   send: (comment: Comment, draft: ReplyDraft) => Promise<Result<Reply>>;
-  /** New words for the member's own reply. */
-  edit: (reply: Reply, body: string) => void;
+  /** New words for the member's own reply; `mentions` only when who they mention changed. */
+  edit: (reply: Reply, body: string, mentions?: string[]) => void;
   /**
    * Deletes a reply: their own at once, with Undo; anyone else's (the owner)
    * after a confirm. `afterRemoval` runs once it has left, to move focus on.

@@ -21,8 +21,12 @@ import { FieldError } from "../ui/FieldError";
 import { Icon } from "../ui/Icon";
 import { FIELD_CLASS } from "../ui/field-styles";
 import { Switch } from "../ui/Switch";
+import type { MentionPick } from "./mention-picks";
+import { MentionPicker } from "./MentionPicker";
 import { PriorityField } from "./PriorityField";
 import type { Draft } from "./types";
+import { useMentionPeople } from "./use-mention-people";
+import { useMentionQuery } from "./use-mention-query";
 
 interface ComposerProps {
   draft: Draft;
@@ -38,6 +42,8 @@ interface ComposerProps {
    * guest's has none.
    */
   onTeamOnlyChange?: (teamOnly: boolean) => void;
+  /** Each person picked from the mention picker (the team's), so the picks stay with the draft. */
+  onMentionPicksChange?: (picks: MentionPick[]) => void;
   onSubmit: (body: string, author: string) => void;
   onCancel: () => void;
 }
@@ -74,7 +80,9 @@ function placement({ x, y }: Draft): string {
 
 /**
  * New-comment popover anchored to the draft pin (docked to the bottom on small
- * screens). Enter posts, Shift+Enter adds a line, Escape cancels.
+ * screens). Enter posts, Shift+Enter adds a line, Escape cancels. In the team's
+ * viewer, "@" suggests people to mention (`MentionPicker`); while it's open,
+ * Enter and Escape are the picker's.
  */
 export function Composer({
   draft,
@@ -84,6 +92,7 @@ export function Composer({
   onAuthorChange,
   onPriorityChange,
   onTeamOnlyChange,
+  onMentionPicksChange,
   onSubmit,
   onCancel,
 }: ComposerProps) {
@@ -117,6 +126,16 @@ export function Composer({
   const teamOnlyLabelId = useId();
   const teamOnly = draft.teamOnly === true;
   const sending = draft.sending !== false;
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const mention = useMentionQuery({
+    value: draft.body,
+    onChange,
+    people: useMentionPeople(),
+    fieldRef: textareaRef,
+    initialPicks: draft.mentionPicks,
+    onPicksChange: onMentionPicksChange,
+    readOnly: sending,
+  });
   const nameError = error?.field === "name" ? error.message : null;
   const bodyError = error?.field === "body" ? error.message : null;
 
@@ -238,25 +257,37 @@ export function Composer({
           <label htmlFor={bodyId} className="mb-1 block text-meta font-semibold">
             Comment
           </label>
-          <textarea
-            id={bodyId}
-            ref={attachTextarea}
-            value={draft.body}
-            rows={3}
-            maxLength={SHARE_LIMITS.body}
-            required
-            autoFocus={Boolean(authorName)}
-            // The post already carries the text: words typed while it's sent would be lost.
-            readOnly={sending}
-            placeholder="What should change here?"
-            aria-invalid={bodyError ? true : undefined}
-            aria-describedby={errorId}
-            onChange={(event) => {
-              onChange(event.target.value);
-              setError((current) => (current?.field === "body" ? null : current));
-            }}
-            className={`${FIELD_CLASS} resize-none py-2`}
-          />
+          <div ref={anchorRef} className="relative">
+            <textarea
+              id={bodyId}
+              ref={attachTextarea}
+              value={draft.body}
+              rows={3}
+              maxLength={SHARE_LIMITS.body}
+              required
+              autoFocus={Boolean(authorName)}
+              // The post already carries the text: words typed while it's sent would be lost.
+              readOnly={sending}
+              placeholder="What should change here?"
+              aria-invalid={bodyError ? true : undefined}
+              aria-describedby={errorId}
+              {...mention.fieldProps}
+              onChange={(event) => {
+                onChange(event.target.value);
+                mention.noteCaret(event.currentTarget);
+                setError((current) => (current?.field === "body" ? null : current));
+              }}
+              onKeyDown={mention.onKeyDown}
+              className={`${FIELD_CLASS} resize-none py-2`}
+            />
+            {mention.enabled ? (
+              <MentionPicker
+                picker={mention.picker}
+                anchorRef={anchorRef}
+                dockRef={docked ? dockRef : undefined}
+              />
+            ) : null}
+          </div>
           <FieldError id={errorId} message={bodyError} />
           <p className="mt-2 hidden text-label text-muted sm:block">
             Enter to post · Shift+Enter for a new line
@@ -295,6 +326,11 @@ export function Composer({
         <p role="status" className="sr-only" data-testid="composer-status">
           {status}
         </p>
+        {mention.enabled ? (
+          <p role="status" className="sr-only" data-testid="mention-status">
+            {mention.status}
+          </p>
+        ) : null}
         {/* Hidden from screen readers: the status above has said it. */}
         <AnimatePresence initial={false}>
           {slow ? (

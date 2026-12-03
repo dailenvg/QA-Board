@@ -1,6 +1,7 @@
 import type { ImageUpload } from "@/lib/store/actions";
 import type { CommentPriority } from "@/lib/store/types";
 import type { ReadyCrop } from "@/lib/viewer-backend/backend";
+import type { MentionPick } from "./mention-picks";
 
 export type ViewerMode = "browse" | "comment";
 export type CommentTab = "active" | "resolved";
@@ -43,6 +44,11 @@ export interface Draft extends PinPoint {
    * like its priority, so a reload never posts it for clients to see.
    */
   teamOnly?: boolean;
+  /**
+   * The team's: the people picked from the mention picker, kept with the draft like its
+   * priority. The post sends those whose "@Name" is still in the words (`mentionsToSend`).
+   */
+  mentionPicks?: MentionPick[];
 }
 
 /** Saves an uploaded screenshot as the project's image; resolves to an error message, or null. */

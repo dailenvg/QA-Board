@@ -12,7 +12,11 @@ import { FIELD_CLASS } from "../ui/field-styles";
 import { Icon } from "../ui/Icon";
 import { Switch } from "../ui/Switch";
 import type { ReplyDraft, ReplyVisibility } from "./comment-threads";
+import { mentionsToSend } from "./mention-picks";
+import { MentionPicker } from "./MentionPicker";
 import { sendsOnEnter } from "./send-key";
+import { useMentionPeople } from "./use-mention-people";
+import { useMentionQuery } from "./use-mention-query";
 
 interface ReplyComposerProps {
   /** The member's name; null until they give one, so the box asks for it first. */
@@ -46,7 +50,9 @@ type FieldProblem = { field: "name" | "body"; message: string } | null;
  * The box under a thread. Enter sends, Shift+Enter adds a line, and an input
  * method's Enter only picks its word (U2). While it's sent the words stay,
  * read-only, and Reply says "Sending…"; a refusal keeps them, with why, so
- * sending again is one key away. Sent, the box empties and keeps focus.
+ * sending again is one key away. Sent, the box empties and keeps focus. In
+ * the team's viewer, "@" suggests people to mention (`MentionPicker`), whose
+ * keys go with the reply; while it's open, Enter is the picker's.
  */
 export function ReplyComposer({
   authorName,
@@ -74,6 +80,18 @@ export function ReplyComposer({
   const [id, setId] = useState(newId);
   const bodyRef = useRef<HTMLTextAreaElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const changeBody = (next: string) => {
+    setBody(next);
+    onDraftChange?.(next);
+  };
+  const mention = useMentionQuery({
+    value: body,
+    onChange: changeBody,
+    people: useMentionPeople(),
+    fieldRef: bodyRef,
+    readOnly: sending,
+  });
   // The hint shows from `sm:` up (phones have no Shift on their Enter), and is read only there too.
   const showsHint = useMediaQuery("(min-width: 640px)");
   const bodyId = useId();
@@ -102,11 +120,13 @@ export function ReplyComposer({
     setSending(true);
     setSendError(null);
     setStatus("Sending…");
+    const mentions = mentionsToSend(body, mention.picks);
     const result = await onSend({
       id,
       body,
       author: name,
       ...(choose && teamOnly ? { teamOnly: true } : {}),
+      ...(mentions ? { mentions } : {}),
     });
     setSending(false);
     if (!result.ok) {
@@ -118,10 +138,12 @@ export function ReplyComposer({
     setBody("");
     setId(newId());
     setTeamOnly(false);
+    mention.reset();
     setStatus("Reply sent.");
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mention.onKeyDown(event)) return;
     const { key, shiftKey, keyCode, nativeEvent } = event;
     if (!sendsOnEnter({ key, shiftKey, keyCode, isComposing: nativeEvent.isComposing })) return;
     event.preventDefault();
@@ -179,35 +201,44 @@ export function ReplyComposer({
         <label htmlFor={bodyId} className="sr-only">
           Reply
         </label>
-        <textarea
-          ref={bodyRef}
-          id={bodyId}
-          value={body}
-          rows={2}
-          maxLength={SHARE_LIMITS.body}
-          required
-          autoFocus={autoFocus && !askName}
-          // The post already carries the words: any typed while it's sent would be lost.
-          readOnly={sending}
-          placeholder={visibility === "kept" ? PLACEHOLDER.kept : PLACEHOLDER.shown}
-          // Enter sends here (U2), so a phone's keyboard labels the key Send rather than Return.
-          enterKeyHint="send"
-          aria-invalid={bodyError ? true : undefined}
-          aria-describedby={showsHint ? `${bodyErrorId} ${hintId}` : bodyErrorId}
-          onChange={(event) => {
-            setBody(event.target.value);
-            onDraftChange?.(event.target.value);
-            setProblem((current) => (current?.field === "body" ? null : current));
-          }}
-          onKeyDown={onKeyDown}
-          className={`${FIELD_CLASS} resize-none py-2`}
-        />
+        <div ref={anchorRef} className="relative">
+          <textarea
+            ref={bodyRef}
+            id={bodyId}
+            value={body}
+            rows={2}
+            maxLength={SHARE_LIMITS.body}
+            required
+            autoFocus={autoFocus && !askName}
+            // The post already carries the words: any typed while it's sent would be lost.
+            readOnly={sending}
+            placeholder={visibility === "kept" ? PLACEHOLDER.kept : PLACEHOLDER.shown}
+            // Enter sends here (U2), so a phone's keyboard labels the key Send rather than Return.
+            enterKeyHint="send"
+            aria-invalid={bodyError ? true : undefined}
+            aria-describedby={showsHint ? `${bodyErrorId} ${hintId}` : bodyErrorId}
+            {...mention.fieldProps}
+            onChange={(event) => {
+              changeBody(event.target.value);
+              mention.noteCaret(event.currentTarget);
+              setProblem((current) => (current?.field === "body" ? null : current));
+            }}
+            onKeyDown={onKeyDown}
+            className={`${FIELD_CLASS} resize-none py-2`}
+          />
+          {mention.enabled ? <MentionPicker picker={mention.picker} anchorRef={anchorRef} /> : null}
+        </div>
         <FieldError id={bodyErrorId} message={bodyError} />
       </div>
       {/* Always present, so each change is announced (a region added with its words isn't). */}
       <p role="status" className="sr-only" data-testid="reply-status">
         {status}
       </p>
+      {mention.enabled ? (
+        <p role="status" className="sr-only" data-testid="mention-status">
+          {mention.status}
+        </p>
+      ) : null}
       <FormAlert message={sendError} testId="reply-send-error" className="-mt-2 has-[p]:mt-0" />
       {/* Phones have no Shift on their Enter, so the hint is for keyboards (as the Composer's). */}
       {choose ? (
