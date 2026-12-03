@@ -3,7 +3,7 @@ import { COMMENT, JPEG, PNG, REPLY, REPLY_CAPS, SNAPSHOT, STATE } from "@/test/s
 import { inlineBackend } from "./blob-backend";
 import { createMemoryStore } from "./memory-store";
 import { DELETION_NOTICE_MS, RETENTION_MS } from "./retention";
-import { SHARE_LIMITS } from "./schemas";
+import { changeSchema, clientCommentSchema, SHARE_LIMITS } from "./schemas";
 import { batchChange, diffState } from "../share-client/diff";
 import type { ShareServices } from "./server";
 import type { CreatedShare, ShareRecord, ShareState } from "./types";
@@ -136,6 +136,33 @@ describe("owner push and pull", () => {
     await putOwnerBlob(services, share, "crop:c-1", PNG);
     await pushState(services, share, { ...STATE, comments: [] }, 0, 200);
     expect(await readBlob(services, share, "crop:c-1")).toBeNull();
+  });
+});
+
+describe("mentions", () => {
+  it("never reach a guest's view, even from a push or a post that carries them", async () => {
+    const { services, share } = await shared();
+    const key = "AAAAAAAAAAAAAAAAAAAAAA";
+    const pushed = changeSchema.parse({
+      ...diffState(
+        {
+          ...STATE,
+          comments: [{ ...COMMENT, body: "@Ben, see this", mentions: [key] } as typeof COMMENT],
+          replies: [{ ...REPLY, mentions: [key] } as typeof REPLY],
+        },
+        await shareManifest(services.store, share),
+      ),
+      cursor: 0,
+    });
+    expect(await applyChanges(services, share, pushed, 200)).toMatchObject({ ok: true });
+    // A guest's post loses the field at the door, as the route parses it.
+    expect(
+      clientCommentSchema.parse({ ...clientComment("k-1"), mentions: [key] }),
+    ).not.toHaveProperty("mentions");
+    await addClientComment(services, share, clientComment("k-1"), null, 300);
+    const view = await clientView(services.store, share, GUEST_TOKEN);
+    expect(view.comments.find((comment) => comment.id === COMMENT.id)?.body).toBe("@Ben, see this");
+    expect(JSON.stringify(view)).not.toMatch(/mentions|AAAAAAAAAA/);
   });
 });
 

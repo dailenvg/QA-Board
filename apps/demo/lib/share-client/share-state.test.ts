@@ -107,6 +107,27 @@ describe("toShareState's replies", () => {
     ]);
   });
 
+  it("never pushes who a comment or a reply mentions: guests see the words alone (D23)", () => {
+    const keys = ["AAAAAAAAAAAAAAAAAAAAAA", "BBBBBBBBBBBBBBBBBBBBBB"];
+    const pushed = toShareState(
+      project,
+      [{ ...comment, body: "@Ben, see this", mentions: keys }],
+      [],
+      [{ ...reply, body: "@Cleo too", mentions: keys }],
+    );
+    expect(JSON.stringify(pushed)).not.toMatch(/mentions|AAAAAAAAAA|BBBBBBBBBB/);
+    expect(pushed.comments[0]?.body).toBe("@Ben, see this");
+    expect(pushed.replies[0]?.body).toBe("@Cleo too");
+    expect(pushed).toEqual(
+      toShareState(
+        project,
+        [{ ...comment, body: "@Ben, see this" }],
+        [],
+        [{ ...reply, body: "@Cleo too" }],
+      ),
+    );
+  });
+
   it("never pushes a reply's browser details, so they never reach a link", () => {
     const pushed = toShareState(project, [comment], [], [reply]);
     expect(JSON.stringify(pushed)).not.toMatch(/clientInfo|Mozilla|viewport|dpr/);
