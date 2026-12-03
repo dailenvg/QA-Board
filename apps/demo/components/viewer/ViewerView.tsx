@@ -9,7 +9,7 @@ import { toPagePx } from "@/lib/crop/geometry";
 import { planCommentCrop } from "@/lib/crop/plan-comment-crop";
 import { onSurface } from "@/lib/crop/prepare-crop";
 import { renderCrop } from "@/lib/crop/render-crop";
-import { BREAKPOINT_LABEL, BREAKPOINT_WIDTH, type Breakpoint } from "@/lib/store/breakpoints";
+import { BREAKPOINT_LABEL, BREAKPOINT_WIDTH } from "@/lib/store/breakpoints";
 import { projectComments } from "@/lib/store/actions";
 import { newId } from "@/lib/store/id";
 import { pagesOf } from "@/lib/store/pages";
@@ -45,7 +45,7 @@ import { CommentViewMenu } from "./CommentViewMenu";
 import { copyCommentLink } from "./copy-comment-link";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
 import { ExportMenu } from "./ExportMenu";
-import { rememberedMode, rememberMode } from "./mode-memory";
+import { rememberedMode } from "./mode-memory";
 import { openingMode } from "./opening-mode";
 import type { PageScope } from "./PageFilter";
 import { PageStrip } from "./PageStrip";
@@ -67,6 +67,7 @@ import { pullSourceOf } from "./comment-link-wait";
 import { LINK_MISSING, useCommentLink } from "./use-comment-link";
 import { useViewerDraft } from "./use-viewer-draft";
 import { useViewerPage } from "./use-viewer-page";
+import { useViewerModes } from "./use-viewer-modes";
 import { useViewerSelection } from "./use-viewer-selection";
 import { useViewerSurface } from "./use-viewer-surface";
 import { useViewerThreads } from "./use-viewer-threads";
@@ -74,7 +75,7 @@ import { ViewerDialogs } from "./ViewerDialogs";
 import { ViewerStage } from "./ViewerStage";
 import { ViewerTopBar } from "./ViewerTopBar";
 import type { DraftStorage } from "@/lib/share-client/draft-storage";
-import type { CommentTab, Draft, PinPoint, ScreenshotHandler, ViewerMode } from "./types";
+import type { CommentTab, Draft, PinPoint, ScreenshotHandler } from "./types";
 
 /** One celebration: the mascot's hop plus its rest beat. */
 const CELEBRATION_MS = RESOLVED_HOP * 2 * 1000;
@@ -197,19 +198,6 @@ export function ViewerView({
   const imageRef = useRef<HTMLImageElement>(null);
 
   const { mode, surface, breakpoint, snapshots, latestOf } = view;
-  // Screen readers heard the frame check start ("Checking whether…"), so they hear how it ended
-  // when it put the viewer in Comment mode: the toggle changed on its own and focus stays put.
-  // Decided at that moment only, so a mode picked during the wait (or later) says nothing.
-  const [wasDecided, setWasDecided] = useState(view.modeDecided);
-  const [openedOnSnapshot, setOpenedOnSnapshot] = useState(false);
-  if (!wasDecided && view.modeDecided) {
-    setWasDecided(true);
-    setOpenedOnSnapshot(
-      mode === "comment" &&
-        frame.state.status === "done" &&
-        frame.state.result.verdict === "blocked",
-    );
-  }
   const stageKey = surfaceKey(surface);
   /** The surface on stage now, for a send's retries to check (`onSurface`). */
   const stageKeyRef = useRef(stageKey);
@@ -331,6 +319,13 @@ export function ViewerView({
     pendCanvasFocus,
     returnFocusToCanvas,
   });
+  const { openedOnSnapshot, setMode, chooseMode, setBreakpoint } = useViewerModes({
+    view,
+    frame,
+    modeScope,
+    setOpenId,
+    pendCanvasFocus,
+  });
   const openComment = pins.find((comment) => comment.id === openId) ?? null;
   /**
    * Moving pins (U12-U14): a lift closes the popover; move mode from More also selects the
@@ -365,25 +360,6 @@ export function ViewerView({
   // The owner's notice offers Export (the top bar's menu, so formats and progress stay in one place).
   const canExport = owner && comments.length > 0;
 
-  /** Mode and breakpoint changes swap the stage, so they close an open popover. */
-  const setMode = (next: ViewerMode) => {
-    setOpenId(null);
-    view.setMode(next);
-  };
-  /**
-   * A mode picked by the person (toolbar, C, Escape, Browse buttons), remembered for next
-   * time; a mode the viewer opened in or was put in isn't. Entering Comment focuses the
-   * canvas, even when picked before the opening mode was known.
-   */
-  const chooseMode = (next: ViewerMode) => {
-    if (next !== mode) pendCanvasFocus(next === "comment");
-    setMode(next);
-    rememberMode(modeScope, next);
-  };
-  const setBreakpoint = (next: Breakpoint) => {
-    setOpenId(null);
-    view.setBreakpoint(next);
-  };
   const changeTab = (next: CommentTab) => {
     if (next !== tab) setOpenId(null);
     setTab(next);
