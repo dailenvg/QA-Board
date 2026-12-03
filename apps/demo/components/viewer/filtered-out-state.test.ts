@@ -28,6 +28,8 @@ describe("why a filtered tab is empty (U22, §8.2)", () => {
   it("gives one title for both when People and priority are on together", () => {
     expect(filteredOutState("active", SCOPED, [], "must", "mentions")).toMatchObject({
       title: "No comments match these filters",
+      body: "Change the filters to see the rest.",
+      actions: [{ label: "Show all" }],
     });
   });
 
