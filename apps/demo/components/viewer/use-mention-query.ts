@@ -20,6 +20,8 @@ import {
   pickerKey,
   type MentionOption,
 } from "./mention-query";
+import { IME_KEY_CODE } from "./send-key";
+import { useSettledAnnouncement } from "./use-comment-search";
 
 interface MentionQueryOptions {
   /** The field's words. */
@@ -135,7 +137,13 @@ export function useMentionQuery({
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): boolean => {
     if (!open || !token) return false;
     const action = pickerKey(
-      { key: event.key, shiftKey: event.shiftKey, isComposing: event.nativeEvent.isComposing },
+      {
+        key: event.key,
+        shiftKey: event.shiftKey,
+        // Safari ends a composition with an Enter that says `isComposing` false, keyCode 229
+        // (`sendsOnEnter`): that Enter picks the input method's word, never a person.
+        isComposing: event.nativeEvent.isComposing || event.keyCode === IME_KEY_CODE,
+      },
       { count: options.length, active },
     );
     if (!action) return false;
@@ -165,8 +173,14 @@ export function useMentionQuery({
     onHover: (index) => setActiveAt({ key: tokenKey, index }),
   };
 
-  /** What the status line says as the list opens and narrows; empty while it's shut. */
-  const status = !open ? "" : options.length ? peopleCount(options.length) : (empty ?? "");
+  /**
+   * What the status line says as the list opens and narrows, empty while it's shut: once typing
+   * pauses, as the comment search's count is, so a screen reader hears one count rather than one
+   * per letter cutting across the letters it echoes. The active person is heard at once anyway.
+   */
+  const status = useSettledAnnouncement(
+    !open ? "" : options.length ? peopleCount(options.length) : (empty ?? ""),
+  );
 
   const fieldProps = enabled
     ? {

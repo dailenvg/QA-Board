@@ -7,7 +7,7 @@ import { instant, spring, usePopVariants } from "@/lib/motion";
 import { useIsClient } from "@/lib/use-is-client";
 import { HighlightedText } from "../search/HighlightedText";
 import { fittingSide } from "../ui/menu-fit";
-import { MIN_CAPPED_HEIGHT, type MenuPlacement } from "../ui/menu-side";
+import { cappedHeight, chooseSide, MIN_CAPPED_HEIGHT, type MenuPlacement } from "../ui/menu-side";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import { MENTION_COPY } from "./mention-copy";
 import type { MentionPickerState } from "./use-mention-query";
@@ -42,23 +42,80 @@ const MAX_WIDTH = 288;
 /**
  * Above the docked composer `dock`, lined up with the field `anchor`, as tall as the room up to
  * the top of what's visible (an on-screen keyboard shrinks it). Under `MIN_CAPPED_HEIGHT` there,
- * it covers the composer's top instead, ending above the field.
+ * it covers the composer instead, by the field: above it (over the composer's top) unless there's
+ * more room below it, and never taller than what's visible on that side, so no row is hidden
+ * under the browser's bar or the keyboard.
  */
 function dockedFit(dock: HTMLElement, anchor: HTMLElement | null): Fit {
   const box = dock.getBoundingClientRect();
   const field = anchor?.getBoundingClientRect() ?? box;
-  const top = (window.visualViewport?.offsetTop ?? 0) + EDGE;
-  const room = box.top - GAP - top;
-  const bottom = room >= MIN_CAPPED_HEIGHT ? box.top : field.top;
+  const viewport = window.visualViewport;
+  const top = (viewport?.offsetTop ?? 0) + EDGE;
+  const bottom = (viewport ? viewport.offsetTop + viewport.height : window.innerHeight) - EDGE;
+  const place = {
+    position: "fixed",
+    left: field.left,
+    width: Math.min(field.width, MAX_WIDTH),
+  } as const;
+  const aboveDock = box.top - GAP - top;
+  if (aboveDock >= MIN_CAPPED_HEIGHT) {
+    return {
+      kind: "docked",
+      style: {
+        ...place,
+        bottom: window.innerHeight - box.top + GAP,
+        maxHeight: aboveDock,
+        transformOrigin: "bottom left",
+      },
+    };
+  }
+  const aboveField = field.top - GAP - top;
+  const belowField = bottom - field.bottom - GAP;
+  if (aboveField >= MIN_CAPPED_HEIGHT || aboveField >= belowField) {
+    return {
+      kind: "docked",
+      style: {
+        ...place,
+        bottom: window.innerHeight - field.top + GAP,
+        maxHeight: Math.max(0, aboveField),
+        transformOrigin: "bottom left",
+      },
+    };
+  }
   return {
     kind: "docked",
     style: {
-      position: "fixed",
-      left: field.left,
-      width: Math.min(field.width, MAX_WIDTH),
-      bottom: window.innerHeight - bottom + GAP,
-      maxHeight: Math.max(MIN_CAPPED_HEIGHT, bottom - GAP - top),
+      ...place,
+      top: field.bottom + GAP,
+      maxHeight: belowField,
+      transformOrigin: "top left",
     },
+  };
+}
+
+/**
+ * By the field: `fittingSide`'s side and cap, with what an on-screen keyboard (or a pinch zoom)
+ * hides taken off the room. Phones shrink only the visual viewport, so a field just above the
+ * keyboard would otherwise open its list below, behind the keys.
+ */
+function fieldFit(anchor: HTMLElement | null, panel: HTMLElement | null): Fit {
+  const fit = fittingSide("below", anchor, panel);
+  const viewport = window.visualViewport;
+  const box = anchor?.getBoundingClientRect();
+  if (!viewport || !panel || !box?.height) return { kind: "field", ...fit };
+  const top = viewport.offsetTop;
+  const bottom = top + viewport.height;
+  // All of the screen is visible: `fittingSide` measured against it already.
+  if (top <= 0 && bottom >= window.innerHeight) return { kind: "field", ...fit };
+  const needed = panel.scrollHeight + GAP + EDGE;
+  const room = { above: box.top - top, below: bottom - box.bottom };
+  const side = chooseSide(fit.side, room, needed);
+  const cap = cappedHeight(side, room, needed, GAP + EDGE);
+  const kept = side === fit.side ? fit.maxHeight : null;
+  return {
+    kind: "field",
+    side,
+    maxHeight: cap === null ? kept : kept === null ? cap : Math.min(cap, kept),
   };
 }
 
@@ -79,11 +136,26 @@ export function MentionPicker({ picker, anchorRef, dockRef }: MentionPickerProps
   useLayoutEffect(() => {
     if (!open) return;
     const dock = dockRef?.current;
-    setFit(
-      dock
-        ? dockedFit(dock, anchorRef.current)
-        : { kind: "field", ...fittingSide("below", anchorRef.current, panelRef.current) },
-    );
+    if (!dock) {
+      setFit(fieldFit(anchorRef.current, panelRef.current));
+      return;
+    }
+    // Fixed to the screen, so it follows on its own: the keyboard opening, changing height or
+    // the visible area scrolling (the composer's own listeners, added first, have moved it by
+    // then), and the composer scrolling under it.
+    const refit = () => setFit(dockedFit(dock, anchorRef.current));
+    refit();
+    const viewport = window.visualViewport;
+    viewport?.addEventListener("resize", refit);
+    viewport?.addEventListener("scroll", refit);
+    window.addEventListener("resize", refit);
+    dock.addEventListener("scroll", refit);
+    return () => {
+      viewport?.removeEventListener("resize", refit);
+      viewport?.removeEventListener("scroll", refit);
+      window.removeEventListener("resize", refit);
+      dock.removeEventListener("scroll", refit);
+    };
   }, [open, options.length, empty, anchorRef, dockRef]);
 
   const list = (

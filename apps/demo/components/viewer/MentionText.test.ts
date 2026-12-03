@@ -14,7 +14,7 @@ describe("MentionText (U16)", () => {
       '<span data-testid="mention" class="font-semibold text-brand-text">@Ana Ruiz</span>',
     );
     expect(html).toContain(
-      '<span data-testid="mention-you" class="font-semibold text-brand-text rounded-kbd bg-brand-soft px-1">@Ben Ito</span>',
+      '<span data-testid="mention-you" class="font-semibold text-brand-text rounded-kbd bg-brand-soft px-1 box-decoration-clone">@Ben Ito</span>',
     );
     expect(html).toContain(", over to ");
   });

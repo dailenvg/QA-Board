@@ -9,7 +9,7 @@ export interface SendKey {
 }
 
 /** The keyCode browsers give a key the input method takes. */
-const IME_KEY_CODE = 229;
+export const IME_KEY_CODE = 229;
 
 /**
  * Whether a keydown in a reply (or comment) box sends it: Enter does (U2);

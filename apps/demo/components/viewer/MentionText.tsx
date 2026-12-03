@@ -12,8 +12,11 @@ interface MentionTextProps {
 }
 
 const TOKEN = "font-semibold text-brand-text";
-/** The viewer's own mention: the same, on the brand tint, so it stands out when scanning. */
-const YOURS = `${TOKEN} rounded-kbd bg-brand-soft px-1`;
+/**
+ * The viewer's own mention: the same, on the brand tint, so it stands out when scanning. A name
+ * that wraps keeps the tint's padding and corners on each line (`box-decoration-clone`).
+ */
+const YOURS = `${TOKEN} rounded-kbd bg-brand-soft px-1 box-decoration-clone`;
 
 /**
  * A comment's or a reply's words with its mentions drawn as tokens (U16, D26): every
