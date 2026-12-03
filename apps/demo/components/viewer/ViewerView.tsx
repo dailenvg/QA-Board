@@ -7,11 +7,10 @@ import { RESOLVED_HOP } from "../brand/mascot/moods";
 import { BREAKPOINT_LABEL, BREAKPOINT_WIDTH } from "@/lib/store/breakpoints";
 import { projectComments } from "@/lib/store/actions";
 import { pagesOf } from "@/lib/store/pages";
-import { commentDeleteMode } from "@/lib/store/replies";
 import { pinNumbers, pinOrder } from "@/lib/store/pin-numbers";
 import { commentsFor } from "@/lib/store/selectors";
 import { deriveStatus } from "@/lib/store/status";
-import type { Comment, CommentPriority, Project, SquintData } from "@/lib/store/types";
+import type { Comment, Project, SquintData } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
 import { useElementBottom } from "@/lib/use-element-bottom";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -33,10 +32,9 @@ import { CommentsBody } from "./CommentsBody";
 import { CommentContexts } from "./CommentContexts";
 import { CommentsPanel } from "./CommentsPanel";
 import { CommentsPanelContent } from "./CommentsPanelContent";
-import { canMove, commentRights } from "./comment-rights";
+import { canMove } from "./comment-rights";
 import { bySearch } from "./comment-search";
 import { CommentViewMenu } from "./CommentViewMenu";
-import { copyCommentLink } from "./copy-comment-link";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
 import { ExportMenu } from "./ExportMenu";
 import { rememberedMode } from "./mode-memory";
@@ -45,10 +43,10 @@ import type { PageScope } from "./PageFilter";
 import { PageStrip } from "./PageStrip";
 import { PinMoveBar } from "./PinMoveBar";
 import { PinPopover } from "./PinPopover";
-import { DEFAULT_VIEW, priorityChangeNote, showsPriority, type CommentView } from "./priority-view";
+import { DEFAULT_VIEW, type CommentView } from "./priority-view";
 import { StageZoom } from "./StageZoom";
 import { commentSurfaceKey, surfaceKey } from "./surface";
-import { useCommentActions } from "./use-comment-actions";
+import { useCommentHandlers } from "./use-comment-handlers";
 import { useCanvasFocus } from "./use-canvas-focus";
 import { useCommentScope } from "./use-comment-scope";
 import { useCommentSearch } from "./use-comment-search";
@@ -172,8 +170,6 @@ export function ViewerView({
   const priorityFilter = commentView.filter;
   /** The panel's search, for this visit only, like the sort and filter (D40). */
   const search = useCommentSearch();
-  /** The live region's line after a priority is changed from More (`priorityChangeNote`). */
-  const [priorityNote, setPriorityNote] = useState("");
   const popoverId = useId();
   const [sheetOpen, setSheetOpen] = useState(false);
   /** Bumped whenever an image surface finishes loading, so pins drawn on it can be found. */
@@ -449,95 +445,35 @@ export function ViewerView({
     pullSource: owner && linked ? pullSourceOf(project.id) : null,
   });
 
-  const copyLink = (comment: Comment) => copyCommentLink(commentHref(comment.id), toast);
-
-  const commentActions = useCommentActions({
+  const {
+    commentActions,
+    priorityNote,
+    copyLink,
+    askToDelete,
+    focusAfterRemoval,
+    setPriority,
+    resolveFromPopover,
+    startMove,
+  } = useCommentHandlers({
     backend,
     toast,
-    onResolved: (id) => {
-      forget(id);
-      celebrate();
-      // On the Active tab a resolved pin leaves the stage (from its card too), so Undo
-      // mustn't bring its popover back.
-      if (tab === "active") setOpenId((current) => (current === id ? null : current));
-    },
-    // Undo brings a deleted comment back, but not its popover.
-    onRemoved: (id) => {
-      forget(id);
-      setOpenId((current) => (current === id ? null : current));
-    },
+    ordered,
+    tab,
+    priorityFilter,
+    viewer,
+    replyThreads,
+    deleting,
+    moderating,
+    pinMove,
+    docked,
+    numberOf,
+    commentHref,
+    forget,
+    setOpenId,
+    celebrate,
+    focusPanelHeading,
+    returnFocusToCanvas,
   });
-
-  /**
-   * Someone else's comment (`commentRights`), or one anyone else replied to (D25), asks first
-   * and has no Undo; the rest have Undo, which brings their own replies back too.
-   */
-  const askToDelete = (comment: Comment) => {
-    const replies = replyThreads.byComment.get(comment.id) ?? [];
-    const forGood = { comment, number: numberOf(comment.id), replyCount: replies.length };
-    if (commentRights(comment, viewer).delete === "confirm") {
-      moderating.show({ ...forGood, reason: "others" });
-    } else if (commentDeleteMode(replies) === "confirm") {
-      moderating.show({ ...forGood, reason: "replied" });
-    } else deleting.show(comment);
-  };
-
-  /**
-   * After someone else's comment is deleted, focus goes to the card after it
-   * on this tab, else the one before, else the panel's heading: never the page.
-   */
-  const focusAfterRemoval = (removed: Comment) => {
-    const shown = ordered.filter((comment) => comment.status === tab);
-    const at = shown.findIndex((comment) => comment.id === removed.id);
-    const neighbour = shown[at + 1] ?? shown[at - 1];
-    forget(removed.id);
-    setOpenId((current) => (current === removed.id ? null : current));
-    // Two frames: after the dialog has handed focus back to the card that's leaving.
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => {
-        const card = neighbour
-          ? document.querySelector<HTMLElement>(
-              `[data-comment-id="${CSS.escape(neighbour.id)}"] [data-card-select]`,
-            )
-          : null;
-        if (card) card.focus();
-        else focusPanelHeading();
-      }),
-    );
-  };
-
-  /**
-   * The team's priority change (any member, D10), said out loud, since focus goes back to the
-   * More button. One the filter now hides leaves the list and the stage, so focus moves on: from
-   * a card as after a delete; from the pin's popover, which closes with its pin, to the canvas,
-   * as after a resolve there.
-   */
-  const setPriority = (
-    comment: Comment,
-    priority: CommentPriority | null,
-    from: "card" | "popover" = "card",
-  ) => {
-    const saved = commentActions.setPriority(comment.id, priority);
-    if (!saved) return;
-    if (priority !== (comment.priority ?? null)) {
-      setPriorityNote(priorityChangeNote(numberOf(comment.id), priority));
-    }
-    if (showsPriority(priority ?? undefined, priorityFilter)) return;
-    if (from === "card") {
-      focusAfterRemoval(comment);
-      return;
-    }
-    setOpenId(null);
-    returnFocusToCanvas();
-  };
-
-  /** On the Active tab a resolved pin leaves the stage, so its popover closes with it. */
-  const resolveFromPopover = (id: string) => {
-    commentActions.resolve(id);
-    if (tab !== "active") return;
-    setOpenId(null);
-    returnFocusToCanvas();
-  };
 
   const saveScreenshot: ScreenshotHandler = async (image) => {
     const referenceUrl = source.kind === "url" ? source.url : source.referenceUrl;
@@ -545,17 +481,6 @@ export function ViewerView({
     const result = await backend.replaceWithImage(project.id, image, { referenceUrl, pageId });
     if (result.ok) view.showLatest();
     return result.ok ? null : result.error;
-  };
-
-  /**
-   * "Move pin" from a comment's More (U13). The menu has just put focus back on its trigger:
-   * the card's is where focus returns after; the popover's leaves with the popover, and a
-   * phone's card with the sheet, which collapses to show the stage, so those go to the pin.
-   */
-  const startMove = (comment: Comment, from: "card" | "popover") => {
-    const trigger = document.activeElement;
-    const card = from === "card" && !docked && trigger instanceof HTMLElement;
-    pinMove.start(comment, card ? trigger : null);
   };
 
   // The threads reach the popover and the cards through context (U1); a review link's guest reads them.
