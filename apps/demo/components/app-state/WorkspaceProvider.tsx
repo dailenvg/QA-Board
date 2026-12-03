@@ -5,6 +5,7 @@ import { can } from "@/lib/auth/permissions";
 import { BlobSourceContext } from "@/lib/blob-store/blob-source";
 import { ClientActivityStartContext } from "@/lib/workspace-client/use-client-activity";
 import { useWorkspaceData, WorkspaceStartContext } from "@/lib/workspace-client/use-workspace-data";
+import { PeopleStartContext } from "@/lib/workspace-client/use-workspace-people";
 import { WorkspaceIdentityContext } from "@/lib/workspace-client/workspace-identity";
 import { StorageStartContext } from "@/lib/workspace-client/use-workspace-storage";
 import type { WorkspaceStart } from "@/lib/workspace/types";
@@ -35,7 +36,9 @@ export function WorkspaceProvider({ start, children }: WorkspaceProviderProps) {
       <ClientActivityStartContext value={start.data.clientActivity}>
         <StorageStartContext value={start.data.storage}>
           <BlobSourceContext value={blobs}>
-            <WorkspaceIdentityContext value={workspace}>{children}</WorkspaceIdentityContext>
+            <PeopleStartContext value={start.data.people}>
+              <WorkspaceIdentityContext value={workspace}>{children}</WorkspaceIdentityContext>
+            </PeopleStartContext>
             {can(workspace, "workspace.import") ? (
               <ImportLocalData
                 workspaceId={workspace.id}

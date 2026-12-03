@@ -61,7 +61,11 @@ export type Action =
    * timestamps, then its `replies` (only ever the member's own, D25).
    */
   | { type: "comment/restore"; comment: Comment; replies?: Reply[] }
-  | { type: "comment/edit"; id: string; body: string; at: number }
+  /**
+   * New words for a comment. `mentions`: who they mention now (person keys), only when that
+   * changed; left out, the mentions stay as they are.
+   */
+  | { type: "comment/edit"; id: string; body: string; mentions?: string[]; at: number }
   | { type: "comment/set-status"; id: string; status: CommentStatus; at: number }
   /** Sets how much a comment matters, or clears it (null). Never an edit: `editedAt` stays. */
   | { type: "comment/set-priority"; id: string; priority: CommentPriority | null; at: number }
@@ -96,8 +100,11 @@ export type Action =
   | { type: "reply/add"; reply: Reply }
   /** Undo for a delete of the member's own reply: back with its id and times. */
   | { type: "reply/restore"; reply: Reply }
-  /** New words for a reply; different ones mark it edited. */
-  | { type: "reply/edit"; id: string; body: string; at: number }
+  /**
+   * New words for a reply; different ones mark it edited. `mentions`, as on `comment/edit`: who
+   * they mention now, only when that changed.
+   */
+  | { type: "reply/edit"; id: string; body: string; mentions?: string[]; at: number }
   /** Keeps a team reply to the team, or shows it to clients again (057). Never an edit. */
   | { type: "reply/set-team-only"; id: string; teamOnly: boolean }
   | { type: "reply/delete"; id: string }
@@ -307,6 +314,13 @@ function withTeamOnly<T extends { teamOnly?: true }>(item: T, teamOnly: boolean)
   return (teamOnly ? { ...rest, teamOnly: true } : rest) as T;
 }
 
+/** `item` with `mentions` as who its words mention, or as it is when they didn't change. */
+function withMentions<T extends { mentions?: string[] }>(item: T, mentions?: string[]): T {
+  if (mentions === undefined) return item;
+  const { mentions: _previous, ...rest } = item;
+  return (mentions.length ? { ...rest, mentions } : rest) as T;
+}
+
 /**
  * A new reply of the team's under a team-only comment is team only too, for
  * good, as the server stores it (B2); a client's never is.
@@ -462,9 +476,12 @@ export function reduce(data: SquintData, action: Action): SquintData {
     }
     case "comment/edit":
       return updateComment(data, action.id, action.at, (comment) =>
-        comment.body === action.body
-          ? { ...comment, updatedAt: action.at }
-          : { ...comment, body: action.body, updatedAt: action.at, editedAt: action.at },
+        withMentions(
+          comment.body === action.body
+            ? { ...comment, updatedAt: action.at }
+            : { ...comment, body: action.body, updatedAt: action.at, editedAt: action.at },
+          action.mentions,
+        ),
       );
     case "comment/set-status":
       return updateComment(data, action.id, action.at, (comment) => {
@@ -528,16 +545,23 @@ export function reduce(data: SquintData, action: Action): SquintData {
         ),
       };
     }
-    case "reply/edit":
-      if (!data.replies.some((reply) => reply.id === action.id && reply.body !== action.body)) {
-        return data;
-      }
+    case "reply/edit": {
+      const target = data.replies.find((reply) => reply.id === action.id);
+      if (!target || (target.body === action.body && action.mentions === undefined)) return data;
       return {
         ...data,
         replies: data.replies.map((reply) =>
-          reply.id === action.id ? { ...reply, body: action.body, editedAt: action.at } : reply,
+          reply.id !== action.id
+            ? reply
+            : withMentions(
+                reply.body === action.body
+                  ? reply
+                  : { ...reply, body: action.body, editedAt: action.at },
+                action.mentions,
+              ),
         ),
       };
+    }
     case "reply/delete":
     case "reply/removed":
       if (!data.replies.some((reply) => reply.id === action.id)) return data;

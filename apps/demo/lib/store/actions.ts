@@ -391,6 +391,8 @@ export function addComment(input: {
   clientInfo?: ClientInfo;
   /** Kept to the team (057): never on a review link. */
   teamOnly?: boolean;
+  /** Who its words mention, by person key; missing or empty for nobody. */
+  mentions?: string[];
 }): Promise<Result<Comment>> {
   const now = Date.now();
   // The server gives the member's photo on every read; stamped now, it shows from the start.
@@ -410,6 +412,7 @@ export function addComment(input: {
     ...(input.priority ? { priority: input.priority } : {}),
     ...(input.clientInfo ? { clientInfo: input.clientInfo } : {}),
     ...(input.teamOnly ? { teamOnly: true as const } : {}),
+    ...(input.mentions?.length ? { mentions: input.mentions } : {}),
     mine: true,
     ...(avatar ? { authorAvatar: avatar } : {}),
   };
@@ -418,8 +421,15 @@ export function addComment(input: {
   );
 }
 
-export const editComment = (id: string, body: string) =>
-  commit({ type: "comment/edit", id, body: body.trim(), at: Date.now() });
+/** New words; `mentions` only when who they mention changed (left out, they stay). */
+export const editComment = (id: string, body: string, mentions?: string[]) =>
+  commit({
+    type: "comment/edit",
+    id,
+    body: body.trim(),
+    ...(mentions ? { mentions } : {}),
+    at: Date.now(),
+  });
 
 function commentStatus(id: string): CommentStatus | null {
   const state = getSnapshot();
@@ -545,6 +555,8 @@ export function addReply(input: {
   clientInfo?: ClientInfo;
   /** Kept to the team (057); under a team-only comment it is anyway. */
   teamOnly?: boolean;
+  /** Who its words mention, by person key; missing or empty for nobody. */
+  mentions?: string[];
 }): Promise<Result<Reply>> {
   const avatar = ownAvatarSrc();
   const reply: Reply = {
@@ -556,15 +568,22 @@ export function addReply(input: {
     createdAt: Date.now(),
     ...(input.clientInfo ? { clientInfo: input.clientInfo } : {}),
     ...(input.teamOnly ? { teamOnly: true as const } : {}),
+    ...(input.mentions?.length ? { mentions: input.mentions } : {}),
     mine: true,
     ...(avatar ? { authorAvatar: avatar } : {}),
   };
   return dispatchConfirmed({ type: "reply/add", reply }).then((result) => withValue(result, reply));
 }
 
-/** New words for the member's own reply. */
-export const editReply = (id: string, body: string) =>
-  commit({ type: "reply/edit", id, body: body.trim(), at: Date.now() });
+/** New words for the member's own reply; `mentions` only when who they mention changed. */
+export const editReply = (id: string, body: string, mentions?: string[]) =>
+  commit({
+    type: "reply/edit",
+    id,
+    body: body.trim(),
+    ...(mentions ? { mentions } : {}),
+    at: Date.now(),
+  });
 
 /** Keeps a reply to the team, or shows it to clients again (057); resolves once the server has it. */
 export const setReplyTeamOnly = (id: string, teamOnly: boolean) =>

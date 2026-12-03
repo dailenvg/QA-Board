@@ -31,6 +31,8 @@ export interface NewComment {
   clientInfo?: ClientInfo;
   /** The team's composer only: kept off review links (057). */
   teamOnly?: boolean;
+  /** The team's composer only: who its words mention, by person key; missing for nobody. */
+  mentions?: string[];
 }
 
 export interface NewReply {
@@ -44,6 +46,8 @@ export interface NewReply {
   clientInfo?: ClientInfo;
   /** The team's reply box only: kept off review links (057). Under a team-only comment it is anyway. */
   teamOnly?: boolean;
+  /** The team's reply box only: who its words mention, by person key; missing for nobody. */
+  mentions?: string[];
 }
 
 /** A crop being encoded: the picture arrives a moment after the screen was read. */
@@ -98,7 +102,8 @@ export interface ViewerBackend {
   setCommentStatus(id: string, status: CommentStatus): Result;
   /** The team's: sets or clears (null) any comment's priority. A guest picks one only when posting. */
   setCommentPriority(id: string, priority: CommentPriority | null): Result;
-  editComment(id: string, body: string): Result;
+  /** New words; `mentions` (person keys) only when who they mention changed. */
+  editComment(id: string, body: string, mentions?: string[]): Result;
   /**
    * A shared link's guest changing the words of a comment they posted from
    * this browser (4.12): resolves once the server has it or refused it.
@@ -128,8 +133,8 @@ export interface ViewerBackend {
    * keeps the text. A reply never reopens its comment.
    */
   addReply(input: NewReply): Promise<Result<Reply>>;
-  /** New words for the member's own reply. */
-  editReply(id: string, body: string): Result;
+  /** New words for the member's own reply; `mentions` only when who they mention changed. */
+  editReply(id: string, body: string, mentions?: string[]): Result;
   /** The team's: keeps a reply to the team, or shows it to clients, as `setCommentTeamOnly`. */
   setReplyTeamOnly(id: string, teamOnly: boolean): Promise<Result>;
   /** Deletes the member's own reply; `restoreReply` is its Undo. */

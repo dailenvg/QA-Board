@@ -596,6 +596,34 @@ describe("replies in the reducer", () => {
     expect(reduce(data, { type: "reply/edit", id: "nope", body: "Done", at: 9 })).toBe(data);
   });
 
+  it("replaces who a reply or comment mentions only when an edit says so", () => {
+    const data = threaded();
+    const mentioned = reduce(data, {
+      type: "reply/edit",
+      id: "r1",
+      body: "On it",
+      mentions: ["k-ben"],
+      at: 9,
+    });
+    expect(mentioned.replies[0]).toMatchObject({ body: "On it", mentions: ["k-ben"] });
+    expect(mentioned.replies[0]).not.toHaveProperty("editedAt");
+    const kept = reduce(mentioned, { type: "reply/edit", id: "r1", body: "Done", at: 10 });
+    expect(kept.replies[0]).toMatchObject({ body: "Done", mentions: ["k-ben"] });
+    const cleared = reduce(kept, { type: "reply/edit", id: "r1", body: "x", mentions: [], at: 11 });
+    expect(cleared.replies[0]).not.toHaveProperty("mentions");
+
+    const comment = reduce(legacy(), {
+      type: "comment/edit",
+      id: "c1",
+      body: "@Ben",
+      mentions: ["k-ben"],
+      at: 50,
+    });
+    expect(comment.comments.find((entry) => entry.id === "c1")?.mentions).toEqual(["k-ben"]);
+    const words = reduce(comment, { type: "comment/edit", id: "c1", body: "@Ben!", at: 60 });
+    expect(words.comments.find((entry) => entry.id === "c1")?.mentions).toEqual(["k-ben"]);
+  });
+
   it("deletes a reply, and its Undo puts it back as it was", () => {
     const data = threaded();
     const deleted = reduce(data, { type: "reply/delete", id: "r2" });

@@ -5,6 +5,7 @@ import { reduce, type Action } from "../store/reducer";
 import type { SquintData } from "../store/types";
 import type {
   ClientCommentActivity,
+  Person,
   ShareLink,
   SignedInWorkspace,
   StorageSummary,
@@ -75,6 +76,8 @@ let clientActivity: readonly ClientCommentActivity[] | null = null;
 let storage: StorageSummary | null = null;
 /** The workspace, with what the member may do there, as of the last server read; null until this tab connects. */
 let access: SignedInWorkspace | null = null;
+/** The workspace's active members as of the last server read; null until this tab connects. */
+let people: readonly Person[] | null = null;
 const listeners = new Set<() => void>();
 const noticeListeners = new Set<(message: string) => void>();
 let lastNotice = { message: "", at: 0 };
@@ -294,6 +297,7 @@ async function read(target: Connection): Promise<void> {
   clientActivity = result.value.clientActivity ?? [];
   storage = result.value.storage ?? null;
   access = result.value.workspace;
+  people = result.value.people ?? null;
   setData(toSquintData(result.value, target.links));
   target.blobs.retryMissing();
   fileProjects();
@@ -362,6 +366,7 @@ function adopt(target: Connection, start: WorkspaceStart): void {
   clientActivity = start.data.clientActivity;
   storage = start.data.storage;
   access = start.data.workspace;
+  people = start.data.people;
   state = startState(start);
   emit();
   target.blobs.retryMissing();
@@ -425,6 +430,14 @@ export function getWorkspaceStorage(): StorageSummary | null {
  */
 export function getWorkspaceAccess(): SignedInWorkspace | null {
   return access;
+}
+
+/**
+ * The workspace's active members (`WorkspaceData.people`), as of the server's last read; null
+ * before this tab connects. Changes notify `subscribeWorkspace`.
+ */
+export function getWorkspacePeople(): readonly Person[] | null {
+  return people;
 }
 
 export function subscribeWorkspace(listener: () => void): () => void {

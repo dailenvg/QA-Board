@@ -84,10 +84,11 @@ function newCommentBody(comment: Comment) {
 
 /**
  * A guest's comment, saved as one (`fromShare`): the server reads its words
- * and browser details from the review link, so neither is sent.
+ * and browser details from the review link, so neither is sent, and a
+ * guest's words mention nobody.
  */
 function guestCommentBody(comment: Comment) {
-  const { clientInfo: _info, ...body } = commentBody(comment);
+  const { clientInfo: _info, mentions: _mentions, ...body } = commentBody(comment);
   return { ...body, fromShare: true };
 }
 
@@ -113,7 +114,7 @@ function replyBody(reply: Reply) {
  * name, time and browser details from the review link, so only its id matters.
  */
 function guestReplyBody(reply: Reply) {
-  const { clientInfo: _info, editedAt: _edited, ...body } = replyBody(reply);
+  const { clientInfo: _info, editedAt: _edited, mentions: _mentions, ...body } = replyBody(reply);
   return { ...body, fromShare: true };
 }
 
@@ -121,6 +122,11 @@ function guestReplyBody(reply: Reply) {
 function newReplyBody(reply: Reply) {
   const { clientInfo, ...body } = replyBody(reply);
   return clientInfo ? { ...body, clientInfo: sentPart(clientInfo) } : body;
+}
+
+/** New words, with who they mention only when that changed: else the server keeps the set. */
+function wordsBody({ body, mentions }: { body: string; mentions?: string[] }) {
+  return mentions ? { body, mentions } : { body };
 }
 
 function snapshotBody(snapshot: Snapshot) {
@@ -288,7 +294,7 @@ export function writesFor(action: Action, before: SquintData, after: SquintData)
       ];
     case "comment/edit":
       return commentWrite(before, action.id, (projectId) =>
-        write("PATCH", commentPath(projectId, action.id), { body: action.body }),
+        write("PATCH", commentPath(projectId, action.id), wordsBody(action)),
       );
     case "comment/set-status":
       return commentWrite(before, action.id, (projectId) =>
@@ -325,7 +331,7 @@ export function writesFor(action: Action, before: SquintData, after: SquintData)
       return [restoreReplyWrite(action.reply)];
     case "reply/edit":
       return replyWrite(before, action.id, (reply) =>
-        write("PATCH", replyPath(reply), { body: action.body }),
+        write("PATCH", replyPath(reply), wordsBody(action)),
       );
     case "reply/set-team-only":
       return replyWrite(before, action.id, (reply) =>
