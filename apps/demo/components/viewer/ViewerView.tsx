@@ -4,14 +4,8 @@ import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { RESOLVED_HOP } from "../brand/mascot/moods";
-import { captureClientInfo } from "@/lib/client-info/capture";
-import { toPagePx } from "@/lib/crop/geometry";
-import { planCommentCrop } from "@/lib/crop/plan-comment-crop";
-import { onSurface } from "@/lib/crop/prepare-crop";
-import { renderCrop } from "@/lib/crop/render-crop";
 import { BREAKPOINT_LABEL, BREAKPOINT_WIDTH } from "@/lib/store/breakpoints";
 import { projectComments } from "@/lib/store/actions";
-import { newId } from "@/lib/store/id";
 import { pagesOf } from "@/lib/store/pages";
 import { commentDeleteMode } from "@/lib/store/replies";
 import { pinNumbers, pinOrder } from "@/lib/store/pin-numbers";
@@ -28,7 +22,7 @@ import { DeletionNotice } from "../ui/DeletionNotice";
 import { DELETION_EXPLANATION, deletionWhen } from "../ui/deletion-when";
 import type { MenuHandle } from "../ui/Menu";
 import { useToast } from "../ui/ToastProvider";
-import { useViewerBackend, type PendingCrop } from "@/lib/viewer-backend/backend";
+import { useViewerBackend } from "@/lib/viewer-backend/backend";
 import { useFrameCheck } from "@/lib/frame-check/use-frame-check";
 import { can } from "@/lib/auth/permissions";
 import { useWorkspaceAccess } from "@/lib/workspace-client/use-workspace-access";
@@ -40,7 +34,7 @@ import { CommentContexts } from "./CommentContexts";
 import { CommentsPanel } from "./CommentsPanel";
 import { CommentsPanelContent } from "./CommentsPanelContent";
 import { canMove, commentRights } from "./comment-rights";
-import { bySearch, matchComment } from "./comment-search";
+import { bySearch } from "./comment-search";
 import { CommentViewMenu } from "./CommentViewMenu";
 import { copyCommentLink } from "./copy-comment-link";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
@@ -52,13 +46,13 @@ import { PageStrip } from "./PageStrip";
 import { PinMoveBar } from "./PinMoveBar";
 import { PinPopover } from "./PinPopover";
 import { DEFAULT_VIEW, priorityChangeNote, showsPriority, type CommentView } from "./priority-view";
-import { sendDraft } from "./send-draft";
 import { StageZoom } from "./StageZoom";
 import { commentSurfaceKey, surfaceKey } from "./surface";
 import { useCommentActions } from "./use-comment-actions";
 import { useCanvasFocus } from "./use-canvas-focus";
 import { useCommentScope } from "./use-comment-scope";
 import { useCommentSearch } from "./use-comment-search";
+import { useDraftComposer } from "./use-draft-composer";
 import { useGetInfo } from "./use-get-info";
 import { useListNarrowing } from "./use-list-narrowing";
 import { usePinMove } from "./use-pin-move";
@@ -75,13 +69,10 @@ import { ViewerDialogs } from "./ViewerDialogs";
 import { ViewerStage } from "./ViewerStage";
 import { ViewerTopBar } from "./ViewerTopBar";
 import type { DraftStorage } from "@/lib/share-client/draft-storage";
-import type { CommentTab, Draft, PinPoint, ScreenshotHandler } from "./types";
+import type { CommentTab, ScreenshotHandler } from "./types";
 
 /** One celebration: the mascot's hop plus its rest beat. */
 const CELEBRATION_MS = RESOLVED_HOP * 2 * 1000;
-
-/** A comment that posted without its screenshot, once every try to add it failed. */
-const POSTED_WITHOUT_SCREENSHOT = "Comment posted without its screenshot.";
 
 interface ViewerViewProps {
   data: SquintData;
@@ -365,6 +356,34 @@ export function ViewerView({
     setTab(next);
   };
 
+  const setFilter = (filter: CommentView["filter"]) =>
+    setCommentView((current) => ({ ...current, filter }));
+
+  const layer = useDraftComposer({
+    data,
+    projectId: project.id,
+    backend,
+    toast,
+    owner,
+    locked,
+    draft,
+    setDraft,
+    stageDraft,
+    surface,
+    stageKey,
+    stageKeyRef,
+    composerRef,
+    imageRef,
+    canvasAreaRef,
+    setSelectedId,
+    setOpenId,
+    setTab,
+    setFilter,
+    priorityFilter,
+    search,
+    returnFocusToCanvas,
+  });
+
   // Locking ends Comment mode, unless a draft is open: its text stays on screen to copy.
   const [wasLocked, setWasLocked] = useState(locked);
   if (wasLocked !== locked) {
@@ -383,116 +402,6 @@ export function ViewerView({
     () => chooseMode("browse"),
     mode === "comment" && !stageDraft && !openComment && !lifting,
   );
-
-  const place = (point: PinPoint) => {
-    if (locked) return;
-    if (stageDraft?.body.trim()) {
-      composerRef.current?.focus();
-      return;
-    }
-    setSelectedId(null);
-    setOpenId(null);
-    setDraft({
-      ...point,
-      body: draft?.body ?? "",
-      ...(draft?.priority ? { priority: draft.priority } : {}),
-      // Moving the draft pin keeps its "Team only"; a new draft starts with it off (D15).
-      ...(draft?.teamOnly ? { teamOnly: true } : {}),
-      surfaceKey: stageKey,
-      snapshotId: surface.kind === "snapshot" ? (surface.snapshot?.id ?? null) : null,
-      pageId: surface.kind === "page" ? surface.page.id : null,
-      commentId: newId(),
-      sending: false,
-      error: null,
-      crop: null,
-    });
-  };
-
-  /** Reads what's on screen now; null when the stage's image isn't there to read. */
-  const cropFor = (point: PinPoint): PendingCrop | null => {
-    const image = imageRef.current;
-    const area = canvasAreaRef.current;
-    if (!image || !area) return null;
-    const plan = planCommentCrop(image, area, point);
-    if (!plan) return null;
-    // Crops are cut in image px; the stored rect is in page px (they differ on a scaled-down snapshot).
-    const scale = surface.kind === "snapshot" ? (surface.snapshot?.scale ?? 1) : 1;
-    return { blob: renderCrop(image, plan), rect: toPagePx(plan.rect, scale) };
-  };
-
-  /**
-   * Posts the draft, its screenshot first (`sendDraft`). The composer stays
-   * open with its text until the comment is saved; a failure shows inline with
-   * Retry, and the pin is marked unsent.
-   */
-  const submitDraft = async (body: string, author: string) => {
-    if (!draft || draft.sending) return;
-    if (author.trim() !== data.authorName) backend.setAuthorName(author);
-    const { commentId, x, y, snapshotId, pageId, priority, surfaceKey: draftSurface } = draft;
-    // Only the team's composer has the switch, so only its drafts can be team only.
-    const teamOnly = owner && draft.teamOnly === true;
-    const update = (change: Partial<Draft>) =>
-      setDraft((current) =>
-        current?.commentId === commentId ? { ...current, ...change } : current,
-      );
-    setDraft({ ...draft, body, sending: "posting", error: null });
-    const takeCrop =
-      surface.kind === "frame"
-        ? null
-        : onSurface(
-            () => cropFor({ x, y }),
-            () => stageKeyRef.current === draftSurface,
-          );
-    // The browser as it is when Post is pressed; read while the screenshot is prepared.
-    const browser = captureClientInfo();
-    const { result, crop } = await sendDraft({
-      crop: draft.crop,
-      takeCrop,
-      onCropRetry: () => update({ sending: "screenshot" }),
-      post: async (ready) => {
-        update({ sending: "posting" });
-        const clientInfo = await browser;
-        return backend.addComment(
-          {
-            id: commentId,
-            projectId: project.id,
-            x,
-            y,
-            body,
-            author,
-            ...(snapshotId ? { snapshotId } : {}),
-            ...(pageId ? { pageId } : {}),
-            ...(priority ? { priority } : {}),
-            ...(clientInfo ? { clientInfo } : {}),
-            ...(teamOnly ? { teamOnly } : {}),
-          },
-          ready,
-        );
-      },
-    });
-    if (!result.ok) {
-      update({ sending: false, error: result.error, crop });
-      return;
-    }
-    setDraft((current) => (current?.commentId === commentId ? null : current));
-    setTab("active");
-    // The new comment is selected, so a filter that would hide it shows every priority again,
-    // and a search that wouldn't find it is cleared.
-    if (!showsPriority(priority, priorityFilter)) setFilter("all");
-    if (search.needle && !matchComment({ body, author }, [], search.needle)) search.setQuery("");
-    setSelectedId(result.value.id);
-    returnFocusToCanvas();
-    // Posted without its screenshot (every try failed): said here, since the card's mark may be
-    // out of sight (a phone's closed comments sheet) and the composer that was busy is gone. On a
-    // review link, its answer says so; for the owner, it's when one was wanted and none rendered.
-    const withoutScreenshot = owner
-      ? takeCrop !== null && crop === null
-      : result.value.screenshotPending === true;
-    if (withoutScreenshot) toast({ message: POSTED_WITHOUT_SCREENSHOT });
-  };
-
-  const setFilter = (filter: CommentView["filter"]) =>
-    setCommentView((current) => ({ ...current, filter }));
 
   /**
    * `/` focuses the search field and selects its text (U6). On a phone it opens the comments
@@ -689,36 +598,8 @@ export function ViewerView({
       composerRef={composerRef}
       overlayRef={overlayRef}
       onSelect={(id) => select(id, "pin")}
-      onPlace={place}
       onExitComment={() => chooseMode("browse")}
-      onDraftChange={(body) => setDraft((current) => (current ? { ...current, body } : current))}
-      onDraftAuthorChange={(author) =>
-        setDraft((current) => (current ? { ...current, author } : current))
-      }
-      onDraftPriorityChange={(priority) =>
-        setDraft((current) => {
-          if (!current) return current;
-          const { priority: _previous, ...rest } = current;
-          return priority ? { ...rest, priority } : rest;
-        })
-      }
-      onDraftTeamOnlyChange={
-        owner
-          ? (teamOnly) =>
-              setDraft((current) => {
-                if (!current) return current;
-                const { teamOnly: _previous, ...rest } = current;
-                return teamOnly ? { ...rest, teamOnly } : rest;
-              })
-          : undefined
-      }
-      onDraftSubmit={(body, author) => void submitDraft(body, author)}
-      onDraftCancel={() => {
-        // A draft being posted can't be cancelled: it would still arrive.
-        if (draft?.sending) return;
-        setDraft(null);
-        returnFocusToCanvas();
-      }}
+      {...layer}
       lift={pinMove.lift}
       dragOf={(comment) =>
         owner && canMove(comment, viewer) ? pinMove.dragOf(comment) : undefined
