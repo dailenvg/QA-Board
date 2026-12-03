@@ -75,10 +75,11 @@ describe("sortComments", () => {
 });
 
 describe("the view", () => {
-  it("is default only with pin order and every priority", () => {
+  it("is default only with pin order, every priority and everyone's comments", () => {
     expect(isDefaultView(DEFAULT_VIEW)).toBe(true);
-    expect(isDefaultView({ sort: "priority", filter: "all" })).toBe(false);
-    expect(isDefaultView({ sort: "pin", filter: "nit" })).toBe(false);
+    expect(isDefaultView({ ...DEFAULT_VIEW, sort: "priority" })).toBe(false);
+    expect(isDefaultView({ ...DEFAULT_VIEW, filter: "nit" })).toBe(false);
+    expect(isDefaultView({ ...DEFAULT_VIEW, people: "mentions" })).toBe(false);
   });
 
   it("names what a filter hid", () => {

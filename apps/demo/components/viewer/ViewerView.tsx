@@ -41,6 +41,7 @@ import { rememberedMode } from "./mode-memory";
 import { openingMode } from "./opening-mode";
 import type { PageScope } from "./PageFilter";
 import { PageStrip } from "./PageStrip";
+import type { PeopleFilter } from "./people-view";
 import { PinMoveBar } from "./PinMoveBar";
 import { PinPopover } from "./PinPopover";
 import { DEFAULT_VIEW, type CommentView } from "./priority-view";
@@ -238,6 +239,9 @@ export function ViewerView({
     scoped,
     matches,
     searched,
+    peopleFilter,
+    peopleFiltering,
+    shows,
     listed,
     ordered,
     listedBreakpoints,
@@ -354,6 +358,10 @@ export function ViewerView({
 
   const setFilter = (filter: CommentView["filter"]) =>
     setCommentView((current) => ({ ...current, filter }));
+  const setPeople = (people: PeopleFilter) => setCommentView((current) => ({ ...current, people }));
+  /** Every priority and everyone's comments again; the sort stays. */
+  const clearFilters = () =>
+    setCommentView((current) => ({ ...current, filter: "all", people: "everyone" }));
 
   const layer = useDraftComposer({
     data,
@@ -376,6 +384,8 @@ export function ViewerView({
     setTab,
     setFilter,
     priorityFilter,
+    peopleFilter,
+    setPeople,
     search,
     returnFocusToCanvas,
   });
@@ -428,13 +438,15 @@ export function ViewerView({
       draftSurfaceKey: draft?.surfaceKey ?? null,
       scoped,
       searched: matches ? bySearch(comments, matches) : null,
+      peopleShown: shows ? comments.filter(shows) : null,
     },
     selectedId,
     missing: owner ? LINK_MISSING.team : LINK_MISSING.guest,
     toast,
-    widen: ({ tab: linkedTab, showAllPriorities, clearSearch, showAllScope }) => {
+    widen: ({ tab: linkedTab, showAllPriorities, clearSearch, showEveryone, showAllScope }) => {
       if (linkedTab) setTab(linkedTab);
       if (showAllPriorities) setFilter("all");
+      if (showEveryone) setPeople("everyone");
       if (clearSearch) search.setQuery("");
       if (!showAllScope) return;
       setPageScope("all");
@@ -556,8 +568,9 @@ export function ViewerView({
     tab,
     changeTab,
     search,
-    setFilter,
+    clearFilters,
     priorityFilter,
+    peopleFilter,
     matches,
     scoped,
     searched,
@@ -762,6 +775,7 @@ export function ViewerView({
               view={commentView}
               onChange={changeView}
               searching={matches !== null}
+              people={peopleFiltering}
             />
           }
         >

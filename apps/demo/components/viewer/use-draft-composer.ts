@@ -10,6 +10,7 @@ import type { ViewerBackend, PendingCrop } from "@/lib/viewer-backend/backend";
 import type { ToastInput } from "../ui/ToastProvider";
 import { matchComment } from "./comment-search";
 import { mentionsToSend, type MentionPick } from "./mention-picks";
+import type { PeopleFilter } from "./people-view";
 import { showsPriority, type CommentView } from "./priority-view";
 import { sendDraft } from "./send-draft";
 import type { CommentTab, Draft, PinPoint } from "./types";
@@ -43,6 +44,9 @@ interface DraftComposerOptions {
   setTab: (tab: CommentTab) => void;
   setFilter: (filter: CommentView["filter"]) => void;
   priorityFilter: CommentView["filter"];
+  /** "Mentions me" hides the viewer's own new comment (it never mentions its author). */
+  peopleFilter: PeopleFilter;
+  setPeople: (people: PeopleFilter) => void;
   search: ReturnType<typeof useCommentSearch>;
   returnFocusToCanvas: () => void;
 }
@@ -73,6 +77,8 @@ export function useDraftComposer({
   setTab,
   setFilter,
   priorityFilter,
+  peopleFilter,
+  setPeople,
   search,
   returnFocusToCanvas,
 }: DraftComposerOptions) {
@@ -173,9 +179,10 @@ export function useDraftComposer({
     }
     setDraft((current) => (current?.commentId === commentId ? null : current));
     setTab("active");
-    // The new comment is selected, so a filter that would hide it shows every priority again,
-    // and a search that wouldn't find it is cleared.
+    // The new comment is selected, so a filter that would hide it shows every priority (and
+    // everyone's comments) again, and a search that wouldn't find it is cleared.
     if (!showsPriority(priority, priorityFilter)) setFilter("all");
+    if (peopleFilter !== "everyone") setPeople("everyone");
     if (search.needle && !matchComment({ body, author }, [], search.needle)) search.setQuery("");
     setSelectedId(result.value.id);
     returnFocusToCanvas();

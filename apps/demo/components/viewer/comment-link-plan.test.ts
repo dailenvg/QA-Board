@@ -31,6 +31,7 @@ const VIEW: LinkedView = {
   draftSurfaceKey: null,
   scoped: COMMENTS,
   searched: null,
+  peopleShown: null,
 };
 
 const NOTHING_TO_WIDEN = {
@@ -38,11 +39,18 @@ const NOTHING_TO_WIDEN = {
   tab: null,
   showAllPriorities: false,
   clearSearch: false,
+  showEveryone: false,
   showAllScope: false,
   keepStage: false,
 };
 
 describe("planCommentLink", () => {
+  it("shows everyone's comments only when Mentions me hides the linked one", () => {
+    const view = { ...VIEW, peopleShown: [MUST] };
+    expect(planCommentLink("active", COMMENTS, view)).toMatchObject({ showEveryone: true });
+    expect(planCommentLink("must", COMMENTS, view)).toMatchObject({ showEveryone: false });
+  });
+
   it("finds a comment already shown and widens nothing", () => {
     expect(planCommentLink("active", COMMENTS, VIEW)).toEqual({
       ...NOTHING_TO_WIDEN,
@@ -120,16 +128,16 @@ describe("planCommentLink", () => {
 
   it("widens several things at once when several hide it", () => {
     const resolvedMust = comment("both", { status: "resolved", priority: "must" });
-    expect(planCommentLink("both", [resolvedMust], { ...VIEW, filter: "nit", scoped: [] })).toEqual(
-      {
-        found: true,
-        id: "both",
-        tab: "resolved",
-        showAllPriorities: true,
-        clearSearch: false,
-        showAllScope: false,
-        keepStage: false,
-      },
-    );
+    const view = { ...VIEW, filter: "nit" as const, scoped: [], peopleShown: [] };
+    expect(planCommentLink("both", [resolvedMust], view)).toEqual({
+      found: true,
+      id: "both",
+      tab: "resolved",
+      showAllPriorities: true,
+      clearSearch: false,
+      showEveryone: true,
+      showAllScope: false,
+      keepStage: false,
+    });
   });
 });

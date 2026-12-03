@@ -16,6 +16,8 @@ export interface LinkedView {
   scoped: readonly Pick<Comment, "id">[];
   /** The comments the panel's search finds, or null while there's no search. */
   searched: readonly Pick<Comment, "id">[] | null;
+  /** The comments the People filter shows ("Mentions me"), or null while it shows everyone's. */
+  peopleShown: readonly Pick<Comment, "id">[] | null;
 }
 
 /** What to change so a linked comment shows: only what hides it (D16). */
@@ -27,6 +29,8 @@ export interface CommentLinkWidening {
   showAllPriorities: boolean;
   /** The panel's search hides it: clear the search, so the link never opens into an empty list. */
   clearSearch: boolean;
+  /** The People filter hides it: show everyone's comments. */
+  showEveryone: boolean;
   /** The stage stays put and the list's page or breakpoint scope hides it: show them all. */
   showAllScope: boolean;
   /**
@@ -42,7 +46,7 @@ export type CommentLinkPlan = ({ found: true } & CommentLinkWidening) | { found:
  * How to show the comment a link names, among the `comments` this viewer can
  * see (a guest's are the review link's), or not found. Brings it onto the stage
  * (its page, snapshot or breakpoint) unless a restored draft is there, and
- * widens only the tab, priority filter, search or scope that would hide it.
+ * widens only the tab, priority filter, People filter, search or scope that would hide it.
  */
 export function planCommentLink(
   id: string,
@@ -59,6 +63,7 @@ export function planCommentLink(
     tab: comment.status === view.tab ? null : comment.status,
     showAllPriorities: !showsPriority(comment.priority, view.filter),
     clearSearch: view.searched !== null && !view.searched.some((entry) => entry.id === id),
+    showEveryone: view.peopleShown !== null && !view.peopleShown.some((entry) => entry.id === id),
     showAllScope: keepStage && !view.scoped.some((entry) => entry.id === id),
     keepStage,
   };

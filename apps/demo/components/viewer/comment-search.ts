@@ -74,16 +74,23 @@ export function bySearch<T extends Pick<Comment, "id">>(
   return matches ? comments.filter((comment) => matches.has(comment.id)) : comments;
 }
 
+/** The comments the People filter shows (`peopleShows`), in the order given; all without one. */
+export function byPeople<T>(comments: readonly T[], shows: ((comment: T) => boolean) | null) {
+  return shows ? comments.filter(shows) : comments;
+}
+
 /**
- * The panel's narrowing after the page or breakpoint scope (A18, D38): search, then
- * priority. The list, its tab counts and the pins all come from this.
+ * The panel's narrowing after the page or breakpoint scope (A18, D38): search, then People
+ * (`shows`, null for everyone), then priority. The list, its tab counts and the pins all come
+ * from this.
  */
 export function narrowComments<T extends Pick<Comment, "id" | "priority">>(
   scoped: readonly T[],
   matches: CommentMatches | null,
+  shows: ((comment: T) => boolean) | null,
   filter: PriorityFilter,
 ): readonly T[] {
-  return filterByPriority(bySearch(scoped, matches), filter);
+  return filterByPriority(byPeople(bySearch(scoped, matches), shows), filter);
 }
 
 /**
@@ -101,7 +108,7 @@ export type SearchEmpty =
   | { kind: "none" }
   /** Nothing here, but `count` on the other tab, with the same filters. */
   | { kind: "other"; tab: CommentTab; count: number }
-  /** The search finds some, but a filter (priority) hides them. */
+  /** The search finds some, but a filter (People or priority) hides them. */
   | { kind: "filters" };
 
 const OTHER_TAB: Record<CommentTab, CommentTab> = { active: "resolved", resolved: "active" };
