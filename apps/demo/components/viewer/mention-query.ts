@@ -38,6 +38,25 @@ export function finishedMention(people: readonly Person[], { query }: MentionQue
   return mentionable(people).some((person) => person.name === name);
 }
 
+/**
+ * An "@word" the picker was closed on (Escape) or filled in (a pick): where its "@" is, and the
+ * text after it then (what was typed, or the inserted name).
+ */
+export interface MentionDismissal {
+  start: number;
+  word: string;
+}
+
+/**
+ * Whether a dismissal still holds over `value`: its "@" is still there, and what follows still
+ * starts with its word (typing on after Escape keeps the picker shut for that "@word"). Once the
+ * "@" is deleted, or the word is cut or changed (a pick undone, the name edited), it's over, so
+ * an "@" typed again opens the picker.
+ */
+export function dismissalHolds(value: string, { start, word }: MentionDismissal): boolean {
+  return value[start] === "@" && value.slice(start + 1).startsWith(word);
+}
+
 /** The most people the picker lists at once. */
 export const PICKER_LIMIT = 6;
 

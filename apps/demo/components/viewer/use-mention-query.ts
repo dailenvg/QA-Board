@@ -12,12 +12,14 @@ import type { Person } from "@/lib/workspace/types";
 import { MENTION_COPY, nobodyMatches, peopleCount } from "./mention-copy";
 import type { MentionPick } from "./mention-picks";
 import {
+  dismissalHolds,
   finishedMention,
   insertMention,
   mentionable,
   mentionOptions,
   mentionQueryAt,
   pickerKey,
+  type MentionDismissal,
   type MentionOption,
 } from "./mention-query";
 import { IME_KEY_CODE } from "./send-key";
@@ -76,13 +78,15 @@ export function useMentionQuery({
   const listboxId = useId();
   const [caret, setCaret] = useState<number | null>(null);
   const [focused, setFocused] = useState(false);
-  /** The "@" (its index) whose picker was closed by Escape or a pick: shut until another. */
-  const [dismissed, setDismissed] = useState<number | null>(null);
+  /** The "@word" closed by Escape or filled in by a pick: shut while it stays (`dismissalHolds`). */
+  const [dismissed, setDismissed] = useState<MentionDismissal | null>(null);
   const [activeAt, setActiveAt] = useState({ key: "", index: 0 });
   const [picks, setPicks] = useState<MentionPick[]>(() => [...initialPicks]);
   /** Where the caret goes once the words a pick changed are rendered. */
   const pendingCaret = useRef<number | null>(null);
 
+  // Its "@" deleted or its word changed: an "@" typed there again opens the picker.
+  if (dismissed && !dismissalHolds(value, dismissed)) setDismissed(null);
   const enabled = people !== null;
   const token = enabled && caret !== null ? mentionQueryAt(value, caret) : null;
   const options = token && people ? mentionOptions(people, token.query) : [];
@@ -93,7 +97,7 @@ export function useMentionQuery({
     people !== null &&
     focused &&
     !readOnly &&
-    token.start !== dismissed &&
+    token.start !== dismissed?.start &&
     !finishedMention(people, token) &&
     !(options.length === 0 && spaced);
   const tokenKey = token ? `${token.start}:${token.query}` : "";
@@ -121,7 +125,7 @@ export function useMentionQuery({
     const nextPicks = [...picks, { key: option.person.key, name: option.person.name }];
     setPicks(nextPicks);
     onPicksChange?.(nextPicks);
-    setDismissed(token.start);
+    setDismissed({ start: token.start, word: option.person.name });
     setCaret(next.caret);
     pendingCaret.current = next.caret;
     onChange(next.value);
@@ -151,7 +155,7 @@ export function useMentionQuery({
     event.stopPropagation();
     if (action.kind === "move") setActiveAt({ key: tokenKey, index: action.index });
     else if (action.kind === "insert") choose(action.index);
-    else if (action.kind === "close") setDismissed(token.start);
+    else if (action.kind === "close") setDismissed({ start: token.start, word: token.query });
     return true;
   };
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Person } from "@/lib/workspace/types";
 import {
+  dismissalHolds,
   finishedMention,
   insertMention,
   mentionOptions,
@@ -82,6 +83,34 @@ describe("finishedMention", () => {
     expect(finishedMention(people, { start: 0, query: "Ben Ito" })).toBe(false);
     expect(finishedMention(people, { start: 0, query: "Ben " })).toBe(false);
     expect(finishedMention(people, { start: 0, query: "Ana " }), "the viewer").toBe(false);
+  });
+});
+
+describe("dismissalHolds: an @word closed or filled in stays shut only while it's there", () => {
+  it("keeps a still-present dismissed @word shut, typing on included", () => {
+    const escaped = { start: 5, word: "Cl" };
+    expect(dismissalHolds("ping @Cl", escaped)).toBe(true);
+    expect(dismissalHolds("ping @Cleo", escaped)).toBe(true);
+    const picked = { start: 5, word: "Cleo Park" };
+    expect(dismissalHolds("ping @Cleo Park ", picked)).toBe(true);
+    expect(dismissalHolds("ping @Cleo Park and more", picked)).toBe(true);
+  });
+
+  it("ends once a picked mention is deleted, so an @ typed at the same place opens again", () => {
+    const picked = { start: 5, word: "Cleo Park" };
+    expect(dismissalHolds("ping ", picked)).toBe(false);
+    expect(dismissalHolds("ping @", picked)).toBe(false);
+    // Undo of the pick puts back what was typed.
+    expect(dismissalHolds("ping @Cl", picked)).toBe(false);
+    // The name edited.
+    expect(dismissalHolds("ping @Cleo Par", picked)).toBe(false);
+  });
+
+  it("ends once an escaped @word is deleted or cut back, then retyped", () => {
+    const escaped = { start: 5, word: "Cl" };
+    expect(dismissalHolds("ping ", escaped)).toBe(false);
+    expect(dismissalHolds("ping @C", escaped)).toBe(false);
+    expect(dismissalHolds("ping x@Cl", escaped)).toBe(false);
   });
 });
 
