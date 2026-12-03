@@ -12,6 +12,7 @@ import type { Person } from "@/lib/workspace/types";
 import { MENTION_COPY, nobodyMatches, peopleCount } from "./mention-copy";
 import type { MentionPick } from "./mention-picks";
 import {
+  finishedMention,
   insertMention,
   mentionable,
   mentionOptions,
@@ -87,9 +88,11 @@ export function useMentionQuery({
   const spaced = token !== null && /\s/u.test(token.query);
   const open =
     token !== null &&
+    people !== null &&
     focused &&
     !readOnly &&
     token.start !== dismissed &&
+    !finishedMention(people, token) &&
     !(options.length === 0 && spaced);
   const tokenKey = token ? `${token.start}:${token.query}` : "";
   const active = activeAt.key === tokenKey ? Math.min(activeAt.index, options.length - 1) : 0;

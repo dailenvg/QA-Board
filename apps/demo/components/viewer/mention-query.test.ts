@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Person } from "@/lib/workspace/types";
 import {
+  finishedMention,
   insertMention,
   mentionOptions,
   mentionQueryAt,
@@ -70,6 +71,17 @@ describe("mentionOptions (D21)", () => {
   it(`lists at most ${PICKER_LIMIT}`, () => {
     const many = Array.from({ length: 9 }, (_, i) => person(`k-${i}`, `Member ${i}`));
     expect(mentionOptions(many, "mem")).toHaveLength(PICKER_LIMIT);
+  });
+});
+
+describe("finishedMention", () => {
+  const people = [person("k-ben", "Ben Ito"), person("k-you", "Ana", true)];
+
+  it("leaves a whole name and a space alone, picked or typed, but not one still being typed", () => {
+    expect(finishedMention(people, { start: 0, query: "Ben Ito " })).toBe(true);
+    expect(finishedMention(people, { start: 0, query: "Ben Ito" })).toBe(false);
+    expect(finishedMention(people, { start: 0, query: "Ben " })).toBe(false);
+    expect(finishedMention(people, { start: 0, query: "Ana " }), "the viewer").toBe(false);
   });
 });
 

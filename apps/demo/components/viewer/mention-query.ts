@@ -28,6 +28,16 @@ export function mentionQueryAt(value: string, caret: number): MentionQuery | nul
   return previous === undefined || OPENS.test(previous) ? { start, query } : null;
 }
 
+/**
+ * Whether the "@word" is a whole name already, and a space after it: a mention that's done, by a
+ * pick or typed out, which the picker leaves alone (else it would offer the same name again).
+ */
+export function finishedMention(people: readonly Person[], { query }: MentionQuery): boolean {
+  if (!/\s$/u.test(query)) return false;
+  const name = query.trimEnd();
+  return mentionable(people).some((person) => person.name === name);
+}
+
 /** The most people the picker lists at once. */
 export const PICKER_LIMIT = 6;
 
