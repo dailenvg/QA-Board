@@ -24,6 +24,7 @@ import { Switch } from "../ui/Switch";
 import type { MentionPick } from "./mention-picks";
 import { MentionPicker } from "./MentionPicker";
 import { PriorityField } from "./PriorityField";
+import { composerKey } from "./send-key";
 import type { Draft } from "./types";
 import { useMentionPeople } from "./use-mention-people";
 import { useMentionQuery } from "./use-mention-query";
@@ -170,19 +171,22 @@ export function Composer({
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!draft.sending) onCancel();
-    } else if (
-      event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing &&
-      (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement)
-    ) {
-      event.preventDefault();
+    const action = composerKey({
+      key: event.key,
+      shiftKey: event.shiftKey,
+      isComposing: event.nativeEvent.isComposing,
+      keyCode: event.keyCode,
+      inField:
+        event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement,
+    });
+    if (!action) return;
+    event.preventDefault();
+    if (action === "post") {
       submit();
+      return;
     }
+    event.stopPropagation();
+    if (!draft.sending) onCancel();
   };
 
   return (

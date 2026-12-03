@@ -9,6 +9,7 @@ import { FieldError } from "../ui/FieldError";
 import { FIELD_CLASS } from "../ui/field-styles";
 import { mentionsToSend, picksFor } from "./mention-picks";
 import { MentionPicker } from "./MentionPicker";
+import { savesOnModEnter } from "./send-key";
 import { useMentionPeople } from "./use-mention-people";
 import { useMentionQuery } from "./use-mention-query";
 
@@ -43,7 +44,8 @@ interface CommentEditorProps {
 }
 
 /**
- * Inline edit form, for a comment or a reply. Ctrl/Cmd+Enter saves, Escape cancels. In the
+ * Inline edit form, for a comment or a reply. Ctrl/Cmd+Enter saves (never an input method's
+ * Enter), Escape cancels. In the
  * team's viewer, "@" suggests people to mention (`MentionPicker`); while it's open, Enter and
  * Escape are the picker's.
  */
@@ -105,7 +107,9 @@ export function CommentEditor({
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (mention.onKeyDown(event)) return;
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+    const { key, shiftKey, metaKey, ctrlKey, keyCode, nativeEvent } = event;
+    const composing = nativeEvent.isComposing;
+    if (savesOnModEnter({ key, shiftKey, metaKey, ctrlKey, keyCode, isComposing: composing })) {
       event.preventDefault();
       save();
     }
