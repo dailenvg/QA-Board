@@ -10,6 +10,7 @@ import { listFolders } from "./folders";
 import { listProjects } from "./projects";
 import { listReplies } from "./replies";
 import { listSnapshots } from "./snapshots";
+import { listPeople } from "./members/people";
 import { personKey } from "./members/person-key";
 import type { WorkspaceData } from "./types";
 
@@ -95,7 +96,8 @@ async function ownerNameOf(db: Queryable, workspaceId: string): Promise<string |
  * folders, live projects (archived included, trash not), and their pages,
  * snapshots, comments and replies, and what clients have said on them (pulled or
  * still on their review links), and what the member may do there (their
- * role and switches, as of this read). Review link secrets aren't in it.
+ * role and switches, as of this read), and its active members by person key
+ * (`people`). Review link secrets and user ids aren't in it.
  */
 export async function loadWorkspace(
   db: Queryable,
@@ -114,6 +116,7 @@ export async function loadWorkspace(
     author,
     brand,
     ownerName,
+    people,
   ] = await Promise.all([
     listFolders(db, workspaceId),
     listProjects(db, workspaceId),
@@ -125,6 +128,7 @@ export async function loadWorkspace(
     authorOf(db, userId, workspaceId),
     brandOf(db, workspaceId),
     ownerNameOf(db, workspaceId),
+    listPeople(db, workspaceId, userId),
   ]);
   return {
     workspace: {
@@ -145,5 +149,6 @@ export async function loadWorkspace(
     clientActivity: clients,
     storage,
     authorName: author.name,
+    people,
   };
 }

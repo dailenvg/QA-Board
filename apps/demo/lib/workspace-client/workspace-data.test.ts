@@ -73,6 +73,7 @@ function workspace(projects: WorkspaceProject[], folders = true): WorkspaceData 
     clientActivity: [],
     storage: { bytes: 0, blobCount: 0, quotaBytes: 1 },
     authorName: "Ana",
+    people: [],
   };
 }
 

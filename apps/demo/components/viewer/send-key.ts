@@ -9,7 +9,7 @@ export interface SendKey {
 }
 
 /** The keyCode browsers give a key the input method takes. */
-const IME_KEY_CODE = 229;
+export const IME_KEY_CODE = 229;
 
 /**
  * Whether a keydown in a reply (or comment) box sends it: Enter does (U2);
@@ -19,5 +19,34 @@ const IME_KEY_CODE = 229;
 export function sendsOnEnter(event: SendKey): boolean {
   return (
     event.key === "Enter" && !event.shiftKey && !event.isComposing && event.keyCode !== IME_KEY_CODE
+  );
+}
+
+/** What a keydown in the new-comment composer does, with whether it came from a text field. */
+export interface ComposerKey extends SendKey {
+  inField: boolean;
+}
+
+/**
+ * The composer's own keys: Escape cancels, from anywhere in it; Enter posts from its name or
+ * comment field, as `sendsOnEnter` says (never Shift+Enter, nor an input method's Enter, Safari's
+ * keyCode 229 included). Null for anything else. The mention picker, while open, takes its keys
+ * first and stops them here.
+ */
+export function composerKey(event: ComposerKey): "cancel" | "post" | null {
+  if (event.key === "Escape") return "cancel";
+  return event.inField && sendsOnEnter(event) ? "post" : null;
+}
+
+/**
+ * Whether a keydown in an editor saves it: Cmd or Ctrl with Enter, never an input method's
+ * Enter (Safari's keyCode 229 included), so picking a word never saves half an edit.
+ */
+export function savesOnModEnter(event: SendKey & { metaKey: boolean; ctrlKey: boolean }): boolean {
+  return (
+    event.key === "Enter" &&
+    (event.metaKey || event.ctrlKey) &&
+    !event.isComposing &&
+    event.keyCode !== IME_KEY_CODE
   );
 }

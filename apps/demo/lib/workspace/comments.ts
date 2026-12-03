@@ -9,6 +9,14 @@ import { lockShare } from "../share/share-lock";
 import type { BlobLocation } from "../share/types";
 import type { Comment, CommentCrop, CommentPriority } from "../store/types";
 import { personKey } from "./members/person-key";
+import {
+  commentMentionIds,
+  mentionsField,
+  personKeys,
+  replaceMentions,
+  withMentionLock,
+  withMentions,
+} from "./mentions";
 import type { CommentCreate, CommentPatch } from "./schemas";
 import { linkedShareId, type GuestComment } from "./share-links";
 import { toDate, toMs } from "./times";
@@ -47,6 +55,8 @@ interface CommentRow {
    * the comment's workspace and have a photo; else null. Server-side only.
    */
   author_avatar_key: string | null;
+  /** The active members its words mention (062), by user id. Server-side only: sent as keys. */
+  mention_ids: string[];
 }
 
 /**
@@ -78,7 +88,7 @@ const columns = (alias: string) => `${alias}.project_id, ${alias}.id, ${alias}.x
   ${alias}.author_user_id, ${alias}.status, ${alias}.snapshot_id, ${alias}.page_id, ${alias}.crop,
   ${alias}.created_at, ${alias}.updated_at, ${alias}.resolved_at, ${alias}.edited_at,
   ${alias}.priority, ${alias}.client_info, ${alias}.origin = 'client' AS from_client,
-  ${alias}.team_only, ${authorAvatarKey(alias)}`;
+  ${alias}.team_only, ${authorAvatarKey(alias)}, ${commentMentionIds(alias)}`;
 const COLUMNS = columns("comment");
 const RETURNING = columns("comments");
 
@@ -106,9 +116,15 @@ function authorAvatarOf(row: CommentRow, workspaceId: string): string | null {
  * Never the author's user id: the wire format is the browser store's. Only
  * where the comment came from shows, as `fromClient` (a client's comment),
  * and, for `viewerId`, whether it's theirs (`mine`). A team member's photo
- * is a URL by their person key in `workspaceId` (`authorAvatar`).
+ * is a URL by their person key in `workspaceId` (`authorAvatar`), and the
+ * members its words mention are their keys (`mentions`, `keyOf`).
  */
-function toComment(row: CommentRow, workspaceId: string, viewerId?: string): Comment {
+function toComment(
+  row: CommentRow,
+  workspaceId: string,
+  viewerId?: string,
+  keyOf: (userId: string) => string = personKeys(workspaceId),
+): Comment {
   const mine = !row.from_client && viewerId !== undefined && row.author_user_id === viewerId;
   const authorAvatar = authorAvatarOf(row, workspaceId);
   return {
@@ -132,13 +148,15 @@ function toComment(row: CommentRow, workspaceId: string, viewerId?: string): Com
     ...(row.team_only ? { teamOnly: true as const } : {}),
     ...(mine ? { mine: true as const } : {}),
     ...(authorAvatar ? { authorAvatar } : {}),
+    ...mentionsField(row.mention_ids, keyOf),
   };
 }
 
 /**
  * The comments of the workspace's live projects (or of one), oldest first;
- * those `viewerId` wrote are `mine`, and those of active members with a
- * photo carry it (`authorAvatar`).
+ * those `viewerId` wrote are `mine`, those of active members with a
+ * photo carry it (`authorAvatar`), and those whose words mention active
+ * members carry their keys (`mentions`).
  */
 export async function listComments(
   db: Queryable,
@@ -154,7 +172,8 @@ export async function listComments(
      ORDER BY comment.created_at, comment.id`,
     [workspaceId, projectId ?? null],
   );
-  return rows.map((row) => toComment(row, workspaceId, viewerId));
+  const keyOf = personKeys(workspaceId);
+  return rows.map((row) => toComment(row, workspaceId, viewerId, keyOf));
 }
 
 /** Whether the comment's snapshot or page (when it names one) belongs to the project. */
@@ -263,6 +282,28 @@ export async function addComment(
 }
 
 /**
+ * `addComment` for a member's comment whose words mention someone (`sent.mentions`, D22): the
+ * comment and its mentions in one transaction, under the members lock shared
+ * (`withMentionLock`). An Undo bringing the comment back writes them too.
+ */
+export function addMentioningComment(
+  db: Database,
+  workspaceId: string,
+  projectId: string,
+  sent: CommentCreate & { mentions: string[] },
+  authorUserId: string,
+  now: number,
+): Promise<QueryResult<Comment>> {
+  return withMentionLock(db, workspaceId, async (tx) => {
+    const added = await addComment(tx, workspaceId, projectId, sent, authorUserId, now);
+    if (!added.ok) return added;
+    const target = { projectId, commentId: added.value.id, replyId: null };
+    const keys = await replaceMentions(tx, workspaceId, target, sent.mentions, authorUserId);
+    return done(withMentions(added.value, keys));
+  });
+}
+
+/**
  * Edits a comment's text, resolves or reopens it, sets or clears its priority
  * (null), or adds its crop. Any member resolves, reopens and sets the
  * priority, on anyone's comment; only the author changes the text or crop, so
@@ -318,7 +359,11 @@ export async function updateComment(
  * same on the review link's row, in one transaction (4.12): resolving locks
  * the client's edits at once, without waiting for a browser's push, and
  * reopening unlocks them. A client's edit and a resolve meet on the link
- * row's lock, so whichever commits second sees the other.
+ * row's lock, so whichever commits second sees the other. New words that
+ * carry who they mention (`patch.mentions`, only ever with `body`, so only
+ * the author's) replace the comment's mentions in the same transaction,
+ * under the members lock shared (`withMentionLock`); without them the
+ * mentions stay as they are and no members lock is taken.
  */
 export async function changeComment(
   db: Database,
@@ -329,9 +374,24 @@ export async function changeComment(
   now: number,
   actor: Pick<CommentActor, "userId">,
 ): Promise<Comment | null> {
-  return db.transaction(async (tx) => {
-    const comment = await updateComment(tx, workspaceId, projectId, id, patch, now, actor);
-    if (!comment?.fromClient || !patch.status) return comment;
+  const { mentions } = patch;
+  const change = async (tx: Queryable) => {
+    const updated = await updateComment(tx, workspaceId, projectId, id, patch, now, actor);
+    if (!updated) return null;
+    const comment =
+      mentions === undefined
+        ? updated
+        : withMentions(
+            updated,
+            await replaceMentions(
+              tx,
+              workspaceId,
+              { projectId, commentId: id, replyId: null },
+              mentions,
+              actor.userId,
+            ),
+          );
+    if (!comment.fromClient || !patch.status) return comment;
     const shareId = await linkedShareId(tx, workspaceId, projectId);
     if (shareId) {
       await createPostgresStore(tx).setClientCommentStatus(shareId, id, {
@@ -341,7 +401,8 @@ export async function changeComment(
       });
     }
     return comment;
-  });
+  };
+  return mentions === undefined ? db.transaction(change) : withMentionLock(db, workspaceId, change);
 }
 
 /** A team-only change, and the link's files it took off: discard them once it commits. */

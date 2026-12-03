@@ -1,5 +1,6 @@
 import { PRIORITY_LABEL } from "@/lib/store/priority";
 import type { Comment, CommentPriority } from "@/lib/store/types";
+import type { PeopleFilter } from "./people-view";
 
 /** How the panel orders its comments: by pin number (the default), or by priority (D11). */
 export type CommentSort = "pin" | "priority";
@@ -11,9 +12,11 @@ export type PriorityFilter = "all" | CommentPriority | "none";
 export interface CommentView {
   sort: CommentSort;
   filter: PriorityFilter;
+  /** The People group (team view only): everyone's comments, or those mentioning the viewer. */
+  people: PeopleFilter;
 }
 
-export const DEFAULT_VIEW: CommentView = { sort: "pin", filter: "all" };
+export const DEFAULT_VIEW: CommentView = { sort: "pin", filter: "all", people: "everyone" };
 
 export const SORT_LABEL: Record<CommentSort, string> = {
   pin: "Pin number",
@@ -29,8 +32,10 @@ export const FILTER_LABEL: Record<PriorityFilter, string> = {
 };
 
 /** Whether the view is changed from the default, so its button says so. */
-export function isDefaultView({ sort, filter }: CommentView): boolean {
-  return sort === DEFAULT_VIEW.sort && filter === DEFAULT_VIEW.filter;
+export function isDefaultView({ sort, filter, people }: CommentView): boolean {
+  return (
+    sort === DEFAULT_VIEW.sort && filter === DEFAULT_VIEW.filter && people === DEFAULT_VIEW.people
+  );
 }
 
 /** Whether a comment with `priority` (missing for none) shows under `filter`. */

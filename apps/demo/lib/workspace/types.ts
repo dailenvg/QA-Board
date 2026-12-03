@@ -204,6 +204,21 @@ export interface WorkspaceAccess {
 /** The workspace as its guests meet it, and as the signed-in member may work in it. */
 export interface SignedInWorkspace extends WorkspaceIdentity, WorkspaceAccess {}
 
+/**
+ * An active member of the workspace as the signed-in browser knows them (4b-4 §4.1), to mention
+ * and to filter by: never a user id.
+ */
+export interface Person {
+  /** Their opaque key in this workspace (`members/person-key.ts`). */
+  key: string;
+  /** Null until they give one: nobody can mention them by name meanwhile. */
+  name: string | null;
+  /** Their avatar's versioned URL; null without one. */
+  avatarSrc: string | null;
+  /** The signed-in member. */
+  you: boolean;
+}
+
 /** Everything a signed-in browser needs to show a workspace. */
 export interface WorkspaceData {
   workspace: SignedInWorkspace;
@@ -218,6 +233,8 @@ export interface WorkspaceData {
   storage: StorageSummary;
   /** The signed-in user's name for new comments; null until they give one. */
   authorName: string | null;
+  /** The workspace's active members, the signed-in one included (`you`), by name. */
+  people: Person[];
 }
 
 /**

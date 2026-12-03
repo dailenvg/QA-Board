@@ -23,11 +23,12 @@ function ids(params: Params) {
 }
 
 /**
- * `PATCH { body?, status?, priority?, crop? }`: edits, resolves or reopens the
+ * `PATCH { body?, mentions?, status?, priority?, crop? }`: edits, resolves or reopens the
  * comment, sets or clears (null) its priority, or adds its crop. Any member
  * resolves, reopens and sets the priority; the text and crop are the author's alone. Resolving a client's comment also locks it on the
- * review link (`changeComment`). 404 for a comment the patch may not change,
- * as for one that isn't there.
+ * review link (`changeComment`). `mentions`, only with `body`, replaces who
+ * the words mention. 404 for a comment the patch may not change, as for one
+ * that isn't there: its words and mentions stay.
  *
  * `PATCH { teamOnly }`, on its own: makes it team only or shows it to clients
  * (its author or the owner). Making it team only takes it off the review

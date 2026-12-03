@@ -13,9 +13,11 @@ import type { Comment, Project, Reply, Snapshot, SquintData } from "@/lib/store/
 import type { BreakpointScope } from "./BreakpointFilter";
 import { bySearch, narrowComments, searchComments } from "./comment-search";
 import type { PageScope } from "./PageFilter";
+import { peopleShows } from "./people-view";
 import { sortComments, type CommentView } from "./priority-view";
 import { commentSurfaceKey, pinInSurface, placementOf } from "./surface";
 import type { CommentTab } from "./types";
+import { useMentionPeople } from "./use-mention-people";
 import type { ViewerPage } from "./use-viewer-page";
 
 interface CommentScopeOptions {
@@ -45,9 +47,9 @@ interface CommentScopeOptions {
 
 /**
  * Which comments show, and where: the scope the page or breakpoint filter leaves, what the
- * search and the priority filter then hide, the list in its sort order, the pins on the stage,
- * and the counts that go with them. Derived only: it changes no state, so the search reset
- * (an empty project has nothing to search) stays with the state's owner.
+ * search, the People filter and the priority filter then hide, the list in its sort order, the
+ * pins on the stage, and the counts that go with them. Derived only: it changes no state, so the
+ * search reset (an empty project has nothing to search) stays with the state's owner.
  */
 export function useCommentScope({
   data,
@@ -69,6 +71,10 @@ export function useCommentScope({
 }: CommentScopeOptions) {
   const { source } = project;
   const priorityFilter = commentView.filter;
+  /** The viewer's person key, for "Mentions me"; null outside the team's viewer (no People filter). */
+  const you = useMentionPeople()?.find((person) => person.you)?.key ?? null;
+  /** The People filter as it narrows the list: Everyone where there's nobody to filter by. */
+  const peopleFilter = you === null ? "everyone" : commentView.people;
   const severalPages = pages.total > 1;
   const pageId = pages.page?.id;
   /** A website's comments at the current breakpoint: the only ones it can pin. */
@@ -98,12 +104,17 @@ export function useCommentScope({
     () => searchComments(comments, (id) => repliesByComment.get(id), needle),
     [comments, repliesByComment, needle],
   );
-  /** `scoped`, less those the search hides: what the priority filter narrows further. */
+  /** `scoped`, less those the search hides: what the People and priority filters narrow further. */
   const searched = useMemo(() => bySearch(scoped, matches), [scoped, matches]);
-  /** `scoped`, less those search and the priority filter hide: the list, its counts and the pins. */
+  /** What the People filter shows ("Mentions me", D30); null for everyone. */
+  const shows = useMemo(
+    () => peopleShows(peopleFilter, you, (id) => repliesByComment.get(id)),
+    [peopleFilter, you, repliesByComment],
+  );
+  /** `scoped`, less those search and the filters hide: the list, its counts and the pins. */
   const listed = useMemo(
-    () => narrowComments(scoped, matches, priorityFilter),
-    [scoped, matches, priorityFilter],
+    () => narrowComments(scoped, matches, shows, priorityFilter),
+    [scoped, matches, shows, priorityFilter],
   );
   /** The list in the order picked: pin number, or priority (D11). */
   const ordered = useMemo(
@@ -127,9 +138,9 @@ export function useCommentScope({
     [severalPages, project],
   );
   // Not `listed`: with "All breakpoints", Desktop's frame-anchored pins would land on a narrower frame.
-  const onStage = (website ? narrowComments(onBreakpoint, matches, priorityFilter) : listed).filter(
-    (comment) => commentSurfaceKey(comment) === stageKey,
-  );
+  const onStage = (
+    website ? narrowComments(onBreakpoint, matches, shows, priorityFilter) : listed
+  ).filter((comment) => commentSurfaceKey(comment) === stageKey);
   // Resolved pins only show on the Resolved tab.
   const pins =
     tab === "active" ? onStage.filter((comment) => comment.status === "active") : onStage;
@@ -165,6 +176,9 @@ export function useCommentScope({
     scoped,
     matches,
     searched,
+    peopleFilter,
+    peopleFiltering: you !== null,
+    shows,
     listed,
     ordered,
     listedBreakpoints,

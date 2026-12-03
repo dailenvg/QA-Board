@@ -2,7 +2,7 @@ import { userAgentOf } from "@/lib/client-info/schema";
 import { json } from "@/lib/share/http";
 import { notFound, param, readBody, refusal } from "@/lib/workspace/http";
 import { isLiveProject } from "@/lib/workspace/projects";
-import { addReply, type ReplyAuthor } from "@/lib/workspace/replies";
+import { addMentioningReply, addReply, type ReplyAuthor } from "@/lib/workspace/replies";
 import { findGuestReply } from "@/lib/workspace/share-links";
 import { idSchema, replyCreateSchema } from "@/lib/workspace/schemas";
 import { withMember } from "@/lib/workspace/with-member";
@@ -22,6 +22,8 @@ type Params = { workspaceId: string; projectId: string; commentId: string };
  * from the project's review link, saved without an author account, with its
  * words, name, time and browser details as the link holds them (whatever the
  * body says); 404 unless a guest posted that reply there, under this comment.
+ * A member's `mentions` (person keys, never with `fromShare`) are stored with
+ * it, in one transaction (`addMentioningReply`).
  */
 export const POST = withMember<Params>(async (request, { db, user, workspaceId, now }, params) => {
   const projectId = param(idSchema, params.projectId);
@@ -40,15 +42,19 @@ export const POST = withMember<Params>(async (request, { db, user, workspaceId, 
     ...reply.clientInfo,
     userAgent: reply.clientInfo.userAgent ?? userAgentOf(request),
   };
+  const sent = { ...reply, clientInfo };
+  const { mentions } = sent;
   const author: ReplyAuthor = guest ? { kind: "client", guest } : { kind: "team", userId: user.id };
-  const added = await addReply(
-    db,
-    workspaceId,
-    projectId,
-    commentId,
-    { ...reply, clientInfo },
-    author,
-    now,
-  );
+  const added =
+    mentions === undefined
+      ? await addReply(db, workspaceId, projectId, commentId, sent, author, now)
+      : await addMentioningReply(
+          db,
+          workspaceId,
+          { projectId, commentId },
+          { ...sent, mentions },
+          user.id,
+          now,
+        );
   return added.ok ? json(added.value, 201) : refusal(added.reason);
 });

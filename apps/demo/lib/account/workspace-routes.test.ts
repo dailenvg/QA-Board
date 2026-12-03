@@ -4,7 +4,7 @@ import type * as BlobDriverModule from "@/lib/workspace/blob-driver";
 import { callAccount } from "@/test/account-routes";
 import { insertUser } from "@/test/accounts-fixture";
 import { jpegHeader, pngHeader, webpLossy } from "@/test/image-headers";
-import { seat, type Seat } from "@/test/workspace-fixture";
+import { seat, TEST_AUTH_SECRET, type Seat } from "@/test/workspace-fixture";
 import { migratedPglite } from "@/test/pglite";
 import { insertSession } from "@/test/sessions-fixture";
 import type { Database } from "../db/database";
@@ -59,6 +59,8 @@ let a: Seat;
 let b: Seat;
 
 beforeEach(async () => {
+  // The workspace's read keys each member by an HMAC of this (`people`).
+  vi.stubEnv("AUTH_SECRET", TEST_AUTH_SECRET);
   holder.driver = null;
   db = await migratedPglite();
   holder.db = db;

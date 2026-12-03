@@ -1,6 +1,7 @@
 "use client";
 
 import { Menu, type MenuItem } from "../ui/Menu";
+import { PEOPLE_LABEL, type PeopleFilter } from "./people-view";
 import {
   FILTER_LABEL,
   isDefaultView,
@@ -12,15 +13,22 @@ import {
 
 const SORTS: readonly CommentSort[] = ["pin", "priority"];
 const FILTERS: readonly PriorityFilter[] = ["all", "must", "should", "nit", "none"];
+const PEOPLE: readonly PeopleFilter[] = ["everyone", "mentions"];
 
 interface CommentViewMenuProps {
   view: CommentView;
   onChange: (view: CommentView) => void;
   /** A search narrows the list too: the dot says so, as for a changed view. */
   searching: boolean;
+  /** The team's viewer, with people to filter by: offers the People group (U21). */
+  people: boolean;
 }
 
-function viewItems({ view, onChange }: Omit<CommentViewMenuProps, "searching">): MenuItem[] {
+function viewItems({
+  view,
+  onChange,
+  people,
+}: Omit<CommentViewMenuProps, "searching">): MenuItem[] {
   return [
     ...SORTS.map((sort) => ({
       label: SORT_LABEL[sort],
@@ -28,6 +36,13 @@ function viewItems({ view, onChange }: Omit<CommentViewMenuProps, "searching">):
       checked: view.sort === sort,
       onSelect: () => onChange({ ...view, sort }),
       testId: `comment-sort-${sort}`,
+    })),
+    ...(people ? PEOPLE : []).map((choice) => ({
+      label: PEOPLE_LABEL[choice],
+      group: "People",
+      checked: view.people === choice,
+      onSelect: () => onChange({ ...view, people: choice }),
+      testId: `comment-people-${choice}`,
     })),
     ...FILTERS.map((filter) => ({
       label: FILTER_LABEL[filter],
@@ -40,10 +55,10 @@ function viewItems({ view, onChange }: Omit<CommentViewMenuProps, "searching">):
 }
 
 /**
- * The comments panel's "Sort and filter" button (U5): one menu to sort by pin
- * number or priority, and to show every priority or one. A dot marks it while
- * either is changed or a search is on (the sheet may be collapsed over the
- * field); the viewer says how many comments show.
+ * The comments panel's "Sort and filter" button (U5, U21): one menu to sort by pin number or
+ * priority, to show everyone's comments or those mentioning the viewer (team view only), and to
+ * show every priority or one. A dot marks it while any is changed or a search is on (the sheet may
+ * be collapsed over the field); the viewer says how many comments show.
  */
 export function CommentViewMenu({ searching, ...props }: CommentViewMenuProps) {
   return (

@@ -77,7 +77,14 @@ function setup(address: string) {
   let searched: Comment[] | null = null;
   const options = (): Options => ({
     comments,
-    view: { tab: "active", filter: "all", draftSurfaceKey: null, scoped: comments, searched },
+    view: {
+      tab: "active",
+      filter: "all",
+      draftSurfaceKey: null,
+      scoped: comments,
+      searched,
+      peopleShown: null,
+    },
     selectedId,
     missing: LINK_MISSING.team,
     pullSource,

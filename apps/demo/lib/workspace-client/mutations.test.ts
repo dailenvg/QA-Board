@@ -135,6 +135,30 @@ describe("writesFor", () => {
     expect(writes({ type: "comment/edit", id: "nope", body: "Done", at: 9 })).toEqual([]);
   });
 
+  it("sends who an edit mentions only when the edit says it changed", () => {
+    const edit = { type: "comment/edit" as const, id: "c1", body: "@Ben", at: 9 };
+    expect(writes({ ...edit, mentions: ["k-ben"] })[0]?.body).toEqual({
+      body: "@Ben",
+      mentions: ["k-ben"],
+    });
+    expect(writes({ ...edit, mentions: [] })[0]?.body).toEqual({ body: "@Ben", mentions: [] });
+    expect(writes(edit)[0]?.body).toEqual({ body: "@Ben" });
+  });
+
+  it("posts a new or restored comment's mentions, but never a client's", () => {
+    const mentioning: Comment = { ...comment, id: "c2", mentions: ["k-ben"] };
+    expect(writes({ type: "comment/add", comment: mentioning })[0]?.body).toMatchObject({
+      mentions: ["k-ben"],
+    });
+    expect(writes({ type: "comment/restore", comment: mentioning })[0]?.body).toMatchObject({
+      mentions: ["k-ben"],
+    });
+    const client = { ...mentioning, fromClient: true as const };
+    expect(writes({ type: "comment/restore", comment: client })[0]?.body).not.toHaveProperty(
+      "mentions",
+    );
+  });
+
   it("sends a priority, or none as null, to the comment, and nothing when it's unchanged", () => {
     expect(writes({ type: "comment/set-priority", id: "c1", priority: "must", at: 9 })).toEqual([
       { method: "PATCH", path: "/projects/p1/comments/c1", body: { priority: "must" } },
@@ -438,6 +462,11 @@ describe("reply writes", () => {
       { method: "DELETE", path: `${PATH}/r1`, body: {}, tolerate: [404] },
     ]);
     expect(replyWrites({ type: "reply/edit", id: "nope", body: "Done", at: 9 })).toEqual([]);
+    expect(
+      replyWrites({ type: "reply/edit", id: "r1", body: "Done", mentions: ["k-ben"], at: 9 }),
+    ).toEqual([
+      { method: "PATCH", path: `${PATH}/r1`, body: { body: "Done", mentions: ["k-ben"] } },
+    ]);
     expect(replyWrites({ type: "reply/delete", id: "nope" })).toEqual([]);
     expect(replyWrites({ type: "reply/removed", id: "r1" })).toEqual([]);
   });

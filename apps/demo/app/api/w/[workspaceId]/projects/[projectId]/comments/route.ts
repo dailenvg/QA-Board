@@ -1,6 +1,6 @@
 import { userAgentOf } from "@/lib/client-info/schema";
 import { json } from "@/lib/share/http";
-import { addComment, listComments } from "@/lib/workspace/comments";
+import { addComment, addMentioningComment, listComments } from "@/lib/workspace/comments";
 import { notFound, param, readBody, refusal } from "@/lib/workspace/http";
 import { isLiveProject } from "@/lib/workspace/projects";
 import { findGuestComment } from "@/lib/workspace/share-links";
@@ -29,6 +29,9 @@ export const GET = withMember<Params>(async (_request, { db, user, workspaceId }
  * Its snapshot or page must be the project's (422 `unknown-surface`); 409
  * when the id is taken. A member's `clientInfo` is kept with the request's
  * user agent, unless it brings its own (an Undo putting back what was recorded).
+ * A member's `mentions` (person keys, never with `fromShare`) are stored with
+ * it, in one transaction (`addMentioningComment`); without them nothing about
+ * mentions is read or locked.
  */
 export const POST = withMember<Params>(async (request, { db, user, workspaceId, now }, params) => {
   const projectId = param(idSchema, params.projectId);
@@ -44,6 +47,10 @@ export const POST = withMember<Params>(async (request, { db, user, workspaceId, 
     userAgent: comment.clientInfo.userAgent ?? userAgentOf(request),
   };
   const sent = { ...comment, clientInfo };
-  const added = await addComment(db, workspaceId, projectId, sent, author, now, guest);
+  const { mentions } = sent;
+  const added =
+    mentions === undefined
+      ? await addComment(db, workspaceId, projectId, sent, author, now, guest)
+      : await addMentioningComment(db, workspaceId, projectId, { ...sent, mentions }, user.id, now);
   return added.ok ? json(added.value, 201) : refusal(added.reason);
 });

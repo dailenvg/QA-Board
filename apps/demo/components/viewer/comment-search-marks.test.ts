@@ -45,6 +45,8 @@ const threads: CommentThreads = {
   authorName: "Ben",
   draftOf: () => "",
   keepDraft: noop,
+  picksOf: () => [],
+  keepPicks: noop,
   send: () => Promise.resolve({ ok: false, error: "unused" }),
   edit: noop,
   remove: noop,

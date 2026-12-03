@@ -43,12 +43,13 @@ export function useCommentActions({
     setPriority: (id: string, priority: CommentPriority | null): boolean =>
       report(backend.setCommentPriority(id, priority)),
     /**
-     * The team's edit shows at once (a refusal is a toast); a guest's waits
-     * for the server, and its editor shows a refusal (`EditOutcome`).
+     * The team's edit shows at once (a refusal is a toast), with who the
+     * words mention when that changed; a guest's waits for the server, and
+     * its editor shows a refusal (`EditOutcome`). A guest mentions nobody.
      */
-    edit: (id: string, body: string): Promise<EditOutcome> | void => {
+    edit: (id: string, body: string, mentions?: string[]): Promise<EditOutcome> | void => {
       if (!backend.editOwnComment) {
-        report(backend.editComment(id, body));
+        report(backend.editComment(id, body, mentions));
         return;
       }
       return backend.editOwnComment(id, body).then((outcome) => {

@@ -128,7 +128,7 @@ export function CommentThread({
                 owner={threads.viewer.team}
                 surface={surface}
                 now={now}
-                onEdit={(body) => threads.edit(reply, body)}
+                onEdit={(body, mentions) => threads.edit(reply, body, mentions)}
                 onDelete={() =>
                   threads.remove(reply, () => focusAfterLeaving(listRef.current, replies, reply.id))
                 }

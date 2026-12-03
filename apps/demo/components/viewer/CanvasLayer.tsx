@@ -8,6 +8,7 @@ import type { Comment, CommentPriority } from "@/lib/store/types";
 import { CommentOverlay } from "./CommentOverlay";
 import { Composer } from "./Composer";
 import { Pin } from "./Pin";
+import type { MentionPick } from "./mention-picks";
 import { PinGhost } from "./PinGhost";
 import { PinMoveOverlay } from "./PinMoveOverlay";
 import type { Draft, PinPoint, ViewerMode } from "./types";
@@ -37,6 +38,8 @@ interface CanvasLayerProps {
   onDraftPriorityChange: (priority: CommentPriority | undefined) => void;
   /** The team's composer only: its "Team only" switch (057). */
   onDraftTeamOnlyChange?: (teamOnly: boolean) => void;
+  /** The team's: the people picked to mention in the draft (`Draft.mentionPicks`). */
+  onDraftMentionPicksChange?: (picks: MentionPick[]) => void;
   onDraftSubmit: (body: string, author: string) => void;
   onDraftCancel: () => void;
   /** The pin lifted from the stage, dragged or in move mode (U12, U13); null for none. */
@@ -87,6 +90,7 @@ export function CanvasLayer({
   onDraftAuthorChange,
   onDraftPriorityChange,
   onDraftTeamOnlyChange,
+  onDraftMentionPicksChange,
   onDraftSubmit,
   onDraftCancel,
   lift,
@@ -170,6 +174,7 @@ export function CanvasLayer({
               onAuthorChange={onDraftAuthorChange}
               onPriorityChange={onDraftPriorityChange}
               onTeamOnlyChange={onDraftTeamOnlyChange}
+              onMentionPicksChange={onDraftMentionPicksChange}
               onSubmit={onDraftSubmit}
               onCancel={onDraftCancel}
             />

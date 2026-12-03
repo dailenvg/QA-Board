@@ -7,6 +7,7 @@ import type { Result } from "@/lib/store/store";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import type { ReplyDraft, ReplyVisibility } from "./comment-threads";
+import type { MentionPick } from "./mention-picks";
 import { ReplyComposer } from "./ReplyComposer";
 
 interface CardReplyBoxProps {
@@ -17,6 +18,9 @@ interface CardReplyBoxProps {
   initialBody: string;
   onSend: (draft: ReplyDraft) => Promise<Result<unknown>>;
   onDraftChange: (body: string) => void;
+  /** The people picked to mention in the draft, kept with it (`ReplyComposer`). */
+  initialPicks: readonly MentionPick[];
+  onPicksChange: (picks: readonly MentionPick[]) => void;
   /** The team's "Team only" choice for the reply (`ReplyComposer`). */
   visibility: ReplyVisibility;
 }
@@ -34,6 +38,8 @@ export function CardReplyBox({
   initialBody,
   onSend,
   onDraftChange,
+  initialPicks,
+  onPicksChange,
   visibility,
 }: CardReplyBoxProps) {
   const swap = useSwapVariants();
@@ -49,6 +55,8 @@ export function CardReplyBox({
             onSend={onSend}
             initialBody={initialBody}
             onDraftChange={onDraftChange}
+            initialPicks={initialPicks}
+            onPicksChange={onPicksChange}
             autoFocus={pressed}
             visibility={visibility}
           />

@@ -12,6 +12,7 @@ import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { BREAKPOINT_ICON } from "./BreakpointSwitch";
 import { ClientMark } from "./ClientMark";
+import { MentionText } from "./MentionText";
 import { CommentAuthorAvatar } from "./CommentAuthorAvatar";
 import { CommentBadge } from "./CommentBadge";
 import { CommentCropThumb } from "./CommentCropThumb";
@@ -43,7 +44,7 @@ export interface CommentCardActions {
    * server answers (a client's, 4.12), while the editor waits and then shows
    * why, if it didn't save.
    */
-  onEdit: (id: string, body: string) => Promise<EditOutcome> | void;
+  onEdit: (id: string, body: string, mentions?: string[]) => Promise<EditOutcome> | void;
   onResolve: (id: string) => void;
   onReopen: (id: string) => void;
   onDelete: (comment: Comment) => void;
@@ -258,8 +259,8 @@ export function CommentCard({
     if (!active || active === document.body) node.focus();
   };
 
-  const saveEdit = async (body: string) => {
-    const saving = onEdit(comment.id, body);
+  const saveEdit = async (body: string, mentions?: string[]) => {
+    const saving = onEdit(comment.id, body, mentions);
     if (!saving) {
       finishEditing();
       return;
@@ -299,11 +300,12 @@ export function CommentCard({
           <motion.div key="editor" variants={swap} initial="hidden" animate="visible" exit="exit">
             <CommentEditor
               initialBody={comment.body}
+              initialMentions={comment.mentions}
               pending={save.pending}
               error={save.error}
               emptyMessage={canModerate ? undefined : EMPTY_CLIENT_EDIT}
               onCancel={finishEditing}
-              onSave={(body) => void saveEdit(body)}
+              onSave={(body, mentions) => void saveEdit(body, mentions)}
             />
           </motion.div>
         ) : (
@@ -356,7 +358,7 @@ export function CommentCard({
               </span>
             </button>
             <p id={bodyId} className="mt-2 text-body break-words whitespace-pre-wrap text-ink-2">
-              <HighlightedText text={comment.body} ranges={match?.body} />
+              <MentionText text={comment.body} mentions={comment.mentions} ranges={match?.body} />
             </p>
             <CommentEdited id={editedId} editedAt={comment.editedAt} now={now} className="mt-1" />
             {resolvedNote ? (
@@ -498,6 +500,8 @@ export function CommentCard({
                     onSend={(reply) => threads.send(comment, reply)}
                     initialBody={draft}
                     onDraftChange={(body) => threads.keepDraft(comment.id, body)}
+                    initialPicks={threads.picksOf(comment.id)}
+                    onPicksChange={(picks) => threads.keepPicks(comment.id, picks)}
                     visibility={replyVisibility(threads, comment)}
                   />
                 ) : null

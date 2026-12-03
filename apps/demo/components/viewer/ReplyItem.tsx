@@ -15,6 +15,7 @@ import { CommentEditor } from "./CommentEditor";
 import { useReplyMatch } from "./comment-matches";
 import { teamOnlyItem } from "./CommentMoreMenu";
 import { CommentTeamNote } from "./CommentTeamNote";
+import { MentionText } from "./MentionText";
 import type { ReplyRights } from "./reply-rights";
 import { TeamOnlyMark } from "./TeamOnlyMark";
 
@@ -33,7 +34,8 @@ interface ReplyItemProps {
   /** What the thread sits on, for the avatar's badge ring. */
   surface: AvatarSurface;
   now: number;
-  onEdit: (body: string) => void;
+  /** New words, and who they mention when that changed. */
+  onEdit: (body: string, mentions?: string[]) => void;
   onDelete: () => void;
   onGetInfo: () => void;
   /** Makes it team only, or shows it to the client (`rights.share`). */
@@ -143,11 +145,12 @@ export function ReplyItem({
           <motion.div key="editor" variants={swap} initial="hidden" animate="visible" exit="exit">
             <CommentEditor
               initialBody={reply.body}
+              initialMentions={reply.mentions}
               label="Edit reply"
               emptyMessage={EMPTY_REPLY_EDIT}
               onCancel={finishEditing}
-              onSave={(body) => {
-                onEdit(body);
+              onSave={(body, mentions) => {
+                onEdit(body, mentions);
                 finishEditing();
               }}
             />
@@ -204,7 +207,7 @@ export function ReplyItem({
                 data-testid="reply-body"
                 className="mt-1 text-body break-words whitespace-pre-wrap text-ink-2"
               >
-                <HighlightedText text={reply.body} ranges={match?.body} />
+                <MentionText text={reply.body} mentions={reply.mentions} ranges={match?.body} />
               </p>
               <CommentEdited id={editedId} editedAt={reply.editedAt} now={now} className="mt-1" />
             </div>

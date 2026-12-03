@@ -26,6 +26,7 @@ import {
 import {
   addDefaultFolder,
   DEFAULT_FOLDER,
+  dropPin,
   mockCapture,
   mockFrameCheck,
   onlyCommentCard,
@@ -337,6 +338,90 @@ test("a member can't edit the owner's reply; the owner deletes theirs, and the c
       .filter({ hasText: "Comment deleted." })
       .getByRole("button", { name: "Undo" }),
   ).toHaveCount(0);
+});
+
+test("a member mentions another from the composer: they see their name marked, and Mentions me finds it", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const { owner } = await team(page, testInfo.project.name, baseURL);
+  const ben = await member(owner, testInfo.project.name, { name: "Ben Ito" });
+  await addDefaultFolder(page, owner.workspaceId);
+  const projectId = `mentions-${Date.now().toString(36)}`;
+  const api = `/api/w/${owner.workspaceId}/projects`;
+  const site = { kind: "url", url: `${baseURL}/sandbox` };
+  const created = await page.request.post(api, {
+    data: { id: projectId, folderId: DEFAULT_FOLDER.id, name: "Mention page", source: site },
+  });
+  expect(created.status()).toBe(201);
+  const plain = { id: "c-plain", x: 10, y: 10, body: "Nothing for Ben here.", author: OWNER };
+  expect((await page.request.post(`${api}/${projectId}/comments`, { data: plain })).status()).toBe(
+    201,
+  );
+  const benPage = await browserAs(browser, ben, baseURL);
+  for (const viewer of [page, benPage]) {
+    await mockFrameCheck(viewer, {
+      verdict: "embeddable",
+      finalUrl: `${baseURL}/sandbox`,
+      status: 200,
+    });
+    await mockCapture(viewer);
+  }
+
+  // Olga types "@Be": the picker offers Ben (never herself), and Enter inserts him, not posts.
+  await page.goto(`/p/${projectId}`);
+  const composer = await dropPin(page, { x: 220, y: 180 });
+  const field = composer.getByLabel("Comment", { exact: true });
+  await field.pressSequentially("Over to @Be");
+  const picker = page.getByRole("listbox", { name: "People to mention" });
+  await expect(picker.getByRole("option")).toHaveText(["Ben Ito"]);
+  await expect(picker.getByRole("option", { name: "Ben Ito" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  await expect(field).toHaveAttribute("aria-autocomplete", "list");
+  await expect(field).toHaveAttribute("aria-activedescendant", /.+/);
+  await field.press("Enter");
+  await expect(field).toHaveValue("Over to @Ben Ito ");
+  await expect(picker).toHaveCount(0);
+  // Escape closes the picker alone: the composer and its words stay.
+  await field.pressSequentially("@");
+  await expect(picker).toBeVisible();
+  await field.press("Escape");
+  await expect(picker).toHaveCount(0);
+  await expect(composer).toBeVisible();
+  await field.press("Backspace");
+  const posted = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/projects/${projectId}/comments`) &&
+      response.request().method() === "POST",
+  );
+  await field.press("Enter");
+  expect((await posted).request().postDataJSON()).toMatchObject({ mentions: [expect.any(String)] });
+  await expect(composer).toHaveCount(0);
+  await showComments(page);
+  const olgasCard = page.getByTestId("comment-card").filter({ hasText: "Over to" });
+  await expect(olgasCard.getByTestId("mention")).toHaveText("@Ben Ito");
+
+  // Ben sees his name marked as his, and Mentions me leaves only that comment.
+  await benPage.goto(`/p/${projectId}`);
+  await showComments(benPage);
+  const cards = benPage.getByTestId("comment-card");
+  await expect(cards).toHaveCount(2);
+  await expect(cards.filter({ hasText: "Over to" }).getByTestId("mention-you")).toHaveText(
+    "@Ben Ito",
+  );
+  await benPage.getByRole("button", { name: "Sort and filter" }).click();
+  await benPage
+    .getByRole("group", { name: "People" })
+    .getByRole("menuitemradio", { name: "Mentions me" })
+    .click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("Over to @Ben Ito");
+  await expect(benPage.getByTestId("comments-shown")).toHaveText("1 comment shown");
+  await expect(benPage.getByTestId("comment-view-indicator")).toBeVisible();
+  await benPage.context().close();
 });
 
 test("a switch that can't save stays where it was and says why", async ({

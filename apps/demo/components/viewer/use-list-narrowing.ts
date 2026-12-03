@@ -5,19 +5,15 @@ import type { Comment } from "@/lib/store/types";
 import type { BreakpointScope } from "./BreakpointFilter";
 import { searchEmpty, type CommentMatches } from "./comment-search";
 import {
-  SHOW_ALL_ACTION,
   searchEmptyState,
   searchStatus,
   type EmptyIntent,
   type NarrowedEmpty,
 } from "./comment-search-copy";
 import type { PageScope } from "./PageFilter";
-import {
-  FILTERED_OUT_BODY,
-  filteredOutTitle,
-  showsPriority,
-  type CommentView,
-} from "./priority-view";
+import { filteredOutState } from "./filtered-out-state";
+import type { PeopleFilter } from "./people-view";
+import type { CommentView } from "./priority-view";
 import type { CommentTab } from "./types";
 import { useSettledAnnouncement, type useCommentSearch } from "./use-comment-search";
 import type { ViewerPage } from "./use-viewer-page";
@@ -26,8 +22,11 @@ interface ListNarrowingOptions {
   tab: CommentTab;
   changeTab: (tab: CommentTab) => void;
   search: ReturnType<typeof useCommentSearch>;
-  setFilter: (filter: CommentView["filter"]) => void;
+  /** Every priority and everyone's comments again; the sort stays. */
+  clearFilters: () => void;
   priorityFilter: CommentView["filter"];
+  /** The People filter as it narrows the list: Everyone when there's nobody to filter by. */
+  peopleFilter: PeopleFilter;
   /** Null without a search. */
   matches: CommentMatches | null;
   scoped: readonly Comment[];
@@ -45,18 +44,19 @@ interface ListNarrowingOptions {
 }
 
 /**
- * When the search or the priority filter narrows the list: "Show all" and the empty list's
- * button, which step back out of it with focus kept in view, and the words that say how far it
- * is narrowed (the live region's line, and why an empty tab is empty). The live region's line
- * is settled here, in a hook the viewer calls, so a phone's sheet unmounting its children
+ * When the search, the People filter or the priority filter narrows the list: "Show all" and the
+ * empty list's button, which step back out of it with focus kept in view, and the words that say
+ * how far it is narrowed (the live region's line, and why an empty tab is empty). The live region's
+ * line is settled here, in a hook the viewer calls, so a phone's sheet unmounting its children
  * can't make a remount skip announcing it.
  */
 export function useListNarrowing({
   tab,
   changeTab,
   search,
-  setFilter,
+  clearFilters,
   priorityFilter,
+  peopleFilter,
   matches,
   scoped,
   searched,
@@ -80,12 +80,13 @@ export function useListNarrowing({
     );
 
   /**
-   * "Show all" (W3): no search and every priority again; the sort stays. From an empty list,
-   * focus goes to its first card; from the summary line, which leaves with it, to the field.
+   * "Show all" (W3): no search, every priority and everyone's comments again; the sort stays.
+   * From an empty list, focus goes to its first card; from the summary line, which leaves with
+   * it, to the field.
    */
   const showAll = (focus: "list" | "field") => {
     search.setQuery("");
-    setFilter("all");
+    clearFilters();
     if (focus === "list") focusFirstCard();
     else searchRef.current?.focus();
   };
@@ -115,39 +116,33 @@ export function useListNarrowing({
       : severalBreakpoints && breakpointScope === "breakpoint"
         ? ` on ${BREAKPOINT_LABEL[breakpoint]}`
         : null;
+  const prioritized = priorityFilter !== "all";
+  const peopleOn = peopleFilter !== "everyone";
+  /** A filter beside the search narrows the list (People or priority). */
+  const filtered = prioritized || peopleOn;
   /**
    * The live region's line: "{n} comments match" while a search is on (U9), else "{n} comments
-   * shown" while the priority filter is on.
+   * shown" while the People or priority filter is on.
    */
   const listedAnnouncement = matches
     ? searchStatus(listed.length, listedWhere)
-    : priorityFilter !== "all"
+    : filtered
       ? `${listedSummary} shown${listedWhere ?? ""}`
       : listedWhere
         ? `${listedSummary}${listedWhere}`
         : "";
   const spokenListed = useSettledAnnouncement(listedAnnouncement);
-  /** Search or the priority filter narrows the list: the summary line says how far (U11). */
-  const narrowed = matches !== null || priorityFilter !== "all";
+  /** Search or a filter narrows the list: the summary line says how far (U11). */
+  const narrowed = matches !== null || filtered;
   // While a search is on, an empty tab says why and offers the way back (U10). Without one, it
-  // says the filter hid its comments only when it did: else the usual empty state.
+  // says the filters hid its comments only when they did: else the usual empty state.
   const filteredOut: NarrowedEmpty | null = matches
     ? searchEmptyState(
-        searchEmpty(tab, countComments(searched), listedCounts, priorityFilter !== "all"),
+        searchEmpty(tab, countComments(searched), listedCounts, filtered),
         tab,
         search.applied,
       )
-    : priorityFilter !== "all" &&
-        scoped.some(
-          (comment) => comment.status === tab && !showsPriority(comment.priority, priorityFilter),
-        )
-      ? {
-          kind: "priority",
-          title: filteredOutTitle(priorityFilter),
-          body: FILTERED_OUT_BODY,
-          actions: [SHOW_ALL_ACTION],
-        }
-      : null;
+    : filteredOutState(tab, scoped, listed, priorityFilter, peopleFilter);
 
   return { showAll, onEmptyAction, spokenListed, narrowed, filteredOut };
 }

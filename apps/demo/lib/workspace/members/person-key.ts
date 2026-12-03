@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { secretOrDevelopment } from "../../auth/auth-secret";
 import { readStoredImage, type BrandLogo } from "../../share/brand-logo";
 import type { Queryable } from "../../share/migrate";
 import { serverKey } from "../../share/server-key";
@@ -10,7 +11,10 @@ import { toLocation } from "../blobs";
  * their avatar without ever holding a user id: an HMAC of the workspace and
  * the user, keyed from `AUTH_SECRET`, cut to 22 characters. The same person
  * has another key in any other workspace. Rotating `AUTH_SECRET` changes
- * every key, so avatars just load again.
+ * every key, so avatars just load again. Without one, `next dev` and unit
+ * tests key people with sign-in's development stand-in
+ * (`secretOrDevelopment`), so a workspace page still opens there; production
+ * refuses, as before.
  */
 
 const KEY_LENGTH = 22;
@@ -23,7 +27,7 @@ export function personKey(
   userId: string,
   secret: string | undefined = process.env.AUTH_SECRET,
 ): string {
-  return createHmac("sha256", serverKey("squint/person/v1", secret))
+  return createHmac("sha256", serverKey("squint/person/v1", secretOrDevelopment(secret)))
     .update(`${workspaceId}:${userId}`)
     .digest("base64url")
     .slice(0, KEY_LENGTH);

@@ -130,6 +130,14 @@ describe.each([
     ).toBeGreaterThanOrEqual(TEXT);
   });
 
+  it("reads a mention token's cobalt at 4.5:1 on cards (pressed too) and panels, and on the tint of your own", () => {
+    const cobalt = color(tokens, "brand-text");
+    // A card's hover and press fill (CommentCard) is `hover`, or a mix of it and `panel`.
+    const behind = surfaces(tokens, ["card", "panel", "hover"]);
+    expect(worst(cobalt, behind)).toBeGreaterThanOrEqual(TEXT);
+    expect(worst(cobalt, softOver(tokens, "brand-soft", behind))).toBeGreaterThanOrEqual(TEXT);
+  });
+
   it("numbers resolved pins at 4.5:1", () => {
     expect(
       contrast(color(tokens, "resolved-pin"), color(tokens, "on-resolved-pin")),
