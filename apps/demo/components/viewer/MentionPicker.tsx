@@ -163,9 +163,8 @@ function MentionList({ ref, picker, fit, variants, reduce }: MentionListProps) {
               className="absolute inset-0 rounded-row bg-brand-soft"
             />
           ) : null}
-          <span className="relative" aria-hidden="true">
-            <PersonAvatar src={person.avatarSrc} size="xs" />
-          </span>
+          {/* Positioned already, so it sits over the tint; decorative, the name is beside it. */}
+          <PersonAvatar src={person.avatarSrc} size="xs" />
           <span className="relative min-w-0 flex-1 truncate text-body font-semibold text-ink">
             <HighlightedText text={person.name} ranges={match ? [match] : []} />
           </span>
