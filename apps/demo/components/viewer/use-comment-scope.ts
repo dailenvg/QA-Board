@@ -14,10 +14,10 @@ import type { BreakpointScope } from "./BreakpointFilter";
 import { bySearch, narrowComments, searchComments } from "./comment-search";
 import type { PageScope } from "./PageFilter";
 import { peopleShows } from "./people-view";
-import { useMentionPeople } from "./use-mention-people";
 import { sortComments, type CommentView } from "./priority-view";
 import { commentSurfaceKey, pinInSurface, placementOf } from "./surface";
 import type { CommentTab } from "./types";
+import { useMentionPeople } from "./use-mention-people";
 import type { ViewerPage } from "./use-viewer-page";
 
 interface CommentScopeOptions {
@@ -47,8 +47,8 @@ interface CommentScopeOptions {
 
 /**
  * Which comments show, and where: the scope the page or breakpoint filter leaves, what the
- * search, the People filter and the priority filter then hide, the list in its sort order, the pins on the stage,
- * and the counts that go with them. Derived only: it changes no state, so the search reset
+ * search, the People filter and the priority filter then hide, the list in its sort order, the
+ * pins on the stage, and the counts that go with them. Derived only: it changes no state, so the search reset
  * (an empty project has nothing to search) stays with the state's owner.
  */
 export function useCommentScope({
