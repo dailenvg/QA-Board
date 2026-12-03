@@ -37,7 +37,7 @@ type Hook = ReturnType<typeof useMentionQuery>;
 const runHook: (options: Parameters<typeof useMentionQuery>[0]) => Hook = useMentionQuery;
 
 /** A reply box's words and caret, with the hook rendered over them as React would. */
-function field(initial: string) {
+function field(initial: string, initialPicks: { key: string; name: string }[] = []) {
   harness.slots = [];
   let value = initial;
   const render = (): Hook => {
@@ -52,6 +52,7 @@ function field(initial: string) {
         },
         people: PEOPLE,
         fieldRef: { current: null },
+        initialPicks,
       });
     }
     return hook as unknown as Hook;
@@ -120,5 +121,12 @@ describe("the mention picker on a field (U20)", () => {
     box.press("Enter");
     box.type("ping @Cleo Park @");
     expect(box.type("ping @Cleo Park ").picker.open).toBe(false);
+  });
+});
+
+describe("a field mounted again from a draft", () => {
+  it("starts from the draft's picks, so its mentions still send", () => {
+    const box = field("ping @Cleo Park ", [{ key: "k-cleo", name: "Cleo Park" }]);
+    expect(box.render().picks).toEqual([{ key: "k-cleo", name: "Cleo Park" }]);
   });
 });

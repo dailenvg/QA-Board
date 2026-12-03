@@ -424,6 +424,8 @@ export function PinPopover({
                   onSend={(draft) => threads.send(comment, draft)}
                   initialBody={threads.draftOf(comment.id)}
                   onDraftChange={(body) => threads.keepDraft(comment.id, body)}
+                  initialPicks={threads.picksOf(comment.id)}
+                  onPicksChange={(picks) => threads.keepPicks(comment.id, picks)}
                   visibility={replyVisibility(threads, comment)}
                 />
               ) : null

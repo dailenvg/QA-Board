@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { mentionsToSend } from "./mention-picks";
 import { createReplyDrafts, sendReplyDraft } from "./reply-drafts";
 import { ReplyComposer } from "./ReplyComposer";
 
@@ -83,5 +84,38 @@ describe("sendReplyDraft", () => {
     settle(false);
     await sending;
     expect(drafts.draftOf("c-1")).toBe("Something else");
+  });
+});
+
+describe("reply drafts' mention picks", () => {
+  const CLEO = { key: "k-cleo", name: "Cleo Park" };
+
+  it("outlive the box with the words, each comment's own, so a box mounted again sends them", () => {
+    const drafts = createReplyDrafts();
+    drafts.keepDraft("c-1", "ping @Cleo Park ");
+    drafts.keepPicks("c-1", [CLEO]);
+    expect(drafts.picksOf("c-1")).toEqual([CLEO]);
+    expect(drafts.picksOf("c-2")).toEqual([]);
+    expect(mentionsToSend(drafts.draftOf("c-1"), drafts.picksOf("c-1"))).toEqual(["k-cleo"]);
+  });
+
+  it("go when the words are cleared or sent, and come back with them after a refusal", async () => {
+    const drafts = createReplyDrafts();
+    drafts.keepDraft("c-1", "ping @Cleo Park ");
+    drafts.keepPicks("c-1", [CLEO]);
+    const refused = await sendReplyDraft(drafts, "c-1", "ping @Cleo Park ", () => {
+      expect(drafts.picksOf("c-1")).toEqual([]);
+      return Promise.resolve({ ok: false as const, error: "No" });
+    });
+    expect(refused.ok).toBe(false);
+    expect(drafts.picksOf("c-1")).toEqual([CLEO]);
+    await sendReplyDraft(drafts, "c-1", "ping @Cleo Park ", () =>
+      Promise.resolve({ ok: true as const, value: null }),
+    );
+    expect(drafts.picksOf("c-1")).toEqual([]);
+    drafts.keepDraft("c-1", "again @Cleo Park ");
+    drafts.keepPicks("c-1", [CLEO]);
+    drafts.keepDraft("c-1", "");
+    expect(drafts.picksOf("c-1")).toEqual([]);
   });
 });

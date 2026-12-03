@@ -500,6 +500,8 @@ export function CommentCard({
                     onSend={(reply) => threads.send(comment, reply)}
                     initialBody={draft}
                     onDraftChange={(body) => threads.keepDraft(comment.id, body)}
+                    initialPicks={threads.picksOf(comment.id)}
+                    onPicksChange={(picks) => threads.keepPicks(comment.id, picks)}
                     visibility={replyVisibility(threads, comment)}
                   />
                 ) : null

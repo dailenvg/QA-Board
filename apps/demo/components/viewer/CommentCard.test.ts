@@ -294,6 +294,8 @@ describe("the thread (U1)", () => {
     authorName: "Ben",
     draftOf: () => "",
     keepDraft: noop,
+    picksOf: () => [],
+    keepPicks: noop,
     send: () => Promise.resolve({ ok: false, error: "unused" }),
     edit: noop,
     remove: noop,
@@ -388,6 +390,8 @@ describe("the thread (U1)", () => {
       initialBody: "",
       onSend: () => Promise.resolve({ ok: true as const, value: null }),
       onDraftChange: noop,
+      initialPicks: [],
+      onPicksChange: noop,
       onOpen: noop,
       visibility: "choose" as const,
     };

@@ -100,6 +100,8 @@ export function useViewerThreads({
       // Cleared by hand: nothing left to copy, so a box kept for its words may go.
       if (!body) setKeptBoxes((ids) => withoutId(ids, commentId));
     },
+    picksOf: drafts.picksOf,
+    keepPicks: drafts.keepPicks,
     keepsBox: (commentId) => keptBoxes.has(commentId) || drafts.draftOf(commentId) !== "",
     send,
     edit: actions.edit,

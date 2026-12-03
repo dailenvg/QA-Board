@@ -12,7 +12,7 @@ import { FIELD_CLASS } from "../ui/field-styles";
 import { Icon } from "../ui/Icon";
 import { Switch } from "../ui/Switch";
 import type { ReplyDraft, ReplyVisibility } from "./comment-threads";
-import { mentionsToSend } from "./mention-picks";
+import { mentionsToSend, type MentionPick } from "./mention-picks";
 import { MentionPicker } from "./MentionPicker";
 import { sendsOnEnter } from "./send-key";
 import { useMentionPeople } from "./use-mention-people";
@@ -25,6 +25,10 @@ interface ReplyComposerProps {
   onSend: (draft: ReplyDraft) => Promise<Result<unknown>>;
   /** Words typed earlier and not sent, such as in the card before its popover opened. */
   initialBody?: string;
+  /** The people picked to mention in those words, kept with them (`ReplyDrafts.picksOf`). */
+  initialPicks?: readonly MentionPick[];
+  /** Each pick as it's made, so it outlives this box with the words. */
+  onPicksChange?: (picks: readonly MentionPick[]) => void;
   /** The words as typed, so they outlive this box. */
   onDraftChange?: (body: string) => void;
   /**
@@ -58,6 +62,8 @@ export function ReplyComposer({
   authorName,
   onSend,
   initialBody = "",
+  initialPicks,
+  onPicksChange,
   onDraftChange,
   autoFocus = false,
   visibility,
@@ -90,6 +96,8 @@ export function ReplyComposer({
     onChange: changeBody,
     people: useMentionPeople(),
     fieldRef: bodyRef,
+    initialPicks,
+    onPicksChange,
     readOnly: sending,
   });
   // The hint shows from `sm:` up (phones have no Shift on their Enter), and is read only there too.
