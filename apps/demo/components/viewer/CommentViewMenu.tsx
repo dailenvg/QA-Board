@@ -56,9 +56,9 @@ function viewItems({
 
 /**
  * The comments panel's "Sort and filter" button (U5, U21): one menu to sort by pin number or
- * priority, to show everyone's comments or those mentioning the viewer (the team's), and to show
- * every priority or one. A dot marks it while any is changed or a search is on (the sheet may be
- * collapsed over the field); the viewer says how many comments show.
+ * priority, to show everyone's comments or those mentioning the viewer (team view only), and to
+ * show every priority or one. A dot marks it while any is changed or a search is on (the sheet may
+ * be collapsed over the field); the viewer says how many comments show.
  */
 export function CommentViewMenu({ searching, ...props }: CommentViewMenuProps) {
   return (

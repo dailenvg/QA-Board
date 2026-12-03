@@ -9,7 +9,7 @@ describe("Mentions me (D30)", () => {
     expect(mentionsMe({}, [], "k-ben")).toBe(false);
   });
 
-  it("filters only when it's on and there's someone to be", () => {
+  it("filters only when it's on, in the team's viewer", () => {
     const replies = new Map([["c2", [{ mentions: ["k-ben"] }]]]);
     const shows = peopleShows("mentions", "k-ben", (id) => replies.get(id));
     expect(shows?.({ id: "c1" })).toBe(false);

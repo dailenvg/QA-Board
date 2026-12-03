@@ -44,10 +44,10 @@ interface ListNarrowingOptions {
 }
 
 /**
- * When the search, the People filter or the priority filter narrows the list: "Show all" and the empty list's
- * button, which step back out of it with focus kept in view, and the words that say how far it
- * is narrowed (the live region's line, and why an empty tab is empty). The live region's line
- * is settled here, in a hook the viewer calls, so a phone's sheet unmounting its children
+ * When the search, the People filter or the priority filter narrows the list: "Show all" and the
+ * empty list's button, which step back out of it with focus kept in view, and the words that say
+ * how far it is narrowed (the live region's line, and why an empty tab is empty). The live region's
+ * line is settled here, in a hook the viewer calls, so a phone's sheet unmounting its children
  * can't make a remount skip announcing it.
  */
 export function useListNarrowing({

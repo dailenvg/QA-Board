@@ -120,7 +120,7 @@ describe.each(databases)("migration 062 (%s)", (_name, make) => {
     expect(await count(db)).toBe(5);
   });
 
-  it("goes with its reply, its comment, its project and the account deleted for good", async () => {
+  it("deletes rows with their reply, comment, project or workspace, or the account deleted for good", async () => {
     const { db, ana, ben, workspaceId } = await at062(make);
     await mention(db, ben);
     await mention(db, ben, { reply: "r1" });

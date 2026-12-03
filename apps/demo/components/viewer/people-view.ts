@@ -25,7 +25,7 @@ export function mentionsMe(
 
 /**
  * Which comments `filter` shows to the member whose key is `you`, or null when it shows them all
- * (Everyone, or nobody to be: outside the team's viewer).
+ * (Everyone, or no `you` to match: outside the team's viewer).
  */
 export function peopleShows(
   filter: PeopleFilter,
