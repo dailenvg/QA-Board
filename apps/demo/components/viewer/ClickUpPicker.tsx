@@ -116,7 +116,7 @@ export function ClickUpPicker({
       key={option.id || "none"}
       data-testid={`${testId}-option`}
       data-selected={selected || undefined}
-      className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-tile px-3 py-2 hover:bg-hover has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-focus"
+      className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-tile px-3 py-2 hover:bg-hover active:bg-seg has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-focus"
     >
       {selected ? (
         <motion.span
@@ -136,14 +136,19 @@ export function ClickUpPicker({
         className="sr-only"
         {...(autoFocus && !searchable && selected ? { "data-autofocus": true } : {})}
       />
-      {/* A mark, so a choice reads without telling the colors apart (WCAG 1.4.1). */}
+      {/*
+       * A mark, so a choice reads without telling the colors apart (WCAG 1.4.1). Forced colors
+       * drop rings (box-shadow) and fills, so there it's a border and a CanvasText dot.
+       */}
       <span
         aria-hidden="true"
-        className={`relative grid size-5 shrink-0 place-items-center rounded-pill ring-2 ring-inset ${
+        className={`relative grid size-5 shrink-0 place-items-center rounded-pill ring-2 ring-inset forced-colors:border-2 forced-colors:border-[CanvasText] ${
           selected ? "bg-brand-text ring-brand-text" : "ring-field-line"
         }`}
       >
-        {selected ? <span className="size-2 rounded-pill bg-card" /> : null}
+        {selected ? (
+          <span className="size-2 rounded-pill bg-card forced-colors:bg-[CanvasText] forced-colors:forced-color-adjust-none" />
+        ) : null}
       </span>
       {leading ? (
         <span aria-hidden="true" className="relative flex shrink-0">

@@ -44,7 +44,9 @@ export function AssigneeChip({ id, assignee, className = "" }: AssigneeChipProps
           initial="hidden"
           animate="visible"
           exit="exit"
-          className={`inline-flex max-w-full items-center gap-2 rounded-pill py-0.5 pr-3 pl-0.5 text-label font-semibold transition-colors ${tone} ${className}`}
+          // `relative overflow-hidden`: the name leaving on a reassign (popLayout) is placed
+          // against the chip and clipped to its pill, never spilling past a shorter new name.
+          className={`relative inline-flex max-w-full items-center gap-2 overflow-hidden rounded-pill py-0.5 pr-3 pl-0.5 text-label font-semibold transition-colors ${tone} ${className}`}
         >
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.span
