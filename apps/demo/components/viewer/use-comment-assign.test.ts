@@ -72,6 +72,20 @@ describe("assignments (U18, §8.5)", () => {
     expect(toasts[2]?.message).toBe("Comment T2 unassigned");
   });
 
+  it("puts a reassigned comment back to whoever had it before on Undo", async () => {
+    const { assigning, toasts, setCommentAssignee, now } = setup([], {
+      ...COMMENT,
+      assignee: "k-ana",
+    });
+    assigning.assign(now(), "k-cleo");
+    await settled();
+    toasts[0]?.action?.onAction();
+    expect(setCommentAssignee).toHaveBeenLastCalledWith("c-1", "k-ana");
+    await settled();
+    expect(now().assignee).toBe("k-ana");
+    expect(toasts).toHaveLength(1);
+  });
+
   it("sends nothing and says nothing when it's already assigned to them", () => {
     const { assigning, toasts, setCommentAssignee } = setup();
     assigning.assign({ ...COMMENT, assignee: "k-ana" }, "k-ana");
