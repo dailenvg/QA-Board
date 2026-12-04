@@ -2,12 +2,13 @@ import { randomUUID } from "node:crypto";
 import type { Queryable } from "../share/migrate";
 import { NEXT_UTC_MIDNIGHT } from "./daily-cap";
 import type { FrozenEmail } from "./flush";
+import type { NotifyKind } from "./send-kinds";
 
-/** A send about to be frozen: a project's batch, or one member's daily digest. */
+/** A send about to be frozen: a project's batch, one member's daily digest, or their team email. */
 export interface NewSend {
-  kind: "batch" | "digest";
+  kind: NotifyKind;
   workspaceId: string;
-  /** A batch's project; null for a digest, which covers the workspace. */
+  /** A batch's project; null for a digest or a team email, which cover the workspace. */
   projectId: string | null;
   /** Each rendered for its recipient (`recipientEmail`). */
   emails: readonly FrozenEmail[];

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { BatchOutcome } from "@/lib/email/resend";
+import type { BatchOutcome, KeyedBatchSender } from "@/lib/email/resend";
 import {
   ageThrottle,
   fakeSender,
@@ -16,6 +16,7 @@ import {
   type NotifyWorld,
 } from "@/test/notify-fixture";
 import { emailsToday } from "./daily-cap";
+import { CLIENT_KINDS, TEAM_KINDS } from "./send-kinds";
 import { deliver, deliverDue } from "./deliver";
 import { flushProject } from "./flush";
 
@@ -290,7 +291,11 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
   });
 
   /** A send held (cap or quota) and due now, of `count` emails to made-up addresses. */
-  async function heldSend(w: NotifyWorld, count: number): Promise<string> {
+  async function heldSend(
+    w: NotifyWorld,
+    count: number,
+    kind: "batch" | "team" = "batch",
+  ): Promise<string> {
     const id = randomUUID();
     const emails = Array.from({ length: count }, (_, index) => ({
       userId: w.owner.userId,
@@ -302,8 +307,15 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
     await w.db.query(
       `INSERT INTO notify_sends
          (id, kind, workspace_id, project_id, emails, email_count, state, next_attempt_at)
-       VALUES ($1, 'batch', $2, $3, $4::jsonb, $5, 'held', now() - interval '1 second')`,
-      [id, w.workspaceId, w.projectId, JSON.stringify(emails), count],
+       VALUES ($1, $6, $2, $3, $4::jsonb, $5, 'held', now() - interval '1 second')`,
+      [
+        id,
+        w.workspaceId,
+        kind === "team" ? null : w.projectId,
+        JSON.stringify(emails),
+        count,
+        kind,
+      ],
     );
     return id;
   }
@@ -330,14 +342,14 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
     closers.push(close);
     const w = await notifyWorld(db);
     const id = await heldSend(w, 30);
-    expect(await emailsToday(db)).toBe(0);
+    expect(await emailsToday(db, CLIENT_KINDS)).toBe(0);
     const slow = slowSender();
-    const delivering = deliver(db, id, { send: slow.send, cap: 40 });
+    const delivering = deliver(db, id, { send: slow.send, cap: 40, teamCap: 20 });
     await slow.reached;
-    expect(await emailsToday(db)).toBe(30);
+    expect(await emailsToday(db, CLIENT_KINDS)).toBe(30);
     slow.answer({ kind: "sent" });
     expect(await delivering).toBe("sent");
-    expect(await emailsToday(db)).toBe(30);
+    expect(await emailsToday(db, CLIENT_KINDS)).toBe(30);
   });
 
   it("holds the second of two held sends of 30 under a cap of 40 while the first's lease is out", async () => {
@@ -347,10 +359,10 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
     const first = await heldSend(w, 30);
     const second = await heldSend(w, 30);
     const slow = slowSender();
-    const delivering = deliver(db, first, { send: slow.send, cap: 40 });
+    const delivering = deliver(db, first, { send: slow.send, cap: 40, teamCap: 20 });
     await slow.reached;
     const send = fakeSender();
-    expect(await deliver(db, second, { send, cap: 40 })).toBe("held");
+    expect(await deliver(db, second, { send, cap: 40, teamCap: 20 })).toBe("held");
     expect(send.sent).toEqual([]);
     slow.answer({ kind: "sent" });
     expect(await delivering).toBe("sent");
@@ -363,13 +375,39 @@ describe.each(notifyDatabases)("delivering a frozen send (%s)", (_name, open) =>
     );
   });
 
+  it("holds a team send over the team cap, and never lets it hold a client send", async () => {
+    const { db, close } = await open();
+    closers.push(close);
+    const w = await notifyWorld(db);
+    const caps = (send: KeyedBatchSender) => ({ send, cap: 40, teamCap: 20 });
+    const send = fakeSender();
+    expect(await deliver(db, await heldSend(w, 20, "team"), caps(send))).toBe("sent");
+    expect(await deliver(db, await heldSend(w, 1, "team"), caps(send))).toBe("held");
+    expect(await emailsToday(db, TEAM_KINDS)).toBe(20);
+    expect(await emailsToday(db, CLIENT_KINDS)).toBe(0);
+    expect(await deliver(db, await heldSend(w, 40, "batch"), caps(send))).toBe("sent");
+    expect(send.sent.map((sent) => sent.emails.length)).toEqual([20, 40]);
+  });
+
+  it("never counts client sends against the team cap", async () => {
+    const { db, close } = await open();
+    closers.push(close);
+    const w = await notifyWorld(db);
+    const send = fakeSender();
+    const caps = { send, cap: 40, teamCap: 1 };
+    expect(await deliver(db, await heldSend(w, 40, "batch"), caps)).toBe("sent");
+    expect(await deliver(db, await heldSend(w, 1, "batch"), caps)).toBe("held");
+    expect(await deliver(db, await heldSend(w, 1, "team"), caps)).toBe("sent");
+    expect(await emailsToday(db, TEAM_KINDS)).toBe(1);
+  });
+
   it("puts a leased held send back to held on a quota refusal", async () => {
     const { db, close } = await open();
     closers.push(close);
     const w = await notifyWorld(db);
     const id = await heldSend(w, 1);
     const send = fakeSender(refused("daily_quota_exceeded"));
-    expect(await deliver(db, id, { send, cap: 40 })).toBe("held");
+    expect(await deliver(db, id, { send, cap: 40, teamCap: 20 })).toBe("held");
     expect((await sends(db, w.workspaceId))[0]).toMatchObject({ state: "held", attempts: 0 });
   });
 

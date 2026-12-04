@@ -2,6 +2,7 @@ import { openWorkspace, type MembershipRole } from "../auth/memberships";
 import type { Queryable } from "../share/migrate";
 import { lockMembers } from "../workspace/members/locks";
 import { dropFromUntriedSends } from "./drop-recipient";
+import { CLIENT_KINDS } from "./send-kinds";
 
 /**
  * Who gets client activity emails, from each membership's setting (060): a
@@ -60,8 +61,9 @@ export interface MemberRef {
 
 /**
  * Saves `member`'s choice, in the caller's transaction, and takes them out of
- * untried sends it no longer covers (D44): every one on Off, the batches on
- * the daily digest. A switch to the daily digest from another choice starts
+ * untried sends it no longer covers (D44): batches and digests on Off, the
+ * batches on the daily digest, and never their team emails (B2). A new row
+ * holds only this setting: the team one stays null, its role's default. A switch to the daily digest from another choice starts
  * its span now (D48), so what already came as it came (or was cut from a
  * batch here) never shows up again; daily to daily changes nothing. Plain
  * now(), without the digest's `SETTLE`: a switch less than that before 7:00
@@ -85,7 +87,8 @@ export async function saveGuestActivity(
      ON CONFLICT (user_id, workspace_id) DO UPDATE SET
        guest_activity = EXCLUDED.guest_activity,
        digest_sent_through = CASE
-         WHEN EXCLUDED.guest_activity = 'daily' AND member_notification_settings.guest_activity <> 'daily'
+         WHEN EXCLUDED.guest_activity = 'daily'
+           AND member_notification_settings.guest_activity IS DISTINCT FROM 'daily'
            THEN now()
          ELSE member_notification_settings.digest_sent_through
        END,
@@ -94,7 +97,8 @@ export async function saveGuestActivity(
     [member.userId, member.workspaceId, choice],
   );
   if (choice !== "immediate") {
-    await dropFromUntriedSends(tx, { ...member, ...(choice === "daily" ? { kind: "batch" } : {}) });
+    const kinds = choice === "daily" ? (["batch"] as const) : CLIENT_KINDS;
+    await dropFromUntriedSends(tx, { ...member, kinds });
   }
   return rows.length > 0;
 }

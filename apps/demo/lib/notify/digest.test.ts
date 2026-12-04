@@ -17,6 +17,7 @@ import {
 import type { Database } from "../db/database";
 import type { Queryable } from "../share/migrate";
 import { emailsToday } from "./daily-cap";
+import { CLIENT_KINDS } from "./send-kinds";
 import { deliver } from "./deliver";
 import { claimDigest, dueDigests, runDigest } from "./digest";
 import { digestCutoff } from "./digest-cutoff";
@@ -323,7 +324,7 @@ describe.each(notifyDatabases)("the daily digest (%s)", (_name, open) => {
     const first = await claim(w, bo, 1);
     if (first.kind !== "send") throw new Error("no digest");
     expect(await deliver(w.db, first.id, notifyTestDeps(fakeSender(), 1))).toBe("sent");
-    expect(await emailsToday(w.db)).toBe(1);
+    expect(await emailsToday(w.db, CLIENT_KINDS)).toBe(1);
     const second = await claim(w, di, 1);
     if (second.kind !== "send") throw new Error("no digest");
     const held = (await sends(w.db, w.workspaceId)).find((row) => row.id === second.id);

@@ -1,10 +1,11 @@
 import type { Queryable } from "../share/migrate";
 import type { FrozenEmail } from "./flush";
+import type { NotifyKind } from "./send-kinds";
 
 /**
- * Taking someone out of client activity emails already frozen into sends
- * (D44): when they unsubscribe, choose Off (or switch to the daily digest),
- * are removed from the workspace, or delete their account. Only sends never
+ * Taking someone out of emails already frozen into sends (D44): when they
+ * unsubscribe, choose Off (or switch to the daily digest), are removed from
+ * the workspace, or delete their account. Only sends never
  * tried are edited (`attempts = 0`, pending or held): a tried send may have
  * reached Resend under its key, so its bytes never change. It goes by the
  * recipient's account in each frozen email, never by an outbox row's
@@ -16,8 +17,12 @@ export interface DropScope {
   userId: string;
   /** That workspace's sends; every workspace's when left out (deleting the account). */
   workspaceId?: string;
-  /** Only sends of this kind (a switch to the daily digest keeps digests); every kind when left out. */
-  kind?: "batch" | "digest";
+  /**
+   * Only sends of these kinds (B2): client activity Off `["batch", "digest"]`, a switch to the
+   * daily digest `["batch"]`, team emails Off `["team"]`; every kind when left out (removal,
+   * deleting the account).
+   */
+  kinds?: readonly NotifyKind[];
 }
 
 /** What changed: sends that lost the person, and of those, the ones left with nobody (cancelled). */
@@ -34,7 +39,7 @@ export interface DropReport {
  */
 const UNTRIED_SENDS = `SELECT id, emails FROM notify_sends
   WHERE ($2::uuid IS NULL OR workspace_id = $2::uuid)
-    AND ($3::text IS NULL OR kind = $3::text)
+    AND ($3::text[] IS NULL OR kind = ANY($3::text[]))
     AND attempts = 0 AND state IN ('pending', 'held')
     AND emails @> jsonb_build_array(jsonb_build_object('userId', $1::text))
   ORDER BY id
@@ -52,7 +57,7 @@ export async function dropFromUntriedSends(tx: Queryable, scope: DropScope): Pro
   const { rows } = await tx.query<{ id: string; emails: FrozenEmail[] }>(UNTRIED_SENDS, [
     scope.userId,
     scope.workspaceId ?? null,
-    scope.kind ?? null,
+    scope.kinds ?? null,
   ]);
   const report: DropReport = { edited: 0, cancelled: 0 };
   for (const send of rows) {

@@ -14,6 +14,7 @@ import { insertSend } from "./insert-send";
 import { loadMessage, type OutboxItem } from "./load-message";
 import type { NotifyDeps } from "./notify-deps";
 import { recipientEmail } from "./recipient-email";
+import { CLIENT_KINDS } from "./send-kinds";
 import { recipientsFor, type MemberRef } from "./settings";
 
 /**
@@ -217,7 +218,7 @@ export function claimDigest(
     if (!digest) return { kind: "empty" };
     const render = (links: RecipientLinks) => renderDigestEmail(digest.message, links);
     const email = recipientEmail(render, { workspaceId, from: digest.from }, recipient, deps.env);
-    const held = (await emailsToday(tx)) + 1 > deps.cap;
+    const held = (await emailsToday(tx, CLIENT_KINDS)) + 1 > deps.cap;
     const send = { kind: "digest", workspaceId, projectId: null, emails: [email] } as const;
     return { kind: "send", id: await insertSend(tx, send, held) };
   });
