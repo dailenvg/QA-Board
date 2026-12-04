@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { PEOPLE } from "@/test/viewer-people";
-import { assignOptions } from "./AssignDialog";
+import { assignOptions, failureMessage, submitLabel } from "./AssignDialog";
 import { AssignLeading } from "./AssignLeading";
 import { ClickUpPicker } from "./ClickUpPicker";
 
@@ -57,5 +57,30 @@ describe("ClickUpPicker without its search, with a leading slot", () => {
     const html = picker(null, true);
     expect(html).toMatch(/<input[^>]*type="search"[^>]*data-autofocus="true"/);
     expect(html.match(/<input type="radio"[^>]*data-autofocus/g)).toBeNull();
+  });
+});
+
+describe("AssignDialog's words (§8.5)", () => {
+  it("says what the save does, as it was sent, whatever the store shows meanwhile", () => {
+    expect(submitLabel(null, false, null)).toBe("Assign");
+    expect(submitLabel(null, true, null)).toBe("Unassign");
+    // Unassigning shows at once, so the comment no longer looks assigned while it's sent.
+    expect(submitLabel({ unassigning: true }, false, null)).toBe("Unassigning…");
+    expect(submitLabel({ unassigning: false }, true, null)).toBe("Assigning…");
+    expect(submitLabel(null, true, { kind: "failed", unassigning: true })).toBe("Try again");
+    expect(submitLabel(null, false, { kind: "not-a-member", name: "Ben" })).toBe("Assign");
+  });
+
+  it("says which failed, and names who left", () => {
+    expect(failureMessage(null)).toBeNull();
+    expect(failureMessage({ kind: "failed", unassigning: false })).toBe(
+      "The comment wasn't assigned. Check your connection and try again.",
+    );
+    expect(failureMessage({ kind: "failed", unassigning: true })).toBe(
+      "The comment wasn't unassigned. Check your connection and try again.",
+    );
+    expect(failureMessage({ kind: "not-a-member", name: "Ben Ito" })).toBe(
+      "Ben Ito isn't in this workspace any more. The list is up to date now, so pick someone else.",
+    );
   });
 });

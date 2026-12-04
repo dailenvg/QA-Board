@@ -6,12 +6,10 @@ import { NOT_A_MEMBER, SAVE_FAILED } from "@/lib/workspace-client/mutations";
 import type { Person } from "@/lib/workspace/types";
 import type { ToastInput } from "../ui/ToastProvider";
 import { ASSIGN_COPY as COPY } from "./assign-copy";
+import type { CommentFrom } from "./types";
 
 /** The refusals AssignDialog shows itself, keeping the pick: Try again, or pick someone else. */
 export const DIALOG_ERRORS: ReadonlySet<string> = new Set([SAVE_FAILED, NOT_A_MEMBER]);
-
-/** Where an assignment was asked for: a card's More, or the pin popover's. */
-export type AssignFrom = "card" | "popover";
 
 interface AssignmentsOptions {
   backend: ViewerBackend;
@@ -111,7 +109,7 @@ export function assignments({
 /** AssignDialog open on a comment, by its id, where it was asked for, and when (its session). */
 export interface AssignAsk {
   id: string;
-  from: AssignFrom;
+  from: CommentFrom;
   opened: number;
 }
 
@@ -120,7 +118,7 @@ interface CommentAssignOptions extends AssignmentsOptions {
    * After an assignment the People filter now hides (Assigned to me, and it's someone else's):
    * the comment leaves the list, so focus moves on from where it was asked for.
    */
-  onHidden: (comment: Comment, from: AssignFrom) => void;
+  onHidden: (comment: Comment, from: CommentFrom) => void;
   /** Whether the list still shows a comment assigned to `to`. */
   shows: (to: string | null) => boolean;
 }
@@ -136,7 +134,7 @@ export function useCommentAssign({ onHidden, shows, ...options }: CommentAssignO
   const assigned = asking.payload ? (options.commentOf(asking.payload.id) ?? null) : null;
   // A comment deleted while it's being assigned (here, in another tab) takes the dialog with it.
   if (asking.open && !assigned) asking.close();
-  const leave = (comment: Comment, to: string | null, from: AssignFrom) => {
+  const leave = (comment: Comment, to: string | null, from: CommentFrom) => {
     if (!shows(to)) onHidden(comment, from);
   };
 
@@ -144,12 +142,12 @@ export function useCommentAssign({ onHidden, shows, ...options }: CommentAssignO
     asking,
     assigned,
     /** "Assign to me": the viewer's own key (`you`). */
-    assignToMe: (comment: Comment, you: string, from: AssignFrom) => {
+    assignToMe: (comment: Comment, you: string, from: CommentFrom) => {
       assign(comment, you);
       leave(comment, you, from);
     },
     /** "Assign…" / "Reassign…": the dialog, on this comment. */
-    open: (comment: Comment, from: AssignFrom) =>
+    open: (comment: Comment, from: CommentFrom) =>
       asking.show({ id: comment.id, from, opened: Date.now() }),
     /**
      * The dialog's Assign: once saved, it closes, and a comment the filter now hides moves on. A

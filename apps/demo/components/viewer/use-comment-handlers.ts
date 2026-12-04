@@ -8,11 +8,11 @@ import type { ToastInput } from "../ui/ToastProvider";
 import { commentRights, type CommentViewer } from "./comment-rights";
 import { copyCommentLink } from "./copy-comment-link";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
-import { priorityChangeNote, showsPriority, type CommentView } from "./priority-view";
-import type { CommentTab } from "./types";
 import type { PeopleFilter } from "./people-view";
+import { priorityChangeNote, showsPriority, type CommentView } from "./priority-view";
+import type { CommentFrom, CommentTab } from "./types";
 import { useCommentActions } from "./use-comment-actions";
-import { useCommentAssign, type AssignFrom } from "./use-comment-assign";
+import { useCommentAssign } from "./use-comment-assign";
 import type { usePinMove } from "./use-pin-move";
 import type { useViewerThreads } from "./use-viewer-threads";
 
@@ -138,7 +138,7 @@ export function useCommentHandlers({
    * after a delete; from the pin's popover, which closes with its pin, to the canvas, as after a
    * resolve there.
    */
-  const leaveList = (comment: Comment, from: AssignFrom) => {
+  const leaveList = (comment: Comment, from: CommentFrom) => {
     if (from === "card") {
       focusAfterRemoval(comment);
       return;
@@ -154,7 +154,7 @@ export function useCommentHandlers({
   const setPriority = (
     comment: Comment,
     priority: CommentPriority | null,
-    from: AssignFrom = "card",
+    from: CommentFrom = "card",
   ) => {
     const saved = commentActions.setPriority(comment.id, priority);
     if (!saved) return;
@@ -192,7 +192,7 @@ export function useCommentHandlers({
    * the card's is where focus returns after; the popover's leaves with the popover, and a
    * phone's card with the sheet, which collapses to show the stage, so those go to the pin.
    */
-  const startMove = (comment: Comment, from: "card" | "popover") => {
+  const startMove = (comment: Comment, from: CommentFrom) => {
     const trigger = document.activeElement;
     const card = from === "card" && !docked && trigger instanceof HTMLElement;
     pinMove.start(comment, card ? trigger : null);

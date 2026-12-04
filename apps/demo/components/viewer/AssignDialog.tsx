@@ -31,8 +31,19 @@ interface AssignDialogProps {
   onSave: (comment: Comment, assignee: string | null) => Promise<Result>;
 }
 
-/** Why the last save didn't go: it didn't reach the server, or the person left meanwhile. */
-type Failure = { kind: "failed" } | { kind: "not-a-member"; name: string };
+/**
+ * Why the last save didn't go: it didn't reach the server (when assigning, or unassigning), or
+ * the person left meanwhile.
+ */
+type Failure = { kind: "failed"; unassigning: boolean } | { kind: "not-a-member"; name: string };
+
+/**
+ * A save on its way, and whether it unassigns: read when it was sent, since the store shows the
+ * change at once (and the button keeps its words while the dialog leaves).
+ */
+interface Sending {
+  unassigning: boolean;
+}
 
 /** The people who can be picked: everyone with a name, the viewer marked "(you)". */
 export function assignOptions(people: readonly Person[]): ClickUpOption[] {
@@ -44,17 +55,21 @@ export function assignOptions(people: readonly Person[]): ClickUpOption[] {
 }
 
 /** What the dialog's main button says: Assign or Unassign, sending, or Try again after a failure. */
-function submitLabel(pending: boolean, unassigning: boolean, failure: Failure | null): string {
-  if (pending) return unassigning ? COPY.submit.unassigning : COPY.submit.assigning;
+export function submitLabel(
+  sending: Sending | null,
+  unassigning: boolean,
+  failure: Failure | null,
+): string {
+  if (sending) return sending.unassigning ? COPY.submit.unassigning : COPY.submit.assigning;
   if (failure?.kind === "failed") return COPY.submit.retry;
   return unassigning ? COPY.submit.unassign : COPY.submit.assign;
 }
 
 /** The FormAlert's words for `failure`. */
-function failureMessage(failure: Failure | null, unassigning: boolean): string | null {
+export function failureMessage(failure: Failure | null): string | null {
   if (!failure) return null;
   if (failure.kind === "not-a-member") return COPY.notMember(failure.name);
-  return unassigning ? COPY.failed.unassign : COPY.failed.assign;
+  return failure.unassigning ? COPY.failed.unassign : COPY.failed.assign;
 }
 
 /**
@@ -75,14 +90,14 @@ export function AssignDialog({
 }: AssignDialogProps) {
   const current = comment?.assignee ?? null;
   const [picked, setPicked] = useState<string | null>(current);
-  const [pending, setPending] = useState(false);
+  const [sending, setSending] = useState<Sending | null>(null);
   const [failure, setFailure] = useState<Failure | null>(null);
   // Each opening starts from the comment's assignee as it is then.
   const [seen, setSeen] = useState(session);
   if (seen !== session) {
     setSeen(session);
     setPicked(current);
-    setPending(false);
+    setSending(null);
     setFailure(null);
   }
   const options = useMemo(() => assignOptions(people), [people]);
@@ -97,17 +112,18 @@ export function AssignDialog({
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (pending || !comment) return;
-    setPending(true);
+    if (sending || !comment) return;
+    setSending({ unassigning });
     setFailure(null);
     const result = await onSave(comment, picked);
-    setPending(false);
+    // Saved: the dialog is leaving, and its button keeps saying what it did meanwhile.
     if (result.ok) return;
+    setSending(null);
     if (result.error === NOT_A_MEMBER) {
       setFailure({ kind: "not-a-member", name: (picked && byKey.get(picked)?.name) || "" });
       // Back to the assignee it had when this save started, as the store's rollback put it.
       setPicked(current);
-    } else setFailure({ kind: "failed" });
+    } else setFailure({ kind: "failed", unassigning });
   };
 
   const footer = (
@@ -119,11 +135,11 @@ export function AssignDialog({
         type="submit"
         form={formId}
         size="sm"
-        aria-disabled={pending || undefined}
+        aria-disabled={sending !== null || undefined}
         className="max-sm:flex-1"
         data-testid="assign-submit"
       >
-        {submitLabel(pending, unassigning, failure)}
+        {submitLabel(sending, unassigning, failure)}
       </Button>
     </div>
   );
@@ -141,7 +157,7 @@ export function AssignDialog({
     >
       <form id={formId} onSubmit={(event) => void submit(event)}>
         <FormAlert
-          message={failureMessage(failure, unassigning)}
+          message={failureMessage(failure)}
           testId="assign-alert"
           className="has-[p]:mb-4"
         />
