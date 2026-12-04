@@ -3,6 +3,7 @@ import { pagesOf } from "../store/pages";
 import { commentsFor } from "../store/selectors";
 import { snapshotsFor } from "../store/snapshots";
 import type { Comment, Page, Project, Snapshot, SquintData } from "../store/types";
+import type { Person } from "../workspace/types";
 import {
   buildExportDocument,
   forAudience,
@@ -126,7 +127,8 @@ async function readPages(
  * Gathers a project's comments and the images that go with them (from this
  * browser's storage, or a share's), and builds the export model around what was found.
  * One for a client (`audience`) reads only what it may hold (`forAudience`), so no
- * team-only comment's screenshot or snapshot goes in its ZIP.
+ * team-only comment's screenshot or snapshot goes in its ZIP. `people` names a team
+ * export's assignees and mentions.
  */
 export async function collectExport(
   data: SquintData,
@@ -134,6 +136,7 @@ export async function collectExport(
   exportedAt: number,
   blobs: BlobSource,
   audience: ExportAudience = "team",
+  people: readonly Pick<Person, "key" | "name">[] = [],
 ): Promise<CollectedExport> {
   const { comments, replies } = forAudience(
     audience,
@@ -158,6 +161,7 @@ export async function collectExport(
       pages: pages.assets,
     },
     exportedAt,
+    people,
   });
   const files = new Map([...pages.blobs, ...stored.blobs]);
   for (const comment of document.comments) {

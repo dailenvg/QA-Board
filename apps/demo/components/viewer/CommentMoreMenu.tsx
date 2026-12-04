@@ -3,6 +3,7 @@
 import { COMMENT_PRIORITIES, PRIORITY_LABEL } from "@/lib/store/priority";
 import type { CommentPriority } from "@/lib/store/types";
 import { Menu, type MenuItem } from "../ui/Menu";
+import { ASSIGN_COPY } from "./assign-copy";
 import { PIN_MOVE_COPY } from "./pin-move-copy";
 import { TEAM_ONLY_COPY } from "./team-only-copy";
 
@@ -26,10 +27,53 @@ interface CommentMoreMenuProps {
    */
   onMove?: () => void;
   /**
+   * Who it's assigned to (U18): "Assign to me" and "Assign…" / "Reassign…", for any member in
+   * a workspace. Missing outside one (no people to assign).
+   */
+  assign?: AssignItems;
+  /**
    * Who sees it (057): "Make team only" or "Show to client", for its author or the owner (D9).
    * Missing for anyone else.
    */
   visibility?: TeamOnlyToggle;
+}
+
+/** A comment's assignment as its More menu offers to change it. */
+export interface AssignItems {
+  /** It's assigned to someone (anyone, the viewer included): "Reassign…". */
+  assigned: boolean;
+  /** It's assigned to the viewer: no "Assign to me". */
+  toYou: boolean;
+  onAssignToMe: () => void;
+  /** Opens AssignDialog. */
+  onAssign: () => void;
+}
+
+/** "Assign to me" while it isn't the viewer's, then "Assign…" or "Reassign…" (U18, W7). */
+function assignItems(
+  { assigned, toYou, onAssignToMe, onAssign }: AssignItems,
+  separated: boolean,
+): MenuItem[] {
+  const toMe: MenuItem[] = toYou
+    ? []
+    : [
+        {
+          label: ASSIGN_COPY.assignToMe,
+          icon: "assign",
+          onSelect: onAssignToMe,
+          testId: "comment-assign-to-me",
+        },
+      ];
+  const dialog: MenuItem = {
+    id: "assign",
+    label: assigned ? ASSIGN_COPY.reassign : ASSIGN_COPY.assign,
+    icon: "assign",
+    onSelect: onAssign,
+    testId: "comment-assign",
+  };
+  return [...toMe, dialog].map((item, index) =>
+    index === 0 ? { ...item, separatorBefore: separated } : item,
+  );
 }
 
 /** A comment's or reply's team-only state, and the change its menu item asks for. */
@@ -67,8 +111,8 @@ function priorityItems(
 }
 
 /**
- * The items in their menu's order (U6, U13): Copy link (the card's), Priority, then, set apart
- * after the Priority group, Move pin and who sees it, then Get info.
+ * The items in their menu's order (U6, U13, U18): Copy link (the card's), Priority, then, set
+ * apart after the Priority group, Move pin, the assign items and who sees it, then Get info.
  */
 function commentMenuItems({
   onCopyLink,
@@ -76,6 +120,7 @@ function commentMenuItems({
   onSetPriority,
   onGetInfo,
   onMove,
+  assign,
   visibility,
 }: Omit<CommentMoreMenuProps, "number">): MenuItem[] {
   const copy: MenuItem[] = onCopyLink
@@ -88,7 +133,8 @@ function commentMenuItems({
     ...copy,
     ...priorityItems(priority, onSetPriority),
     ...move,
-    ...(visibility ? [teamOnlyItem(visibility, !onMove)] : []),
+    ...(assign ? assignItems(assign, !onMove) : []),
+    ...(visibility ? [teamOnlyItem(visibility, !onMove && !assign)] : []),
     { label: "Get info", icon: "info", onSelect: onGetInfo, testId: "comment-get-info" },
   ];
 }

@@ -3,6 +3,7 @@ import { reduce, type Action } from "../store/reducer";
 import type { Comment, Project, Reply, SquintData } from "../store/types";
 import {
   HAS_CLIENT_REPLIES,
+  NOT_A_MEMBER,
   passwordRefusal,
   refusalMessage,
   SAVE_FAILED,
@@ -175,6 +176,45 @@ describe("writesFor", () => {
     expect(refusalMessage(marked, 404, null, CONTEXT)).toBe(
       "This comment is no longer here. It may have been deleted in another tab.",
     );
+  });
+
+  it("sends an assignee, or nobody as null, on its own, and says why one was refused", () => {
+    const ben = "BBBBBBBBBBBBBBBBBBBBBB";
+    const assign: Action = { type: "comment/set-assignee", id: "c1", assignee: ben };
+    expect(writes(assign)).toEqual([
+      { method: "PATCH", path: "/projects/p1/comments/c1", body: { assignee: ben } },
+    ]);
+    const assigned = reduce(DATA, assign);
+    const clear: Action = { type: "comment/set-assignee", id: "c1", assignee: null };
+    expect(writesFor(clear, assigned, reduce(assigned, clear))).toEqual([
+      { method: "PATCH", path: "/projects/p1/comments/c1", body: { assignee: null } },
+    ]);
+    expect(reduce(assigned, assign), "the store sends nothing for no change").toBe(assigned);
+    expect(writes({ type: "comment/set-assignee", id: "nope", assignee: ben })).toEqual([]);
+    expect(refusalMessage(assign, 422, { error: "not-a-member" }, CONTEXT)).toBe(NOT_A_MEMBER);
+    expect(refusalMessage(assign, 404, null, CONTEXT)).toBe(
+      "This comment is no longer here. It may have been deleted in another tab.",
+    );
+    expect(refusalMessage(assign, 500, null, CONTEXT)).toBe(SAVE_FAILED);
+  });
+
+  it("restores an assigned comment, then its assignee, on its own, an ex-member's 422 tolerated", () => {
+    const ben = "BBBBBBBBBBBBBBBBBBBBBB";
+    for (const restored of [
+      { ...comment, id: "c2", assignee: ben, mine: true as const },
+      { ...comment, id: "c2", assignee: ben, fromClient: true as const },
+    ]) {
+      const [post, assign, ...rest] = writes({ type: "comment/restore", comment: restored });
+      expect(post?.body).not.toHaveProperty("assignee");
+      expect(assign).toEqual({
+        method: "PATCH",
+        path: "/projects/p1/comments/c2",
+        body: { assignee: ben },
+        tolerate: [422],
+      });
+      expect(rest).toEqual([]);
+    }
+    expect(writes({ type: "comment/restore", comment: { ...comment, id: "c2" } })).toHaveLength(1);
   });
 
   it("sends a moved pin with where it was, and an Undo as another move (D44)", () => {

@@ -30,6 +30,7 @@ vi.mock("../store/actions", () => ({
   restoreComment: vi.fn(),
   restoreReply: vi.fn(),
   setAuthorName: vi.fn(),
+  setCommentAssignee: vi.fn(),
   setCommentPriority: vi.fn(),
   setCommentStatus: vi.fn(),
   setCommentTeamOnly: vi.fn(),

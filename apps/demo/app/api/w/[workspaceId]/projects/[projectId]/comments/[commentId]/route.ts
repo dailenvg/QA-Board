@@ -1,6 +1,7 @@
 import { can } from "@/lib/auth/permissions";
 import { json } from "@/lib/share/http";
 import {
+  assignComment,
   changeComment,
   deleteComment,
   moveComment,
@@ -38,6 +39,10 @@ function ids(params: Params) {
  * `PATCH { position, cropPin? }`, on its own: moves the pin on its surface
  * (its team author, or the owner on anyone's), audited (`moveComment`). 404
  * for anyone else, and for a website comment from before snapshots.
+ *
+ * `PATCH { assignee }`, on its own: assigns it to the active member whose
+ * person key it is, or to nobody (null); any member, on any comment
+ * (`assignComment`). 422 `not-a-member` for a key no active member has.
  */
 export const PATCH = withMember<Params>(
   async (request, { db, user, membership, workspaceId, now }, params) => {
@@ -47,7 +52,11 @@ export const PATCH = withMember<Params>(
     if (!body.ok) return body.response;
     const actor = { userId: user.id, canModerate: can(membership, "comment.moderate") };
     const where = { workspaceId, projectId: target.projectId, id: target.commentId };
-    const { position, cropPin } = body.value;
+    const { position, cropPin, assignee } = body.value;
+    if (assignee !== undefined) {
+      const assigned = await assignComment(db, where, assignee, actor);
+      return assigned.ok ? json(assigned.value) : refusal(assigned.reason);
+    }
     if (position) {
       const moved = await moveComment(db, where, { position, cropPin }, now, actor);
       return moved.ok ? json(moved.value) : refusal(moved.reason);

@@ -5,6 +5,8 @@ import type { MentionPick } from "./mention-picks";
 
 export type ViewerMode = "browse" | "comment";
 export type CommentTab = "active" | "resolved";
+/** Where a comment's action was asked for: its card, or its pin's popover. */
+export type CommentFrom = "card" | "popover";
 
 /**
  * Where a send is: posting, or still trying to render the screenshot after a

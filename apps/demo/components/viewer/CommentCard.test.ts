@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { AVATAR_FILL } from "@/lib/avatar/default-avatar";
 import type { Comment, Reply } from "@/lib/store/types";
+import { inViewer } from "@/test/viewer-people";
 import { CommentPeopleContext, type CommentPeople } from "./comment-people";
 import { commentRights, type CommentViewer } from "./comment-rights";
 import { CommentThreadsContext, type CommentThreads } from "./comment-threads";
@@ -592,3 +593,89 @@ describe("the thread (U1)", () => {
     expect(html).toContain('data-testid="client-chip"');
   });
 });
+
+describe("who it's assigned to (U17, W8)", () => {
+  const ASSIGNED: Comment = { ...COMMENT, assignee: "k-cleo" };
+  const chipOf = (html: string) =>
+    /<p id="([^"]+)" data-testid="comment-assignee"[^>]*>(.*?)<\/p>/.exec(html);
+
+  it("names the assignee in a chip the card's button reads with the comment", () => {
+    const html = renderToStaticMarkup(inViewer(createElement(CardOf, { comment: ASSIGNED })));
+    const chip = chipOf(html);
+    expect(chip?.[2]).toContain("Assigned to Cleo Park");
+    expect(html).not.toContain('data-you="true"');
+    const described = /aria-describedby="([^"]+)"/.exec(html)?.[1] ?? "";
+    expect(described.split(" ")).toContain(chip?.[1]);
+  });
+
+  it("says you, in cobalt, when it's the viewer's", () => {
+    const html = renderToStaticMarkup(
+      inViewer(createElement(CardOf, { comment: { ...COMMENT, assignee: "k-ben" } })),
+    );
+    expect(chipOf(html)?.[2]).toContain("Assigned to you");
+    expect(html).toContain('data-you="true"');
+    expect(html).toContain("bg-brand-soft text-brand-text");
+  });
+
+  it("shows nothing for nobody, for a key the workspace doesn't list, or to a guest", () => {
+    for (const html of [
+      renderToStaticMarkup(inViewer(createElement(CardOf, { comment: COMMENT }))),
+      renderToStaticMarkup(
+        inViewer(createElement(CardOf, { comment: { ...COMMENT, assignee: "k-gone" } })),
+      ),
+      renderToStaticMarkup(inViewer(createElement(CardOf, { comment: ASSIGNED }), "client")),
+      card(ASSIGNED),
+    ]) {
+      expect(html).not.toContain("comment-assignee");
+    }
+  });
+
+  it("shows the same chip in the pin's popover, which reads it too", () => {
+    const html = renderToStaticMarkup(
+      inViewer(
+        createElement(PinPopover, {
+          id: "popover",
+          comment: ASSIGNED,
+          number: "1",
+          placement: null,
+          now: NOW,
+          canModerate: true,
+          onResolve: noop,
+          onReopen: noop,
+          onCopyLink: copied,
+          onClose: noop,
+        }),
+      ),
+    );
+    const chip = chipOf(html);
+    expect(chip?.[2]).toContain("Assigned to Cleo Park");
+    const described = /role="dialog" aria-labelledby="[^"]+" aria-describedby="([^"]+)"/.exec(
+      html,
+    )?.[1];
+    expect(described?.split(" ")).toContain(chip?.[1]);
+  });
+});
+
+/** A member's card on `comment`, as `card` draws it, for `inViewer`. */
+function CardOf({ comment }: { comment: Comment }) {
+  const rights = commentRights(comment, member);
+  return createElement(CommentCard, {
+    comment,
+    number: "1",
+    placement: null,
+    pageNumber: null,
+    breakpoint: null,
+    cropPin: null,
+    canModerate: true,
+    canEdit: rights.edit,
+    canDelete: rights.delete !== null,
+    resolvedNote: rights.resolvedNote,
+    selected: false,
+    now: NOW,
+    onSelect: noop,
+    onEdit: noop,
+    onResolve: noop,
+    onReopen: noop,
+    onDelete: noop,
+  });
+}

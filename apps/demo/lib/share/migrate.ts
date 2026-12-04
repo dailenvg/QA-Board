@@ -60,6 +60,7 @@ import reviewSignoffs from "../../migrations/059_review_signoffs.sql";
 import notificationSettings from "../../migrations/060_member_notification_settings.sql";
 import notifyPipeline from "../../migrations/061_notify_pipeline.sql";
 import commentMentions from "../../migrations/062_comment_mentions.sql";
+import commentAssignee from "../../migrations/063_comment_assignee.sql";
 
 /** The slice of `pg.Pool` the stores use (PGlite matches it in tests). */
 export interface Queryable {
@@ -130,6 +131,7 @@ export const MIGRATIONS: ReadonlyArray<{ id: string; sql: string }> = [
   { id: "060_member_notification_settings", sql: notificationSettings },
   { id: "061_notify_pipeline", sql: notifyPipeline },
   { id: "062_comment_mentions", sql: commentMentions },
+  { id: "063_comment_assignee", sql: commentAssignee },
 ];
 
 type Migration = (typeof MIGRATIONS)[number];

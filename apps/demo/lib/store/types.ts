@@ -267,6 +267,13 @@ export interface Comment {
    * (`toShareState`), never in a guest's view, so guests see the words alone (D23).
    */
   mentions?: string[];
+  /**
+   * The workspace member it's assigned to (063), by person key (never a user id), while they're a
+   * member; missing for nobody. Set by the server on every read, and by any member from More.
+   * Team only: never pushed to a review link (`toShareState`), never in a guest's view or a
+   * client's export (D28).
+   */
+  assignee?: string;
 }
 
 /**

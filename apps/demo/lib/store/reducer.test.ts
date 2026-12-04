@@ -153,6 +153,22 @@ describe("snapshots in the reducer", () => {
     ).toBe(nit);
   });
 
+  it("assigns and unassigns a comment, moving no time, and changes nothing when it's the same", () => {
+    const data = legacy();
+    const before = data.comments.find((entry) => entry.id === "c1");
+    const ben = reduce(data, { type: "comment/set-assignee", id: "c1", assignee: "k-ben" });
+    const assigned = ben.comments.find((entry) => entry.id === "c1");
+    expect(assigned).toEqual({ ...before, assignee: "k-ben" });
+    expect(ben.projects).toBe(data.projects);
+    const cleo = reduce(ben, { type: "comment/set-assignee", id: "c1", assignee: "k-cleo" });
+    expect(cleo.comments.find((entry) => entry.id === "c1")?.assignee).toBe("k-cleo");
+    const nobody = reduce(cleo, { type: "comment/set-assignee", id: "c1", assignee: null });
+    expect(nobody.comments.find((entry) => entry.id === "c1")).toEqual(before);
+    expect(reduce(ben, { type: "comment/set-assignee", id: "c1", assignee: "k-ben" })).toBe(ben);
+    expect(reduce(nobody, { type: "comment/set-assignee", id: "c1", assignee: null })).toBe(nobody);
+    expect(reduce(ben, { type: "comment/set-assignee", id: "gone", assignee: null })).toBe(ben);
+  });
+
   it("moves a pin on its surface, marks its crop's marker once, and never marks it edited", () => {
     const rect = { x: 0, y: 0, width: 800, height: 600 };
     const data = legacy();

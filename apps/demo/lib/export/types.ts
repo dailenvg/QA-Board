@@ -55,6 +55,16 @@ export interface ExportComment {
   status: CommentStatus;
   /** Must fix, Should fix or Nit (055); null for none. */
   priority: CommentPriority | null;
+  /**
+   * Who it's assigned to (063), by their current name; null for nobody. Team exports only: one
+   * for a client leaves it out (D28).
+   */
+  assignee?: string | null;
+  /**
+   * The members its words mention (062), by their current name, in the order stored. Team
+   * exports only, as `assignee`.
+   */
+  mentions?: string[];
   author: string;
   body: string;
   createdAt: number;

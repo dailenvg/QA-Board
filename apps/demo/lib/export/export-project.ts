@@ -1,5 +1,6 @@
 import type { BlobSource } from "../blob-store/blob-source";
 import type { Project, SquintData } from "../store/types";
+import type { Person } from "../workspace/types";
 import { collectExport } from "./collect";
 import { downloadBlob } from "./download";
 import { toJson } from "./json";
@@ -12,7 +13,7 @@ export type ExportFormat = "zip" | "markdown" | "json";
 
 /**
  * Builds the export in `format` for `audience` (the team's, or one for a client, D14) and
- * downloads it. Returns the file name.
+ * downloads it, the team's naming assignees and mentions from `people`. Returns the file name.
  */
 export async function exportProject(
   data: SquintData,
@@ -20,9 +21,10 @@ export async function exportProject(
   format: ExportFormat,
   blobs: BlobSource,
   audience: ExportAudience = "team",
+  people: readonly Pick<Person, "key" | "name">[] = [],
 ): Promise<string> {
   const now = Date.now();
-  const { document, files } = await collectExport(data, project, now, blobs, audience);
+  const { document, files } = await collectExport(data, project, now, blobs, audience, people);
   const at = new Date(now);
   if (format === "markdown") {
     const fileName = exportFileName(project.name, at, "md", audience);

@@ -42,3 +42,20 @@ export async function listPeople(
     };
   });
 }
+
+/**
+ * The workspace's active members (not those whose account is leaving) by person key, as user ids:
+ * how a key the browser sends is turned back into a member. One HMAC per member (a few at most).
+ */
+export async function activeMembersByKey(
+  db: Queryable,
+  workspaceId: string,
+): Promise<Map<string, string>> {
+  const { rows } = await db.query<{ user_id: string }>(
+    `SELECT member.user_id FROM memberships AS member
+     JOIN users AS u ON u.id = member.user_id AND u.deleted_at IS NULL
+     WHERE member.workspace_id = $1`,
+    [workspaceId],
+  );
+  return new Map(rows.map((row) => [personKey(workspaceId, row.user_id), row.user_id]));
+}

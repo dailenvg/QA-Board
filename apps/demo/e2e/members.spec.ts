@@ -424,6 +424,70 @@ test("a member mentions another from the composer: they see their name marked, a
   await benPage.context().close();
 });
 
+test("a member assigns a comment to another, who finds it with Assigned to me", async ({
+  page,
+  browser,
+  baseURL,
+}, testInfo) => {
+  const { owner } = await team(page, testInfo.project.name, baseURL);
+  const ben = await member(owner, testInfo.project.name, { name: "Ben Ito" });
+  await addDefaultFolder(page, owner.workspaceId);
+  const projectId = `assignees-${Date.now().toString(36)}`;
+  const api = `/api/w/${owner.workspaceId}/projects`;
+  const site = { kind: "url", url: `${baseURL}/sandbox` };
+  const created = await page.request.post(api, {
+    data: { id: projectId, folderId: DEFAULT_FOLDER.id, name: "Assign page", source: site },
+  });
+  expect(created.status()).toBe(201);
+  for (const [id, body] of [
+    ["c-mine", "Fix the logo."],
+    ["c-other", "Tighten the footer."],
+  ]) {
+    const comment = { id, x: 10, y: 10, body, author: OWNER };
+    expect(
+      (await page.request.post(`${api}/${projectId}/comments`, { data: comment })).status(),
+    ).toBe(201);
+  }
+  const benPage = await browserAs(browser, ben, baseURL);
+  for (const viewer of [page, benPage]) {
+    await mockFrameCheck(viewer, {
+      verdict: "embeddable",
+      finalUrl: `${baseURL}/sandbox`,
+      status: 200,
+    });
+    await mockCapture(viewer);
+  }
+
+  // Olga assigns the logo comment to Ben from its More menu.
+  await page.goto(`/p/${projectId}`);
+  await showComments(page);
+  const logo = page.getByTestId("comment-card").filter({ hasText: "Fix the logo." });
+  await logo.getByRole("button", { name: "Actions for comment 1", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Assign…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Assign comment 1" });
+  await dialog.getByTestId("assign-picker-option").filter({ hasText: "Ben Ito" }).click();
+  await dialog.getByRole("button", { name: "Assign", exact: true }).click();
+  await expect(logo.getByTestId("comment-assignee")).toHaveText("Assigned to Ben Ito");
+
+  // Ben sees it's his, and Assigned to me leaves only that comment.
+  await benPage.goto(`/p/${projectId}`);
+  await showComments(benPage);
+  const cards = benPage.getByTestId("comment-card");
+  await expect(cards).toHaveCount(2);
+  await expect(
+    cards.filter({ hasText: "Fix the logo." }).getByTestId("comment-assignee"),
+  ).toHaveText("Assigned to you");
+  await benPage.getByRole("button", { name: "Sort and filter" }).click();
+  await benPage
+    .getByRole("group", { name: "People" })
+    .getByRole("menuitemradio", { name: "Assigned to me" })
+    .click();
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("Fix the logo.");
+  await expect(benPage.getByTestId("comments-shown")).toHaveText("1 comment shown");
+  await benPage.context().close();
+});
+
 test("a switch that can't save stays where it was and says why", async ({
   page,
   baseURL,

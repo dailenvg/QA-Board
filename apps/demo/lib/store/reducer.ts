@@ -70,6 +70,11 @@ export type Action =
   /** Sets how much a comment matters, or clears it (null). Never an edit: `editedAt` stays. */
   | { type: "comment/set-priority"; id: string; priority: CommentPriority | null; at: number }
   /**
+   * Assigns a comment to a member (their person key), or to nobody (null), D27. Neither an edit
+   * nor a change a review link hears of: no time moves, the comment's or its project's.
+   */
+  | { type: "comment/set-assignee"; id: string; assignee: string | null }
+  /**
    * Moves a comment's pin on its surface (D42); a website comment from before snapshots can't.
    * `cropPin`, where the pin was in surface px, becomes its crop's `pin` on the first move only
    * (D43). Never an edit: `editedAt` stays.
@@ -314,6 +319,12 @@ function withTeamOnly<T extends { teamOnly?: true }>(item: T, teamOnly: boolean)
   return (teamOnly ? { ...rest, teamOnly: true } : rest) as T;
 }
 
+/** `comment` assigned to `assignee`, or without the field for nobody. */
+function withAssignee(comment: Comment, assignee: string | null): Comment {
+  const { assignee: _previous, ...rest } = comment;
+  return assignee ? { ...rest, assignee } : rest;
+}
+
 /** `item` with `mentions` as who its words mention, or as it is when they didn't change. */
 function withMentions<T extends { mentions?: string[] }>(item: T, mentions?: string[]): T {
   if (mentions === undefined) return item;
@@ -498,6 +509,16 @@ export function reduce(data: SquintData, action: Action): SquintData {
           ? { ...comment, updatedAt: action.at }
           : { ...comment, priority: action.priority, updatedAt: action.at },
       );
+    case "comment/set-assignee": {
+      const target = data.comments.find((comment) => comment.id === action.id);
+      if (!target || (target.assignee ?? null) === action.assignee) return data;
+      return {
+        ...data,
+        comments: data.comments.map((comment) =>
+          comment.id === action.id ? withAssignee(comment, action.assignee) : comment,
+        ),
+      };
+    }
     case "comment/move": {
       const target = data.comments.find((comment) => comment.id === action.id);
       if (!target || !isMovable(target)) return data;

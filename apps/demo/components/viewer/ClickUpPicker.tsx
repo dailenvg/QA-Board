@@ -29,6 +29,20 @@ interface ClickUpPickerProps {
   emptyAction?: ReactNode;
   /** Before each label, such as a channel's "#". */
   prefix?: string;
+  /**
+   * Before each row's words, such as a person's avatar; the "nobody" row (`noneLabel`) gets
+   * the option `{ id: "" }`. Decorative: the label names the choice.
+   */
+  leading?: (option: ClickUpOption) => ReactNode;
+  /** The search field over the list; leave it out for a list short enough to scan. */
+  searchable?: boolean;
+  /**
+   * Focus starts here when the dialog it's in opens (`data-autofocus`): on the search field, or
+   * without one on the picked radio, or the first when none is (a pick the list doesn't have).
+   */
+  autoFocus?: boolean;
+  /** The list's height cap; ClickUp's short one (`max-h-52`) by default. */
+  listClassName?: string;
   /** Said when the list has nothing at all. */
   empty: string;
   noMatch: (query: string) => string;
@@ -44,7 +58,9 @@ interface ClickUpPickerProps {
  * one picked (jumps with reduced motion); it's a fill, not a ring, so it
  * never reads as keyboard focus. Enter in the search picks its first match
  * and never submits the form. How many match, nothing matching and a pick
- * from the search are read out.
+ * from the search are read out. Send to ClickUp's channels and people use
+ * it, and so does assigning a comment (with avatars, `leading`, and the
+ * search only for a long list, `searchable`).
  */
 export function ClickUpPicker({
   label,
@@ -58,6 +74,10 @@ export function ClickUpPicker({
   required = false,
   emptyAction,
   prefix = "",
+  leading,
+  searchable = true,
+  autoFocus = false,
+  listClassName = "max-h-52",
   empty,
   noMatch,
   error = null,
@@ -73,8 +93,14 @@ export function ClickUpPicker({
   const [query, setQuery] = useState("");
   /** What a pick from the search said, until the next change. */
   const [announcement, setAnnouncement] = useState("");
-  const { shown, more } = filterClickUpOptions(options, query);
-  const typed = query.trim();
+  const { shown, more } = filterClickUpOptions(options, searchable ? query : "");
+  const typed = searchable ? query.trim() : "";
+
+  const noneShown = !!noneLabel && !typed;
+  const picked = (noneShown && value === null) || shown.some((option) => option.id === value);
+  const firstId = noneShown ? "" : shown[0]?.id;
+  /** The radio focus starts on, without a search field: the picked one, else the first. */
+  const focusId = autoFocus && !searchable ? (picked ? (value ?? "") : firstId) : undefined;
 
   const pick = (id: string) => {
     setAnnouncement("");
@@ -96,7 +122,7 @@ export function ClickUpPicker({
       key={option.id || "none"}
       data-testid={`${testId}-option`}
       data-selected={selected || undefined}
-      className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-tile px-3 py-2 hover:bg-hover has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-focus"
+      className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-tile px-3 py-2 hover:bg-hover active:bg-seg has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-focus"
     >
       {selected ? (
         <motion.span
@@ -114,16 +140,27 @@ export function ClickUpPicker({
         required={required}
         onChange={() => pick(option.id)}
         className="sr-only"
+        {...(option.id === focusId ? { "data-autofocus": true } : {})}
       />
-      {/* A mark, so a choice reads without telling the colors apart (WCAG 1.4.1). */}
+      {/*
+       * A mark, so a choice reads without telling the colors apart (WCAG 1.4.1). Forced colors
+       * drop rings (box-shadow) and fills, so there it's a border and a CanvasText dot.
+       */}
       <span
         aria-hidden="true"
-        className={`relative grid size-5 shrink-0 place-items-center rounded-pill ring-2 ring-inset ${
+        className={`relative grid size-5 shrink-0 place-items-center rounded-pill ring-2 ring-inset forced-colors:border-2 forced-colors:border-[CanvasText] ${
           selected ? "bg-brand-text ring-brand-text" : "ring-field-line"
         }`}
       >
-        {selected ? <span className="size-2 rounded-pill bg-card" /> : null}
+        {selected ? (
+          <span className="size-2 rounded-pill bg-card forced-colors:bg-[CanvasText] forced-colors:forced-color-adjust-none" />
+        ) : null}
       </span>
+      {leading ? (
+        <span aria-hidden="true" className="relative flex shrink-0">
+          {leading(option)}
+        </span>
+      ) : null}
       <span className="relative flex min-w-0 flex-1 flex-col">
         <span className="truncate text-body font-semibold">
           {option.id ? prefix : ""}
@@ -159,43 +196,52 @@ export function ClickUpPicker({
       data-testid={testId}
     >
       <div className="flex items-baseline justify-between gap-3">
-        <label id={labelId} htmlFor={searchId} className="text-body font-semibold">
-          {label}
-        </label>
+        {searchable ? (
+          <label id={labelId} htmlFor={searchId} className="text-body font-semibold">
+            {label}
+          </label>
+        ) : (
+          <span id={labelId} className="text-body font-semibold">
+            {label}
+          </span>
+        )}
         {note ? <span className="shrink-0 text-meta text-muted">{note}</span> : null}
       </div>
-      <div className="relative">
-        <Icon
-          name="search"
-          className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted"
-        />
-        <input
-          ref={searchRef}
-          id={searchId}
-          type="search"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setAnnouncement("");
-          }}
-          onKeyDown={(event) => {
-            // Escape clears what's typed first (the window lets it, `data-popup-open`); the next closes it.
-            if (event.key === "Escape" && query) setQuery("");
-            if (event.key === "Enter") pickFirst(event);
-          }}
-          placeholder={searchPlaceholder}
-          autoComplete="off"
-          spellCheck={false}
-          // Nothing to search: the list says why underneath.
-          disabled={nothing}
-          aria-controls={listId}
-          aria-invalid={error ? true : undefined}
-          aria-describedby={errorId}
-          className={`${FIELD_CLASS} pl-10`}
-          data-testid={`${testId}-search`}
-          {...(query ? { "data-popup-open": true } : {})}
-        />
-      </div>
+      {searchable ? (
+        <div className="relative">
+          <Icon
+            name="search"
+            className="pointer-events-none absolute top-1/2 left-4 size-4 -translate-y-1/2 text-muted"
+          />
+          <input
+            ref={searchRef}
+            id={searchId}
+            type="search"
+            value={query}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setAnnouncement("");
+            }}
+            onKeyDown={(event) => {
+              // Escape clears what's typed first (the window lets it, `data-popup-open`); the next closes it.
+              if (event.key === "Escape" && query) setQuery("");
+              if (event.key === "Enter") pickFirst(event);
+            }}
+            placeholder={searchPlaceholder}
+            autoComplete="off"
+            spellCheck={false}
+            // Nothing to search: the list says why underneath.
+            disabled={nothing}
+            aria-controls={listId}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={errorId}
+            className={`${FIELD_CLASS} pl-10`}
+            data-testid={`${testId}-search`}
+            {...(query ? { "data-popup-open": true } : {})}
+            {...(autoFocus ? { "data-autofocus": true } : {})}
+          />
+        </div>
+      ) : null}
       {/*
        * Its own scroll, kept from scrolling the window once it reaches an end (overscroll), and
        * measured by `layoutScroll` so the picked highlight glides true after scrolling.
@@ -205,9 +251,9 @@ export function ClickUpPicker({
         layoutScroll
         aria-busy={busy || undefined}
         data-busy={busy || undefined}
-        className="flex max-h-52 flex-col gap-1 overflow-y-auto overscroll-contain rounded-field bg-card p-1 ring-1 ring-line ring-inset"
+        className={`flex ${listClassName} flex-col gap-1 overflow-y-auto overscroll-contain rounded-field bg-card p-1 ring-1 ring-line ring-inset`}
       >
-        {noneLabel && !typed ? row({ id: "", label: noneLabel }, value === null) : null}
+        {noneShown ? row({ id: "", label: noneLabel }, value === null) : null}
         {shown.map((option) => row(option, option.id === value))}
         {status ? (
           <p className="px-3 py-2 text-meta text-muted" data-testid={`${testId}-status`}>

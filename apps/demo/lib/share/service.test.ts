@@ -166,6 +166,25 @@ describe("mentions", () => {
   });
 });
 
+describe("assignees", () => {
+  it("never reach a guest's view, even from a push that carries one (D28)", async () => {
+    const { services, share } = await shared();
+    const key = "AAAAAAAAAAAAAAAAAAAAAA";
+    const pushed = changeSchema.parse({
+      ...diffState(
+        { ...STATE, comments: [{ ...COMMENT, assignee: key } as typeof COMMENT] },
+        await shareManifest(services.store, share),
+      ),
+      cursor: 0,
+    });
+    expect(await applyChanges(services, share, pushed, 200)).toMatchObject({ ok: true });
+    await addClientComment(services, share, clientComment("k-1"), null, 300);
+    const view = await clientView(services.store, share, GUEST_TOKEN);
+    expect(view.comments.map((comment) => comment.id)).toContain(COMMENT.id);
+    expect(JSON.stringify(view)).not.toMatch(/assignee|AAAAAAAAAA/);
+  });
+});
+
 describe("browser details", () => {
   const INFO = {
     userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Chrome/131.0.0.0 Safari/537.36",

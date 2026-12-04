@@ -324,6 +324,7 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
     setAuthorName: (name) => store.setAuthorName(cleanName(name)),
     setCommentStatus: ownerOnly,
     setCommentPriority: ownerOnly,
+    setCommentAssignee: () => Promise.resolve(ownerOnly()),
     editComment: ownerOnly,
     setCommentTeamOnly: () => Promise.resolve(ownerOnly()),
     // Guests never move pins, not even their own (D41).

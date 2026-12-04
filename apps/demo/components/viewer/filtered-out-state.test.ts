@@ -25,6 +25,17 @@ describe("why a filtered tab is empty (U22, §8.2)", () => {
     });
   });
 
+  it("names Assigned to me when it alone hid the tab's comments", () => {
+    expect(filteredOutState("active", SCOPED, [], "all", "assigned")).toMatchObject({
+      kind: "people-assigned",
+      title: "No comments assigned to you here",
+      actions: [{ label: "Show all" }],
+    });
+    expect(filteredOutState("resolved", SCOPED, [], "all", "assigned")).toMatchObject({
+      title: "No comments assigned to you here",
+    });
+  });
+
   it("gives one title for both when People and priority are on together", () => {
     expect(filteredOutState("active", SCOPED, [], "must", "mentions")).toMatchObject({
       title: "No comments match these filters",
