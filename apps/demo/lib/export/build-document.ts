@@ -1,6 +1,7 @@
 import { pagesOf } from "../store/pages";
 import { pinNumbers, pinOrder } from "../store/pin-numbers";
 import type { Comment, Project, Reply, Snapshot } from "../store/types";
+import type { Person } from "../workspace/types";
 import { screenshotPath } from "./paths";
 import type {
   ExportAudience,
@@ -39,6 +40,11 @@ export interface ExportInput {
   snapshots: readonly Snapshot[];
   assets: ExportAssets;
   exportedAt: number;
+  /**
+   * The workspace's members, to name a team export's assignees and mentions; none outside a
+   * workspace (and a key nobody here has, or a member without a name, goes unnamed).
+   */
+  people?: readonly Pick<Person, "key" | "name">[];
 }
 
 const round = (value: number) => Math.round(value);
@@ -144,9 +150,28 @@ function threads(
 }
 
 /**
+ * Who a team export names a comment's assignee and mentions as (D28): their current names, from
+ * `names` (person key to name). A client's export has neither.
+ */
+function teamPeople(
+  comment: Comment,
+  names: ReadonlyMap<string, string>,
+): Pick<ExportComment, "assignee" | "mentions"> {
+  return {
+    assignee: (comment.assignee && names.get(comment.assignee)) || null,
+    mentions: (comment.mentions ?? []).flatMap((key) => names.get(key) ?? []),
+  };
+}
+
+/** Each named member's name, by person key. */
+function namesOf(people: ExportInput["people"] = []): Map<string, string> {
+  return new Map(people.flatMap(({ key, name }) => (name ? [[key, name] as const] : [])));
+}
+
+/**
  * What an export for `audience` may hold (D14): everything for the team; for a client, what the
- * review link shows, without team-only comments, their replies, team-only replies, or anyone's
- * browser details.
+ * review link shows, without team-only comments, their replies, team-only replies, anyone's
+ * browser details, or who a comment is assigned to or mentions (D28).
  */
 export function forAudience(
   audience: ExportAudience,
@@ -156,7 +181,7 @@ export function forAudience(
   if (audience === "team") return { comments, replies };
   const shown = comments
     .filter((comment) => !comment.teamOnly)
-    .map(({ clientInfo: _info, ...comment }) => comment);
+    .map(({ clientInfo: _info, assignee: _assignee, mentions: _mentions, ...comment }) => comment);
   const ids = new Set(shown.map((comment) => comment.id));
   return {
     comments: shown,
@@ -173,9 +198,11 @@ export function buildExportDocument({
   snapshots,
   assets,
   exportedAt,
+  people,
   ...input
 }: ExportInput): ExportDocument {
   const { comments, replies } = forAudience(audience, input.comments, input.replies);
+  const names = namesOf(people);
   const numbers = pinNumbers(comments);
   const order = pinOrder(comments);
   const teamOnlyCount = comments.filter((comment) => comment.teamOnly).length;
@@ -197,6 +224,7 @@ export function buildExportDocument({
       id: comment.id,
       status: comment.status,
       priority: comment.priority ?? null,
+      ...(audience === "team" ? teamPeople(comment, names) : {}),
       author: comment.author,
       body: comment.body,
       createdAt: comment.createdAt,

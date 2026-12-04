@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMAGE_EXPORT, PAGES_EXPORT, URL_EXPORT } from "@/test/export-fixture";
+import { ASSIGNED_EXPORT, IMAGE_EXPORT, PAGES_EXPORT, URL_EXPORT } from "@/test/export-fixture";
 import { buildExportDocument } from "./build-document";
 import { toMarkdown } from "./markdown";
 
@@ -26,6 +26,23 @@ function structure(markdown: string): string[] {
 describe("toMarkdown", () => {
   it("matches the reviewed example", async () => {
     await expect(zipMarkdown).toMatchFileSnapshot("__snapshots__/comments.example.md.snap");
+  });
+
+  it("says who a comment is assigned to under its heading, in the team's export only", async () => {
+    const team = toMarkdown(buildExportDocument(ASSIGNED_EXPORT), { withFiles: true });
+    await expect(team).toMatchFileSnapshot("__snapshots__/comments.assigned.team.md.snap");
+    expect(team).toContain(
+      "### Comment 3 · Must fix\n\nAssigned to Ben \\*Ito\\*\n\n- **Status:** active",
+    );
+    expect(team.match(/Assigned to/g)).toHaveLength(1);
+    const client = toMarkdown(buildExportDocument({ ...ASSIGNED_EXPORT, audience: "client" }), {
+      withFiles: true,
+    });
+    await expect(client).toMatchFileSnapshot("__snapshots__/comments.assigned.client.md.snap");
+    expect(client).not.toContain("Assigned to");
+    expect(client).toBe(
+      toMarkdown(buildExportDocument({ ...URL_EXPORT, audience: "client" }), { withFiles: true }),
+    );
   });
 
   it("leaves browser details out, of comments and replies", () => {

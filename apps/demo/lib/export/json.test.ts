@@ -1,7 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { PAGES_EXPORT, URL_EXPORT } from "@/test/export-fixture";
+import { ASSIGNED_EXPORT, PAGES_EXPORT, URL_EXPORT } from "@/test/export-fixture";
 import { buildExportDocument } from "./build-document";
 import { JSON_SCHEMA, toJson } from "./json";
+
+describe("toJson's assignees and mentions", () => {
+  const commentsOf = (json: string) =>
+    (JSON.parse(json) as { comments: Array<Record<string, unknown>> }).comments;
+
+  it("names them in a team export: null and empty for none, a key nobody has left unnamed", () => {
+    const team = commentsOf(toJson(buildExportDocument(ASSIGNED_EXPORT), { withFiles: false }));
+    expect(team.map(({ id, assignee, mentions }) => ({ id, assignee, mentions }))).toEqual([
+      { id: "aaaa1111-legacy", assignee: null, mentions: [] },
+      { id: "cccc3333-new", assignee: "Ben *Ito*", mentions: ["Ben *Ito*"] },
+      { id: "bbbb2222-old", assignee: null, mentions: [] },
+    ]);
+    expect(JSON.stringify(team)).not.toContain("k-ben");
+  });
+
+  it("leaves both keys out of a client's export (D28)", () => {
+    const document = buildExportDocument({ ...ASSIGNED_EXPORT, audience: "client" });
+    const client = toJson(document, { withFiles: false });
+    for (const comment of commentsOf(client)) {
+      expect(comment).not.toHaveProperty("assignee");
+      expect(comment).not.toHaveProperty("mentions");
+    }
+    expect(client).not.toMatch(/Ben|k-ben/);
+  });
+});
 
 describe("toJson", () => {
   const json = toJson(buildExportDocument(URL_EXPORT), { withFiles: true });
@@ -50,6 +75,8 @@ describe("toJson", () => {
       "id",
       "status",
       "priority",
+      "assignee",
+      "mentions",
       "author",
       "body",
       "createdAt",

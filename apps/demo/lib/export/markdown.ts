@@ -215,6 +215,11 @@ function commentHeading({ label, teamOnly, priority }: ExportComment): string {
   return `### Comment ${label}${team}${priority ? ` · ${PRIORITY_LABEL[priority]}` : ""}`;
 }
 
+/** "Assigned to Ben Ito" under the heading, in a team export of an assigned comment (§8.5). */
+function assigneeLines({ assignee }: ExportComment): string[] {
+  return assignee ? ["", `Assigned to ${inlineText(assignee)}`] : [];
+}
+
 function commentSection(
   comment: ExportComment,
   snapshots: ReadonlyMap<string, ExportSnapshot>,
@@ -231,6 +236,7 @@ function commentSection(
   const edited = comment.updatedAt > comment.createdAt ? ` (edited ${iso(comment.updatedAt)})` : "";
   return [
     commentHeading(comment),
+    ...assigneeLines(comment),
     "",
     `- **Status:** ${status}`,
     `- **Author:** ${inlineText(comment.author)}`,

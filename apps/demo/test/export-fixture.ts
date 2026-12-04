@@ -130,6 +130,25 @@ export const URL_EXPORT: ExportInput = {
   exportedAt: EXPORTED_AT,
 };
 
+/**
+ * `URL_EXPORT` with its newest comment assigned to Ben Ito and mentioning him and a member
+ * without a name, and its oldest assigned to someone no longer in the workspace.
+ */
+export const ASSIGNED_EXPORT: ExportInput = {
+  ...URL_EXPORT,
+  comments: URL_COMMENTS.map((comment) =>
+    comment.id === "cccc3333-new"
+      ? { ...comment, assignee: "k-ben", mentions: ["k-ben", "k-nameless"] }
+      : comment.id === "aaaa1111-legacy"
+        ? { ...comment, assignee: "k-gone" }
+        : comment,
+  ),
+  people: [
+    { key: "k-ben", name: "Ben *Ito*" },
+    { key: "k-nameless", name: null },
+  ],
+};
+
 /** An image project migrated from version 2: one page, its size read from the image. */
 export const IMAGE_EXPORT: ExportInput = {
   project: {

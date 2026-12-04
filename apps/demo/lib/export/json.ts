@@ -25,6 +25,10 @@ import type { ExportDocument } from "./types";
  *   and its `replies`, oldest first, each with `id`, `author`, `body`,
  *   `createdAt`, `editedAt` (null if never), `fromClient` and `clientInfo`;
  *   and its `priority`, "must", "should" or "nit" (Must fix, Should fix, Nit), or null.
+ *   In team exports only (`audience` "team"; a client's has neither key): each
+ *   comment's `assignee`, the current name of the member it's assigned to, or
+ *   null; and its `mentions`, the current names of the members its words
+ *   mention (empty for none).
  * - `squint.comments/1`: the first version.
  */
 export const JSON_SCHEMA = "squint.comments/3";
