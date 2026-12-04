@@ -10,6 +10,7 @@ import type { EditOutcome, EditRefusal } from "@/lib/viewer-backend/backend";
 import { HighlightedText } from "../search/HighlightedText";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
+import { AssigneeChip, assigneeLine } from "./AssigneeChip";
 import { BREAKPOINT_ICON } from "./BreakpointSwitch";
 import { ClientMark } from "./ClientMark";
 import { MentionText } from "./MentionText";
@@ -34,6 +35,7 @@ import { isScreenshotPending } from "./screenshot-pending";
 import { ScreenshotPending } from "./ScreenshotPending";
 import { TeamOnlyMark } from "./TeamOnlyMark";
 import type { Placement } from "./surface";
+import { assignItemsOf, useAssignee } from "./use-assignee";
 import { threadSummary } from "./thread-summary";
 import { ThreadSummaryLine } from "./ThreadSummaryLine";
 
@@ -59,6 +61,10 @@ export interface CommentCardActions {
   onSetTeamOnly?: (comment: Comment, teamOnly: boolean) => void;
   /** "Move pin" in the card's More menu (U13), where the member may (`canMove`); guests get none. */
   onMove?: (comment: Comment) => void;
+  /** "Assign to me" in the card's More menu (U18), for any member; guests get none. */
+  onAssignToMe?: (comment: Comment, you: string) => void;
+  /** "Assign…" / "Reassign…" in the card's More menu, opening AssignDialog; guests get none. */
+  onAssign?: (comment: Comment) => void;
   /**
    * Copies the comment's link; resolves true once the clipboard has it. First in the team's
    * More menu (U6); a guest's card has it as a button of its own.
@@ -154,6 +160,8 @@ export function CommentCard({
   onSetPriority,
   onSetTeamOnly,
   onMove,
+  onAssignToMe,
+  onAssign,
   onCopyLink,
 }: CommentCardProps) {
   const [editing, setEditing] = useState(false);
@@ -171,6 +179,8 @@ export function CommentCard({
   const pendingId = useId();
   const summaryId = useId();
   const priorityId = useId();
+  const assigneeId = useId();
+  const assignee = useAssignee(comment.assignee);
   const threads = useCommentThreads();
   const replies = threads?.repliesOf(comment.id) ?? NO_REPLIES;
   const match = useCommentMatch(comment.id);
@@ -209,6 +219,7 @@ export function CommentCard({
     comment.editedAt ? editedId : null,
     resolvedNote ? noteId : null,
     comment.priority ? priorityId : null,
+    assigneeLine(assignee.person) ? assigneeId : null,
     pageNumber ? pageId : null,
     breakpoint ? breakpointId : null,
     placement ? placementId : null,
@@ -372,6 +383,7 @@ export function CommentCard({
             ) : null}
             {/* Beside the page or breakpoint chip that may follow, on one line while they fit. */}
             <PriorityChip id={priorityId} priority={comment.priority} className="mt-2 mr-2" />
+            <AssigneeChip id={assigneeId} assignee={assignee.person} className="mt-2 mr-2" />
             {pageNumber ? (
               <p
                 id={pageId}
@@ -439,6 +451,7 @@ export function CommentCard({
               onSetPriority={(priority) => onSetPriority(comment, priority)}
               onGetInfo={() => onGetInfo(comment)}
               onMove={canMove && onMove ? () => onMove(comment) : undefined}
+              assign={assignItemsOf(comment, assignee.you, onAssignToMe, onAssign)}
               visibility={
                 canShare && onSetTeamOnly
                   ? {

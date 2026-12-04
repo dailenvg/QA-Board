@@ -54,6 +54,7 @@ import { useCommentSearch } from "./use-comment-search";
 import { useDraftComposer } from "./use-draft-composer";
 import { useGetInfo } from "./use-get-info";
 import { useListNarrowing } from "./use-list-narrowing";
+import { useMentionPeople } from "./use-mention-people";
 import { usePinMove } from "./use-pin-move";
 import { useTeamOnlyChange } from "./use-team-only-change";
 import { pullSourceOf } from "./comment-link-wait";
@@ -204,6 +205,10 @@ export function ViewerView({
     ...(locked && replyLocked ? { closedNote: replyLocked } : {}),
   };
   const linked = project.share !== undefined;
+  /** The workspace's people, in the team's viewer only: who comments mention and are assigned to. */
+  const people = useMentionPeople();
+  const commentOf = (id: string) =>
+    projectComments(project.id).find((comment) => comment.id === id);
   const teamOnlyChange = useTeamOnlyChange({
     backend,
     toast,
@@ -327,7 +332,7 @@ export function ViewerView({
     backend,
     toast,
     numberOf,
-    commentOf: (id) => projectComments(project.id).find((comment) => comment.id === id),
+    commentOf,
     surfacePinOf: (id) => cropPins.get(id) ?? null,
     onLift: (comment, kind) => {
       setOpenId(null);
@@ -466,12 +471,16 @@ export function ViewerView({
     setPriority,
     resolveFromPopover,
     startMove,
+    assigning,
   } = useCommentHandlers({
     backend,
     toast,
     ordered,
     tab,
     priorityFilter,
+    peopleFilter,
+    people,
+    commentOf,
     viewer,
     replyThreads,
     deleting,
@@ -515,6 +524,10 @@ export function ViewerView({
           owner ? (teamOnly) => teamOnlyChange.setComment(openComment, teamOnly) : undefined
         }
         onMove={owner ? () => startMove(openComment, "popover") : undefined}
+        onAssignToMe={
+          owner ? (comment, you) => assigning.assignToMe(comment, you, "popover") : undefined
+        }
+        onAssign={owner ? (comment) => assigning.open(comment, "popover") : undefined}
         onCopyLink={() => copyLink(openComment)}
         onClose={closePopover}
       />
@@ -621,6 +634,10 @@ export function ViewerView({
         onSetPriority={owner ? setPriority : undefined}
         onSetTeamOnly={owner ? teamOnlyChange.setComment : undefined}
         onMove={owner ? (comment) => startMove(comment, "card") : undefined}
+        onAssignToMe={
+          owner ? (comment, you) => assigning.assignToMe(comment, you, "card") : undefined
+        }
+        onAssign={owner ? (comment) => assigning.open(comment, "card") : undefined}
         onCopyLink={copyLink}
         filteredOut={filteredOut}
         onEmptyAction={onEmptyAction}
@@ -812,6 +829,8 @@ export function ViewerView({
         commentActions={commentActions}
         replyThreads={replyThreads}
         teamOnlyChange={teamOnlyChange}
+        assigning={assigning}
+        people={people ?? []}
         numberOf={numberOf}
         linked={linked}
         ownerName={access?.ownerName ?? null}

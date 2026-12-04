@@ -10,6 +10,7 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { HighlightedText } from "../search/HighlightedText";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
+import { AssigneeChip, assigneeLine } from "./AssigneeChip";
 import { ClientMark } from "./ClientMark";
 import { CommentAuthorAvatar } from "./CommentAuthorAvatar";
 import { CommentBadge } from "./CommentBadge";
@@ -29,6 +30,7 @@ import { ReplyComposer } from "./ReplyComposer";
 import { MentionText } from "./MentionText";
 import { ReplySlot } from "./ReplySlot";
 import { TeamOnlyMark } from "./TeamOnlyMark";
+import { assignItemsOf, useAssignee } from "./use-assignee";
 import { useOverflowing } from "./use-overflowing";
 import type { Placement } from "./surface";
 
@@ -55,6 +57,10 @@ interface PinPopoverProps {
   onSetTeamOnly?: (teamOnly: boolean) => void;
   /** The team's "Move pin" in the More menu (U13), where the member may (`canMove`); guests get none. */
   onMove?: () => void;
+  /** The team's "Assign to me" in the More menu (U18); guests get none. */
+  onAssignToMe?: (comment: Comment, you: string) => void;
+  /** The team's "Assign…" / "Reassign…" in the More menu, opening AssignDialog; guests get none. */
+  onAssign?: (comment: Comment) => void;
   /** Copies the comment's link (the header's button, everyone's); true once the clipboard has it. */
   onCopyLink: () => Promise<boolean>;
   /** `returnFocus`: closed from the keyboard or the close button, so focus goes back to the pin. */
@@ -159,6 +165,8 @@ export function PinPopover({
   onSetPriority,
   onSetTeamOnly,
   onMove,
+  onAssignToMe,
+  onAssign,
   onCopyLink,
   onClose,
 }: PinPopoverProps) {
@@ -172,6 +180,8 @@ export function PinPopover({
   const editedId = useId();
   const placementId = useId();
   const priorityId = useId();
+  const assigneeId = useId();
+  const assignee = useAssignee(comment.assignee);
   const resolved = comment.status === "resolved";
   const threads = useCommentThreads();
   const replies = threads?.repliesOf(comment.id) ?? NO_REPLIES;
@@ -271,6 +281,7 @@ export function PinPopover({
         bodyId,
         comment.editedAt ? editedId : null,
         comment.priority ? priorityId : null,
+        assigneeLine(assignee.person) ? assigneeId : null,
       ]
         .filter(Boolean)
         .join(" ")}
@@ -368,6 +379,7 @@ export function PinPopover({
           </p>
           <CommentEdited id={editedId} editedAt={comment.editedAt} now={now} />
           <PriorityChip id={priorityId} priority={comment.priority} className="self-start" />
+          <AssigneeChip id={assigneeId} assignee={assignee.person} className="self-start" />
           {placement ? <PlacementChip id={placementId} placement={placement} now={now} /> : null}
           {canModerate || onGetInfo ? (
             <div className="flex items-center justify-end gap-1 pt-1">
@@ -391,6 +403,7 @@ export function PinPopover({
                   onMove={
                     onMove && threads && canMove(comment, threads.viewer) ? onMove : undefined
                   }
+                  assign={assignItemsOf(comment, assignee.you, onAssignToMe, onAssign)}
                   visibility={
                     onSetTeamOnly && threads && commentRights(comment, threads.viewer).share
                       ? { teamOnly: comment.teamOnly === true, onChange: onSetTeamOnly }

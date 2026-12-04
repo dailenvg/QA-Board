@@ -3,13 +3,16 @@ import { commentDeleteMode } from "@/lib/store/replies";
 import type { Comment, CommentPriority } from "@/lib/store/types";
 import type { DialogState } from "@/lib/use-dialog-state";
 import type { ViewerBackend } from "@/lib/viewer-backend/backend";
+import type { Person } from "@/lib/workspace/types";
 import type { ToastInput } from "../ui/ToastProvider";
 import { commentRights, type CommentViewer } from "./comment-rights";
 import { copyCommentLink } from "./copy-comment-link";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
 import { priorityChangeNote, showsPriority, type CommentView } from "./priority-view";
 import type { CommentTab } from "./types";
+import type { PeopleFilter } from "./people-view";
 import { useCommentActions } from "./use-comment-actions";
+import { useCommentAssign, type AssignFrom } from "./use-comment-assign";
 import type { usePinMove } from "./use-pin-move";
 import type { useViewerThreads } from "./use-viewer-threads";
 
@@ -20,6 +23,12 @@ interface CommentHandlersOptions {
   ordered: readonly Comment[];
   tab: CommentTab;
   priorityFilter: CommentView["filter"];
+  /** The People filter as it narrows the list: "Assigned to me" hides others' assignments. */
+  peopleFilter: PeopleFilter;
+  /** The workspace's people in the team's viewer (`useMentionPeople`); null elsewhere. */
+  people: readonly Person[] | null;
+  /** The comment as the store has it now, for an Undo or a Retry. */
+  commentOf: (id: string) => Comment | undefined;
   viewer: CommentViewer;
   replyThreads: ReturnType<typeof useViewerThreads>;
   deleting: DialogState<Comment>;
@@ -48,6 +57,9 @@ export function useCommentHandlers({
   ordered,
   tab,
   priorityFilter,
+  peopleFilter,
+  people,
+  commentOf,
   viewer,
   replyThreads,
   deleting,
@@ -122,22 +134,11 @@ export function useCommentHandlers({
   };
 
   /**
-   * The team's priority change (any member, D10), said out loud, since focus goes back to the
-   * More button. One the filter now hides leaves the list and the stage, so focus moves on: from
-   * a card as after a delete; from the pin's popover, which closes with its pin, to the canvas,
-   * as after a resolve there.
+   * A comment a filter now hides leaves the list and the stage, so focus moves on: from a card as
+   * after a delete; from the pin's popover, which closes with its pin, to the canvas, as after a
+   * resolve there.
    */
-  const setPriority = (
-    comment: Comment,
-    priority: CommentPriority | null,
-    from: "card" | "popover" = "card",
-  ) => {
-    const saved = commentActions.setPriority(comment.id, priority);
-    if (!saved) return;
-    if (priority !== (comment.priority ?? null)) {
-      setPriorityNote(priorityChangeNote(numberOf(comment.id), priority));
-    }
-    if (showsPriority(priority ?? undefined, priorityFilter)) return;
+  const leaveList = (comment: Comment, from: AssignFrom) => {
     if (from === "card") {
       focusAfterRemoval(comment);
       return;
@@ -145,6 +146,38 @@ export function useCommentHandlers({
     setOpenId(null);
     returnFocusToCanvas();
   };
+
+  /**
+   * The team's priority change (any member, D10), said out loud, since focus goes back to the
+   * More button. One the filter now hides leaves the list (`leaveList`).
+   */
+  const setPriority = (
+    comment: Comment,
+    priority: CommentPriority | null,
+    from: AssignFrom = "card",
+  ) => {
+    const saved = commentActions.setPriority(comment.id, priority);
+    if (!saved) return;
+    if (priority !== (comment.priority ?? null)) {
+      setPriorityNote(priorityChangeNote(numberOf(comment.id), priority));
+    }
+    if (!showsPriority(priority ?? undefined, priorityFilter)) leaveList(comment, from);
+  };
+
+  /**
+   * Assigning (U18): "Assign to me" at once, or AssignDialog. An assignment "Assigned to me" now
+   * hides (someone else's) leaves the list (`leaveList`).
+   */
+  const you = people?.find((person) => person.you)?.key ?? null;
+  const assigning = useCommentAssign({
+    backend,
+    toast,
+    numberOf,
+    commentOf,
+    peopleNow: () => people ?? [],
+    shows: (to) => peopleFilter !== "assigned" || to === you,
+    onHidden: leaveList,
+  });
 
   /** On the Active tab a resolved pin leaves the stage, so its popover closes with it. */
   const resolveFromPopover = (id: string) => {
@@ -174,5 +207,6 @@ export function useCommentHandlers({
     setPriority,
     resolveFromPopover,
     startMove,
+    assigning,
   };
 }

@@ -1,12 +1,15 @@
 import type { Comment } from "@/lib/store/types";
 import type { DialogState } from "@/lib/use-dialog-state";
+import type { Person } from "@/lib/workspace/types";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import type { ToastInput } from "../ui/ToastProvider";
+import { AssignDialog } from "./AssignDialog";
 import { DeleteOthersCommentDialog, type ForGoodComment } from "./DeleteOthersCommentDialog";
 import { DeleteOthersReplyDialog } from "./DeleteOthersReplyDialog";
 import { GetInfoDialog } from "./GetInfoDialog";
 import { TeamOnlyConfirm } from "./TeamOnlyConfirm";
 import type { useCommentActions } from "./use-comment-actions";
+import type { useCommentAssign } from "./use-comment-assign";
 import type { useGetInfo } from "./use-get-info";
 import type { useTeamOnlyChange } from "./use-team-only-change";
 import type { useViewerThreads } from "./use-viewer-threads";
@@ -20,6 +23,10 @@ interface ViewerDialogsProps {
   commentActions: Pick<ReturnType<typeof useCommentActions>, "remove">;
   replyThreads: Pick<ReturnType<typeof useViewerThreads>, "byComment" | "moderating">;
   teamOnlyChange: Pick<ReturnType<typeof useTeamOnlyChange>, "asking" | "confirm">;
+  /** Assigning a comment: AssignDialog's state and its save. */
+  assigning: Pick<ReturnType<typeof useCommentAssign>, "asking" | "assigned" | "save">;
+  /** The workspace's people, to assign to; none outside a workspace. */
+  people: readonly Person[];
   /** A comment's number as shown now ("4", "T2"). */
   numberOf: (id: string) => string;
   /** The project is shared: "Team only" says what it does to the link. */
@@ -32,8 +39,8 @@ interface ViewerDialogsProps {
 }
 
 /**
- * The viewer's dialogs: delete, "Team only", Get info, and the owner's deletes of other people's
- * comments and replies. A fragment, so they stay the last children of the viewer's root.
+ * The viewer's dialogs: delete, "Team only", Get info, Assign, and the owner's deletes of other
+ * people's comments and replies. A fragment, so they stay the last children of the viewer's root.
  */
 export function ViewerDialogs({
   deleting,
@@ -42,12 +49,15 @@ export function ViewerDialogs({
   commentActions,
   replyThreads,
   teamOnlyChange,
+  assigning,
+  people,
   numberOf,
   linked,
   ownerName,
   onDeletedOthers,
   toast,
 }: ViewerDialogsProps) {
+  const { asking } = assigning;
   return (
     <>
       <ConfirmDialog
@@ -72,6 +82,15 @@ export function ViewerDialogs({
         }
         linked={linked}
         onConfirm={teamOnlyChange.confirm}
+      />
+      <AssignDialog
+        open={asking.open}
+        comment={assigning.assigned}
+        number={asking.payload ? numberOf(asking.payload.id) : ""}
+        people={people}
+        session={asking.payload?.opened ?? 0}
+        onClose={asking.close}
+        onSave={assigning.save}
       />
       <GetInfoDialog
         open={inspecting.open}

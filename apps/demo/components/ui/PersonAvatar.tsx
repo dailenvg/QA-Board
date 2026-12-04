@@ -9,8 +9,11 @@ import { fadeOnly } from "@/lib/motion";
 import { CompanyBadge } from "../avatar/CompanyBadge";
 import { PersonMark } from "../avatar/PersonMark";
 
-/** 28px on a comment; 36px beside the sidebar's account menu; 40px on a Members row. */
-type AvatarSize = "xs" | "sm" | "md";
+/**
+ * 20px inside a 24px chip (an assignee's, U2); 28px on a comment; 36px beside the sidebar's
+ * account menu; 40px on a Members row.
+ */
+type AvatarSize = "2xs" | "xs" | "sm" | "md";
 
 /** What the avatar sits on: the company badge's cut-out ring takes its color. */
 export type AvatarSurface = "panel" | "card" | "tile";
@@ -31,6 +34,8 @@ interface AvatarMetrics {
 }
 
 const SIZES: Record<AvatarSize, AvatarMetrics> = {
+  // No badge this small: a 10px one doesn't read (U2).
+  "2xs": { box: "size-5", px: 20, badge: "", badgePx: 0, hang: "" },
   xs: { box: "size-7", px: 28, badge: "size-3.5", badgePx: 14, hang: "-left-0.5 -bottom-0.5" },
   sm: { box: "size-9", px: 36, badge: "size-4.5", badgePx: 18, hang: "-left-1 -bottom-1" },
   md: { box: "size-10", px: 40, badge: "size-5", badgePx: 20, hang: "-left-1 -bottom-1" },
@@ -119,7 +124,7 @@ export function PersonAvatar({
           </motion.span>
         )}
       </AnimatePresence>
-      {badge ? (
+      {badge && badgePx > 0 ? (
         <CompanyBadge
           badge={badge}
           px={badgePx}

@@ -138,6 +138,17 @@ describe.each([
     expect(worst(cobalt, softOver(tokens, "brand-soft", behind))).toBeGreaterThanOrEqual(TEXT);
   });
 
+  it("reads the assignee chip at 4.5:1: ink-2 on its fill, and cobalt on its tint when it's you (U17)", () => {
+    // On a card (at rest, hovered or pressed) and in the pin's popover, on the panel.
+    const behind = surfaces(tokens, ["card", "panel", "hover"]);
+    expect(worst(color(tokens, "ink-2"), softOver(tokens, "seg", behind))).toBeGreaterThanOrEqual(
+      TEXT,
+    );
+    expect(
+      worst(color(tokens, "brand-text"), softOver(tokens, "brand-soft", behind)),
+    ).toBeGreaterThanOrEqual(TEXT);
+  });
+
   it("numbers resolved pins at 4.5:1", () => {
     expect(
       contrast(color(tokens, "resolved-pin"), color(tokens, "on-resolved-pin")),
