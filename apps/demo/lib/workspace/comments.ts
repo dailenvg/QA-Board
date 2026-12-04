@@ -8,6 +8,8 @@ import { createPostgresStore } from "../share/postgres-store";
 import { lockShare } from "../share/share-lock";
 import type { BlobLocation } from "../share/types";
 import type { Comment, CommentCrop, CommentPriority } from "../store/types";
+import { assigneeField, assigneeOf, commentAssigneeId } from "./assignees";
+import { lockMembersShared } from "./members/locks";
 import { personKey } from "./members/person-key";
 import {
   commentMentionIds,
@@ -57,6 +59,8 @@ interface CommentRow {
   author_avatar_key: string | null;
   /** The active members its words mention (062), by user id. Server-side only: sent as keys. */
   mention_ids: string[];
+  /** Its assignee (063) while they're an active member, by user id; else null. Sent as a key. */
+  assignee_user_id: string | null;
 }
 
 /**
@@ -88,7 +92,8 @@ const columns = (alias: string) => `${alias}.project_id, ${alias}.id, ${alias}.x
   ${alias}.author_user_id, ${alias}.status, ${alias}.snapshot_id, ${alias}.page_id, ${alias}.crop,
   ${alias}.created_at, ${alias}.updated_at, ${alias}.resolved_at, ${alias}.edited_at,
   ${alias}.priority, ${alias}.client_info, ${alias}.origin = 'client' AS from_client,
-  ${alias}.team_only, ${authorAvatarKey(alias)}, ${commentMentionIds(alias)}`;
+  ${alias}.team_only, ${authorAvatarKey(alias)}, ${commentMentionIds(alias)},
+  ${commentAssigneeId(alias)}`;
 const COLUMNS = columns("comment");
 const RETURNING = columns("comments");
 
@@ -117,7 +122,8 @@ function authorAvatarOf(row: CommentRow, workspaceId: string): string | null {
  * where the comment came from shows, as `fromClient` (a client's comment),
  * and, for `viewerId`, whether it's theirs (`mine`). A team member's photo
  * is a URL by their person key in `workspaceId` (`authorAvatar`), and the
- * members its words mention are their keys (`mentions`, `keyOf`).
+ * members its words mention and its assignee are their keys (`mentions`,
+ * `assignee`, `keyOf`).
  */
 function toComment(
   row: CommentRow,
@@ -149,14 +155,16 @@ function toComment(
     ...(mine ? { mine: true as const } : {}),
     ...(authorAvatar ? { authorAvatar } : {}),
     ...mentionsField(row.mention_ids, keyOf),
+    ...assigneeField(row.assignee_user_id, keyOf),
   };
 }
 
 /**
  * The comments of the workspace's live projects (or of one), oldest first;
  * those `viewerId` wrote are `mine`, those of active members with a
- * photo carry it (`authorAvatar`), and those whose words mention active
- * members carry their keys (`mentions`).
+ * photo carry it (`authorAvatar`), those whose words mention active
+ * members carry their keys (`mentions`), and an active member's assignment
+ * their key (`assignee`).
  */
 export async function listComments(
   db: Queryable,
@@ -592,6 +600,39 @@ export async function moveComment(
       now,
     );
     return done(toComment(row, workspaceId, actor.userId));
+  });
+}
+
+/**
+ * Assigns a comment to the active member of the workspace whose person key is `assignee`, or
+ * leaves it unassigned (null): any member, on any comment of a live project, a client's and a
+ * team-only one included (D27). One transaction in §6's "Assign" order: the workspace's members
+ * lock shared (L1), so a member being removed is either still in, or already gone and refused
+ * (`not-a-member`, a 422); then the comment's row, as the UPDATE locks it. `not-found` (a 404)
+ * for a comment that isn't there. Never an edit, and not a change a review link hears of: neither
+ * `edited_at` nor `updated_at` moves.
+ */
+export async function assignComment(
+  db: Database,
+  target: { workspaceId: string; projectId: string; id: string },
+  assignee: string | null,
+  actor: Pick<CommentActor, "userId">,
+): Promise<QueryResult<Comment>> {
+  const { workspaceId, projectId, id } = target;
+  return db.transaction(async (tx) => {
+    await lockMembersShared(tx, workspaceId);
+    const userId = assignee === null ? null : await assigneeOf(tx, workspaceId, assignee);
+    if (assignee !== null && userId === null) return refuse("not-a-member");
+    const { rows } = await tx.query<CommentRow>(
+      `UPDATE comments AS comment SET assignee_id = $4
+       FROM projects AS project
+       WHERE project.id = comment.project_id AND project.workspace_id = $1
+         AND project.deleted_at IS NULL AND comment.project_id = $2 AND comment.id = $3
+       RETURNING ${COLUMNS}`,
+      [workspaceId, projectId, id, userId],
+    );
+    const row = rows[0];
+    return row ? done(toComment(row, workspaceId, actor.userId)) : refuse("not-found");
   });
 }
 

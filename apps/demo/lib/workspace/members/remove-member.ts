@@ -5,6 +5,7 @@ import { can, knownSwitches } from "../../auth/permissions";
 import type { Database } from "../../db/database";
 import { dropFromUntriedSends } from "../../notify/drop-recipient";
 import type { Queryable } from "../../share/migrate";
+import { clearAssignments } from "../assignees";
 import { toDate } from "../times";
 import { actorAccess, lockMembers, lockOpenWorkspace } from "./locks";
 
@@ -109,7 +110,7 @@ export function removeMember(
  * connection from before 040 if they made it; their emails in the
  * workspace's untried client activity sends (D44); then the account, deleted
  * with the removal's grace, remembering where from and with which switches;
- * then every way back in.
+ * then every way back in; last, their assignments in the workspace (L6, D29).
  */
 async function takeOut(
   tx: Queryable,
@@ -136,4 +137,5 @@ async function takeOut(
     [userId, toDate(now), toDate(now + REMOVAL_GRACE_MS), workspaceId, knownSwitches(switches)],
   );
   await endSignIns(tx, userId);
+  await clearAssignments(tx, workspaceId, userId);
 }

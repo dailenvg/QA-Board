@@ -1,6 +1,7 @@
 import type { Database } from "../db/database";
 import type { Queryable } from "../share/migrate";
 import { lockMembersShared } from "./members/locks";
+import { activeMembersByKey } from "./members/people";
 import { personKey } from "./members/person-key";
 
 /**
@@ -82,13 +83,7 @@ async function mentionedMembers(
   keys: readonly string[],
   actorId: string,
 ): Promise<Array<{ key: string; userId: string }>> {
-  const { rows } = await tx.query<{ user_id: string }>(
-    `SELECT member.user_id FROM memberships AS member
-     JOIN users AS u ON u.id = member.user_id AND u.deleted_at IS NULL
-     WHERE member.workspace_id = $1`,
-    [workspaceId],
-  );
-  const byKey = new Map(rows.map((row) => [personKey(workspaceId, row.user_id), row.user_id]));
+  const byKey = await activeMembersByKey(tx, workspaceId);
   const chosen: Array<{ key: string; userId: string }> = [];
   for (const key of new Set(keys)) {
     const userId = byKey.get(key);

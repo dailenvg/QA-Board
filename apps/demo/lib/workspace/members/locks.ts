@@ -12,7 +12,10 @@ import type { Queryable } from "../../share/migrate";
  * - L3 the workspace's `storage_usage` row (only deleting an account takes it);
  * - L4 the `workspaces` row (`lockOpenWorkspace`), `FOR SHARE`, or `FOR UPDATE`
  *   when deleting an account;
- * - L5 `workspace_invites` rows, `FOR UPDATE`.
+ * - L5 `workspace_invites` rows, `FOR UPDATE`;
+ * - L6 `comments` rows (only removing a member takes them, to clear their
+ *   assignments, D29). Nothing takes a comment row before L1: an assignment
+ *   takes L1 shared, then its comment's row.
  *
  * Taking a lower step after a higher one is a bug.
  */

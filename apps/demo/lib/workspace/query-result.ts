@@ -16,7 +16,9 @@ export type Refusal =
   | "no-limit"
   | "signed-off"
   | "not-signed-off"
-  | "needs-extension";
+  | "needs-extension"
+  /** An assignee who isn't an active member of the workspace (063). */
+  | "not-a-member";
 
 export type QueryResult<T> = { ok: true; value: T } | { ok: false; reason: Refusal };
 

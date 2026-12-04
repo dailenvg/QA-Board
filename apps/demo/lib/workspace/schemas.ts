@@ -140,12 +140,17 @@ const surfacePoint = z.object({
 const cropSchema = z.object({ blobKey: blobKeySchema, rect, pin: surfacePoint.optional() });
 
 /**
- * The members a comment's or a reply's words mention (D22), by their person key in the workspace
- * (`PERSON_KEY` in members/person-key.ts, which this file can't import: the browser loads it).
- * The whole set, replacing the stored one; the server keeps active members other than the author,
- * at most 20, and drops the rest without a word (W24). Never on a guest's (`fromShare`).
+ * A member's person key in the workspace (`PERSON_KEY` in members/person-key.ts, which this file
+ * can't import: the browser loads it).
  */
-const mentionsSchema = z.array(z.string().regex(/^[A-Za-z0-9_-]{22}$/)).max(100);
+const personKeySchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
+
+/**
+ * The members a comment's or a reply's words mention (D22), by their person key. The whole set,
+ * replacing the stored one; the server keeps active members other than the author, at most 20,
+ * and drops the rest without a word (W24). Never on a guest's (`fromShare`).
+ */
+const mentionsSchema = z.array(personKeySchema).max(100);
 
 /** Must fix, Should fix or Nit; null for none. */
 const prioritySchema = z.enum(COMMENT_PRIORITIES).nullable();
@@ -228,6 +233,11 @@ export const commentPatchSchema = z
      * words, which are the author's alone. Sent only when the set changes.
      */
     mentions: mentionsSchema.optional(),
+    /**
+     * Who it's assigned to (063, D27): an active member's person key, or null for nobody. Any
+     * member sets or clears it, on any comment, always on its own (`assignComment`).
+     */
+    assignee: personKeySchema.nullable().optional(),
   })
   .refine((patch) => Object.values(patch).some((value) => value !== undefined), {
     message: "Nothing to change",
@@ -246,6 +256,11 @@ export const commentPatchSchema = z
         ? cropPin === undefined
         : Object.values(rest).every((value) => value === undefined),
     { message: "A pin moves on its own" },
+  )
+  .refine(
+    ({ assignee, ...rest }) =>
+      assignee === undefined || Object.values(rest).every((value) => value === undefined),
+    { message: "A comment is assigned on its own" },
   );
 
 /**
