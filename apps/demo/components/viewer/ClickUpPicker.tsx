@@ -38,7 +38,7 @@ interface ClickUpPickerProps {
   searchable?: boolean;
   /**
    * Focus starts here when the dialog it's in opens (`data-autofocus`): on the search field, or
-   * without one on the picked radio.
+   * without one on the picked radio, or the first when none is (a pick the list doesn't have).
    */
   autoFocus?: boolean;
   /** The list's height cap; ClickUp's short one (`max-h-52`) by default. */
@@ -96,6 +96,12 @@ export function ClickUpPicker({
   const { shown, more } = filterClickUpOptions(options, searchable ? query : "");
   const typed = searchable ? query.trim() : "";
 
+  const noneShown = !!noneLabel && !typed;
+  const picked = (noneShown && value === null) || shown.some((option) => option.id === value);
+  const firstId = noneShown ? "" : shown[0]?.id;
+  /** The radio focus starts on, without a search field: the picked one, else the first. */
+  const focusId = autoFocus && !searchable ? (picked ? (value ?? "") : firstId) : undefined;
+
   const pick = (id: string) => {
     setAnnouncement("");
     onChange(id || null);
@@ -134,7 +140,7 @@ export function ClickUpPicker({
         required={required}
         onChange={() => pick(option.id)}
         className="sr-only"
-        {...(autoFocus && !searchable && selected ? { "data-autofocus": true } : {})}
+        {...(option.id === focusId ? { "data-autofocus": true } : {})}
       />
       {/*
        * A mark, so a choice reads without telling the colors apart (WCAG 1.4.1). Forced colors
@@ -247,7 +253,7 @@ export function ClickUpPicker({
         data-busy={busy || undefined}
         className={`flex ${listClassName} flex-col gap-1 overflow-y-auto overscroll-contain rounded-field bg-card p-1 ring-1 ring-line ring-inset`}
       >
-        {noneLabel && !typed ? row({ id: "", label: noneLabel }, value === null) : null}
+        {noneShown ? row({ id: "", label: noneLabel }, value === null) : null}
         {shown.map((option) => row(option, option.id === value))}
         {status ? (
           <p className="px-3 py-2 text-meta text-muted" data-testid={`${testId}-status`}>

@@ -53,6 +53,15 @@ describe("ClickUpPicker without its search, with a leading slot", () => {
     expect(html).toContain("border-dashed");
   });
 
+  it("starts focus on the first radio when none is checked (an assignee the list doesn't have)", () => {
+    const html = picker("k-gone", false);
+    const radios = html.match(/<input type="radio"[^>]*>/g) ?? [];
+    expect(radios.filter((radio) => radio.includes("checked"))).toEqual([]);
+    expect(radios.filter((radio) => radio.includes("data-autofocus"))).toEqual([
+      expect.stringContaining('value=""'),
+    ]);
+  });
+
   it("starts focus on the filter field when there is one", () => {
     const html = picker(null, true);
     expect(html).toMatch(/<input[^>]*type="search"[^>]*data-autofocus="true"/);
