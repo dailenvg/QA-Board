@@ -89,7 +89,7 @@ describe.each(databases)("migration 063 (%s)", (_name, make) => {
     ).rejects.toThrow();
   });
 
-  it("clears an assignment when the account is deleted for good, and keeps the comment", async () => {
+  it("clears an assignment if the user row is deleted by hand, and keeps the comment", async () => {
     const { db, ana, ben } = await at063(make);
     await assign(db, "c1", ben);
     await assign(db, "c2", ana);

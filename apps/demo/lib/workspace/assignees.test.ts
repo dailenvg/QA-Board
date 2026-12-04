@@ -213,7 +213,7 @@ describe("an assignee who leaves", () => {
     expect(await storedAssignee("q1", "elsewhere"), "another workspace's stays").toBe(ben.userId);
   });
 
-  it("is cleared everywhere once the account is deleted for good", async () => {
+  it("is cleared everywhere if the user row is deleted by hand (a purge keeps it)", async () => {
     await assign(owner, "c1", keyOf(ben));
     await db.query("DELETE FROM sessions WHERE user_id = $1", [ben.userId]);
     await db.query("DELETE FROM users WHERE id = $1", [ben.userId]);

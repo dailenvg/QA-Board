@@ -10,6 +10,9 @@ import { activeMembersByKey } from "./members/people";
 /**
  * What a read selects as `assignee_user_id`: the comment's assignee while they're an active member
  * of its workspace (not removed, account not leaving); else null, and the comment reads unassigned.
+ * That's what hides a purged account's assignments: the purge scrubs the user row and drops its
+ * memberships but keeps the row, so `assignee_id` still names it (063's ON DELETE SET NULL only
+ * covers a user row deleted by hand).
  */
 export const commentAssigneeId = (alias: string) => `(
     SELECT member.user_id::text FROM memberships AS member

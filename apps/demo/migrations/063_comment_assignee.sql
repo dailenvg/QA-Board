@@ -6,8 +6,9 @@
 -- still an active member. It never reaches a review link, a guest or a client's export.
 --
 -- Removing a member clears their assignments in that workspace in the removal's transaction
--- (members/remove-member.ts); deleting an account for good clears every one of its assignments
--- (ON DELETE SET NULL).
+-- (members/remove-member.ts). Purging an account doesn't delete its row: it scrubs it and drops
+-- its memberships (account/account-purge.ts), so the column keeps the id and reads hide it, the
+-- membership being gone. ON DELETE SET NULL only covers a user row deleted by hand.
 --
 -- Nullable with no default, so nothing is rewritten: the ALTER holds `comments` (and `users`, for
 -- the foreign key) for a moment, and checking the key over an all-null column is instant. The
