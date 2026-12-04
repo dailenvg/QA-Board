@@ -37,7 +37,8 @@ export const SAVE_FAILED =
  * An assignee who isn't an active member of the workspace any more (422 `not-a-member`, D27):
  * removed, or leaving, since this tab last read the workspace.
  */
-export const NOT_A_MEMBER = "That person isn't in this workspace any more.";
+export const NOT_A_MEMBER =
+  "Couldn't change the assignee. That person isn't in this workspace any more.";
 /** A comment a client has replied to can't be team only (409 `has-client-replies`, D10). */
 export const HAS_CLIENT_REPLIES =
   "A client replied to this comment, so it can't be team only. Add a team-only reply instead.";

@@ -12,7 +12,7 @@ export interface AssigneeView {
 }
 
 /**
- * Who comment's `assignee` key is, in the team's viewer: the workspace's people name them. On a
+ * Who a comment's `assignee` key is, in the team's viewer: the workspace's people name them. On a
  * review link or outside a workspace there are no people, so nothing is assigned or assignable.
  */
 export function useAssignee(assignee: string | undefined): AssigneeView {

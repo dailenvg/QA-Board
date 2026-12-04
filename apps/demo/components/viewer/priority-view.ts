@@ -12,7 +12,10 @@ export type PriorityFilter = "all" | CommentPriority | "none";
 export interface CommentView {
   sort: CommentSort;
   filter: PriorityFilter;
-  /** The People group (team view only): everyone's comments, or those mentioning the viewer. */
+  /**
+   * The People group (team view only): everyone's comments, or those assigned to or mentioning
+   * the viewer.
+   */
   people: PeopleFilter;
 }
 
