@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu, type MenuItem } from "../ui/Menu";
-import { PEOPLE_LABEL, type PeopleFilter } from "./people-view";
+import { PEOPLE_FILTERS, PEOPLE_LABEL } from "./people-view";
 import {
   FILTER_LABEL,
   isDefaultView,
@@ -13,7 +13,6 @@ import {
 
 const SORTS: readonly CommentSort[] = ["pin", "priority"];
 const FILTERS: readonly PriorityFilter[] = ["all", "must", "should", "nit", "none"];
-const PEOPLE: readonly PeopleFilter[] = ["everyone", "mentions"];
 
 interface CommentViewMenuProps {
   view: CommentView;
@@ -37,7 +36,7 @@ function viewItems({
       onSelect: () => onChange({ ...view, sort }),
       testId: `comment-sort-${sort}`,
     })),
-    ...(people ? PEOPLE : []).map((choice) => ({
+    ...(people ? PEOPLE_FILTERS : []).map((choice) => ({
       label: PEOPLE_LABEL[choice],
       group: "People",
       checked: view.people === choice,
@@ -56,7 +55,8 @@ function viewItems({
 
 /**
  * The comments panel's "Sort and filter" button (U5, U21): one menu to sort by pin number or
- * priority, to show everyone's comments or those mentioning the viewer (team view only), and to
+ * priority, to show everyone's comments or those assigned to or mentioning the viewer (team view
+ * only), and to
  * show every priority or one. A dot marks it while any is changed or a search is on (the sheet may
  * be collapsed over the field); the viewer says how many comments show.
  */
