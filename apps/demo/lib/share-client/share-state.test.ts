@@ -128,6 +128,22 @@ describe("toShareState's replies", () => {
     );
   });
 
+  it("never pushes who a comment is assigned to, a team comment's or a client's (D28)", () => {
+    const key = "AAAAAAAAAAAAAAAAAAAAAA";
+    const client = { ...comment, id: "k-1", fromClient: true as const };
+    const pushed = toShareState(
+      project,
+      [
+        { ...comment, assignee: key },
+        { ...client, assignee: key },
+      ],
+      [],
+      [],
+    );
+    expect(JSON.stringify(pushed)).not.toMatch(/assignee|AAAAAAAAAA/);
+    expect(pushed).toEqual(toShareState(project, [comment, client], [], []));
+  });
+
   it("never pushes a reply's browser details, so they never reach a link", () => {
     const pushed = toShareState(project, [comment], [], [reply]);
     expect(JSON.stringify(pushed)).not.toMatch(/clientInfo|Mozilla|viewport|dpr/);

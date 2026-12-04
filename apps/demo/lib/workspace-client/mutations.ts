@@ -33,6 +33,11 @@ const REPLY_GONE = "This reply is no longer here. It may have been deleted in an
 const LINK_GONE = "This share link is no longer here. It may have been revoked in another tab.";
 export const SAVE_FAILED =
   "That change didn't save and was undone. Check your connection and try again.";
+/**
+ * An assignee who isn't an active member of the workspace any more (422 `not-a-member`, D27):
+ * removed, or leaving, since this tab last read the workspace.
+ */
+export const NOT_A_MEMBER = "That person isn't in this workspace any more.";
 /** A comment a client has replied to can't be team only (409 `has-client-replies`, D10). */
 export const HAS_CLIENT_REPLIES =
   "A client replied to this comment, so it can't be team only. Add a team-only reply instead.";
@@ -68,6 +73,7 @@ function commentBody(comment: Comment) {
     mine: _mine,
     authorAvatar: _avatar,
     team: _team,
+    assignee: _assignee,
     ...body
   } = comment;
   return body;
@@ -165,12 +171,18 @@ function commentWrite(
  * once it isn't, the 404 refuses the Undo rather than re-post the client's
  * words as the member's. The member's own keeps the browser details it was
  * posted with (`clientInfo`, user agent included), not this browser's.
+ * Either way its assignee goes back after it, as any member assigns one
+ * (D27); one who's no longer a member (422) leaves it unassigned rather
+ * than refuse the Undo.
  */
 function restoreWrites(comment: Comment): ServerWrite[] {
   const path = commentsPath(comment.projectId);
-  return comment.fromClient
-    ? [write("POST", path, guestCommentBody(comment), [409])]
-    : [write("POST", path, commentBody(comment), [409])];
+  const post = comment.fromClient
+    ? write("POST", path, guestCommentBody(comment), [409])
+    : write("POST", path, commentBody(comment), [409]);
+  if (!comment.assignee) return [post];
+  const assign = { assignee: comment.assignee };
+  return [post, write("PATCH", commentPath(comment.projectId, comment.id), assign, [422])];
 }
 
 /**
@@ -303,6 +315,10 @@ export function writesFor(action: Action, before: SquintData, after: SquintData)
     case "comment/set-priority":
       return commentWrite(before, action.id, (projectId) =>
         write("PATCH", commentPath(projectId, action.id), { priority: action.priority }),
+      );
+    case "comment/set-assignee":
+      return commentWrite(before, action.id, (projectId) =>
+        write("PATCH", commentPath(projectId, action.id), { assignee: action.assignee }),
       );
     case "comment/move":
       return commentWrite(before, action.id, (projectId) =>
@@ -456,6 +472,7 @@ export function refusalMessage(
     return CLIENT_COMMENT_GONE;
   }
   if (action.type === "comment/set-team-only" && status === 409) return HAS_CLIENT_REPLIES;
+  if (action.type === "comment/set-assignee" && status === 422) return NOT_A_MEMBER;
   const gone = status === 404 || status === 422;
   if (!gone) return SAVE_FAILED;
   if (action.type.startsWith("folder/")) return FOLDER_GONE;

@@ -450,6 +450,14 @@ export const setCommentPriority = (id: string, priority: CommentPriority | null)
   commit({ type: "comment/set-priority", id, priority, at: Date.now() });
 
 /**
+ * Assigns a comment to the member whose person key is `assignee`, or to nobody (null), and
+ * resolves once the server has it; a refusal rolls it back, and its `error` says why
+ * (`NOT_A_MEMBER` for someone no longer in the workspace).
+ */
+export const setCommentAssignee = (id: string, assignee: string | null) =>
+  dispatchConfirmed({ type: "comment/set-assignee", id, assignee });
+
+/**
  * Moves a comment's pin to `to` (percentages of its surface) and resolves once the server has
  * it; a refusal rolls it back, and its `error` says why. `cropPin`: where the pin was, in
  * surface px, kept as its crop's `pin` on the first move (D43). Undo is another move.
