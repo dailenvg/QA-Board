@@ -159,6 +159,46 @@ test("the team makes a folder link in the dialog, then adds an already-shared pr
   await expect(page.getByTestId("project-card-off-link")).toHaveCount(0);
 });
 
+test("Share folder's lists fit a 375px screen with long project and client names (U44)", async ({
+  page,
+}) => {
+  const { projectId } = await shareWorkspaceProject(page, "Pricing page for the spring campaign");
+  const named = await page.request.patch(
+    `/api/w/${await e2eWorkspaceId()}/projects/${projectId}/share-link/settings`,
+    { data: { clientName: "Northwind Traders International Holdings Group Limited" } },
+  );
+  expect(named.status()).toBe(200);
+  await addPlainProject(page, "Launch site for the autumn product range");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openFolder(page);
+
+  await page.getByTestId("folder-share-button").click();
+  const dialog = page.getByTestId("folder-share-dialog");
+  await expect(dialog.getByTestId("folder-share-flag-client")).toBeVisible();
+  // Each list and row stays inside the box it's in: a long name truncates rather than widening
+  // it (a fieldset's default min-content width did). Against the elements and the phone's width,
+  // not innerWidth: an emulated phone (isMobile) widens its layout viewport to fit the page.
+  for (const testId of ["folder-share-needs-link", "folder-share-shared"]) {
+    const fit = await dialog.getByTestId(testId).evaluate((list) => {
+      const box = list.parentElement as HTMLElement;
+      const rows = [...list.querySelectorAll<HTMLElement>('[data-testid="folder-share-row"]')];
+      return {
+        list: list.getBoundingClientRect().width,
+        room: box.clientWidth,
+        boxScroll: box.scrollWidth,
+        widest: Math.max(...rows.map((row) => row.getBoundingClientRect().right)),
+        edge: box.getBoundingClientRect().right,
+      };
+    });
+    expect(fit.list).toBeLessThanOrEqual(fit.room);
+    expect(fit.boxScroll).toBeLessThanOrEqual(fit.room);
+    expect(fit.widest).toBeLessThanOrEqual(fit.edge + 1);
+    expect(fit.edge).toBeLessThanOrEqual(375);
+  }
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(375);
+});
+
 test("a guest lists the folder link's projects, comments in one, and the team sees it", async ({
   page,
   browser,
