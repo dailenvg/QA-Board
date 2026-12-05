@@ -28,6 +28,7 @@ import type {
 import { FOLDER_SHARE_COPY as COPY } from "./folder-share-copy";
 import {
   entryIdsShown,
+  linkAfterUndo,
   listedEntries,
   type EntryOverlay,
   type EntryRowState,
@@ -89,7 +90,13 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
   const blobs = useBlobSource();
   const path = linkPath(folder.id);
 
-  const [link, setLink] = useState<FolderShareLink | null>(null);
+  const [link, setLinkState] = useState<FolderShareLink | null>(null);
+  // The latest link, so a row's change reads what the last read or Undo left, not a render's.
+  const linkNow = useRef<FolderShareLink | null>(null);
+  const setLink = useCallback((next: FolderShareLink | null) => {
+    linkNow.current = next;
+    setLinkState(next);
+  }, []);
   const [loading, setLoading] = useState(known !== null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [view, setView] = useState<FolderShareView>(
@@ -130,7 +137,7 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
       setLink(next);
       putFolderLink(folder.id, next ? toFolderShare(folder.id, next) : null);
     },
-    [folder.id],
+    [folder.id, setLink],
   );
 
   /**
@@ -211,11 +218,12 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
       if (state) next.set(entry.projectId, { entry, state });
       else next.delete(entry.projectId);
       replaceOverlay(next);
-      if (!link) return;
-      const ids = entryIdsShown(listedEntries(link.entries, next, nameOf));
-      putFolderLink(folder.id, toFolderShare(folder.id, link, ids));
+      const current = linkNow.current;
+      if (!current) return;
+      const ids = entryIdsShown(listedEntries(current.entries, next, nameOf));
+      putFolderLink(folder.id, toFolderShare(folder.id, current, ids));
     },
-    [folder.id, link, nameOf, replaceOverlay],
+    [folder.id, nameOf, replaceOverlay],
   );
 
   /** The ticked rows' work goes through the runner; View 2 shows it when any needs a link. */
@@ -353,6 +361,8 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
       }
       const outcome = result.value.results[0]?.outcome ?? "not-in-folder";
       if (outcome === "added") {
+        // Back on the link where it was: the row stays, and focus stays on its button.
+        if (linkNow.current) setLink(linkAfterUndo(linkNow.current, entry, shareId));
         changeRow(entry, null);
         say(COPY.backStatus(name));
         return outcome;
@@ -362,26 +372,23 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
       );
       return outcome;
     },
-    [changeRow, nameOf, path, say],
+    [changeRow, nameOf, path, say, setLink],
   );
 
   /** A row an Undo couldn't put back leaves the list: the project waits under Not on the link yet. */
   const dropRow = useCallback(
     (entry: FolderLinkEntry) => {
-      setLink((current) =>
-        current
-          ? {
-              ...current,
-              entries: current.entries.filter((item) => item.projectId !== entry.projectId),
-            }
-          : current,
-      );
+      const current = linkNow.current;
+      if (current) {
+        const entries = current.entries.filter((item) => item.projectId !== entry.projectId);
+        setLink({ ...current, entries });
+      }
       const next = new Map(overlayNow.current);
       next.delete(entry.projectId);
       replaceOverlay(next);
       void fetchLink();
     },
-    [fetchLink, replaceOverlay],
+    [fetchLink, replaceOverlay, setLink],
   );
 
   /** Revokes the link; whether it's gone. */

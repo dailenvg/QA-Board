@@ -1,4 +1,4 @@
-import type { FolderLinkEntry, FolderLinkPending } from "@/lib/workspace/types";
+import type { FolderLinkEntry, FolderLinkPending, FolderShareLink } from "@/lib/workspace/types";
 
 /**
  * A row of "On the link" while the dialog is open (U40): on the link (a failed Remove says so),
@@ -73,4 +73,22 @@ export function focusAfterLeaving(listed: readonly ListedEntry[], projectId: str
   const at = listed.findIndex((row) => row.entry.projectId === projectId);
   if (at < 0) return null;
   return listed[at + 1]?.entry.projectId ?? listed[at - 1]?.entry.projectId ?? null;
+}
+
+/**
+ * The link once an Undo put a project back: its entry on the link again, under the share the
+ * Remove answered, and no longer waiting. A read since the Remove (another Undo's refetch) no
+ * longer lists it, so the row would otherwise vanish as its overlay goes.
+ */
+export function linkAfterUndo(
+  link: FolderShareLink,
+  entry: FolderLinkEntry,
+  shareId: string,
+): FolderShareLink {
+  const others = link.entries.filter((item) => item.projectId !== entry.projectId);
+  return {
+    ...link,
+    entries: [...others, { ...entry, shareId }],
+    pending: link.pending.filter((item) => item.projectId !== entry.projectId),
+  };
 }
