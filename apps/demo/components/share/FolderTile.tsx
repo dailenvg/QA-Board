@@ -47,7 +47,10 @@ export function FolderTile({ entry, folderToken, now, variants, onOpen }: Folder
       data-locked={entry.locked || undefined}
       // Forced colors drop the fill and the box-shadow rings: a CanvasText edge keeps the tile's
       // shape, and a system-coloured outline stands in for the focus ring.
-      className="group relative flex min-w-0 flex-col gap-3 rounded-panel bg-tile p-3 pb-4 ring-2 ring-transparent transition-shadow duration-200 ease-out hover:shadow-float hover:ring-brand-text has-[a:focus-visible]:ring-focus has-[a:focus-visible]:ring-offset-2 has-[a:focus-visible]:ring-offset-bg forced-colors:border forced-colors:border-[CanvasText] forced-colors:has-[a:focus-visible]:outline-2 forced-colors:has-[a:focus-visible]:outline-offset-2 forced-colors:has-[a:focus-visible]:outline-[Highlight]"
+      // overflow-clip: the link's sr-only words (type, state) are placed against this li, after
+      // the full name, past the h2's truncation; clipped here they can't widen a phone's page.
+      // It clips only what's inside: the li's own rings, shadow, edge and outline still show.
+      className="group relative flex min-w-0 flex-col gap-3 overflow-clip rounded-panel bg-tile p-3 pb-4 ring-2 ring-transparent transition-shadow duration-200 ease-out hover:shadow-float hover:ring-brand-text has-[a:focus-visible]:ring-focus has-[a:focus-visible]:ring-offset-2 has-[a:focus-visible]:ring-offset-bg forced-colors:border forced-colors:border-[CanvasText] forced-colors:has-[a:focus-visible]:outline-2 forced-colors:has-[a:focus-visible]:outline-offset-2 forced-colors:has-[a:focus-visible]:outline-[Highlight]"
     >
       {/* Keyed by its picture: a new one (a refresh) loads afresh, not stuck as "broken". */}
       <FolderTileThumb key={thumb ?? "none"} src={thumb} locked={entry.locked} />
