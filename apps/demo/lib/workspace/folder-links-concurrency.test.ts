@@ -267,7 +267,7 @@ describe.skipIf(!TEST_DATABASE_URL)("folder link Adds racing on Postgres", () =>
     expect(rows).toEqual([]);
   });
 
-  it("an Add holding a live project: the folder delete answers not-empty, in either order", async () => {
+  it("an Add first, holding a live project: the folder delete answers not-empty, then and after", async () => {
     const { made, p1, p2, batch } = await world();
     const now = Date.now();
     await updateProject(fresh.db, made.owner.workspaceId, p2, { folderId: "f2" }, now);
