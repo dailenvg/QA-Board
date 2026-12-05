@@ -315,22 +315,12 @@ describe.skipIf(!TEST_DATABASE_URL)("client activity emails racing on Postgres",
     expect(texts[1]).not.toContain("Comment c1");
   });
 
-  /** Resolves once `count` statements wait on a lock, or once `done` settles without waiting. */
-  async function waitingOrDone(count: number, done: Promise<unknown>) {
-    let settled = false;
-    void done.then(
-      () => (settled = true),
-      () => (settled = true),
-    );
-    while (!settled) {
-      const { rows } = await db.query<{ waiting: number }>(
-        `SELECT count(*)::int AS waiting FROM pg_stat_activity
-         WHERE wait_event_type = 'Lock' AND datname = current_database()`,
-      );
-      if ((rows[0]?.waiting ?? 0) >= count) return;
-      await new Promise((resolve) => setTimeout(resolve, 10));
-    }
-  }
+  /**
+   * Resolves once `count` statements on this file's connections wait on a lock, or once `done`
+   * settles without waiting.
+   */
+  const waitingOrDone = (count: number, done: Promise<unknown>) =>
+    waitForLockWaits(fresh, count, { done });
 
   /** Bo, on the digest, able to delete his account; and how to delete it. */
   async function deletableBo() {

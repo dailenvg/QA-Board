@@ -51,17 +51,23 @@ export async function freshSchema(
 /**
  * Resolves once at least `count` statements on `fresh`'s own connections wait
  * on a lock (row or advisory). Only its own: other test files racing in the
- * same database never count, so their waits can't release it early. Throws
- * when they don't within `timeoutMs`, so a lock that's missing fails the test
- * instead of hanging it.
+ * same database never count, so their waits can't release it early. With
+ * `done`, also resolves once that settles without them waiting (a statement
+ * that may or may not have to wait). Throws when neither happens within
+ * `timeoutMs`, so a lock that's missing fails the test instead of hanging it.
  */
 export async function waitForLockWaits(
   fresh: { db: Database; schema: string },
   count: number,
-  timeoutMs = 10_000,
+  { timeoutMs = 10_000, done }: { timeoutMs?: number; done?: Promise<unknown> } = {},
 ): Promise<void> {
+  let settled = false;
+  void done?.then(
+    () => (settled = true),
+    () => (settled = true),
+  );
   const deadline = Date.now() + timeoutMs;
-  for (;;) {
+  while (!settled) {
     if (Date.now() > deadline) throw new Error(`no ${count} lock waits within ${timeoutMs} ms`);
     const { rows } = await fresh.db.query<{ waiting: number }>(
       `SELECT count(*)::int AS waiting FROM pg_stat_activity
@@ -69,6 +75,6 @@ export async function waitForLockWaits(
       [fresh.schema],
     );
     if ((rows[0]?.waiting ?? 0) >= count) return;
-    await new Promise((done) => setTimeout(done, 10));
+    await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
