@@ -84,11 +84,11 @@ export function FolderShareReady({ ctrl, folderName, token }: FolderShareReadyPr
           {retrying && canManage ? (
             <Button
               variant="secondary"
-              onClick={() => void ctrl.tryAgain()}
+              onClick={ctrl.sending ? undefined : () => void ctrl.tryAgain()}
               aria-disabled={ctrl.sending || undefined}
               className="self-start max-sm:self-stretch"
             >
-              <Icon name="refresh" className="size-5" />
+              <Icon name="refresh" className="size-4" />
               {COPY.tryAgain}
             </Button>
           ) : null}
@@ -100,11 +100,12 @@ export function FolderShareReady({ ctrl, folderName, token }: FolderShareReadyPr
           <FormAlert message={COPY.loadFailed(folderName)} />
           <Button
             variant="secondary"
-            onClick={() => void ctrl.fetchLink()}
+            // aria-disabled while it reads: still focusable, and a press does nothing.
+            onClick={ctrl.loading ? undefined : () => void ctrl.fetchLink()}
             aria-disabled={ctrl.loading || undefined}
             className="self-start max-sm:self-stretch"
           >
-            <Icon name="refresh" className="size-5" />
+            <Icon name="refresh" className="size-4" />
             {COPY.tryAgain}
           </Button>
         </div>

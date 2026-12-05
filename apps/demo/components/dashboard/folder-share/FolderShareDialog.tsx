@@ -9,6 +9,7 @@ import { useIsClient } from "@/lib/use-is-client";
 import { ownerLabel } from "@/lib/workspace-client/permission-copy";
 import { FormAlert } from "../../auth/FormAlert";
 import { CopyLinkField } from "../../review-link/CopyLinkField";
+import { Button } from "../../ui/Button";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { Dialog } from "../../ui/Dialog";
 import { Icon } from "../../ui/Icon";
@@ -35,6 +36,10 @@ interface FolderShareDialogProps {
 function description(ctrl: FolderShareController, folderName: string): string | undefined {
   if (ctrl.view === "linking" || ctrl.view === "ready") return COPY.ready;
   if (!ctrl.canManage) return undefined;
+  // The Add view's count isn't known until its read lands: no "0 projects…" in the meantime.
+  if (ctrl.view === "add" && ctrl.rows.length === 0 && (ctrl.loading || ctrl.loadFailed)) {
+    return undefined;
+  }
   const { needsLink, shared } = groupRows(ctrl.rows);
   const lead =
     ctrl.view === "add"
@@ -77,21 +82,42 @@ export function FolderShareDialog({
   const url = token && isClient ? shareUrl(token) : null;
 
   // A view replacing the one with focus: focus goes to the new view's first control (the first
-  // box, Stop linking, Copy link), or back to the Add that opened the Add view.
+  // box, Stop linking, a Try again, else Copy link), or back to the Add that opened the Add view.
   const { view, loading } = ctrl;
   useEffect(() => {
-    const root = content.current?.querySelector<HTMLElement>(`[data-view="${view}"]`);
-    if (!open || !root) return;
+    const box = content.current;
+    const root = box?.querySelector<HTMLElement>(`[data-view="${view}"]`);
+    if (!open || !box || !root) return;
     if (backToAdd.current) {
       backToAdd.current = false;
       root.querySelector<HTMLElement>("[data-add-pending]")?.focus();
       return;
     }
-    if (content.current?.contains(document.activeElement)) return;
+    const active = document.activeElement;
+    // popLayout keeps the view before in the page while it fades: focus on it (Stop linking,
+    // the Add that opened the Add view) is on its way out, so it counts as lost, as on the body.
+    const leaving =
+      active instanceof Element && !root.contains(active) && active.closest("[data-view]") !== null;
+    const lost = !active || active === document.body || leaving;
+    // Already on a control of this view, or above the views: it stays.
+    if (active && active !== root && box.contains(active) && !leaving) return;
+    // A read on its way (opening, or after an Add): focus on Close or "Adding…" waits for it
+    // rather than jumping to a box that's about to change. Lost focus is rescued at once.
+    if (loading && !lost) return;
     const target =
       root.querySelector<HTMLElement>("[data-view-focus], [data-autofocus]") ??
-      root.querySelector<HTMLElement>("button, input");
-    target?.focus();
+      root.querySelector<HTMLElement>("button") ??
+      root.querySelector<HTMLElement>("input");
+    if (target) {
+      target.focus();
+      return;
+    }
+    // Nothing to focus yet (the Add view's skeleton): the view holds it, so it stays in the
+    // dialog rather than falling to the page behind the modal (WCAG 2.4.3).
+    if (lost) {
+      root.setAttribute("tabindex", "-1");
+      root.focus({ preventScroll: true });
+    }
   }, [open, view, loading]);
 
   const cancelAdd = () => {
@@ -124,7 +150,21 @@ export function FolderShareDialog({
           </div>
         );
       case "add":
-        return (
+        // A failed read isn't an empty folder: it says so, with Try again (U41).
+        return ctrl.loadFailed && ctrl.rows.length === 0 ? (
+          <div className="flex flex-col gap-3" data-testid="folder-share-load-failed">
+            <FormAlert message={COPY.loadFailed(folder.name)} />
+            <Button
+              variant="secondary"
+              onClick={ctrl.loading ? undefined : () => void ctrl.openAdd()}
+              aria-disabled={ctrl.loading || undefined}
+              className="self-start max-sm:self-stretch"
+            >
+              <Icon name="refresh" className="size-4" />
+              {COPY.tryAgain}
+            </Button>
+          </div>
+        ) : (
           <FolderShareChoose
             folderName={folder.name}
             rows={ctrl.rows}
@@ -208,7 +248,8 @@ export function FolderShareDialog({
               initial="hidden"
               animate="visible"
               exit="exit"
-              className="relative"
+              // outline-none: focused from code only, while the view has no control yet.
+              className="relative outline-none"
             >
               {body}
             </motion.div>
