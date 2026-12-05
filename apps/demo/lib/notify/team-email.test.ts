@@ -4,7 +4,13 @@ import { memberName } from "./team-email-copy";
 
 const SITE = "https://squint.test";
 
+/**
+ * An item on comment `c-<label>` of its project, so each item in an email links to its own
+ * comment unless it says otherwise.
+ */
 function item(fields: Partial<TeamItem> = {}): TeamItem {
+  const projectId = fields.projectId ?? "p1";
+  const label = fields.label ?? "4";
   return {
     kind: "mention",
     projectId: "p1",
@@ -16,7 +22,7 @@ function item(fields: Partial<TeamItem> = {}): TeamItem {
     inReply: false,
     actor: "Ana Ruiz",
     body: "@Ben Ito can you check the hero on mobile?",
-    href: `${SITE}/p/p1?comment=c-4`,
+    href: `${SITE}/p/${projectId}?comment=c-${label.toLowerCase()}`,
     ...fields,
   };
 }
@@ -41,7 +47,6 @@ const pricing = (fields: Partial<TeamItem> = {}) =>
     projectId: "p2",
     project: "Pricing",
     projectHref: `${SITE}/p/p2`,
-    href: `${SITE}/p/p2?comment=c-1`,
     label: "1",
     ...fields,
   });
@@ -86,7 +91,7 @@ describe("mention and assignment emails", () => {
     const email = render(message({ items }));
     expect(email.subject).toBe("2 mentions and 1 assignment in Home page");
     expect(email.html).toContain("From Ana Ruiz, Cleo Park and 1 other.");
-    expect(email.text).toContain("Open comment 5: https://squint.test/p/p1?comment=c-4");
+    expect(email.text).toContain("Open comment 5: https://squint.test/p/p1?comment=c-5");
     expect(email.text).toContain("Open project: https://squint.test/p/p1");
     await expect(email.text).toMatchFileSnapshot("__snapshots__/team-several.txt");
     await expect(email.html).toMatchFileSnapshot("__snapshots__/team-several.html");
@@ -97,7 +102,6 @@ describe("mention and assignment emails", () => {
       projectId: "p3",
       project: "Logo",
       projectHref: `${SITE}/p/p3`,
-      href: `${SITE}/p/p3?comment=c-9`,
       label: "9",
     });
     const items = [

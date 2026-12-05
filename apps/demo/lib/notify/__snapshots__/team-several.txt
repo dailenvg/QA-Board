@@ -10,12 +10,12 @@ Open comment 4: https://squint.test/p/p1?comment=c-4
 Comment 5
 Cleo Park assigned it to you
 @Ben Ito can you check the hero on mobile?
-Open comment 5: https://squint.test/p/p1?comment=c-4
+Open comment 5: https://squint.test/p/p1?comment=c-5
 
 Comment 6 · Must fix
 Dev Shah mentioned you
 @Ben Ito can you check the hero on mobile?
-Open comment 6: https://squint.test/p/p1?comment=c-4
+Open comment 6: https://squint.test/p/p1?comment=c-6
 
 Open project: https://squint.test/p/p1
 
