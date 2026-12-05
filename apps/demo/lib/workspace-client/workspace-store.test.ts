@@ -27,7 +27,7 @@ import {
   trashProject,
 } from "../workspace/projects";
 import { attachShare, changeShareSettings, getShareLink } from "../workspace/share-links";
-import type { WorkspaceData, WorkspaceStart } from "../workspace/types";
+import type { FolderShare, WorkspaceData, WorkspaceStart } from "../workspace/types";
 
 const holder = vi.hoisted(() => ({ db: null as Database | null }));
 
@@ -151,6 +151,42 @@ describe("the workspace store", () => {
 
     store.putFolderLink("f1", null);
     expect(store.getFolderLinks()).toEqual([]);
+  });
+
+  it("drops a read that was on its way when this tab changed a folder link", async () => {
+    const { owner, store } = await connected();
+    // What the server answered before the link: the read lands after this tab made it.
+    const stale = await (
+      await call("GET", `/api/w/${owner.workspaceId}/snapshot`, { cookie: owner.cookie })
+    ).text();
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    intercept = (request) =>
+      request.url.endsWith("/snapshot")
+        ? held.then(() => new Response(stale, { headers: { "content-type": "application/json" } }))
+        : null;
+    const reading = store.refreshWorkspace();
+    const made = await call("POST", `/api/w/${owner.workspaceId}/folders/f1/share-link`, {
+      cookie: owner.cookie,
+    });
+    const link = (await made.json()) as Omit<FolderShare, "folderId" | "entryProjectIds">;
+    const share: FolderShare = {
+      folderId: "f1",
+      id: link.id,
+      token: link.token,
+      createdAt: link.createdAt,
+      clientName: link.clientName,
+      passwordSetAt: link.passwordSetAt,
+      invitedCount: link.invitedCount,
+      entryProjectIds: [],
+    };
+    store.putFolderLink("f1", share);
+    intercept = null;
+    release();
+    await reading;
+    expect(store.getFolderLinks()).toEqual([expect.objectContaining({ id: link.id })]);
   });
 
   it("a poll joins a read on its way, and waits for this tab's saves before reading", async () => {
