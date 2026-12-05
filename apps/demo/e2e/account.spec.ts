@@ -5,6 +5,7 @@ import {
   clearNotificationSettings,
   createEmailChangeLink,
   emailChangeUnused,
+  ownerTeamChoice,
   resetSpareAccount,
   spareNotificationChoice,
   spareSessions,
@@ -225,27 +226,57 @@ test.describe("client activity emails", () => {
     const card = page.getByTestId("notification-settings");
     await expect(card.getByRole("heading", { name: "Client activity emails" })).toBeVisible();
     await expect(card).toContainText(`They go to ${E2E_COMPANY.email}.`);
-    // e2e is neither production nor opted in: the page says so, and the choice still saves.
+    // e2e is neither production nor opted in: the page says so, once, and the choice still saves.
     await expect(page.getByTestId("notifications-not-sending")).toHaveText(
       "This copy of Squint doesn't send these emails. Only the live site does.",
     );
-    const group = card.getByRole("group", { name: "Email me" });
+    const group = card.getByRole("group", { name: "Client activity emails Email me" });
     await expect(group.getByRole("radio", { name: "As they come" })).toBeChecked();
     await group.getByTestId("notification-choice-off").click();
     await expect(group.getByRole("radio", { name: "Off" })).toBeChecked();
-    await expect(page.getByTestId("notifications-status")).toHaveText("Saved");
+    await expect(card.getByTestId("notifications-status")).toHaveText("Saved");
     await page.reload();
-    const reloaded = page.getByRole("group", { name: "Email me" });
+    const reloaded = card.getByRole("group", { name: "Email me" });
     await expect(reloaded.getByRole("radio", { name: "Off" })).toBeChecked();
     await expect(reloaded.getByRole("radio")).toHaveCount(3);
     await reloaded.getByTestId("notification-choice-daily").click();
     await expect(reloaded.getByRole("radio", { name: "Daily digest" })).toBeChecked();
-    await expect(page.getByTestId("notifications-status")).toHaveText("Saved");
+    await expect(card.getByTestId("notifications-status")).toHaveText("Saved");
     await page.reload();
-    const daily = page.getByRole("group", { name: "Email me" });
+    const daily = card.getByRole("group", { name: "Email me" });
     await expect(daily.getByRole("radio", { name: "Daily digest" })).toBeChecked();
     await daily.getByTestId("notification-choice-immediate").click();
-    await expect(page.getByTestId("notifications-status")).toHaveText("Saved");
+    await expect(card.getByTestId("notifications-status")).toHaveText("Saved");
+  });
+
+  test("mention and assignment emails save on their own card", async ({ page }) => {
+    await clearNotificationSettings(E2E_COMPANY.slug);
+    await page.goto("/account/notifications");
+    const card = page.getByTestId("team-notification-settings");
+    await expect(
+      card.getByRole("heading", { name: "Mention and assignment emails" }),
+    ).toBeVisible();
+    await expect(card).toContainText("Everyone starts on As they come.");
+    // One notice above both cards, and this card's radios are described by it too.
+    await expect(page.getByTestId("notifications-not-sending")).toHaveCount(1);
+    const group = card.getByRole("group", { name: "Mention and assignment emails Email me" });
+    await expect(group.getByRole("radio")).toHaveCount(2);
+    const off = group.getByRole("radio", { name: "Off" });
+    await expect(off).toHaveAccessibleDescription(/Only the live site does\./);
+    await expect(group.getByRole("radio", { name: "As they come" })).toBeChecked();
+    await group.getByTestId("notification-choice-off").click();
+    await expect(off).toBeChecked();
+    await expect(card.getByTestId("notifications-status")).toHaveText("Saved");
+    expect(await ownerTeamChoice(E2E_COMPANY.slug)).toBe("off");
+    // The client activity card kept its own choice.
+    const client = page.getByTestId("notification-settings");
+    await expect(client.getByRole("radio", { name: "As they come" })).toBeChecked();
+    await expect(client.getByTestId("notifications-status")).toHaveText("");
+    await page.reload();
+    await expect(card.getByRole("radio", { name: "Off" })).toBeChecked();
+    await card.getByTestId("notification-choice-immediate").click();
+    await expect(card.getByTestId("notifications-status")).toHaveText("Saved");
+    expect(await ownerTeamChoice(E2E_COMPANY.slug)).toBe("immediate");
   });
 
   test("an email's unsubscribe link asks first, then unsubscribes, signed out", async ({

@@ -72,6 +72,7 @@ describe("a member's own client activity emails", () => {
       workspaceName: expect.any(String) as unknown,
       email: expect.stringMatching(/^owner-/) as unknown,
       guestActivity: "immediate",
+      teamActivity: "immediate",
       notSending: null,
     });
   });

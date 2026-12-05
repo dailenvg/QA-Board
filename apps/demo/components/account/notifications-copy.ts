@@ -1,7 +1,10 @@
-import type { SettableChoice } from "@/lib/notify/choices";
+import type { SettableChoice, TeamChoice } from "@/lib/notify/choices";
 import type { NotSending } from "@/lib/notify/notification-settings";
 
-/** Every line Account → Notifications shows (plan §6.7), in one place for review. */
+/**
+ * Every line Account → Notifications shows (plan §6.7, 4b-4 §8.6), in one place for review. The
+ * status, error, loading and notices are shared by both cards.
+ */
 
 export const NOTIFICATIONS_COPY = {
   loading: "Loading your email settings…",
@@ -33,3 +36,26 @@ export const CHOICES: ReadonlyArray<{ value: SettableChoice; title: string; line
   },
   { value: "off", title: "Off", line: "No emails. Client activity still shows in Squint." },
 ];
+
+/** The second card: mention and assignment emails (4b-4 §8.6, W9). */
+export const TEAM_NOTIFICATIONS_COPY = {
+  title: "Mention and assignment emails",
+  description: (workspace: string, email: string) =>
+    `Emails when someone on ${workspace} mentions you or assigns you a comment. They go to ${email}.`,
+  roleDefault: "Everyone starts on As they come.",
+} as const;
+
+/** The second card's choices, in the shipped cards' order (W23). */
+export const TEAM_CHOICES_COPY: ReadonlyArray<{ value: TeamChoice; title: string; line: string }> =
+  [
+    {
+      value: "immediate",
+      title: "As they come",
+      line: "The first one right away, then at most one email every 5 minutes.",
+    },
+    {
+      value: "off",
+      title: "Off",
+      line: "No emails. Mentions and assignments still show in Squint.",
+    },
+  ];

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { clientInfoSchema } from "../client-info/schema";
-import { SETTABLE_CHOICES } from "../notify/choices";
+import { SETTABLE_CHOICES, TEAM_CHOICES } from "../notify/choices";
 import { CLIENT_NAME_MAX, storedClientName } from "../share/client-name";
 import { MAX_INVITES_PER_SEND } from "../share/invite-addresses";
 import { SHARE_LIMITS } from "../share/limits";
@@ -408,7 +408,15 @@ export const blobCommitSchema = z.object({ projectId: idSchema, key: blobKeySche
 export const authorSchema = z.object({ name: text(LIMITS.author) });
 
 /** A member's own client activity emails: Off, As they come or the daily digest. */
-export const notificationsSchema = z.object({ guestActivity: z.enum(SETTABLE_CHOICES) });
+/** One setting or both: client activity emails, and mention and assignment emails. */
+export const notificationsSchema = z
+  .object({
+    guestActivity: z.enum(SETTABLE_CHOICES).optional(),
+    teamActivity: z.enum(TEAM_CHOICES).optional(),
+  })
+  .refine((body) => body.guestActivity !== undefined || body.teamActivity !== undefined, {
+    message: "Nothing to change",
+  });
 
 // ── Import ─────────────────────────────────────────────────────────────────
 
