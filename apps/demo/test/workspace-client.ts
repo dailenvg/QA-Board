@@ -44,7 +44,7 @@ export async function connectedWorkspace(
   const actions = await import("@/lib/store/actions");
   const notices: string[] = [];
   store.subscribeNotices((message) => notices.push(message));
-  const start = { data: (await snapshot.json()) as WorkspaceData, links: [] };
+  const start = { data: (await snapshot.json()) as WorkspaceData, links: [], folderLinks: [] };
   store.connectWorkspace(start);
   const data = () => {
     const state = store.getWorkspaceState();

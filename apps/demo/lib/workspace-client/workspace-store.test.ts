@@ -50,7 +50,7 @@ async function render(owner: Seat): Promise<WorkspaceStart> {
   const response = await call("GET", `/api/w/${owner.workspaceId}/snapshot`, {
     cookie: owner.cookie,
   });
-  return { data: (await response.json()) as WorkspaceData, links: [] };
+  return { data: (await response.json()) as WorkspaceData, links: [], folderLinks: [] };
 }
 
 /** A connected store; requests go through `intercept` while it's set. */
@@ -229,7 +229,11 @@ describe("the workspace store", () => {
     vi.resetModules();
     const fresh = await import("./workspace-store");
     const snapshot = await fetch(`/api/w/${store.connectedWorkspaceId() ?? ""}/snapshot`);
-    fresh.connectWorkspace({ data: (await snapshot.json()) as WorkspaceData, links: [] });
+    fresh.connectWorkspace({
+      data: (await snapshot.json()) as WorkspaceData,
+      links: [],
+      folderLinks: [],
+    });
     const read = await fresh.workspaceBlobs()?.get("snapshot:s1");
     expect(new Uint8Array((await read?.arrayBuffer()) ?? new ArrayBuffer(0))).toEqual(PNG);
     expect(await fresh.workspaceBlobs()?.get("snapshot:unknown")).toBeNull();

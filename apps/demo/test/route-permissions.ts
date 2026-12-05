@@ -42,6 +42,17 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   "/api/w/:workspaceId/snapshot": { GET: READ },
   "/api/w/:workspaceId/folders": { GET: READ, POST: WRITE },
   "/api/w/:workspaceId/folders/:folderId": { PATCH: WRITE, DELETE: WRITE },
+  // A folder's guest link (4b-4 §5.3): every member reads it, as a project's; managing it is the
+  // review-links switch's.
+  "/api/w/:workspaceId/folders/:folderId/share-link": {
+    GET: READ,
+    POST: may("links.manage"),
+    DELETE: may("links.manage"),
+  },
+  "/api/w/:workspaceId/folders/:folderId/share-link/entries": { PUT: may("links.manage") },
+  "/api/w/:workspaceId/folders/:folderId/share-link/entries/:projectId": {
+    DELETE: may("links.manage"),
+  },
   "/api/w/:workspaceId/import": { POST: may("workspace.import") },
   "/api/w/:workspaceId/projects": { GET: READ, POST: WRITE },
   "/api/w/:workspaceId/projects/:projectId": {

@@ -4,6 +4,7 @@ import { describeError } from "../auth/http";
 import { findOwnWorkspace } from "../auth/memberships";
 import type { SessionUser } from "../auth/users";
 import { database } from "../db/database";
+import { listFolderLinks } from "./folder-links";
 import { loadWorkspace } from "./load-workspace";
 import { getShareLink } from "./share-links";
 import type { OwnerShareLink, WorkspaceStart } from "./types";
@@ -44,10 +45,15 @@ export const loadSessionWorkspace = cache(async (): Promise<SessionWorkspace> =>
         .filter((project) => project.share)
         .map((project) => getShareLink(db, membership.workspaceId, project.id)),
     );
+    const folderLinks = await listFolderLinks(db, membership.workspaceId);
     return {
       kind: "ready",
       user,
-      start: { data, links: links.filter((link): link is OwnerShareLink => link !== null) },
+      start: {
+        data,
+        links: links.filter((link): link is OwnerShareLink => link !== null),
+        folderLinks,
+      },
     };
   } catch (error) {
     console.error(`squint workspace: page load failed (${describeError(error)})`);

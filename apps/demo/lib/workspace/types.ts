@@ -238,10 +238,67 @@ export interface WorkspaceData {
 }
 
 /**
- * What a signed-in page starts from: the workspace, and its projects' review
- * links with their secrets (the member's own, as `share-link` answers them).
+ * What a signed-in page starts from: the workspace, its projects' review
+ * links with their secrets (the member's own, as `share-link` answers them),
+ * and its folder links with theirs. Members only: never in a guest's answer.
  */
 export interface WorkspaceStart {
   data: WorkspaceData;
   links: ShareLink[];
+  folderLinks: FolderShare[];
 }
+
+/**
+ * A folder's guest link (065) as the workspace load gives it to a member: its token, its
+ * settings, and which projects are on it as guests see them now (`entryProjectIds`, by the entry
+ * rule, so a stale entry shows as off the link to the team too). Never sent to a guest.
+ */
+export interface FolderShare {
+  folderId: string;
+  id: string;
+  /** The guest link's secret: `/s/<token>`. */
+  token: string;
+  createdAt: number;
+  clientName: string | null;
+  passwordSetAt: number | null;
+  invitedCount: number;
+  entryProjectIds: string[];
+}
+
+/** A project on a folder link, as its members see it: what its guests see of its state. */
+export interface FolderLinkEntry {
+  projectId: string;
+  /** The share it's served through: what Remove answers, for Undo. */
+  shareId: string;
+  closure: Closure;
+  hasPassword: boolean;
+  signOff: { name: string; at: number } | null;
+}
+
+/**
+ * A live, unarchived project in the folder that isn't on its link: with no review link
+ * (`unlinked`); with one nobody added (`not-added`); or added under a link since replaced
+ * (`link-replaced`). A linked one carries its current share (what an Add must name) and what a
+ * member should know before adding it (D5).
+ */
+export type FolderLinkPending =
+  | { projectId: string; reason: "unlinked" }
+  | {
+      projectId: string;
+      reason: "not-added" | "link-replaced";
+      shareId: string;
+      /** The project link's own client name; null without one. */
+      clientName: string | null;
+      clientComments: number;
+      hasPassword: boolean;
+      finished: boolean;
+    };
+
+/** A folder's guest link with its secret, as `GET …/folders/<id>/share-link` answers it. */
+export interface FolderShareLink extends Omit<FolderShare, "folderId" | "entryProjectIds"> {
+  entries: FolderLinkEntry[];
+  pending: FolderLinkPending[];
+}
+
+/** Why a project in an Add wasn't added (`PUT …/share-link/entries`), or that it was. */
+export type FolderEntryOutcome = "added" | "not-in-folder" | "unlinked" | "link-replaced";
