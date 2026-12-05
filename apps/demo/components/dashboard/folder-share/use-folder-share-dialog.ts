@@ -33,7 +33,13 @@ import {
   type EntryRowState,
 } from "./folder-share-entries";
 import { folderLinkSteps } from "./folder-link-steps";
-import { initialTicks, rowsFromPending, rowsFromWorkspace, tasksFor } from "./folder-share-rows";
+import {
+  initialTicks,
+  rowsFromPending,
+  rowsFromWorkspace,
+  tasksFor,
+  viewAfterAddRead,
+} from "./folder-share-rows";
 import { removedRow, settleRun, ticksAfterChange, undoBody } from "./folder-share-run";
 
 /** View 1 before a link, View 2 while linking, View 3 once there's one, and its Add view (U26-U39). */
@@ -152,17 +158,29 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
     return "failed";
   }, [adopt, path]);
 
+  /**
+   * The Add view once its read lands: what waits, the projects needing a link ticked; or, with
+   * nothing it can list, back to the link (the read already brought the notice and chips up to
+   * date).
+   */
+  const enterAdd = useCallback(
+    (fresh: FolderShareLink) => {
+      const rows = rowsFromPending(fresh.pending, data);
+      setTicked(initialTicks(rows));
+      setView(viewAfterAddRead(rows));
+    },
+    [data],
+  );
+
   // A known link is read once the dialog opens: its projects, and what's waiting.
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current || !known) return;
     opened.current = true;
     void fetchLink().then((found) => {
-      if (typeof found === "object" && startAdd) {
-        setTicked(initialTicks(rowsFromPending(found.pending, data)));
-      }
+      if (typeof found === "object" && startAdd) enterAdd(found);
     });
-  }, [known, fetchLink, startAdd, data]);
+  }, [known, fetchLink, startAdd, enterAdd]);
 
   const chooseRows = useMemo(
     () =>
@@ -242,14 +260,14 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
         if (message) say(message);
       }
       // A changed link comes back unticked, with its new flags, for the member to judge again.
-      if (settled.stayOnAdd && pending) {
+      if (settled.stayOnAdd && pending && typeof fresh === "object") {
         setTicked((current) => ticksAfterChange(current, pending, settled.changed));
-        setView("add");
+        setView(viewAfterAddRead(rowsFromPending(fresh.pending, data)));
         return;
       }
       if (fresh !== "gone") setView("ready");
     },
-    [blobs, fetchLink, folder.id, nameOf, reviewWindow, say],
+    [blobs, data, fetchLink, folder.id, nameOf, reviewWindow, say],
   );
 
   const create = useCallback(async () => {
@@ -296,8 +314,8 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
     setExists(false);
     setView("add");
     const fresh = await fetchLink();
-    if (typeof fresh === "object") setTicked(initialTicks(rowsFromPending(fresh.pending, data)));
-  }, [data, fetchLink, replaceOverlay]);
+    if (typeof fresh === "object") enterAdd(fresh);
+  }, [enterAdd, fetchLink, replaceOverlay]);
 
   /** Cancel in the Add view: back to the link, or closed when the folder page's notice opened it. */
   const cancelAdd = useCallback(() => {

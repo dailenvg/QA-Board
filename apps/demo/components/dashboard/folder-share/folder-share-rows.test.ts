@@ -8,6 +8,7 @@ import {
   rowsFromPending,
   rowsFromWorkspace,
   tasksFor,
+  viewAfterAddRead,
 } from "./folder-share-rows";
 
 const SOURCE: ProjectSource = { kind: "url", url: "https://example.com/" };
@@ -110,6 +111,19 @@ describe("the Add view's rows", () => {
       ["Quiet", "s-new"],
     ]);
     expect([...initialTicks(rows)]).toEqual(["Banner"]);
+  });
+});
+
+describe("the Add view once its read lands", () => {
+  it("stays while a project it can list waits", () => {
+    const rows = rowsFromPending([{ projectId: "Banner", reason: "unlinked" }], WORLD);
+    expect(viewAfterAddRead(rows)).toBe("add");
+  });
+
+  it("goes back to the link when nothing waits, or only projects this tab doesn't hold", () => {
+    expect(viewAfterAddRead(rowsFromPending([], WORLD))).toBe("ready");
+    const unknown = rowsFromPending([{ projectId: "Unknown", reason: "unlinked" }], WORLD);
+    expect(viewAfterAddRead(unknown)).toBe("ready");
   });
 });
 

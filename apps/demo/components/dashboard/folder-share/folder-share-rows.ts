@@ -132,3 +132,12 @@ export function idsOffLink(
     .filter((project) => !on.has(project.id))
     .map((project) => project.id);
 }
+
+/**
+ * Where the Add view goes once its read lands: it stays while any project it can list waits,
+ * else back to the link (View 3), where the counts are current, rather than an empty Add view
+ * (another tab added them all, or the notice was out of date).
+ */
+export function viewAfterAddRead(rows: readonly ShareRow[]): "add" | "ready" {
+  return rows.length > 0 ? "add" : "ready";
+}
