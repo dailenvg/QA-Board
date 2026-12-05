@@ -407,7 +407,6 @@ export const blobCommitSchema = z.object({ projectId: idSchema, key: blobKeySche
 
 export const authorSchema = z.object({ name: text(LIMITS.author) });
 
-/** A member's own client activity emails: Off, As they come or the daily digest. */
 /** One setting or both: client activity emails, and mention and assignment emails. */
 export const notificationsSchema = z
   .object({
