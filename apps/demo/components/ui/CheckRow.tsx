@@ -57,7 +57,9 @@ export function CheckRow({
       {...(reduce || inactive ? {} : { whileTap: press.whileTap, transition: press.transition })}
       data-testid={testId}
       data-checked={checked || undefined}
-      className="flex min-h-11 cursor-pointer items-start gap-3 rounded-row bg-tile px-3 py-2 transition-colors hover:bg-seg has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-panel has-[[aria-disabled=true]]:cursor-not-allowed has-[[aria-disabled=true]]:opacity-50 forced-colors:border forced-colors:border-[CanvasText] forced-colors:has-[:focus-visible]:outline-2 forced-colors:has-[:focus-visible]:outline-offset-2 forced-colors:has-[:focus-visible]:outline-[Highlight]"
+      // py-3: a one-line row is 44px with its name centred (py-2 put it 8px from the top and
+      // 16px from the bottom), and longer rows keep the same 12px above and below.
+      className="flex min-h-11 cursor-pointer items-start gap-3 rounded-row bg-tile px-3 py-3 transition-colors hover:bg-seg has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-panel has-[[aria-disabled=true]]:cursor-not-allowed has-[[aria-disabled=true]]:opacity-50 forced-colors:border forced-colors:border-[CanvasText] forced-colors:has-[:focus-visible]:outline-2 forced-colors:has-[:focus-visible]:outline-offset-2 forced-colors:has-[:focus-visible]:outline-[Highlight]"
     >
       <span className="relative mt-0.5 grid size-5 shrink-0 place-items-center">
         <input
@@ -70,7 +72,10 @@ export function CheckRow({
           aria-describedby={describedBy.join(" ") || undefined}
           aria-disabled={inactive || undefined}
           data-autofocus={autoFocus || undefined}
-          className="peer size-5 appearance-none rounded-kbd border-2 border-ink-2 bg-card transition-colors checked:border-brand-text checked:bg-brand-text focus-visible:outline-none"
+          // Forced colors drop the cobalt fill, so ticked and unticked would differ by the tick's
+          // thin stroke alone: there a ticked box fills with Highlight and the tick turns
+          // HighlightText (the system's own checked look), edged in CanvasText when not.
+          className="peer size-5 appearance-none rounded-kbd border-2 border-ink-2 bg-card transition-colors checked:border-brand-text checked:bg-brand-text focus-visible:outline-none forced-colors:border-[CanvasText] forced-colors:bg-[Canvas] forced-colors:forced-color-adjust-none forced-colors:checked:border-[Highlight] forced-colors:checked:bg-[Highlight]"
         />
         <AnimatePresence initial={false}>
           {checked ? (
@@ -81,7 +86,7 @@ export function CheckRow({
               animate="visible"
               exit="exit"
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 grid place-items-center text-card"
+              className="pointer-events-none absolute inset-0 grid place-items-center text-card forced-colors:text-[HighlightText] forced-colors:forced-color-adjust-none"
             >
               <Icon name="check" className="size-3.5" />
             </motion.span>

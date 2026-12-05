@@ -51,11 +51,13 @@ export function FolderShareProgress({
             aria-valuemax={total}
             aria-valuenow={done}
             aria-valuetext={COPY.progressValue(done, total)}
-            className="mt-2 h-2 overflow-hidden rounded-pill bg-seg"
+            // Forced colors drop both fills: a CanvasText outline keeps the track (an outline, so
+            // the bar stays 8px) and the fill turns CanvasText.
+            className="mt-2 h-2 overflow-hidden rounded-pill bg-seg forced-colors:outline-1 forced-colors:outline-[CanvasText] forced-colors:outline-solid"
           >
             {/* brand-text: cobalt is 2.2:1 on the dark track (WCAG 1.4.11), its dark variant 8:1. */}
             <motion.div
-              className="h-full origin-left rounded-pill bg-brand-text"
+              className="h-full origin-left rounded-pill bg-brand-text forced-colors:bg-[CanvasText] forced-colors:forced-color-adjust-none"
               initial={false}
               animate={{ scaleX: total ? done / total : 0 }}
               transition={{ duration: reduce ? 0 : duration.component, ease: ease.out }}

@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { forwardRef } from "react";
 import { fadeOnly, usePopVariants } from "@/lib/motion";
 import type { FolderLinkEntry } from "@/lib/workspace/types";
@@ -50,6 +50,8 @@ interface FolderShareEntryProps {
 export const FolderShareEntry = forwardRef<HTMLLIElement, FolderShareEntryProps>(
   function FolderShareEntry({ entry, name, state, now, canManage, onRemove, onUndo }, ref) {
     const pop = usePopVariants();
+    // Reduced motion: rows below one that leaves jump into place, they don't slide (U44).
+    const reduce = useReducedMotion();
     const off = state.kind !== "on";
     const chip = now ? entryChip(guestState(entry), now) : null;
     const busy = state.kind === "removing" || (state.kind === "removed" && state.undoing);
@@ -63,7 +65,7 @@ export const FolderShareEntry = forwardRef<HTMLLIElement, FolderShareEntryProps>
     return (
       <motion.li
         ref={ref}
-        layout="position"
+        layout={reduce ? false : "position"}
         variants={pop}
         initial="hidden"
         animate="visible"

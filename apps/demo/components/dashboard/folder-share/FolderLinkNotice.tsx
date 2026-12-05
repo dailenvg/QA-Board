@@ -1,6 +1,7 @@
 "use client";
 
 import { motion } from "motion/react";
+import { useId } from "react";
 import { useRevealVariants } from "@/lib/motion";
 import { Button } from "../../ui/Button";
 import { Icon } from "../../ui/Icon";
@@ -21,6 +22,7 @@ interface FolderLinkNoticeProps {
  */
 export function FolderLinkNotice({ count, onAdd, onHide }: FolderLinkNoticeProps) {
   const variants = useRevealVariants();
+  const lineId = useId();
   return (
     <motion.section
       aria-label={COPY.noticeRegion}
@@ -31,14 +33,23 @@ export function FolderLinkNotice({ count, onAdd, onHide }: FolderLinkNoticeProps
       className="rounded-panel bg-panel"
       data-testid="folder-link-notice"
     >
+      {/*
+        Phones (U30): the line takes the whole width and Add and Hide go on one row under it,
+        rather than squeezing the line into three beside them. The icon is off there, as on
+        ArchivedBanner, so the line and the buttons start at one edge.
+      */}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 p-2 pl-4">
-        <Icon name="link" className="size-4 shrink-0 text-ink-2" />
-        <p className="min-w-0 flex-1 py-1 text-body text-ink">{COPY.notice(count)}</p>
+        <Icon name="link" className="size-4 shrink-0 text-ink-2 max-sm:hidden" />
+        <p id={lineId} className="min-w-0 flex-1 py-1 text-body text-ink max-sm:basis-full">
+          {COPY.notice(count)}
+        </p>
         <div className="flex items-center gap-2">
           <Button
             variant="secondary"
             size="sm"
             onClick={onAdd}
+            // "Add", with what to: the line, for a screen reader that tabs straight to it.
+            aria-describedby={lineId}
             data-testid="folder-link-notice-add"
           >
             <Icon name="plus" className="size-4" />

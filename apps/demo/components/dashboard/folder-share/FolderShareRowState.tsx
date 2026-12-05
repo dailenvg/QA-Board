@@ -29,12 +29,14 @@ function StateWords({ state, folderName }: { state: RowState; folderName: string
       );
     case "failed":
       return (
-        <span className="flex flex-col items-end text-right">
+        <span className="flex min-w-0 flex-col items-end text-right">
           <span className="flex items-center gap-1 text-meta font-semibold text-danger">
             <Icon name="alert" className="size-4 shrink-0" />
             {COPY.couldNotAdd}
           </span>
-          <span className="text-meta text-muted">{failureReason(state.reason, folderName)}</span>
+          <span className="text-meta wrap-break-word text-muted">
+            {failureReason(state.reason, folderName)}
+          </span>
         </span>
       );
   }
@@ -57,7 +59,9 @@ export function FolderShareRowState({ name, state, folderName }: FolderShareRowS
       <span title={name} className="min-w-0 truncate text-body font-medium">
         {name}
       </span>
-      <span className="relative shrink-0">
+      {/* Up to 60% of the row, its reason wrapping there: a long folder name in "Moved out of
+          {Folder}" can't push the row past a phone's edge. */}
+      <span className="relative max-w-[60%] shrink-0">
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.span
             key={state.kind}

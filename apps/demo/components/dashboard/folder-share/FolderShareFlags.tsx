@@ -32,7 +32,10 @@ export function FolderShareFlags({ flags, linkChanged }: FolderShareFlagsProps) 
           data-testid="folder-share-flag-client"
         >
           <Icon name="alert" className="size-4 shrink-0" />
-          <span className="truncate">{COPY.sharedWith(clientName)}</span>
+          {/* A long client name truncates: the whole of it shows on hover. */}
+          <span className="truncate" title={COPY.sharedWith(clientName)}>
+            {COPY.sharedWith(clientName)}
+          </span>
         </span>
       ) : null}
       {clientComments > 0 ? (
