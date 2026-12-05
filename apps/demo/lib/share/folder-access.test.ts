@@ -369,6 +369,20 @@ describe.each(databases)("folder link resolver (%s)", (_name, make) => {
     await addEntries(world, [{ projectId: "p3", shareId: three.shareId }], "f2");
     const theirs = entryTokenOf(other, three.shareId).split(".")[1];
     expect((await viewOf(`${link.token}.${theirs}`)).status).toBe(404);
+    // Even another link's row for a project in this link's folder (which no Add or move leaves)
+    // opens nothing here: an entry belongs to its own link.
+    const stray = entryTokenOf(other, one.shareId).split(".")[1];
+    await world.db.query(
+      `INSERT INTO folder_share_entries (link_id, workspace_id, project_id, share_id, entry_key)
+       VALUES ($1, $2, 'p1', $3, $4)`,
+      [other.id, world.owner.workspaceId, one.shareId, stray],
+    );
+    await world.db.query(
+      "DELETE FROM folder_share_entries WHERE link_id = $1 AND project_id = 'p1'",
+      [link.id],
+    );
+    expect((await viewOf(`${link.token}.${stray}`)).status).toBe(404);
+    expect((await listOf(link.token)).body.entries).toEqual([]);
     expect((await viewOf(entryTokenOf(other, three.shareId))).status).toBe(200);
     // A bare folder token on the project routes, and project tokens on the folder route.
     expect((await viewOf(link.token)).status).toBe(404);
