@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useBlobSource } from "@/lib/blob-store/blob-source";
-import { ownerApi, shareUrl } from "@/lib/share-client/api";
+import { shareUrl } from "@/lib/share-client/api";
 import { createLatestSaves } from "@/lib/share-client/latest-saves";
 import { rereadShare } from "@/lib/share-client/linked-share";
 import { pushNow, resetSync, syncNow } from "@/lib/share-client/owner-sync";
@@ -23,7 +23,6 @@ import {
   setReviewWindow,
   setShareClientName,
   setSharePassword,
-  shareProject,
   unshareProject,
 } from "@/lib/store/actions";
 import { commentsFor } from "@/lib/store/selectors";
@@ -38,6 +37,7 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Icon } from "../ui/Icon";
 import { useToast, type ToastInput } from "../ui/ToastProvider";
 import { createsOnOpen, makeShareLink } from "./make-share-link";
+import { projectLinkSteps } from "./project-link-steps";
 import { ReopenReviewDialog, type ReopenOutcome } from "./ReopenReviewDialog";
 import { closesExtensionNote } from "./review-window-summary";
 import { shareButtonState } from "./share-button-state";
@@ -197,21 +197,7 @@ export function ShareControl({ data, project }: ShareControlProps) {
         if (unshared.ok || !unshared.notAllowed) resetSync(project.id);
         return unshared;
       },
-      // Just the project: the sync that follows sends everything else in batches.
-      create: () =>
-        ownerApi.create({ project: state.project, snapshots: [], comments: [], replies: [] }),
-      // The server's creation time: the review window counts from it, whatever this clock says.
-      attach: ({ shareId, token, ownerKey, createdAt }) =>
-        shareProject(project.id, {
-          id: shareId,
-          token,
-          ownerKey,
-          createdAt,
-          cursor: 0,
-          reviewWindowHours: hours,
-          reviewEndsAt: reviewDeadline(createdAt, hours),
-        }),
-      discard: ({ shareId, ownerKey }) => ownerApi.revoke({ id: shareId, ownerKey }),
+      ...projectLinkSteps(project, hours),
     });
     // Another tab linked it first: this tab takes that link, and the push below syncs it.
     if (made.ok && made.alreadyLinked) await rereadShare(project.id);

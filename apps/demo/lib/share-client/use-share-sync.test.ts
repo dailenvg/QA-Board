@@ -25,7 +25,7 @@ vi.mock("../store/store", () => ({
 
 vi.mock("./owner-sync", () => ({
   pullNow: harness.pullNow,
-  pushNow: vi.fn(() => Promise.resolve()),
+  pushNow: vi.fn(() => Promise.resolve("done")),
   subscribeSync: () => () => {},
   syncStatus: () => ({}),
 }));
