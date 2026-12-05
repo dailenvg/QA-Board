@@ -57,8 +57,9 @@ export function FolderView({ folderId }: { folderId: string }) {
 
 /**
  * Breadcrumb and folder header with summary chips and Share, then its subfolders as folder
- * cards, then the folder link's notice for a member who can add to it, then the projects the status and label filters show (archived ones only under Archived) in the
- * chosen order, and the project dialogs.
+ * cards, then the folder link's notice for a member who can add to it, then the projects the
+ * status and label filters show (archived ones only under Archived) in the chosen order, and the
+ * project dialogs.
  */
 function FolderContent({ workspace, folder }: { workspace: Workspace; folder: Folder }) {
   const { allData, waiting, folders, report } = workspace;
