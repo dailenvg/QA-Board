@@ -31,6 +31,7 @@ import type { Project, ProjectShare, SquintData } from "@/lib/store/types";
 import { useIsClient } from "@/lib/use-is-client";
 import { useNow } from "@/lib/use-now";
 import { can } from "@/lib/auth/permissions";
+import { useFolderLinkOf } from "@/lib/workspace-client/use-folder-links";
 import { useWorkspaceAccess } from "@/lib/workspace-client/use-workspace-access";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
@@ -105,6 +106,11 @@ function closesNow(share: ProjectShare, choice: ReviewWindowChoice, now: number)
 /** Stands in outside a workspace (never on a signed-in page), so the invitation never names a blank. */
 const UNNAMED = "Your company";
 
+const REVOKE_BODY =
+  "The link stops working for clients, and the copy on the server is deleted. Comments already in this project stay here.";
+const revokeAlsoFolder = (folder: string) =>
+  `It also comes off the ${folder} folder link until someone adds it again.`;
+
 /**
  * The owner's Share button and dialog, and the sync that runs while the
  * project is shared. A member without the review-links switch never makes a
@@ -117,6 +123,11 @@ export function ShareControl({ data, project }: ShareControlProps) {
   // The company the invitation comes from, as the workspace's settings have it.
   const company = access?.name.trim() || UNNAMED;
   const canManage = access !== null && can(access, "links.manage");
+  // The folder link the project is on, by its folder's name: the dialog and revoke say so.
+  const folderLink = useFolderLinkOf(project.id);
+  const folderLinkName = folderLink
+    ? (data.folders.find((folder) => folder.id === folderLink.folderId)?.name ?? null)
+    : null;
   const isClient = useIsClient();
   const now = useNow();
   const [open, setOpen] = useState(false);
@@ -384,6 +395,7 @@ export function ShareControl({ data, project }: ShareControlProps) {
         canManage={canManage && !refused}
         ownerName={access?.ownerName ?? null}
         refused={refused}
+        folderLinkName={share ? folderLinkName : null}
         onCreate={() => {
           if (canManage) void create();
         }}
@@ -407,7 +419,9 @@ export function ShareControl({ data, project }: ShareControlProps) {
         open={confirming}
         onClose={() => setConfirming(false)}
         title="Revoke this link?"
-        description="The link stops working for clients, and the copy on the server is deleted. Comments already in this project stay here."
+        description={
+          folderLinkName ? `${REVOKE_BODY} ${revokeAlsoFolder(folderLinkName)}` : REVOKE_BODY
+        }
         confirmLabel="Revoke link"
         onConfirm={revoke}
       />

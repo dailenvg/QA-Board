@@ -27,3 +27,8 @@ export function useFolderLinks(): readonly FolderShare[] {
 export function useFolderShare(folderId: string): FolderShare | null {
   return useFolderLinks().find((link) => link.folderId === folderId) ?? null;
 }
+
+/** The folder link the project is on (it's on at most one: its own folder's); null if none. */
+export function useFolderLinkOf(projectId: string): FolderShare | null {
+  return useFolderLinks().find((link) => link.entryProjectIds.includes(projectId)) ?? null;
+}
