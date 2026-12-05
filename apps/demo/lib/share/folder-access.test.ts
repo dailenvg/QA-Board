@@ -406,6 +406,11 @@ describe.each(databases)("folder link resolver (%s)", (_name, make) => {
     expect(await openGuestFolder(link.token, null)).toBeNull();
     await world.db.query("UPDATE workspaces SET suspended_at = NULL");
     expect(await isGuestSharePaused(link.token)).toBe(false);
+    expect(await isGuestSharePaused(token)).toBe(false);
+    // An unknown entry key on a live link is a plain 404: paused is only for a suspended workspace.
+    const unknown = `${link.token}.${"A".repeat(22)}`;
+    expect(await viewOf(unknown)).toEqual({ status: 404, body: { error: "not-found" } });
+    expect(await isGuestSharePaused(unknown)).toBe(false);
   });
 
   it("still asks for a project's own password, naming the folder link's client (D8, D9)", async () => {
@@ -683,6 +688,32 @@ describe.each(databases)("folder link resolver (%s)", (_name, make) => {
     await world.db.query("UPDATE workspaces SET suspended_at = now()");
     expect((await get(`/api/s/${link.token}/brand/logo`)).status).toBe(404);
     expect(await invitationCard(link.token)).toBeNull();
+  });
+
+  it("never shows another workspace's logo, even when its logo key points at it", async () => {
+    const link = await createLink(world);
+    const key = await seedLogo(world.db, world.owner.workspaceId, PNG);
+    const other = await folderWorld(world.db, "globex");
+    const theirs = await createLink(other);
+    const pointAt = () =>
+      world.db.query("UPDATE workspaces SET logo_blob_key = $2 WHERE id = $1", [
+        other.owner.workspaceId,
+        key,
+      ]);
+    await pointAt();
+    expect((await get(`/api/s/${link.token}/brand/logo`)).status).toBe(200);
+    // The logo row is joined on the link's own workspace...
+    expect((await get(`/api/s/${theirs.token}/brand/logo`)).status).toBe(404);
+    expect((await listOf(theirs.token)).body.brand).toMatchObject({ hasLogo: false });
+    // ...and must sit under that workspace's own logo path, even in a row of its own.
+    await seedLogo(world.db, other.owner.workspaceId, PNG);
+    await world.db.query("UPDATE workspace_blobs SET key = $2 WHERE workspace_id = $1", [
+      other.owner.workspaceId,
+      key,
+    ]);
+    await pointAt();
+    expect((await get(`/api/s/${theirs.token}/brand/logo`)).status).toBe(404);
+    expect((await listOf(theirs.token)).body.brand).toMatchObject({ hasLogo: false });
   });
 
   it("audits create, add, remove and revoke, targeting the folder", async () => {
