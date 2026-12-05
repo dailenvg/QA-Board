@@ -331,12 +331,6 @@ export const replyPatchSchema = z
     message: "Mentions change with the words",
   });
 
-const reviewWindow = z.enum(REVIEW_WINDOWS);
-
-/**
- * A review link made from the browser (`POST /api/shares`), attached to a
- * workspace project, with the review window its owner chose (left as it is when missing).
- */
 /** At most this many projects in one Add to a folder link. */
 export const FOLDER_ENTRIES_MAX = 100;
 
@@ -354,6 +348,12 @@ export const folderEntriesSchema = z.object({
     }),
 });
 
+const reviewWindow = z.enum(REVIEW_WINDOWS);
+
+/**
+ * A review link made from the browser (`POST /api/shares`), attached to a
+ * workspace project, with the review window its owner chose (left as it is when missing).
+ */
 export const shareAttachSchema = z.object({
   shareId: idSchema,
   token: secret,
