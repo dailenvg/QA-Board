@@ -178,6 +178,7 @@ test("a folder moves under another folder, never into itself or its own subfolde
 
   // Omega can't go into Beta or Gamma now: they're inside it.
   await treeItem(page, "Omega").click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Omega");
   dialog = await openMoveFolder(page);
   await expect(option("Beta")).toBeDisabled();
   await expect(option("Gamma")).toBeDisabled();
@@ -206,7 +207,11 @@ test("deleting a folder deletes everything inside it, counted first, and revokes
   expect((await page.request.get(link)).status()).toBe(200);
 
   await page.getByRole("link", { name: "Back to Beta" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Beta");
   await breadcrumb(page).getByRole("link", { name: "Alpha" }).click();
+  // Every folder page has a folder-menu: wait for Alpha's page, or the click can open Beta's
+  // menu just before the navigation swaps that page out from under it.
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Alpha");
   await page.getByTestId("folder-menu").click();
   await page.getByRole("menuitem", { name: "Delete folder" }).click();
   const confirm = page.getByRole("dialog", { name: "Delete Alpha?" });
