@@ -64,6 +64,8 @@ function reactionLine(speech: ReactionSpeech): string {
       return speech.partial
         ? "Most of it moved in. A few items need another look."
         : "All moved in.";
+    case "just-shared-folder":
+      return `${shortProjectName(speech.folderName)} is ready for your client.`;
   }
 }
 

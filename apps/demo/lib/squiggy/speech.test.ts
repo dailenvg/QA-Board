@@ -76,6 +76,10 @@ describe("reactionSpeech", () => {
       kind: "just-imported",
       partial: true,
     });
+    expect(reactionSpeech({ type: "folder-shared", folderName: "Spring launch" })).toEqual({
+      kind: "just-shared-folder",
+      folderName: "Spring launch",
+    });
   });
 
   it("mentions Undo only for deletes that have one", () => {

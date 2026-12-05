@@ -44,6 +44,7 @@ export const REACTION_MOOD: Record<SquiggyEventType, Mood> = {
   "review-signed-off": "resolved",
   "save-failed": "surprised",
   imported: "happy",
+  "folder-shared": "talking",
 };
 
 /** The folder holding the most active comments (directly, not in its subfolders). */

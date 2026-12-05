@@ -231,6 +231,7 @@ describe("reactionMood", () => {
       "resolved",
     );
     expect(reactionMood({ type: "imported", partial: false })).toBe("happy");
+    expect(reactionMood({ type: "folder-shared", folderName: "Spring launch" })).toBe("talking");
   });
 });
 
