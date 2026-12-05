@@ -13,6 +13,7 @@ import {
   sharedState,
   type FolderWorld,
 } from "@/test/folder-link-fixture";
+import { seedLogo } from "@/test/brand-fixture";
 import { adaptPglite } from "@/test/pglite";
 import { freshSchema, TEST_DATABASE_URL } from "@/test/postgres";
 import * as unlockRoute from "@/app/api/s/[token]/unlock/route";
@@ -654,6 +655,20 @@ describe.each(databases)("folder link resolver (%s)", (_name, make) => {
     for (const json of shown) {
       expect(json).not.toMatch(/entryProjectIds|folderLinks|projectId|shareId|linkId/);
     }
+  });
+
+  it("shows the company's logo through a bare folder token, and the list's brand", async () => {
+    await createLink(world);
+    const link = await createLink(world, "f2");
+    expect((await get(`/api/s/${link.token}/brand/logo`)).status).toBe(404);
+    await seedLogo(world.db, world.owner.workspaceId, PNG);
+    const logo = await get(`/api/s/${link.token}/brand/logo`);
+    expect(logo.status).toBe(200);
+    expect(logo.headers.get("content-type")).toBe("image/png");
+    expect((await listOf(link.token)).body.brand).toMatchObject({ custom: true, hasLogo: true });
+    await world.db.query("UPDATE workspaces SET suspended_at = now()");
+    expect((await get(`/api/s/${link.token}/brand/logo`)).status).toBe(404);
+    expect(await invitationCard(link.token)).toBeNull();
   });
 
   it("audits create, add, remove and revoke, targeting the folder", async () => {
