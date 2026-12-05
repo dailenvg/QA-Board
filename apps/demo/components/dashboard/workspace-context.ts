@@ -28,11 +28,16 @@ export interface Workspace {
   renameFolder: (folder: Folder) => void;
   moveFolder: (folder: Folder) => void;
   deleteFolder: (folder: Folder) => void;
+  /**
+   * Opens "Share folder with clients" for the folder (every member; read-only without the
+   * review-links switch), or with `adding` straight on its Add view (the folder page's notice).
+   */
+  shareFolder: (folder: Folder, adding?: boolean) => void;
   /** False when deleting it (with its subfolders) would leave no folder. */
   canDeleteFolder: (folder: Folder) => boolean;
   /**
    * The folder actions every folder menu offers (sidebar tree, folder page, folder cards):
-   * new folder inside, rename, move and delete.
+   * share, new folder inside, rename, move and delete.
    */
   folderActions: (folder: Folder) => MenuItem[];
   /** Toasts an error result, or `success` when given. Returns whether it worked. */

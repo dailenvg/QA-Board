@@ -1,0 +1,76 @@
+import type { FolderLinkEntry, FolderLinkPending } from "@/lib/workspace/types";
+
+/**
+ * A row of "On the link" while the dialog is open (U40): on the link (a failed Remove says so),
+ * on its way off, or off with an inline Undo, which sends back the share the Remove answered.
+ */
+export type EntryRowState =
+  | { kind: "on"; failed?: true }
+  | { kind: "removing"; shareId: string }
+  | { kind: "removed"; shareId: string; undoing?: true; failed?: true };
+
+/** Rows the dialog changed, by project: the rest are on the link as the server said. */
+export type EntryOverlay = ReadonlyMap<string, { entry: FolderLinkEntry; state: EntryRowState }>;
+
+/** Off the link here: on its way off, or off with Undo. */
+const isOff = (state: EntryRowState | undefined) => state !== undefined && state.kind !== "on";
+
+export interface ListedEntry {
+  entry: FolderLinkEntry;
+  state: EntryRowState;
+}
+
+/**
+ * The rows to list, by name: the server's entries, and the ones removed here, which stay in
+ * place with Undo until the dialog closes, even once a read no longer lists them.
+ */
+export function listedEntries(
+  entries: readonly FolderLinkEntry[],
+  overlay: EntryOverlay,
+  nameOf: (projectId: string) => string,
+): ListedEntry[] {
+  const listed = new Map<string, ListedEntry>(
+    entries.map((entry) => [
+      entry.projectId,
+      { entry, state: overlay.get(entry.projectId)?.state ?? { kind: "on" } },
+    ]),
+  );
+  for (const [projectId, changed] of overlay) {
+    if (!listed.has(projectId) && isOff(changed.state)) listed.set(projectId, changed);
+  }
+  return [...listed.values()].sort(
+    (a, b) =>
+      nameOf(a.entry.projectId).localeCompare(nameOf(b.entry.projectId)) ||
+      a.entry.projectId.localeCompare(b.entry.projectId),
+  );
+}
+
+/** "On the link ({n})": the listed rows still on it. */
+export function onLinkCount(listed: readonly ListedEntry[]): number {
+  return listed.filter((row) => !isOff(row.state)).length;
+}
+
+/** "Not on the link yet ({n})": the server's, and those removed here (counted once). */
+export function notOnLinkCount(pending: readonly FolderLinkPending[], overlay: EntryOverlay) {
+  const removed = [...overlay].filter(([, changed]) => isOff(changed.state)).map(([id]) => id);
+  const waiting = pending.filter((entry) => !removed.includes(entry.projectId)).length;
+  return waiting + removed.length;
+}
+
+/** The projects on the link as this dialog shows them: what the card chips and notice read. */
+export function entryIdsShown(listed: readonly ListedEntry[]): string[] {
+  return listed
+    .filter((row) => !isOff(row.state))
+    .map((row) => row.entry.projectId)
+    .sort();
+}
+
+/**
+ * Where focus goes when a row leaves (an Undo refused for a changed link, U40): the next row's
+ * action, else the previous row's, else the list's disclosure (null).
+ */
+export function focusAfterLeaving(listed: readonly ListedEntry[], projectId: string) {
+  const at = listed.findIndex((row) => row.entry.projectId === projectId);
+  if (at < 0) return null;
+  return listed[at + 1]?.entry.projectId ?? listed[at - 1]?.entry.projectId ?? null;
+}

@@ -38,6 +38,8 @@ import { SearchQueryProvider } from "../search/SearchQueryProvider";
 import { WorkspaceSearch } from "../search/WorkspaceSearch";
 import { useToast } from "../ui/ToastProvider";
 import { FolderDialogs } from "./FolderDialogs";
+import { FOLDER_SHARE_COPY } from "./folder-share/folder-share-copy";
+import { FolderShareDialog } from "./folder-share/FolderShareDialog";
 import { MoveFolderDialog } from "./MoveFolderDialog";
 import { Sidebar } from "./Sidebar";
 import { SidebarSkeleton } from "./SidebarSkeleton";
@@ -49,6 +51,9 @@ interface WorkspaceProps {
   /** The profile card (who is signed in, their account menu), for the foot of the sidebar. */
   account?: ReactNode;
 }
+
+/** Counts the folder share dialog's openings: each one starts it afresh (its key). */
+let shareSessions = 0;
 
 /**
  * Persistent shell for the Overview, Folders, folder and account pages: the sidebar stays
@@ -119,11 +124,22 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
   const folderRename = useDialogState<Folder>();
   const folderMove = useDialogState<Folder>();
   const folderDelete = useDialogState<{ folder: Folder; contents: FolderContents }>();
+  // Closed, the dialog stays mounted, so a project on its way to the link finishes and the
+  // dialog leaves with its exit.
+  const folderShare = useDialogState<{ folderId: string; adding: boolean; session: number }>();
   const { show: showNewProject } = newProject;
   const { show: showNewFolder } = newFolder;
   const { show: showRename } = folderRename;
   const { show: showMove } = folderMove;
   const { show: showDelete } = folderDelete;
+  const { show: showShare } = folderShare;
+  const shareFolder = useCallback(
+    (folder: Folder, adding = false) => {
+      shareSessions += 1;
+      showShare({ folderId: folder.id, adding, session: shareSessions });
+    },
+    [showShare],
+  );
 
   /**
    * The New folder buttons beside New project: like it, they work where the person is, inside
@@ -172,8 +188,14 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
       renameFolder: showRename,
       moveFolder: showMove,
       deleteFolder,
+      shareFolder,
       canDeleteFolder: deletable,
       folderActions: (folder) => [
+        {
+          label: FOLDER_SHARE_COPY.menuItem,
+          icon: "link",
+          onSelect: () => shareFolder(folder),
+        },
         {
           label: "New folder inside",
           icon: "folderPlus",
@@ -214,6 +236,7 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
     showRename,
     showMove,
     showDelete,
+    shareFolder,
     report,
     leavingFolderId,
   ]);
@@ -254,6 +277,7 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
    * there, so the / and ⌘K shortcuts don't listen either.
    */
   const search = workspace && !onAccount ? <WorkspaceSearch data={workspace.data} /> : null;
+  const shareTarget = folders.find((folder) => folder.id === folderShare.payload?.folderId);
 
   return (
     <WorkspaceContext.Provider value={workspace}>
@@ -324,6 +348,16 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
               );
             }}
           />
+          {folderShare.payload && shareTarget ? (
+            <FolderShareDialog
+              key={folderShare.payload.session}
+              open={folderShare.open}
+              folder={shareTarget}
+              data={workspace.allData}
+              startAdd={folderShare.payload.adding}
+              onClose={folderShare.close}
+            />
+          ) : null}
           <FolderDialogs
             create={newFolder}
             rename={folderRename}
