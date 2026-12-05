@@ -72,8 +72,9 @@ export type Action =
   /**
    * Assigns a comment to a member (their person key), or to nobody (null), D27. Neither an edit
    * nor a change a review link hears of: no time moves, the comment's or its project's.
+   * `restore`: an Undo putting back who had it, which the server emails nobody about (D34).
    */
-  | { type: "comment/set-assignee"; id: string; assignee: string | null }
+  | { type: "comment/set-assignee"; id: string; assignee: string | null; restore?: true }
   /**
    * Moves a comment's pin on its surface (D42); a website comment from before snapshots can't.
    * `cropPin`, where the pin was in surface px, becomes its crop's `pin` on the first move only

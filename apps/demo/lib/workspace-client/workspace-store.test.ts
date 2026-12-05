@@ -2,7 +2,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type * as DatabaseModule from "@/lib/db/database";
 import { connectedWorkspace, type Intercept } from "@/test/workspace-client";
 import { STATE } from "@/test/share-fixture";
-import { NOW, PNG, TEST_AUTH_SECRET, URL_PROJECT, type Seat } from "@/test/workspace-fixture";
+import {
+  memberSeat,
+  NOW,
+  PNG,
+  TEST_AUTH_SECRET,
+  URL_PROJECT,
+  type Seat,
+} from "@/test/workspace-fixture";
 import { call } from "@/test/workspace-routes";
 import type { Database } from "../db/database";
 import { inlineBackend } from "../share/blob-backend";
@@ -11,6 +18,7 @@ import { createShare } from "../share/service";
 import { deleteFolder, listFolders } from "../workspace/folders";
 import { addComment } from "../workspace/comments";
 import { ARCHIVE_GRACE_MS } from "../workspace/limits";
+import { personKey } from "../workspace/members/person-key";
 import {
   createProject,
   getProject,
@@ -503,5 +511,36 @@ describe("the workspace store", () => {
     await store.whenSaved();
     await store.refreshWorkspace();
     expect(data().folders[0]?.name).toBe("Mine");
+  });
+
+  it("sends an assignment's Undo as a restore, so the server emails nobody (D34)", async () => {
+    let ben = "";
+    const { owner, store, actions } = await connected(async (db, workspaceId) => {
+      await createProject(db, workspaceId, URL_PROJECT("p1"), NOW);
+      ben = (await memberSeat(db, workspaceId, undefined, "Ben Ito")).userId;
+      // A client's comment (no author account): any member assigns any comment.
+      const comment = {
+        id: "c1",
+        x: 1,
+        y: 1,
+        body: "Hi",
+        author: "Cleo",
+        status: "active" as const,
+      };
+      await addComment(db, workspaceId, "p1", comment, null, NOW);
+    });
+    const bodies: Array<Promise<unknown>> = [];
+    intercept = (request) => {
+      if (request.method === "PATCH") bodies.push(request.clone().json());
+      return null;
+    };
+    const key = personKey(owner.workspaceId, ben);
+    expect((await actions.setCommentAssignee("c1", key)).ok).toBe(true);
+    expect((await actions.setCommentAssignee("c1", null, true)).ok).toBe(true);
+    await store.whenSaved();
+    expect(await Promise.all(bodies)).toEqual([
+      { assignee: key },
+      { assignee: null, restore: true },
+    ]);
   });
 });

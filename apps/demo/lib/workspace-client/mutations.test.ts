@@ -190,6 +190,11 @@ describe("writesFor", () => {
       { method: "PATCH", path: "/projects/p1/comments/c1", body: { assignee: null } },
     ]);
     expect(reduce(assigned, assign), "the store sends nothing for no change").toBe(assigned);
+    const undo: Action = { type: "comment/set-assignee", id: "c1", assignee: ben, restore: true };
+    expect(writes(undo)[0]?.body, "an Undo emails nobody (D34)").toEqual({
+      assignee: ben,
+      restore: true,
+    });
     expect(writes({ type: "comment/set-assignee", id: "nope", assignee: ben })).toEqual([]);
     expect(refusalMessage(assign, 422, { error: "not-a-member" }, CONTEXT)).toBe(NOT_A_MEMBER);
     expect(refusalMessage(assign, 404, null, CONTEXT)).toBe(

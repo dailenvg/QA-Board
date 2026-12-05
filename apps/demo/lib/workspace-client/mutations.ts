@@ -320,7 +320,10 @@ export function writesFor(action: Action, before: SquintData, after: SquintData)
       );
     case "comment/set-assignee":
       return commentWrite(before, action.id, (projectId) =>
-        write("PATCH", commentPath(projectId, action.id), { assignee: action.assignee }),
+        write("PATCH", commentPath(projectId, action.id), {
+          assignee: action.assignee,
+          ...(action.restore ? { restore: true } : {}),
+        }),
       );
     case "comment/move":
       return commentWrite(before, action.id, (projectId) =>
