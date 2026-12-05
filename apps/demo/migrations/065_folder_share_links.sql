@@ -9,7 +9,7 @@
 --
 -- `folder_share_entries`: the inclusion list. A row names a project and the share it was added
 -- with. A project is on the folder link only while a row names it and its current share, and it
--- is still directly in the folder, live and unarchived (lib/share/folder-access.ts), so a moved,
+-- is still directly in the folder, live and unarchived (lib/share/folder-entries.ts), so a moved,
 -- replaced or revoked project drops off at once and nothing joins by itself. The share's foreign
 -- key is over (id, workspace_id, project_id), as project_share_links' is (023), so a row can only
 -- ever name that project's own share; revoking it deletes the row. `entry_key` is derived from

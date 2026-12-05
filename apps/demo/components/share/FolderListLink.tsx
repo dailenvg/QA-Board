@@ -12,8 +12,8 @@ interface FolderListLinkProps {
 }
 
 /**
- * A project opened from a folder link's way back to its list (U36, W17), in the team's back
- * link's shape: "All projects" from 640px, the chevron alone below, always named in full.
+ * The way back to a folder link's list from a project opened on it (U36, W17), in the team's
+ * back link's shape: "All projects" from 640px, the chevron alone below, always named in full.
  */
 export function FolderListLink({ token, folder }: FolderListLinkProps) {
   return (

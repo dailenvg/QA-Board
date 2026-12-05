@@ -76,7 +76,7 @@ export interface ShareStore {
   /**
    * The folder link (065) behind `tokenHash` while it answers: its workspace isn't archived,
    * waiting to be deleted or suspended. With its folder's name and how many projects are on it
-   * now (the entry rule, `folder-access.ts`). Null otherwise, and always in the memory store,
+   * now (the entry rule, `folder-entries.ts`). Null otherwise, and always in the memory store,
    * which has no workspaces.
    */
   folderLink(tokenHash: string): Promise<FolderLinkRecord | null>;

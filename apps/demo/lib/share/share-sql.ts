@@ -3,7 +3,7 @@ import type { SharedProject, ShareRecord } from "./types";
 
 /**
  * How a share's row is read, and which shares answer a guest: shared by the share store
- * (`postgres-store.ts`) and the folder link's entry rule (`folder-access.ts`).
+ * (`postgres-store.ts`) and the folder link's entry rule (`folder-entries.ts`).
  */
 
 export interface ShareRow {
