@@ -47,12 +47,23 @@ beforeEach(() => {
 const flush = (w: TeamWorld, userId: string, teamCap?: number) =>
   flushMember(w.db, w.workspaceId, userId, notifyTestDeps(undefined, 40, teamCap));
 
-const queued = async (w: TeamWorld) =>
-  (await memberOutbox(w.db, w.workspaceId)).map((row) => ({
-    to: row.user_id === w.ben ? "ben" : row.user_id === w.cy ? "cy" : "ana",
-    kind: row.kind,
-    item: row.reply_id ?? row.comment_id,
-  }));
+const queued = async (w: TeamWorld, { pendingOnly = false } = {}) =>
+  (await memberOutbox(w.db, w.workspaceId))
+    .filter((row) => !pendingOnly || !row.claimed)
+    .map((row) => ({
+      to: row.user_id === w.ben ? "ben" : row.user_id === w.cy ? "cy" : "ana",
+      kind: row.kind,
+      item: row.reply_id ?? row.comment_id,
+    }));
+
+/**
+ * Marks every queued row claimed, as a flush does: past the unique index on unclaimed rows, a
+ * repeat would queue again, so what's queued next is only what the write itself queued.
+ */
+const claimAll = (w: TeamWorld) =>
+  w.db.query("UPDATE member_notifications SET claimed_at = now() WHERE workspace_id = $1", [
+    w.workspaceId,
+  ]);
 
 describe.each(notifyDatabases)("mention and assignment emails (%s)", (_name, open) => {
   async function world(): Promise<TeamWorld> {
@@ -74,6 +85,7 @@ describe.each(notifyDatabases)("mention and assignment emails (%s)", (_name, ope
     it("queues only the mentions an edit adds", async () => {
       const w = await world();
       await teamComment(w, "c1", { mentioning: [w.ben] });
+      await claimAll(w);
       const patch = { body: "Hi @Ben Ito and @Cy Lee", mentions: [w.key(w.ben), w.key(w.cy)] };
       await changeComment(
         w.db,
@@ -85,8 +97,8 @@ describe.each(notifyDatabases)("mention and assignment emails (%s)", (_name, ope
         { userId: w.ana },
         true,
       );
-      expect(await queued(w)).toEqual([
-        { to: "ben", kind: "mention", item: "c1" },
+      // Ben's mention was already emailed (claimed): the edit keeps it, and queues only Cy.
+      expect(await queued(w, { pendingOnly: true })).toEqual([
         { to: "cy", kind: "mention", item: "c1" },
       ]);
     });
@@ -125,9 +137,12 @@ describe.each(notifyDatabases)("mention and assignment emails (%s)", (_name, ope
       await assign(w, "c1", w.ana);
       await assign(w, "c1", null);
       await assign(w, "c1", w.ben, w.cy);
+      expect(await queued(w)).toEqual([{ to: "ben", kind: "assigned", item: "c1" }]);
+      // Ben's email already went (claimed): assigning him again changes nothing and queues nothing.
+      await claimAll(w);
       await assign(w, "c1", w.ben, w.ana);
       await assign(w, "c1", w.cy, w.ana, false);
-      expect(await queued(w)).toEqual([{ to: "ben", kind: "assigned", item: "c1" }]);
+      expect(await queued(w, { pendingOnly: true })).toEqual([]);
     });
 
     it("absorbs a repeat before the flush", async () => {
