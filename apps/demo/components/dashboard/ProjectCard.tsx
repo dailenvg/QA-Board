@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
+import { useId } from "react";
 import { hoverGrow, usePopVariants, useRevealVariants } from "@/lib/motion";
 import { relativeTime } from "@/lib/relative-time";
 import { projectHref } from "@/lib/routes";
@@ -12,8 +13,9 @@ import { useCan } from "@/lib/workspace-client/use-workspace-access";
 import { shortDate } from "../ui/deletion-when";
 import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
-import { StatusChip } from "../ui/StatusChip";
+import { BADGE_SHELL, NEUTRAL_BADGE, StatusChip } from "../ui/StatusChip";
 import { ArchivedChip } from "./ArchivedChip";
+import { FOLDER_SHARE_COPY } from "./folder-share/folder-share-copy";
 import { LabelChip } from "./LabelChip";
 import { sourceLabel } from "./project-source";
 import { ProjectThumbnail } from "./ProjectThumbnail";
@@ -36,6 +38,8 @@ interface ProjectCardProps extends ProjectCardActions {
   summary: ProjectSummary;
   canMove: boolean;
   now: number;
+  /** In a folder with a guest link, the project isn't on it: the card says so (U42). */
+  offLink?: boolean;
 }
 
 /**
@@ -81,12 +85,13 @@ function menuItems(
  * above the link. An archived project's card says so in place of its status, and when it's
  * deleted for good.
  */
-export function ProjectCard({ summary, canMove, now, ...actions }: ProjectCardProps) {
+export function ProjectCard({ summary, canMove, now, offLink, ...actions }: ProjectCardProps) {
   const { project, counts, status, previewKey } = summary;
   const reduce = useReducedMotion();
   const variants = useRevealVariants();
   const pop = usePopVariants();
   const canTrash = useCan("projects.trash");
+  const offLinkId = useId();
   // Dates wait for the browser's clock and locale (`now` is 0 on the server).
   const deletesOn = project.deleteAfter !== undefined && now ? project.deleteAfter : null;
 
@@ -112,6 +117,7 @@ export function ProjectCard({ summary, canMove, now, ...actions }: ProjectCardPr
           <h2 className="truncate text-heading font-semibold">
             <Link
               href={projectHref(project.id)}
+              aria-describedby={offLink ? offLinkId : undefined}
               className="after:absolute after:inset-0 after:rounded-panel focus-visible:outline-none"
             >
               {project.name}
@@ -146,6 +152,23 @@ export function ProjectCard({ summary, canMove, now, ...actions }: ProjectCardPr
             ) : null}
           </AnimatePresence>
           {project.label ? <LabelChip label={project.label} /> : null}
+          {/* Display only, read through the card link: the exception, never every card. */}
+          <AnimatePresence initial={false}>
+            {offLink ? (
+              <motion.span
+                key="off-link"
+                id={offLinkId}
+                variants={pop}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className={`${BADGE_SHELL} font-medium ${NEUTRAL_BADGE}`}
+                data-testid="project-card-off-link"
+              >
+                {FOLDER_SHARE_COPY.cardChip}
+              </motion.span>
+            ) : null}
+          </AnimatePresence>
         </div>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted">
           {project.share?.signOff ? <FinishedMeta at={project.share.signOff.at} now={now} /> : null}

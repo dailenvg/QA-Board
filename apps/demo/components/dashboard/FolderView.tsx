@@ -2,6 +2,7 @@
 
 import { AnimatePresence } from "motion/react";
 import { useMemo } from "react";
+import { focusHeading } from "@/lib/focus-heading";
 import {
   deleteProject,
   moveProject,
@@ -17,11 +18,17 @@ import { anyStaged } from "@/lib/store/stage";
 import type { Folder, Project, ProjectStage } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
 import { useNow } from "@/lib/use-now";
+import { useFolderShare } from "@/lib/workspace-client/use-folder-links";
+import { useCan } from "@/lib/workspace-client/use-workspace-access";
 import { FolderGrid } from "../overview/FolderGrid";
 import { useToast } from "../ui/ToastProvider";
 import { Breadcrumb } from "./Breadcrumb";
 import { DashboardEmpty } from "./DashboardEmpty";
 import { DashboardHeader } from "./DashboardHeader";
+import { idsOffLink } from "./folder-share/folder-share-rows";
+import { FolderLinkNotice } from "./folder-share/FolderLinkNotice";
+import { FolderShareButton } from "./folder-share/FolderShareButton";
+import { useHiddenNotice } from "./folder-share/use-hidden-notice";
 import { FolderNotFound } from "./FolderNotFound";
 import { FolderSkeleton } from "./FolderSkeleton";
 import { ProjectDialogs } from "./ProjectDialogs";
@@ -49,8 +56,8 @@ export function FolderView({ folderId }: { folderId: string }) {
 }
 
 /**
- * Breadcrumb and folder header with summary chips, then its subfolders as folder cards, then
- * the projects the status and label filters show (archived ones only under Archived) in the
+ * Breadcrumb and folder header with summary chips and Share, then its subfolders as folder
+ * cards, then the folder link's notice for a member who can add to it, then the projects the status and label filters show (archived ones only under Archived) in the
  * chosen order, and the project dialogs.
  */
 function FolderContent({ workspace, folder }: { workspace: Workspace; folder: Folder }) {
@@ -58,6 +65,8 @@ function FolderContent({ workspace, folder }: { workspace: Workspace; folder: Fo
   const toast = useToast();
   const now = useNow();
   const { sort, setKey, reverse } = useProjectSort();
+  const folderLink = useFolderShare(folder.id);
+  const canManageLinks = useCan("links.manage");
 
   // Archived projects included: the Archived filter shows them.
   const summaries = useMemo(
@@ -86,6 +95,15 @@ function FolderContent({ workspace, folder }: { workspace: Workspace; folder: Fo
       ),
     [summaries, filter, sort],
   );
+
+  // The projects not on the folder link: each card says so, and the notice counts them (U30, U42).
+  const offLinkIds = useMemo(
+    () => idsOffLink(allData, folder.id, folderLink?.entryProjectIds ?? null),
+    [allData, folder.id, folderLink],
+  );
+  const offLink = useMemo(() => new Set(offLinkIds), [offLinkIds]);
+  const notice = useHiddenNotice(folder.id, offLinkIds);
+  const showNotice = canManageLinks && offLinkIds.length > 0 && !notice.hidden;
 
   const shownCount = useFilterAnnouncement(
     isFiltered(filter) ? `${plural(visible.length, "project")} shown` : "",
@@ -138,6 +156,13 @@ function FolderContent({ workspace, folder }: { workspace: Workspace; folder: Fo
       <DashboardHeader
         folder={folder}
         chips={chips}
+        shared={folderLink !== null}
+        share={
+          <FolderShareButton
+            linked={folderLink !== null}
+            onClick={() => workspace.shareFolder(folder)}
+          />
+        }
         filter={filter}
         labels={labels}
         stagesInUse={stagesInUse}
@@ -169,6 +194,19 @@ function FolderContent({ workspace, folder }: { workspace: Workspace; folder: Fo
         </section>
       ) : null}
       {subfolders.length ? <h2 className="text-heading font-bold">Projects</h2> : null}
+      <AnimatePresence initial={false}>
+        {showNotice ? (
+          <FolderLinkNotice
+            key="folder-link-notice"
+            count={offLinkIds.length}
+            onAdd={() => workspace.shareFolder(folder, true)}
+            onHide={() => {
+              notice.hide();
+              focusHeading();
+            }}
+          />
+        ) : null}
+      </AnimatePresence>
       <p className="sr-only" aria-live="polite" data-testid="filter-count">
         {shownCount}
       </p>
@@ -198,6 +236,7 @@ function FolderContent({ workspace, folder }: { workspace: Workspace; folder: Fo
             summaries={visible}
             canMove={folders.length > 1}
             now={now}
+            offLink={offLink}
             onRename={projectRename.show}
             onMove={projectMove.show}
             onLabel={projectLabel.show}

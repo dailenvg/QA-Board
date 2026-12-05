@@ -9,6 +9,8 @@ interface ProjectGridProps extends ProjectCardActions {
   summaries: readonly ProjectSummary[];
   canMove: boolean;
   now: number;
+  /** In a folder with a guest link, the projects not on it (U42). */
+  offLink: ReadonlySet<string>;
 }
 
 const stagger = staggerGroup();
@@ -85,7 +87,7 @@ export function focusProjectCard(projectId: string): void {
  * (`layout` on each card, off with reduced motion) and animate out when removed or filtered.
  * The grid itself fades out when its last card goes (the folder's empty state follows).
  */
-export function ProjectGrid({ summaries, canMove, now, ...actions }: ProjectGridProps) {
+export function ProjectGrid({ summaries, canMove, now, offLink, ...actions }: ProjectGridProps) {
   return (
     <motion.ul
       variants={stagger}
@@ -103,6 +105,7 @@ export function ProjectGrid({ summaries, canMove, now, ...actions }: ProjectGrid
             summary={summary}
             canMove={canMove}
             now={now}
+            offLink={offLink.has(summary.project.id)}
             {...actions}
           />
         ))}
