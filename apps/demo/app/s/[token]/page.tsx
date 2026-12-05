@@ -109,5 +109,5 @@ export default async function SharedReviewPage({ params }: Props) {
         clientName: guest.clientName,
       }
     : { locked: false as const, view: guest.view };
-  return <ShareGate token={token} initial={initial} authorName={reviewerNameOf(cookies)} />;
+  return <ShareGate token={token} initial={initial} authorName={reviewerNameOf(cookies, token)} />;
 }
