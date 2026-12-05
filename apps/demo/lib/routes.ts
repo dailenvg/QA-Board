@@ -88,6 +88,11 @@ export function shareIconSrc(token: string, version: string): string {
   return `/api/s/${encodeURIComponent(token)}/brand/icon?v=${encodeURIComponent(version)}`;
 }
 
+/** A picture on a review link (a page, a snapshot), by its blob key there. */
+export function shareBlobSrc(token: string, key: string): string {
+  return `/api/s/${encodeURIComponent(token)}/blobs/${encodeURIComponent(key)}`;
+}
+
 /** A team member's avatar on a review link, by their key on that link, at its version there. */
 export function sharePersonAvatarSrc(token: string, key: string, version: string): string {
   return `/api/s/${encodeURIComponent(token)}/people/${encodeURIComponent(key)}/avatar?v=${encodeURIComponent(version)}`;

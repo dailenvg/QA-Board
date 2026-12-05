@@ -3,6 +3,7 @@ import type { Database } from "../db/database";
 import { notifyEnabled } from "../notify/notify-enabled";
 import { enqueueFrom } from "../notify/outbox";
 import { brandColor, SQUINT_BRAND } from "./brand";
+import { postgresFolderReads } from "./folder-entries";
 import type { Queryable } from "./migrate";
 import { lockShare } from "./share-lock";
 import { sameShareKey, SHARE_PERSON_KEY, shareAvatarVersion, sharePersonKey } from "./share-people";
@@ -361,6 +362,7 @@ export function createPostgresStore(
   };
 
   return {
+    ...postgresFolderReads(db),
     async create(record) {
       await db.query(
         `INSERT INTO squint_shares (${SHARE_COLUMNS})

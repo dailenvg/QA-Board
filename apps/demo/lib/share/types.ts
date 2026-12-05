@@ -1,5 +1,6 @@
 import type { ClientInfo } from "../client-info/schema";
 import type { CommentPriority, CommentStatus, PageOrigin, Rect } from "../store/types";
+import type { Closure } from "./review-state";
 
 /** A page of a shared page project. Its picture is the blob `pageBlobKey(id, rev)`. */
 export interface SharedPage {
@@ -357,6 +358,93 @@ export interface ClientView {
   signOff: ClientSignOff | null;
   /** When the share is deleted for good (epoch ms); null when it never expires on its own. */
   expiresAt: number | null;
+  /**
+   * The folder link this project was opened through (4b-4 §5.1): its folder's name, for the way
+   * back to its list, and how many projects are on it. Null on a project's own review link.
+   */
+  folder: ClientFolder | null;
+}
+
+/** The folder link a project was opened through, as its guest sees it: never an id. */
+export interface ClientFolder {
+  /** The folder's name as it is now (D17). */
+  name: string;
+  /** How many projects are on the link now. */
+  entries: number;
+}
+
+/**
+ * A folder link (065) as the guest routes resolve it. Server-side only: guests see its folder's
+ * name and its client name, never its id or anything else.
+ */
+export interface FolderLinkRecord {
+  id: string;
+  /** SHA-256 of the folder token (hex). The token itself is never stored plain. */
+  tokenHash: string;
+  /** The folder's name as it is now. */
+  folderName: string;
+  /** Who the folder link is for; null: "invited you". Never a child link's (D9). */
+  clientName: string | null;
+  /** The folder link's own password (PR 7), or null while it has none. */
+  password: SharePassword | null;
+  /** How many projects are on the link now, by the entry rule (`folder-access.ts`). */
+  entries: number;
+}
+
+/**
+ * One project on a folder link, as the listing reads it: its entry key (the second half of its
+ * guest URL), the share it's served through, that share's visible comments, and the key of its
+ * card picture on the share, if it has one.
+ */
+export interface FolderEntryRecord {
+  key: string;
+  share: ShareRecord;
+  counts: { comments: number; open: number };
+  /** A page project's first page, or a website's latest snapshot; null without either. */
+  thumbKey: string | null;
+}
+
+/** What a project on a folder link is made from, as its tile's type tag says. */
+export type FolderEntryKind = "website" | "pdf" | "image";
+
+/** A project on a folder link, as its guest's list shows it (`FolderClientView`). */
+export type FolderClientEntry =
+  | {
+      /** The second half of the project's URL: `/s/<folderToken>.<key>`. */
+      key: string;
+      /** The project's name as its review link has it, never as renamed and not yet pushed. */
+      name: string;
+      kind: FolderEntryKind;
+      locked: false;
+      pages: number;
+      /** `/api/s/<folderToken>.<key>/blobs/<blob>`, or null without a picture. */
+      thumb: string | null;
+      /** The link's visible comments (the team's shared ones and clients'), and how many are open. */
+      counts: { comments: number; open: number };
+      closure: Closure;
+      reviewEndsAt: number | null;
+      /** Who finished the review and when, while it's finished. */
+      signOff: { name: string; at: number } | null;
+    }
+  | {
+      key: string;
+      name: string;
+      kind: FolderEntryKind;
+      /**
+       * The project's own review link has a password: nothing more of it shows until it's
+       * entered, so no guest's name or comment count leaves a protected project (B3).
+       */
+      locked: true;
+    };
+
+/** A folder link as its guest sees it (`GET /api/s/<folderToken>/folder`). */
+export interface FolderClientView {
+  brand: ClientBrand;
+  folderName: string;
+  /** The folder link's client name; null: "invited you". */
+  clientName: string | null;
+  /** By name. */
+  entries: FolderClientEntry[];
 }
 
 /**

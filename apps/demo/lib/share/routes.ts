@@ -1,7 +1,17 @@
 import { apiAccount } from "../auth/guards";
 import { findMembership } from "../auth/memberships";
 import { refusalFor, type Permission } from "../auth/permissions";
-import { verifyGuestPass } from "./guest-pass";
+import {
+  clientAccess,
+  folderAccess,
+  folderUnlocked,
+  guestBrandOwner,
+  isPausedAccess,
+  isPausedFolder,
+  isPausedGuestToken,
+  standingLock,
+  type BrandOwner,
+} from "./folder-access";
 import {
   guardStorage,
   notFound,
@@ -12,12 +22,14 @@ import {
 } from "./http";
 import { OWNER_KEY_HEADER } from "./http-headers";
 import { shareServices, type ShareServices } from "./server";
-import { clientShare, isPausedShare, ownerShare } from "./service";
-import type { ShareRecord } from "./types";
+import { ownerShare } from "./service";
+import type { FolderLinkRecord, ShareRecord } from "./types";
 
 export interface ShareContext {
   services: ShareServices;
   share: ShareRecord;
+  /** The folder link a guest opened the share through (4b-4); null on its own link, and for owners. */
+  folder: FolderLinkRecord | null;
 }
 
 type Handler = (context: ShareContext) => Promise<Response>;
@@ -62,16 +74,18 @@ export async function asOwner(
     const key = request.headers.get(OWNER_KEY_HEADER);
     const share = await ownerShare(services.store, shareId, key, Date.now());
     if (!share) return notFound();
-    return (await memberRefusal(request, share, permission)) ?? run({ services, share });
+    return (
+      (await memberRefusal(request, share, permission)) ?? run({ services, share, folder: null })
+    );
   });
 }
 
 /**
- * Rate limit, then the share token from the path; unknown, revoked or expired
- * is a plain 404, paused (its workspace suspended) a 404 `paused`, and a
- * storage failure a JSON 500. Then the password gate: a
- * protected link without a valid guest pass (`verifyGuestPass`) is 401
- * `password-required`. Only what a locked link may still show passes
+ * Rate limit, then the token from the path (`clientAccess`: a review link's, or a project's on a
+ * folder link); unknown, revoked, expired or off its folder link is a plain 404, paused (its
+ * workspace suspended) a 404 `paused`, and a storage failure a JSON 500. Then the password gates,
+ * the folder link's first, then the project link's own (`standingLock`, B3): without a valid
+ * guest pass, 401 `password-required`. Only what a locked link may still show passes
  * `{ gated: false }`: the company's logo, and the unlock route itself.
  */
 export async function asClient(
@@ -86,11 +100,60 @@ export async function asClient(
   return guardStorage(async () => {
     const services = await shareServices();
     const now = Date.now();
-    const share = await clientShare(services.store, token, now);
-    if (!share) return (await isPausedShare(services.store, token, now)) ? paused() : notFound();
-    if (gated && !verifyGuestPass(request.headers.get("cookie"), share, now)) {
+    const access = await clientAccess(services.store, token, now);
+    if (!access) return (await isPausedAccess(services.store, token, now)) ? paused() : notFound();
+    if (gated && standingLock(request.headers.get("cookie"), access, now)) {
       return passwordRequired();
     }
-    return run({ services, share });
+    return run({ services, ...access });
+  });
+}
+
+export interface FolderContext {
+  services: ShareServices;
+  link: FolderLinkRecord;
+}
+
+/**
+ * `asClient` for a folder link's own routes, by its bare token (`folderAccess`): a project's
+ * token, a review link's or an unknown one is a plain 404, a paused link a 404 `paused`. Then the
+ * folder link's password gate (401 `password-required` without its pass).
+ */
+export async function asFolderGuest(
+  request: Request,
+  token: string,
+  limit: LimitName,
+  run: (context: FolderContext) => Promise<Response>,
+): Promise<Response> {
+  const limited = rateLimit(request, limit);
+  if (limited) return limited;
+  return guardStorage(async () => {
+    const services = await shareServices();
+    const now = Date.now();
+    const link = await folderAccess(services.store, token);
+    if (!link) return (await isPausedFolder(services.store, token)) ? paused() : notFound();
+    if (!folderUnlocked(request.headers.get("cookie"), link, now)) return passwordRequired();
+    return run({ services, link });
+  });
+}
+
+/**
+ * A company's brand through any guest token, password or not (the brand is all a locked link
+ * shows): a review link's, a folder project's, or a bare folder token (`guestBrandOwner`).
+ * Unknown answers 404, paused 404 `paused`.
+ */
+export async function asBrandGuest(
+  request: Request,
+  token: string,
+  run: (context: { services: ShareServices; owner: BrandOwner }) => Promise<Response>,
+): Promise<Response> {
+  const limited = rateLimit(request, "clientRead");
+  if (limited) return limited;
+  return guardStorage(async () => {
+    const services = await shareServices();
+    const now = Date.now();
+    const owner = await guestBrandOwner(services.store, token, now);
+    if (owner) return run({ services, owner });
+    return (await isPausedGuestToken(services.store, token, now)) ? paused() : notFound();
   });
 }

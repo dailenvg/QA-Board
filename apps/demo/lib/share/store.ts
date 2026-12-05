@@ -5,6 +5,8 @@ import type {
   ClientEditRefusal,
   ClientReplyOutcome,
   ClientStatusChange,
+  FolderEntryRecord,
+  FolderLinkRecord,
   Origin,
   Sequenced,
   SharedComment,
@@ -70,6 +72,36 @@ export interface ShareStore {
   brandOf(id: string): Promise<ShareBrand>;
   /** The logo file of the share's workspace, under the same rules as `brandOf`; null without one. */
   brandLogo(id: string): Promise<StoredBlob | null>;
+
+  /**
+   * The folder link (065) behind `tokenHash` while it answers: its workspace isn't archived,
+   * waiting to be deleted or suspended. With its folder's name and how many projects are on it
+   * now (the entry rule, `folder-access.ts`). Null otherwise, and always in the memory store,
+   * which has no workspaces.
+   */
+  folderLink(tokenHash: string): Promise<FolderLinkRecord | null>;
+  /**
+   * The folder link behind `tokenHash` while it's paused: it would answer but for its
+   * workspace's suspension. Only to tell a guest the review isn't available right now; never to
+   * serve it. Always null in the memory store.
+   */
+  pausedFolderLink(tokenHash: string): Promise<FolderLinkRecord | null>;
+  /**
+   * The project on the folder link behind `tokenHash` whose entry key is `entryKey`, by the entry
+   * rule, in one read: the link (as `folderLink`) and the share it's served through. Null for
+   * anything else (no such entry, one pinned to a replaced share, a project moved out, closed or
+   * trashed), and always in the memory store.
+   */
+  folderEntry(
+    tokenHash: string,
+    entryKey: string,
+  ): Promise<{ link: FolderLinkRecord; share: ShareRecord } | null>;
+  /** Every project on the folder link now, by the entry rule, by name. Empty in the memory store. */
+  folderEntries(linkId: string): Promise<FolderEntryRecord[]>;
+  /** The brand of the folder link's workspace, as `brandOf`; `SQUINT_BRAND` in the memory store. */
+  folderBrand(linkId: string): Promise<ShareBrand>;
+  /** The logo of the folder link's workspace, as `brandLogo`; null in the memory store. */
+  folderBrandLogo(linkId: string): Promise<StoredBlob | null>;
   /**
    * The team behind the share's comments (4.11), by comment id: each comment
    * the owner pushed that a member wrote in the workspace (the workspace's

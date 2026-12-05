@@ -1,5 +1,6 @@
 import { blobDriverFromEnv, type BlobDriver } from "../workspace/blob-driver";
 import { logoVersion } from "./brand";
+import { ownerBrandLogo, type BrandOwner } from "./folder-access";
 import { sniffImageType } from "./sniff";
 import type { ShareStore } from "./store";
 import type { StoredBlob } from "./types";
@@ -39,6 +40,19 @@ export async function readBrandLogo(
   driver?: Pick<BlobDriver, "read">,
 ): Promise<BrandLogo | null> {
   const stored = await store.brandLogo(shareId);
+  return stored && readStoredImage(stored, driver);
+}
+
+/**
+ * The logo of a guest token's company (`guestBrandOwner`): a share's workspace's, or a folder
+ * link's, under the same rules as `readBrandLogo`.
+ */
+export async function readOwnerBrandLogo(
+  store: ShareStore,
+  owner: BrandOwner,
+  driver?: Pick<BlobDriver, "read">,
+): Promise<BrandLogo | null> {
+  const stored = await ownerBrandLogo(store, owner);
   return stored && readStoredImage(stored, driver);
 }
 

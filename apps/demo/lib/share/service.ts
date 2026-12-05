@@ -21,6 +21,7 @@ import type {
   ClientSignOff,
   ClientView,
   CreatedShare,
+  FolderLinkRecord,
   PostedComment,
   PulledComment,
   ShareChange,
@@ -74,7 +75,7 @@ export type ClientReplyInput = Omit<SharedReply, "createdAt" | "editedAt"> & {
  * The share while it's live at `now`: an expired one is gone at once, even
  * before the daily cron deletes it, and answers exactly like a revoked one.
  */
-function live(share: ShareRecord | null, now: number): ShareRecord | null {
+export function live(share: ShareRecord | null, now: number): ShareRecord | null {
   return share && !isExpired(share.expiresAt, now) ? share : null;
 }
 
@@ -537,7 +538,7 @@ export async function readBlob(
 }
 
 /** When the share's review window closes (epoch ms), Extend included; null when it has no limit. */
-function shareReviewEndsAt(share: ShareRecord): number | null {
+export function shareReviewEndsAt(share: ShareRecord): number | null {
   return effectiveDeadline(share.createdAt, share.reviewWindowHours, share.extendedUntil ?? null);
 }
 
@@ -603,11 +604,16 @@ function guestReply(
   };
 }
 
-/** The share as a guest with its `token` sees it. */
+/**
+ * The share as a guest with its `token` sees it. Through a folder link (`folder`), the folder
+ * link's client name stands in for the share's, never the share's own (D9), and the view says
+ * which folder it came from, for the way back.
+ */
 export async function clientView(
   store: ShareStore,
   share: ShareRecord,
   token: string,
+  folder: FolderLinkRecord | null = null,
 ): Promise<ClientView> {
   const [snapshots, comments, replies, brand, team, teamReplies] = await Promise.all([
     store.snapshots(share.id),
@@ -620,7 +626,7 @@ export async function clientView(
   return {
     project: share.project,
     brand: toClientBrand(brand),
-    clientName: share.clientName,
+    clientName: folder ? folder.clientName : share.clientName,
     snapshots: items(snapshots),
     comments: comments.map((row) => guestComment(row, team, token)),
     replies: replies.map((row) => guestReply(row, teamReplies, token)),
@@ -630,6 +636,7 @@ export async function clientView(
     commentsPaused: share.commentsPausedAt !== undefined,
     signOff: share.signOff ? clientSignOff(share.signOff) : null,
     expiresAt: share.expiresAt,
+    folder: folder ? { name: folder.folderName, entries: folder.entries } : null,
   };
 }
 

@@ -48,6 +48,7 @@ describe("client store", () => {
       commentsPaused: false,
       signOff: null,
       expiresAt: VIEW.expiresAt,
+      folder: null,
     };
     const { data, project } = toViewerData(
       createClientStore(view, anonymous()).getServerSnapshot(),

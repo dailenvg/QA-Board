@@ -123,6 +123,13 @@ export function createMemoryStore(): ShareStore {
     // Shares in memory are never a workspace's: no company, and no team.
     brandOf: () => done(SQUINT_BRAND),
     brandLogo: () => done(null),
+    // Folder links belong to workspaces, which memory has none of.
+    folderLink: () => done(null),
+    pausedFolderLink: () => done(null),
+    folderEntry: () => done(null),
+    folderEntries: () => done([]),
+    folderBrand: () => done(SQUINT_BRAND),
+    folderBrandLogo: () => done(null),
     teamAuthors: () => done(new Map()),
     teamReplyAuthors: () => done(new Map()),
     teamAvatar: () => done(null),

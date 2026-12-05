@@ -38,6 +38,8 @@ export interface Invitation {
   project: string;
   /** Who the link is for, as its owner named them; null: "you". */
   client: string | null;
+  /** A folder link's (4b-4): `project` is the folder's name, and guests pick a project from it. */
+  folder?: true;
 }
 
 /**
@@ -48,10 +50,17 @@ export const INVITATION_CARD_ALT =
   "An invitation to review, naming the company, the project and, when the link has one, the client. Squiggy, the blue Squint mascot, leans in among comment pins.";
 
 /** The preview of a workspace's review link. */
-export function invitationPreview({ company, project, client }: Invitation): LinkPreviewCopy {
+export function invitationPreview({
+  company,
+  project,
+  client,
+  folder,
+}: Invitation): LinkPreviewCopy {
   return {
     title: `${company} invited ${client ?? "you"} to review ${project}`,
-    description: `Open the link, drop a pin and leave ${company} a comment. No account needed.`,
+    description: folder
+      ? `Open the link, pick a project and leave ${company} a comment. No account needed.`
+      : `Open the link, drop a pin and leave ${company} a comment. No account needed.`,
     alt: INVITATION_CARD_ALT,
   };
 }
