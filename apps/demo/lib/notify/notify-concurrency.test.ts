@@ -9,7 +9,7 @@ import {
   sends,
 } from "@/test/notify-fixture";
 import { PASSWORD } from "@/test/accounts-fixture";
-import { freshSchema, TEST_DATABASE_URL } from "@/test/postgres";
+import { freshSchema, TEST_DATABASE_URL, waitForLockWaits } from "@/test/postgres";
 import { NOW, TEST_AUTH_SECRET } from "@/test/workspace-fixture";
 import { scheduleAccountDeletion } from "../account/account-deletion";
 import { hashPassword } from "../auth/password";
@@ -47,17 +47,8 @@ describe.skipIf(!TEST_DATABASE_URL)("client activity emails racing on Postgres",
     await fresh.close();
   });
 
-  /** Resolves once at least `count` statements of this database wait on a lock. */
-  async function waitingForLock(count: number) {
-    for (;;) {
-      const { rows } = await db.query<{ waiting: number }>(
-        `SELECT count(*)::int AS waiting FROM pg_stat_activity
-         WHERE wait_event_type = 'Lock' AND datname = current_database()`,
-      );
-      if ((rows[0]?.waiting ?? 0) >= count) return;
-      await new Promise((done) => setTimeout(done, 10));
-    }
-  }
+  /** Resolves once at least `count` statements on this file's connections wait on a lock. */
+  const waitingForLock = (count: number) => waitForLockWaits(fresh, count);
 
   it("a guest's comment racing a re-attach of its link: both finish, no deadlock", async () => {
     const w = await notifyWorld(db);

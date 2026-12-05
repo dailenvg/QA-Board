@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { fakeSender, notifyTestDeps, sends } from "@/test/notify-fixture";
-import { freshSchema, TEST_DATABASE_URL } from "@/test/postgres";
+import { freshSchema, TEST_DATABASE_URL, waitForLockWaits } from "@/test/postgres";
 import { memberOutbox, teamComment, teamWorld } from "@/test/team-notify-fixture";
 import type { Database } from "../db/database";
 import { migrate } from "../share/migrate";
@@ -29,17 +29,8 @@ describe.skipIf(!TEST_DATABASE_URL)("mention and assignment emails racing on Pos
     await fresh.close();
   });
 
-  /** Resolves once at least `count` statements of this database wait on a lock. */
-  async function waitingForLock(count: number) {
-    for (;;) {
-      const { rows } = await db.query<{ waiting: number }>(
-        `SELECT count(*)::int AS waiting FROM pg_stat_activity
-         WHERE wait_event_type = 'Lock' AND datname = current_database()`,
-      );
-      if ((rows[0]?.waiting ?? 0) >= count) return;
-      await new Promise((done) => setTimeout(done, 10));
-    }
-  }
+  /** Resolves once at least `count` statements on this file's connections wait on a lock. */
+  const waitingForLock = (count: number) => waitForLockWaits(fresh, count);
 
   it("two flushes of one member at once: each item is claimed and sent once", async () => {
     const w = await teamWorld(db);

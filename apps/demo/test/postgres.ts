@@ -19,12 +19,14 @@ if (
 /**
  * An empty schema of its own in the test database, as the search path of
  * every connection (`connections` of them at most), so a test can migrate
- * from nothing without touching anything else there. `close` drops it.
+ * from nothing without touching anything else there. Each connection is
+ * named after it (`application_name`), so `waitForLockWaits` can tell its own
+ * from other test files'. `close` drops it.
  */
 export async function freshSchema(
   url: string,
   connections = 4,
-): Promise<{ pool: Pool; db: Database; close(): Promise<void> }> {
+): Promise<{ pool: Pool; db: Database; schema: string; close(): Promise<void> }> {
   const schema = `test_${randomBytes(6).toString("hex")}`;
   const admin = new Pool({ connectionString: url, max: 1 });
   await admin.query(`CREATE SCHEMA ${schema}`);
@@ -32,14 +34,36 @@ export async function freshSchema(
     connectionString: url,
     max: connections,
     options: `-c search_path=${schema}`,
+    application_name: schema,
   });
   return {
     pool,
     db: poolDatabase(pool),
+    schema,
     async close() {
       await pool.end();
       await admin.query(`DROP SCHEMA ${schema} CASCADE`);
       await admin.end();
     },
   };
+}
+
+/**
+ * Resolves once at least `count` statements on `fresh`'s own connections wait
+ * on a lock (row or advisory). Only its own: other test files racing in the
+ * same database never count, so their waits can't release it early.
+ */
+export async function waitForLockWaits(
+  fresh: { db: Database; schema: string },
+  count: number,
+): Promise<void> {
+  for (;;) {
+    const { rows } = await fresh.db.query<{ waiting: number }>(
+      `SELECT count(*)::int AS waiting FROM pg_stat_activity
+       WHERE wait_event_type = 'Lock' AND datname = current_database() AND application_name = $1`,
+      [fresh.schema],
+    );
+    if ((rows[0]?.waiting ?? 0) >= count) return;
+    await new Promise((done) => setTimeout(done, 10));
+  }
 }
