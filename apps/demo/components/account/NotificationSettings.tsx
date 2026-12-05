@@ -1,7 +1,9 @@
 "use client";
 
+import { motion } from "motion/react";
 import { useId } from "react";
 import { saveNotificationChoice } from "@/lib/account/notifications-client";
+import { revealViewport, useRevealVariants } from "@/lib/motion";
 import type { NotificationSettings as Settings } from "@/lib/notify/notification-settings";
 import { FormAlert } from "../auth/FormAlert";
 import { NotificationChoices } from "./NotificationChoices";
@@ -25,6 +27,7 @@ interface NotificationSettingsProps {
  * up, the choices are also locked.
  */
 export function NotificationSettings({ settings }: NotificationSettingsProps) {
+  const revealVariants = useRevealVariants();
   const noticeId = useId();
   const guestTitleId = useId();
   const teamTitleId = useId();
@@ -36,9 +39,26 @@ export function NotificationSettings({ settings }: NotificationSettingsProps) {
   return (
     <div className="flex flex-col gap-4">
       {notice ? (
-        <div id={noticeId}>
-          <FormAlert tone="note" message={notice} testId="notifications-not-sending" />
-        </div>
+        // Rises in with the cards under it, so it doesn't sit alone on the page while they enter.
+        <motion.div
+          id={noticeId}
+          variants={revealVariants}
+          initial="hidden"
+          whileInView="visible"
+          viewport={revealViewport}
+        >
+          {/*
+           * On the page background, not in a card: the note's tile fill is nearly the page's own
+           * colour in light mode, so it takes the cards' surface and soft shadow to read as a
+           * deliberate notice. `[&>p]` outranks the alert's `bg-tile`.
+           */}
+          <FormAlert
+            tone="note"
+            message={notice}
+            testId="notifications-not-sending"
+            className="[&>p]:bg-card [&>p]:shadow-seg"
+          />
+        </motion.div>
       ) : null}
       <SettingsCard
         icon="mail"

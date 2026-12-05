@@ -60,10 +60,13 @@ function ChoiceCard<T extends string>({
   // Locked reads as disabled, as the kit's aria-disabled controls do (opacity-50). On the
   // contents, not the label, so the label's focus ring keeps its full contrast.
   const dim = locked ? "opacity-50" : "";
+  // Forced colors drop rings (box-shadow) and fills, which leaves the cards, the selected ring and
+  // the radio mark invisible: there each card gets a border, and the mark a border and a
+  // CanvasText dot (ClickUpPicker's radio). Borders only there, so nothing shifts otherwise.
   return (
     <label
       data-testid={`notification-choice-${choice.value}`}
-      className={`relative flex min-h-11 items-center gap-3 rounded-tile px-4 py-3 pr-12 transition-colors has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus ${
+      className={`relative flex min-h-11 items-center gap-3 rounded-tile px-4 py-3 pr-12 transition-colors has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus forced-colors:border forced-colors:border-[CanvasText] ${
         locked ? "cursor-not-allowed" : "cursor-pointer active:bg-seg"
       } ${
         selected
@@ -92,11 +95,13 @@ function ChoiceCard<T extends string>({
       {/* A radio mark, so the choice reads without telling the colors apart (WCAG 1.4.1). */}
       <span
         aria-hidden="true"
-        className={`absolute top-1/2 right-4 grid size-5 -translate-y-1/2 place-items-center rounded-pill ring-2 ring-inset ${
+        className={`absolute top-1/2 right-4 grid size-5 -translate-y-1/2 place-items-center rounded-pill ring-2 ring-inset forced-colors:border-2 forced-colors:border-[CanvasText] ${
           selected ? "ring-brand-text" : "ring-field-line"
         } ${dim}`}
       >
-        {selected ? <span className="size-2 rounded-pill bg-brand-text" /> : null}
+        {selected ? (
+          <span className="size-2 rounded-pill bg-brand-text forced-colors:bg-[CanvasText] forced-colors:forced-color-adjust-none" />
+        ) : null}
       </span>
       <span className={`relative flex min-w-0 flex-col gap-1 ${dim}`}>
         <span id={titleId} className="text-body font-semibold">
