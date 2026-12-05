@@ -25,7 +25,7 @@ interface FolderShareChooseProps {
   onReviewWindow: (choice: ReviewWindowChoice) => void;
 }
 
-const LEGEND = "text-label font-semibold text-muted";
+const LEGEND = "block max-w-full text-label font-semibold wrap-break-word text-muted";
 
 /** A group's rows while the server is read: three, the height of a row each. */
 function SkeletonRows() {
@@ -100,15 +100,20 @@ export function FolderShareChoose({
   );
   return (
     <div className="flex flex-col gap-4">
+      {/*
+        min-w-0 on each fieldset: a fieldset's default min-inline-size is min-content, so a long
+        project or client name widened it past a phone's screen and the rows' truncation never
+        ran (WCAG 1.4.10). The legend wraps within it.
+      */}
       <div className="-m-1 flex flex-col gap-4 p-1 sm:max-h-88 sm:overflow-y-auto">
         {needsLink.length ? (
-          <fieldset className="flex flex-col gap-2" data-testid="folder-share-needs-link">
+          <fieldset className="flex min-w-0 flex-col gap-2" data-testid="folder-share-needs-link">
             <legend className={`${LEGEND} mb-2`}>{COPY.needsLink(needsLink.length)}</legend>
             <ul className="flex flex-col gap-2">{needsLink.map(row)}</ul>
           </fieldset>
         ) : null}
         {shared.length ? (
-          <fieldset className="flex flex-col gap-2" data-testid="folder-share-shared">
+          <fieldset className="flex min-w-0 flex-col gap-2" data-testid="folder-share-shared">
             <legend className={`${LEGEND} mb-2`}>{COPY.alreadyShared(shared.length)}</legend>
             <ul className="flex flex-col gap-2">{shared.map(row)}</ul>
           </fieldset>
