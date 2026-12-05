@@ -13,8 +13,8 @@ export const maxDuration = 60;
 
 /**
  * `GET /api/cron/notify`, every 5 minutes (`vercel.json`): client activity
- * emails' batches that came due, then sends to deliver or retry
- * (`runNotify`). Per-IP limit, then the cron's bearer secret
+ * emails' batches and members' mention and assignment emails that came due,
+ * then sends to deliver or retry (`runNotify`). Per-IP limit, then the cron's bearer secret
  * (`cronRefusal`); then `{ skipped: true }`, with nothing read, while
  * `notifyEnabled` is false or there's no database. Answers the run's counts
  * (never ids or addresses); a 500 `storage` when the database fails.

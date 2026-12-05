@@ -9,6 +9,9 @@ const TARGET = {
   workspaceId: "0a9b8c7d-6e5f-4a3b-8c2d-1e0f9a8b7c6d",
 };
 
+/** What a client activity token verifies back to. */
+const GUEST = { ...TARGET, kind: "guest_activity" };
+
 /** A token over any payload, signed as the real ones are. */
 function signed(payload: unknown, secret = TEST_AUTH_SECRET): string {
   const body = Buffer.from(JSON.stringify(payload)).toString("base64url");
@@ -21,7 +24,7 @@ function signed(payload: unknown, secret = TEST_AUTH_SECRET): string {
 describe("unsubscribe tokens", () => {
   it("signs a member's workspace and verifies it back, with no expiry", () => {
     const token = unsubscribeToken(TARGET, TEST_AUTH_SECRET);
-    expect(verifyUnsubscribeToken(token, TEST_AUTH_SECRET)).toEqual(TARGET);
+    expect(verifyUnsubscribeToken(token, TEST_AUTH_SECRET)).toEqual(GUEST);
     const payload: unknown = JSON.parse(
       Buffer.from(token.split(".")[0] ?? "", "base64url").toString(),
     );
@@ -59,11 +62,26 @@ describe("unsubscribe tokens", () => {
 
   it("refuses a well-signed token of another kind or version, or with ids that aren't UUIDs", () => {
     const base = { u: TARGET.userId, w: TARGET.workspaceId, k: "guest_activity", v: 1 };
-    expect(verifyUnsubscribeToken(signed(base), TEST_AUTH_SECRET)).toEqual(TARGET);
+    expect(verifyUnsubscribeToken(signed(base), TEST_AUTH_SECRET)).toEqual(GUEST);
     expect(verifyUnsubscribeToken(signed({ ...base, k: "digest" }), TEST_AUTH_SECRET)).toBeNull();
     expect(verifyUnsubscribeToken(signed({ ...base, v: 2 }), TEST_AUTH_SECRET)).toBeNull();
     expect(verifyUnsubscribeToken(signed({ ...base, u: "x" }), TEST_AUTH_SECRET)).toBeNull();
     expect(verifyUnsubscribeToken(signed([1, 2]), TEST_AUTH_SECRET)).toBeNull();
+  });
+
+  it("signs a team token apart: its kind is in the signed payload, so one never reads as the other", () => {
+    const team = unsubscribeToken({ ...TARGET, kind: "team_activity" }, TEST_AUTH_SECRET);
+    const guest = unsubscribeToken(TARGET, TEST_AUTH_SECRET);
+    expect(team).not.toBe(guest);
+    expect(verifyUnsubscribeToken(team, TEST_AUTH_SECRET)).toEqual({
+      ...TARGET,
+      kind: "team_activity",
+    });
+    // The guest token's signature over the team payload, and the reverse, never verify.
+    const [teamPayload, teamSig] = team.split(".") as [string, string];
+    const [guestPayload, guestSig] = guest.split(".") as [string, string];
+    expect(verifyUnsubscribeToken(`${teamPayload}.${guestSig}`, TEST_AUTH_SECRET)).toBeNull();
+    expect(verifyUnsubscribeToken(`${guestPayload}.${teamSig}`, TEST_AUTH_SECRET)).toBeNull();
   });
 
   it("refuses anything not shaped like a token", () => {

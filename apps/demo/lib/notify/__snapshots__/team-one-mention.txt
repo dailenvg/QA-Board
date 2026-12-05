@@ -1,0 +1,14 @@
+Ana Ruiz mentioned you in Home page
+
+Home page: https://squint.test/p/p1
+
+Comment 4 · Must fix
+Ana Ruiz mentioned you
+@Ben Ito can you check the hero on mobile?
+
+Open comment: https://squint.test/p/p1?comment=c-4
+
+-- 
+You got this email because you get mention and assignment emails for Acme Studio as they come.
+Change email settings: https://squint.test/account/notifications
+Unsubscribe: https://squint.test/notifications/unsubscribe?t=payload.signature

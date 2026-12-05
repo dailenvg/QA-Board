@@ -1,4 +1,6 @@
 import { can } from "@/lib/auth/permissions";
+import { notifyAfterMemberWrite } from "@/lib/notify/after-member-write";
+import { notifyEnabled } from "@/lib/notify/notify-enabled";
 import { json } from "@/lib/share/http";
 import {
   assignComment,
@@ -28,8 +30,9 @@ function ids(params: Params) {
  * comment, sets or clears (null) its priority, or adds its crop. Any member
  * resolves, reopens and sets the priority; the text and crop are the author's alone. Resolving a client's comment also locks it on the
  * review link (`changeComment`). `mentions`, only with `body`, replaces who
- * the words mention. 404 for a comment the patch may not change, as for one
- * that isn't there: its words and mentions stay.
+ * the words mention, and those newly mentioned are emailed after the
+ * response. 404 for a comment the patch may not change, as for one that
+ * isn't there: its words and mentions stay.
  *
  * `PATCH { teamOnly }`, on its own: makes it team only or shows it to clients
  * (its author or the owner). Making it team only takes it off the review
@@ -40,9 +43,11 @@ function ids(params: Params) {
  * (its team author, or the owner on anyone's), audited (`moveComment`). 404
  * for anyone else, and for a website comment from before snapshots.
  *
- * `PATCH { assignee }`, on its own: assigns it to the active member whose
- * person key it is, or to nobody (null); any member, on any comment
- * (`assignComment`). 422 `not-a-member` for a key no active member has.
+ * `PATCH { assignee, restore? }`, on its own: assigns it to the active member
+ * whose person key it is, or to nobody (null); any member, on any comment
+ * (`assignComment`). A new assignee other than the caller is emailed after
+ * the response, unless it's an Undo's `restore`. 422 `not-a-member` for a
+ * key no active member has.
  */
 export const PATCH = withMember<Params>(
   async (request, { db, user, membership, workspaceId, now }, params) => {
@@ -52,10 +57,13 @@ export const PATCH = withMember<Params>(
     if (!body.ok) return body.response;
     const actor = { userId: user.id, canModerate: can(membership, "comment.moderate") };
     const where = { workspaceId, projectId: target.projectId, id: target.commentId };
-    const { position, cropPin, assignee } = body.value;
+    const { position, cropPin, assignee, restore } = body.value;
     if (assignee !== undefined) {
-      const assigned = await assignComment(db, where, assignee, actor);
-      return assigned.ok ? json(assigned.value) : refusal(assigned.reason);
+      const notify = notifyEnabled() && restore !== true;
+      const assigned = await assignComment(db, where, assignee, actor, notify);
+      if (!assigned.ok) return refusal(assigned.reason);
+      if (notify && assignee !== null) notifyAfterMemberWrite(workspaceId);
+      return json(assigned.value);
     }
     if (position) {
       const moved = await moveComment(db, where, { position, cropPin }, now, actor);
@@ -76,7 +84,9 @@ export const PATCH = withMember<Params>(
       now,
       actor,
     );
-    return comment ? json(comment) : notFound();
+    if (!comment) return notFound();
+    if (body.value.mentions !== undefined) notifyAfterMemberWrite(workspaceId);
+    return json(comment);
   },
 );
 

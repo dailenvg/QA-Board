@@ -130,7 +130,8 @@ export function commentMeta(
     .join(" · ");
 }
 
-export const replyMeta = (number: number) => `Reply to comment ${number}`;
+/** "Reply to comment 3", by the number its comment shows ("T2" for a team-only one). */
+export const replyMeta = (number: number | string) => `Reply to comment ${number}`;
 
 export const cropAlt = (number: number) => `Screenshot at comment ${number}`;
 
@@ -206,7 +207,7 @@ export function digestProjectCounts(
 export const COPY = {
   openComment: "Open comment",
   /** An item's own link, by the number its meta line shows. */
-  openCommentNumber: (number: number) => `Open comment ${number}`,
+  openCommentNumber: (number: number | string) => `Open comment ${number}`,
   openProject: "Open project",
   alsoNew: "Also new",
   /** What the list leaves out, by kind. */

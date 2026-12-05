@@ -216,8 +216,8 @@ describe.each(notifyDatabases)("flushing a project's outbox (%s)", (_name, open)
       return verifyUnsubscribeToken(token, TEST_AUTH_SECRET);
     });
     expect(tokens).toEqual([
-      { userId: w.owner.userId, workspaceId: w.workspaceId },
-      { userId: bo, workspaceId: w.workspaceId },
+      { userId: w.owner.userId, workspaceId: w.workspaceId, kind: "guest_activity" },
+      { userId: bo, workspaceId: w.workspaceId, kind: "guest_activity" },
     ]);
     expect(emails[0]?.html).not.toBe(emails[1]?.html);
     expect(emails[0]?.subject).toBe(emails[1]?.subject);

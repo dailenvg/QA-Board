@@ -1,4 +1,5 @@
 import { can } from "@/lib/auth/permissions";
+import { notifyAfterMemberWrite } from "@/lib/notify/after-member-write";
 import { json } from "@/lib/share/http";
 import { noContent, notFound, param, readBody, refusal } from "@/lib/workspace/http";
 import { changeReply, deleteReply, setReplyTeamOnly } from "@/lib/workspace/replies";
@@ -19,7 +20,8 @@ function ids(params: Params) {
 
 /**
  * `PATCH { body, mentions? }`: changes the words of the caller's own reply,
- * and with `mentions`, who they mention. Nobody edits anyone else's, the
+ * and with `mentions`, who they mention; those newly mentioned are emailed
+ * after the response. Nobody edits anyone else's, the
  * owner included, nor a client's. 404 for a reply the caller may not change,
  * as for one that isn't there: its words and mentions stay.
  *
@@ -43,7 +45,9 @@ export const PATCH = withMember<Params>(
     const reply = await changeReply(db, workspaceId, target, { body: words, mentions }, now, {
       userId: user.id,
     });
-    return reply ? json(reply) : notFound();
+    if (!reply) return notFound();
+    if (mentions !== undefined) notifyAfterMemberWrite(workspaceId);
+    return json(reply);
   },
 );
 

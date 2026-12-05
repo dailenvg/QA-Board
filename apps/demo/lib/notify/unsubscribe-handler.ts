@@ -71,9 +71,10 @@ async function readToken(request: Request): Promise<TokenRead> {
 }
 
 /**
- * `POST /api/notify/unsubscribe`: turns the token's client activity emails
- * Off and takes the person out of untried sends (`unsubscribe`). Idempotent.
- * The one-click answers `{ ok: true }`; the page gets `{ workspaceName }`.
+ * `POST /api/notify/unsubscribe`: turns the token's emails Off (client
+ * activity, or mentions and assignments, by its kind) and takes the person
+ * out of that kind's untried sends (`unsubscribe`). Idempotent. The
+ * one-click answers `{ ok: true }`; the page gets `{ workspaceName, kind }`.
  * 404 `invalid` for a token that doesn't verify or whose workspace is gone,
  * 503 without a database, 500 if storage fails (logged by kind only), and a
  * per-address limit (`notifyUnsubscribe`).
@@ -88,7 +89,7 @@ export async function handleUnsubscribe(request: Request): Promise<Response> {
   try {
     const done = await unsubscribe(await pending, read.token);
     if (!done) return json({ error: "invalid" }, 404);
-    return json(read.via === "one-click" ? { ok: true } : { workspaceName: done.workspaceName });
+    return json(read.via === "one-click" ? { ok: true } : done);
   } catch (error) {
     console.error(`squint notify: unsubscribe failed (${describeError(error)})`);
     return json({ error: "storage" }, 500);

@@ -1,6 +1,8 @@
 import { audit, type PinPosition } from "../account/audit";
 import type { ClientInfo } from "../client-info/schema";
 import type { Database } from "../db/database";
+import { enqueueMemberItems } from "../notify/member-outbox";
+import { notifyEnabled } from "../notify/notify-enabled";
 import { personAvatarSrc } from "../routes";
 import { logoVersion } from "../share/brand";
 import type { Queryable } from "../share/migrate";
@@ -291,8 +293,9 @@ export async function addComment(
 
 /**
  * `addComment` for a member's comment whose words mention someone (`sent.mentions`, D22): the
- * comment and its mentions in one transaction, under the members lock shared
- * (`withMentionLock`). An Undo bringing the comment back writes them too.
+ * comment, its mentions and their emails' outbox rows (when `notify`) in one transaction, under
+ * the members lock shared (`withMentionLock`). An Undo bringing the comment back (`restore`)
+ * writes the mentions too, and emails nobody (D34).
  */
 export function addMentioningComment(
   db: Database,
@@ -301,12 +304,21 @@ export function addMentioningComment(
   sent: CommentCreate & { mentions: string[] },
   authorUserId: string,
   now: number,
+  notify: boolean = notifyEnabled(),
 ): Promise<QueryResult<Comment>> {
   return withMentionLock(db, workspaceId, async (tx) => {
     const added = await addComment(tx, workspaceId, projectId, sent, authorUserId, now);
     if (!added.ok) return added;
     const target = { projectId, commentId: added.value.id, replyId: null };
-    const keys = await replaceMentions(tx, workspaceId, target, sent.mentions, authorUserId);
+    const { keys, added: mentioned } = await replaceMentions(
+      tx,
+      workspaceId,
+      target,
+      sent.mentions,
+      authorUserId,
+    );
+    const item = { workspaceId, ...target, actorUserId: authorUserId };
+    await enqueueMemberItems(tx, "mention", item, mentioned, notify && sent.restore !== true);
     return done(withMentions(added.value, keys));
   });
 }
@@ -370,7 +382,8 @@ export async function updateComment(
  * row's lock, so whichever commits second sees the other. New words that
  * carry who they mention (`patch.mentions`, only ever with `body`, so only
  * the author's) replace the comment's mentions in the same transaction,
- * under the members lock shared (`withMentionLock`); without them the
+ * under the members lock shared (`withMentionLock`), and queue an email for
+ * each member they newly mention (when `notify`); without them the
  * mentions stay as they are and no members lock is taken.
  */
 export async function changeComment(
@@ -381,24 +394,20 @@ export async function changeComment(
   patch: CommentPatch,
   now: number,
   actor: Pick<CommentActor, "userId">,
+  notify: boolean = notifyEnabled(),
 ): Promise<Comment | null> {
   const { mentions } = patch;
+  const remention = async (tx: Queryable, updated: Comment, keys: string[]) => {
+    const target = { projectId, commentId: id, replyId: null };
+    const replaced = await replaceMentions(tx, workspaceId, target, keys, actor.userId);
+    const item = { workspaceId, ...target, actorUserId: actor.userId };
+    await enqueueMemberItems(tx, "mention", item, replaced.added, notify);
+    return withMentions(updated, replaced.keys);
+  };
   const change = async (tx: Queryable) => {
     const updated = await updateComment(tx, workspaceId, projectId, id, patch, now, actor);
     if (!updated) return null;
-    const comment =
-      mentions === undefined
-        ? updated
-        : withMentions(
-            updated,
-            await replaceMentions(
-              tx,
-              workspaceId,
-              { projectId, commentId: id, replyId: null },
-              mentions,
-              actor.userId,
-            ),
-          );
+    const comment = mentions === undefined ? updated : await remention(tx, updated, mentions);
     if (!comment.fromClient || !patch.status) return comment;
     const shareId = await linkedShareId(tx, workspaceId, projectId);
     if (shareId) {
@@ -608,8 +617,10 @@ export async function moveComment(
  * leaves it unassigned (null): any member, on any comment of a live project, a client's and a
  * team-only one included (D27). One transaction in §6's "Assign" order: the workspace's members
  * lock shared (L1), so a member being removed is either still in, or already gone and refused
- * (`not-a-member`, a 422); then the comment's row, as the UPDATE locks it. `not-found` (a 404)
- * for a comment that isn't there. Never an edit, and not a change a review link hears of: neither
+ * (`not-a-member`, a 422); then the comment's row, locked to read who had it; then the outbox.
+ * A new assignee other than the actor gets an email (when `notify`); unassigning, assigning
+ * yourself and assigning whoever already has it email nobody (D34). `not-found` (a 404) for a
+ * comment that isn't there. Never an edit, and not a change a review link hears of: neither
  * `edited_at` nor `updated_at` moves.
  */
 export async function assignComment(
@@ -617,12 +628,22 @@ export async function assignComment(
   target: { workspaceId: string; projectId: string; id: string },
   assignee: string | null,
   actor: Pick<CommentActor, "userId">,
+  notify: boolean = notifyEnabled(),
 ): Promise<QueryResult<Comment>> {
   const { workspaceId, projectId, id } = target;
   return db.transaction(async (tx) => {
     await lockMembersShared(tx, workspaceId);
     const userId = assignee === null ? null : await assigneeOf(tx, workspaceId, assignee);
     if (assignee !== null && userId === null) return refuse("not-a-member");
+    const { rows: before } = await tx.query<{ assignee_id: string | null }>(
+      `SELECT comment.assignee_id::text AS assignee_id FROM comments AS comment
+       JOIN projects AS project ON project.id = comment.project_id
+       WHERE project.workspace_id = $1 AND project.deleted_at IS NULL
+         AND comment.project_id = $2 AND comment.id = $3
+       FOR UPDATE OF comment`,
+      [workspaceId, projectId, id],
+    );
+    if (!before[0]) return refuse("not-found");
     const { rows } = await tx.query<CommentRow>(
       `UPDATE comments AS comment SET assignee_id = $4
        FROM projects AS project
@@ -632,7 +653,18 @@ export async function assignComment(
       [workspaceId, projectId, id, userId],
     );
     const row = rows[0];
-    return row ? done(toComment(row, workspaceId, actor.userId)) : refuse("not-found");
+    if (!row) return refuse("not-found");
+    if (userId !== null && userId !== before[0].assignee_id) {
+      const item = {
+        workspaceId,
+        projectId,
+        commentId: id,
+        replyId: null,
+        actorUserId: actor.userId,
+      };
+      await enqueueMemberItems(tx, "assigned", item, [userId], notify);
+    }
+    return done(toComment(row, workspaceId, actor.userId));
   });
 }
 

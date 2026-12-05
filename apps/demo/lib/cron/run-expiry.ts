@@ -81,8 +81,9 @@ function inviteSendSteps(now: number): Promise<StepResult> {
 }
 
 /**
- * Client activity email records (061) 8 days old: the outbox, and the sends
- * with the addresses and words frozen in them. Skipped without a database.
+ * Activity email records (061, 064) 8 days old: the client and team outboxes,
+ * and the sends with the addresses and words frozen in them. Skipped without
+ * a database.
  */
 function notificationSteps(now: number): Promise<StepResult> {
   return step("notifications", async () => {

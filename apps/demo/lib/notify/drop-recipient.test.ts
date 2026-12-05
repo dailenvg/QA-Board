@@ -107,6 +107,7 @@ describe.each(notifyDatabases)("taking someone out of untried sends (%s)", (_nam
     );
     expect(await unsubscribe(f.w.db, token, TEST_AUTH_SECRET)).toEqual({
       workspaceName: expect.any(String) as unknown,
+      kind: "guest_activity",
     });
     await expectDropped(f, before);
   });

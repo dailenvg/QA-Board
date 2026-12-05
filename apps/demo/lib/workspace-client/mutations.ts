@@ -174,15 +174,16 @@ function commentWrite(
  * posted with (`clientInfo`, user agent included), not this browser's.
  * Either way its assignee goes back after it, as any member assigns one
  * (D27); one who's no longer a member (422) leaves it unassigned rather
- * than refuse the Undo.
+ * than refuse the Undo. Both say they're a `restore`, so nobody is emailed
+ * again about its mentions or its assignee (D34).
  */
 function restoreWrites(comment: Comment): ServerWrite[] {
   const path = commentsPath(comment.projectId);
   const post = comment.fromClient
     ? write("POST", path, guestCommentBody(comment), [409])
-    : write("POST", path, commentBody(comment), [409]);
+    : write("POST", path, { ...commentBody(comment), restore: true }, [409]);
   if (!comment.assignee) return [post];
-  const assign = { assignee: comment.assignee };
+  const assign = { assignee: comment.assignee, restore: true };
   return [post, write("PATCH", commentPath(comment.projectId, comment.id), assign, [422])];
 }
 
@@ -190,10 +191,10 @@ function restoreWrites(comment: Comment): ServerWrite[] {
  * Undoing the delete of the member's own reply, or of a comment with only
  * their replies (D25): posted again as theirs, with when it was posted and
  * last edited (the server keeps `editedAt` between the two and now) and the
- * browser details recorded then.
+ * browser details recorded then. A `restore`: its mentions email nobody again (D34).
  */
 const restoreReplyWrite = (reply: Reply): ServerWrite =>
-  write("POST", repliesPath(reply), replyBody(reply), [409]);
+  write("POST", repliesPath(reply), { ...replyBody(reply), restore: true }, [409]);
 
 /** A reply change, sent where the reply was before the action; nothing for one that isn't there. */
 function replyWrite(
