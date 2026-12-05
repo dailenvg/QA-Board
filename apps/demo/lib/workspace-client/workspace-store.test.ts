@@ -395,6 +395,32 @@ describe("the workspace store", () => {
     });
   });
 
+  it("says an attach lost to another tab's link, and reads that link in instead", async () => {
+    const services = (db: Database) => ({ store: createPostgresStore(db), blobs: inlineBackend });
+    let first = "";
+    const { db, actions } = await connected(async (db, id) => {
+      await createProject(db, id, URL_PROJECT("p1"), 1);
+      const share = await createShare(services(db), STATE, NOW);
+      first = share.shareId;
+      const proof = { shareId: share.shareId, token: share.token, ownerKey: share.ownerKey };
+      await db.transaction((tx) => attachShare(tx, id, "p1", proof, NOW, TEST_AUTH_SECRET));
+    });
+    // Made now: an unattached share expires 30 days after it's made, by the server's clock.
+    const mine = await createShare(services(db), STATE, Date.now());
+    const attached = await actions.shareProject("p1", {
+      id: mine.shareId,
+      token: mine.token,
+      ownerKey: mine.ownerKey,
+      createdAt: NOW,
+      cursor: 0,
+      reviewWindowHours: 72,
+      reviewEndsAt: NOW + 72 * 3_600_000,
+    });
+    expect(attached).toMatchObject({ ok: false, linked: true });
+    const { rereadShare } = await import("@/lib/share-client/linked-share");
+    expect((await rereadShare("p1"))?.id).toBe(first);
+  });
+
   it("extends and pauses a link only as the server answers, and says why one is refused", async () => {
     const { db, owner, store, actions, data } = await connected(async (db, id) => {
       await createProject(db, id, URL_PROJECT("p1"), 1);

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { useBlobSource } from "@/lib/blob-store/blob-source";
 import { ownerApi, shareUrl } from "@/lib/share-client/api";
 import { createLatestSaves } from "@/lib/share-client/latest-saves";
+import { rereadShare } from "@/lib/share-client/linked-share";
 import { pushNow, resetSync, syncNow } from "@/lib/share-client/owner-sync";
 import { toShareState } from "@/lib/share-client/share-state";
 import { shareImages, shareSizeProblem } from "@/lib/share-client/share-size";
@@ -212,6 +213,8 @@ export function ShareControl({ data, project }: ShareControlProps) {
         }),
       discard: ({ shareId, ownerKey }) => ownerApi.revoke({ id: shareId, ownerKey }),
     });
+    // Another tab linked it first: this tab takes that link, and the push below syncs it.
+    if (made.ok && made.alreadyLinked) await rereadShare(project.id);
     setCreating(false);
     if (!made.ok && made.refused) {
       setRefused(true);
@@ -225,7 +228,9 @@ export function ShareControl({ data, project }: ShareControlProps) {
       return;
     }
     void pushNow(project.id);
-    if (replacing) toast({ message: "The old link had stopped working, so this is a new one." });
+    if (replacing && !made.alreadyLinked) {
+      toast({ message: "The old link had stopped working, so this is a new one." });
+    }
   };
 
   // Opening Share makes the link when there's none (or it stopped working), so the window opens

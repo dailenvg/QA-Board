@@ -15,7 +15,12 @@ export interface MakeLinkSteps {
 }
 
 export type MadeLink =
-  | { ok: true; created: CreatedShare }
+  | { ok: true; created: CreatedShare; alreadyLinked?: undefined }
+  /**
+   * Another tab or browser linked the project first (the attach answered `linked`): the share
+   * this one made is deleted, and the caller reads the project's link and uses that one.
+   */
+  | { ok: true; alreadyLinked: true }
   /** The review-links switch went off since the page loaded: nothing is left on the server. */
   | { ok: false; refused: true }
   /** `create` didn't answer or was refused (`error`, the server's), or `attach` was (`message`). */
@@ -24,7 +29,9 @@ export type MadeLink =
 /**
  * Makes the project's link: replaces a gone one, then makes and attaches a
  * new share. A switch refusal stops before anything new is made (the
- * unshare), or deletes the share the attach refused, so no orphan stays.
+ * unshare), or deletes the share the attach refused, so no orphan stays. So
+ * does an attach refused because another tab linked the project first, which
+ * counts as linked (4b-4 §5.3).
  */
 export async function makeShareLink(replacing: boolean, steps: MakeLinkSteps): Promise<MadeLink> {
   if (replacing) {
@@ -35,6 +42,10 @@ export async function makeShareLink(replacing: boolean, steps: MakeLinkSteps): P
   if (!created.ok) return { ok: false, refused: false, error: created.error };
   const saved = await steps.attach(created.value);
   if (saved.ok) return { ok: true, created: created.value };
+  if (saved.linked) {
+    await steps.discard(created.value);
+    return { ok: true, alreadyLinked: true };
+  }
   if (!saved.notAllowed) return { ok: false, refused: false, message: saved.error };
   await steps.discard(created.value);
   return { ok: false, refused: true };

@@ -31,8 +31,12 @@ import { fileOrphans, projectsMissingLinks, toSquintData } from "./workspace-dat
 
 export type Result<T = undefined> =
   | { ok: true; value: T }
-  /** `notAllowed`: the switch the server refused it for (turned off since the page loaded). */
-  | { ok: false; error: string; notAllowed?: SwitchPermission };
+  /**
+   * `notAllowed`: the switch the server refused it for (turned off since the page loaded).
+   * `linked`: the project already has another review link (409 `linked`): another tab or
+   * browser made one first.
+   */
+  | { ok: false; error: string; notAllowed?: SwitchPermission; linked?: true };
 
 /** Why the workspace can't be shown: the session ended, or the workspace is gone for this user. */
 export type WorkspaceFailure = "signed-out" | "gone";
@@ -172,11 +176,15 @@ async function run(target: Connection, job: Job): Promise<Result> {
     }
     const error = refusalMessage(job.action, result.status, result.body, askContext());
     const notAllowed = notAllowedPermission(result.status, result.body);
-    // The read after the rollback brings this tab the switches as they are now.
+    const linked = result.status === 409 && result.error === "linked";
+    // The read after the rollback brings this tab the switches (and another tab's link) as they
+    // are now.
     rollBack(job);
-    emitSquiggy({ type: "save-failed" });
+    // Another tab's link isn't a failure: the caller takes that link instead.
+    if (!linked) emitSquiggy({ type: "save-failed" });
     if (!job.quiet) notice(error);
-    return notAllowed ? { ok: false, error, notAllowed } : { ok: false, error };
+    if (notAllowed) return { ok: false, error, notAllowed };
+    return linked ? { ok: false, error, linked: true } : { ok: false, error };
   }
   if (job.writes.length > 0) {
     lastSavedAt = Date.now();
