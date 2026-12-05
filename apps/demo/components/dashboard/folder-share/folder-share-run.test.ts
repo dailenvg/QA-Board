@@ -33,7 +33,38 @@ describe("a run once it's over", () => {
   it("goes to the link after linking, its failures listed there", () => {
     const settled = settleRun(rows, { direct: false, pending: new Set() });
     expect(settled.stayOnAdd).toBe(false);
+    expect(settled.changed).toEqual(["B"]);
     expect([...settled.failures.keys()]).toEqual(["B", "C"]);
+  });
+
+  it("shows the Add view's other failures there, unticked, to try again", () => {
+    const pending = new Set(["B", "C"]);
+    const settled = settleRun(rows, { direct: true, pending });
+    expect(settled.stayOnAdd).toBe(true);
+    expect(settled.failures.get("C")).toEqual(offline);
+    const unticked = [...settled.changed, ...settled.failures.keys()];
+    expect([...ticksAfterChange(new Set(["B", "C"]), pending, unticked)]).toEqual([]);
+  });
+
+  it("says a refused Add with the REFUSED alert on the Add view, never as a failed row", () => {
+    const refused: RowState = { kind: "failed", reason: "refused", retry: null };
+    const answered = new Map<string, RowState>([
+      ["A", refused],
+      ["C", offline],
+    ]);
+    const settled = settleRun(answered, { direct: true, pending: new Set(["A", "C"]) });
+    expect(settled.refused).toBe(true);
+    expect(settled.stayOnAdd).toBe(true);
+    expect([...settled.failures.keys()]).toEqual(["C"]);
+    // Even when the read after it failed.
+    expect(settleRun(answered, { direct: true, pending: null }).stayOnAdd).toBe(true);
+  });
+
+  it("leaves a refused link to View 3 after linking, where its row says why", () => {
+    const refused: RowState = { kind: "failed", reason: "refused", retry: null };
+    const settled = settleRun(new Map([["A", refused]]), { direct: false, pending: new Set() });
+    expect(settled.refused).toBe(false);
+    expect([...settled.failures.keys()]).toEqual(["A"]);
   });
 
   it("goes to the link when the read after it failed", () => {

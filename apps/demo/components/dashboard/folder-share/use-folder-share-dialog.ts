@@ -262,15 +262,26 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
       const settled = settleRun(rows, { direct: linking === 0, pending });
       setReplaced((current) => new Set([...current, ...settled.changed]));
       setFailures(settled.failures);
+      if (settled.refused) setFormError(COPY.refused);
       if (stopped) say(COPY.stopped);
       if (linking === 0) {
-        const message = COPY.addedStatus(settled.added, settled.changed.length);
+        const message = [
+          COPY.addedStatus(settled.added, settled.changed.length),
+          settled.failures.size ? COPY.someFailed(settled.failures.size) : "",
+          settled.refused ? COPY.refused : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
         if (message) say(message);
       }
-      // A changed link comes back unticked, with its new flags, for the member to judge again.
-      if (settled.stayOnAdd && pending && typeof fresh === "object") {
-        setTicked((current) => ticksAfterChange(current, pending, settled.changed));
-        setView(viewAfterAddRead(rowsFromPending(fresh.pending, data)));
+      // A changed link comes back unticked, with its new flags, for the member to judge again;
+      // a failed row shows why above the lists, unticked, with Try again.
+      if (settled.stayOnAdd) {
+        if (pending && typeof fresh === "object") {
+          const unticked = [...settled.changed, ...settled.failures.keys()];
+          setTicked((current) => ticksAfterChange(current, pending, unticked));
+          setView(viewAfterAddRead(rowsFromPending(fresh.pending, data)));
+        }
         return;
       }
       if (fresh !== "gone") setView("ready");
@@ -318,6 +329,8 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
 
   const openAdd = useCallback(async () => {
     replaceOverlay(new Map());
+    // The Add view lists what's still waiting, failed ones included: View 3's failures go.
+    setFailures(new Map());
     setFormError(null);
     setExists(false);
     setView("add");

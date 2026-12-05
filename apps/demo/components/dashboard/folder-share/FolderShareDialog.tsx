@@ -17,6 +17,7 @@ import { StateArt } from "../../ui/line-art/StateArt";
 import { FOLDER_SHARE_COPY as COPY } from "./folder-share-copy";
 import { groupRows, tasksFor } from "./folder-share-rows";
 import { FolderShareChoose } from "./FolderShareChoose";
+import { FolderShareFailures } from "./FolderShareFailures";
 import { FolderShareFooter } from "./FolderShareFooter";
 import { FolderShareProgress } from "./FolderShareProgress";
 import { FolderShareReady } from "./FolderShareReady";
@@ -165,17 +166,20 @@ export function FolderShareDialog({
             </Button>
           </div>
         ) : (
-          <FolderShareChoose
-            folderName={folder.name}
-            rows={ctrl.rows}
-            ticked={ctrl.ticked}
-            onToggle={ctrl.toggle}
-            loading={ctrl.loading}
-            sending={ctrl.sending}
-            replaced={ctrl.replaced}
-            reviewWindow={ctrl.reviewWindow}
-            onReviewWindow={ctrl.setReviewWindow}
-          />
+          <div className="flex flex-col gap-4">
+            <FolderShareFailures ctrl={ctrl} folderName={folder.name} />
+            <FolderShareChoose
+              folderName={folder.name}
+              rows={ctrl.rows}
+              ticked={ctrl.ticked}
+              onToggle={ctrl.toggle}
+              loading={ctrl.loading}
+              sending={ctrl.sending}
+              replaced={ctrl.replaced}
+              reviewWindow={ctrl.reviewWindow}
+              onReviewWindow={ctrl.setReviewWindow}
+            />
+          </div>
         );
       case "linking":
         return (

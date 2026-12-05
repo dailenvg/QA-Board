@@ -4,17 +4,24 @@ import type { EntryRowState } from "./folder-share-entries";
 
 /** Where the dialog goes once a run is over, and what it shows there. */
 export interface SettledRun {
-  /** Rows the run couldn't add and that can be tried again or read about in View 3. */
+  /**
+   * Rows the run couldn't add, with their reason and Try again: on View 3, or on the Add view
+   * when it stays there. Never a changed link (its row says so) nor a refused Add (a FormAlert).
+   */
   failures: Map<string, RowState>;
   /** Projects whose link changed under the run: their row says so, and they're never retried. */
   changed: string[];
   added: number;
+  /** An Add with no linking that the server refused (403): the shipped REFUSED FormAlert (U39). */
+  refused: boolean;
   /**
-   * An Add with no linking whose links changed: it stays on the Add view, those rows unticked
-   * with their new flags (U39); `ticksAfterChange` keeps the rest.
+   * An Add with no linking whose links changed, or that was refused: it stays on the Add view,
+   * changed rows unticked with their new flags (U39); `ticksAfterChange` keeps the rest.
    */
   stayOnAdd: boolean;
 }
+
+const reasonOf = (state: RowState) => (state.kind === "failed" ? state.reason : null);
 
 /**
  * Settles a run from each project's last row and the link as read after it (`pending`: the
@@ -26,31 +33,34 @@ export function settleRun(
   { direct, pending }: { direct: boolean; pending: ReadonlySet<string> | null },
 ): SettledRun {
   const failed = new Map([...rows].filter(([, state]) => state.kind === "failed"));
-  const changed = [...failed]
-    .filter(([, state]) => state.kind === "failed" && state.reason === "link-replaced")
-    .map(([projectId]) => projectId);
   const added = [...rows.values()].filter((state) => state.kind === "added").length;
-  if (!direct || changed.length === 0 || !pending) {
-    return { failures: failed, changed, added, stayOnAdd: false };
-  }
-  return {
-    failures: new Map([...failed].filter(([id]) => !changed.includes(id))),
-    changed,
-    added,
-    stayOnAdd: true,
-  };
+  const changed = [...failed]
+    .filter(([, state]) => reasonOf(state) === "link-replaced")
+    .map(([projectId]) => projectId);
+  // After linking, View 3 lists every failure, a changed link's in its short reason's words.
+  if (!direct) return { failures: failed, changed, added, refused: false, stayOnAdd: false };
+  const refused = [...failed.values()].some((state) => reasonOf(state) === "refused");
+  const failures = new Map(
+    [...failed].filter(([, state]) => {
+      const reason = reasonOf(state);
+      return reason !== "link-replaced" && reason !== "refused";
+    }),
+  );
+  const stayOnAdd = refused || (pending !== null && changed.length > 0);
+  return { failures, changed, added, refused, stayOnAdd };
 }
 
 /**
- * The Add view's ticks once its links changed: those still waiting stay as the member left them,
- * the changed ones come back unticked (each a deliberate choice again).
+ * The Add view's ticks once a run stays on it: those still waiting stay as the member left them;
+ * the changed ones come back unticked (each a deliberate choice again), and the failed ones too
+ * (their Try again sends them, so an Add can't send them twice).
  */
 export function ticksAfterChange(
   ticked: ReadonlySet<string>,
   pending: ReadonlySet<string>,
-  changed: readonly string[],
+  unticked: readonly string[],
 ): Set<string> {
-  return new Set([...ticked].filter((id) => pending.has(id) && !changed.includes(id)));
+  return new Set([...ticked].filter((id) => pending.has(id) && !unticked.includes(id)));
 }
 
 /**

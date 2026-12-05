@@ -3,7 +3,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useId, useState } from "react";
 import { useRevealVariants } from "@/lib/motion";
-import { retryTasks } from "@/lib/share-client/folder-link-runner";
 import { shareUrl } from "@/lib/share-client/api";
 import { useNow } from "@/lib/use-now";
 import { ownerLabel } from "@/lib/workspace-client/permission-copy";
@@ -17,7 +16,7 @@ import { ShareSettingRow } from "../../viewer/ShareSettingRow";
 import { FOLDER_SHARE_COPY as COPY } from "./folder-share-copy";
 import { focusAfterLeaving, notOnLinkCount, onLinkCount } from "./folder-share-entries";
 import { FolderShareEntry } from "./FolderShareEntry";
-import { FolderShareRowState } from "./FolderShareRowState";
+import { FolderShareFailures } from "./FolderShareFailures";
 import type { FolderShareController } from "./use-folder-share-dialog";
 
 /** Focus on a row's action once it's on screen, else on the list's disclosure. */
@@ -50,11 +49,10 @@ export function FolderShareReady({ ctrl, folderName, token }: FolderShareReadyPr
   const notOnTitleId = useId();
   const notOnSummaryId = useId();
   const [open, setOpen] = useState(true);
-  const { link, listed, canManage, failures } = ctrl;
+  const { link, listed, canManage } = ctrl;
   const url = token ? shareUrl(token) : null;
   const onCount = onLinkCount(listed);
   const waiting = link ? notOnLinkCount(link.pending, ctrl.overlay) : 0;
-  const retrying = retryTasks(failures).length > 0;
 
   const undo = async (entry: FolderLinkEntry, shareId: string) => {
     const outcome = await ctrl.undo(entry, shareId);
@@ -68,32 +66,7 @@ export function FolderShareReady({ ctrl, folderName, token }: FolderShareReadyPr
   return (
     <div className="flex flex-col gap-4" data-testid="folder-share-ready">
       {ctrl.exists ? <FormAlert tone="note" message={COPY.exists} /> : null}
-      {failures.size ? (
-        <div className="flex flex-col gap-3" data-testid="folder-share-failures">
-          <FormAlert message={COPY.someFailed(failures.size)} />
-          <ul className="flex flex-col gap-2">
-            {[...failures].map(([projectId, state]) => (
-              <FolderShareRowState
-                key={projectId}
-                name={ctrl.nameOf(projectId)}
-                state={state}
-                folderName={folderName}
-              />
-            ))}
-          </ul>
-          {retrying && canManage ? (
-            <Button
-              variant="secondary"
-              onClick={ctrl.sending ? undefined : () => void ctrl.tryAgain()}
-              aria-disabled={ctrl.sending || undefined}
-              className="self-start max-sm:self-stretch"
-            >
-              <Icon name="refresh" className="size-4" />
-              {COPY.tryAgain}
-            </Button>
-          ) : null}
-        </div>
-      ) : null}
+      <FolderShareFailures ctrl={ctrl} folderName={folderName} />
       {ctrl.revokeError ? <FormAlert message={ctrl.revokeError} /> : null}
       {ctrl.loadFailed ? (
         <div className="flex flex-col gap-3">
