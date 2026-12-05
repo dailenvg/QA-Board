@@ -29,6 +29,7 @@ import { accentStyle } from "./brand-accent";
 import { BrandLockup } from "./BrandLockup";
 import { finishedBy, finishedCopy, finishedGuideLine } from "./finished-copy";
 import { FinishReviewButton } from "./FinishReviewButton";
+import { FolderListLink } from "./FolderListLink";
 import { invitationLine } from "./invitation-copy";
 import { ReviewCountdown } from "./ReviewCountdown";
 import { ReviewGuideTrigger } from "./ReviewGuideTrigger";
@@ -204,7 +205,14 @@ export function SharedReview({
               // Every shared link's project has the same id here, so each link keeps its own.
               modeScope={`share:${token}`}
               commentHref={(commentId) => reviewCommentHref(token, commentId)}
-              leading={<BrandLockup token={token} brand={brand} />}
+              leading={
+                <>
+                  {state.view.folder ? (
+                    <FolderListLink token={token} folder={state.view.folder.name} />
+                  ) : null}
+                  <BrandLockup token={token} brand={brand} />
+                </>
+              }
               accentRule={brand.color !== null}
               actions={
                 <>

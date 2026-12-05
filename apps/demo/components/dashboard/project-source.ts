@@ -19,6 +19,11 @@ export function projectKind(source: ProjectSource): ProjectKind {
   return source.kind === "url" ? KINDS.url : KINDS[source.origin];
 }
 
+/** `projectKind` by its name, as a folder link's guests get it (`FolderEntryKind`). */
+export function kindNamed(kind: "website" | "image" | "pdf"): ProjectKind {
+  return kind === "website" ? KINDS.url : KINDS[kind];
+}
+
 /**
  * The line under a card's name: a website's host, "N images" for combined
  * images, a screenshot's original host, else the uploaded file's name.
