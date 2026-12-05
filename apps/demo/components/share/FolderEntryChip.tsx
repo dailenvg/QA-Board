@@ -14,24 +14,42 @@ const TONE = {
 
 const ICON = { closed: "clock", paused: "pause", finished: "finish", password: "lock" } as const;
 
-const CHIP = "inline-flex h-6 items-center gap-1 rounded-pill px-3 text-label font-semibold";
+// Forced colors drop the fills: a CanvasText edge keeps each chip's pill shape readable.
+const CHIP =
+  "inline-flex h-6 items-center gap-1 rounded-pill px-3 text-label font-semibold forced-colors:border forced-colors:border-[CanvasText]";
+
+/** What a chip says to a screen reader: the time left in full while open, else its words. */
+export function spokenChip(chip: EntryChip): string {
+  return chip.kind === "open" ? `${spokenTimeLeft(chip.left)} left to comment` : chip.label;
+}
+
+interface FolderEntryChipProps {
+  chip: EntryChip;
+  /**
+   * Its words are already read out elsewhere, such as in the tile link's name (`spokenChip`),
+   * so the chip itself is hidden from screen readers rather than heard twice.
+   */
+  spokenElsewhere?: boolean;
+}
 
 /**
  * A folder link tile's state, in the countdown's own words (W16): "{time left} left" while open
  * with a deadline (read out in full), else why it isn't taking comments, or that its own
  * password is needed.
  */
-export function FolderEntryChip({ chip }: { chip: EntryChip }) {
+export function FolderEntryChip({ chip, spokenElsewhere = false }: FolderEntryChipProps) {
+  const hidden = spokenElsewhere ? true : undefined;
   if (chip.kind === "open") {
     return (
       <span
         data-testid="folder-entry-chip"
         data-state={chip.lastDay ? "last-day" : "open"}
+        aria-hidden={hidden}
         className={`${CHIP} whitespace-nowrap tabular-nums ${chip.lastDay ? TONE.lastDay : TONE.open}`}
       >
         <Icon name="clock" className="size-4 shrink-0" />
         <span aria-hidden="true">{shortTimeLeft(chip.left)} left</span>
-        <span className="sr-only">{spokenTimeLeft(chip.left)} left to comment</span>
+        <span className="sr-only">{spokenChip(chip)}</span>
       </span>
     );
   }
@@ -39,6 +57,7 @@ export function FolderEntryChip({ chip }: { chip: EntryChip }) {
     <span
       data-testid="folder-entry-chip"
       data-state={chip.kind}
+      aria-hidden={hidden}
       className={`${CHIP} max-w-full min-w-0 ${TONE.neutral}`}
     >
       <Icon name={ICON[chip.kind]} className="size-4 shrink-0" />

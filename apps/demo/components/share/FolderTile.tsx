@@ -10,7 +10,7 @@ import { kindNamed } from "../dashboard/project-source";
 import { TypeTag } from "../dashboard/TypeTag";
 import { Icon } from "../ui/Icon";
 import { commentCounts, entryChip } from "./folder-copy";
-import { FolderEntryChip } from "./FolderEntryChip";
+import { FolderEntryChip, spokenChip } from "./FolderEntryChip";
 import { FolderTileThumb } from "./FolderTileThumb";
 
 interface FolderTileProps {
@@ -30,8 +30,12 @@ interface FolderTileProps {
  */
 export function FolderTile({ entry, folderToken, now, variants, onOpen }: FolderTileProps) {
   const reduce = useReducedMotion();
-  const chip = entryChip(entry, now);
+  // `now` is 0 until the browser's clock is read (the server's render and hydration): a chip
+  // that counts down waits for it, rather than saying thousands of days are left.
+  const found = entryChip(entry, now);
+  const chip = !now && found?.kind === "open" ? null : found;
   const counts = entry.locked ? null : commentCounts(entry.counts);
+  const thumb = entry.locked ? null : entry.thumb;
   return (
     <motion.li
       layout={reduce ? false : "position"}
@@ -41,9 +45,12 @@ export function FolderTile({ entry, folderToken, now, variants, onOpen }: Folder
       data-testid="folder-entry"
       data-entry-key={entry.key}
       data-locked={entry.locked || undefined}
-      className="group relative flex min-w-0 flex-col gap-3 rounded-panel bg-tile p-3 pb-4 ring-2 ring-transparent transition-shadow duration-200 ease-out hover:shadow-float hover:ring-brand-text has-[a:focus-visible]:ring-focus has-[a:focus-visible]:ring-offset-2 has-[a:focus-visible]:ring-offset-bg"
+      // Forced colors drop the fill and the box-shadow rings: a CanvasText edge keeps the tile's
+      // shape, and a system-coloured outline stands in for the focus ring.
+      className="group relative flex min-w-0 flex-col gap-3 rounded-panel bg-tile p-3 pb-4 ring-2 ring-transparent transition-shadow duration-200 ease-out hover:shadow-float hover:ring-brand-text has-[a:focus-visible]:ring-focus has-[a:focus-visible]:ring-offset-2 has-[a:focus-visible]:ring-offset-bg forced-colors:border forced-colors:border-[CanvasText] forced-colors:has-[a:focus-visible]:outline-2 forced-colors:has-[a:focus-visible]:outline-offset-2 forced-colors:has-[a:focus-visible]:outline-[Highlight]"
     >
-      <FolderTileThumb src={entry.locked ? null : entry.thumb} locked={entry.locked} />
+      {/* Keyed by its picture: a new one (a refresh) loads afresh, not stuck as "broken". */}
+      <FolderTileThumb key={thumb ?? "none"} src={thumb} locked={entry.locked} />
       <h2 className="truncate px-2 pt-1 text-heading font-semibold" title={entry.name}>
         <Link
           href={reviewLinkPath(folderEntryToken(folderToken, entry.key))}
@@ -52,10 +59,14 @@ export function FolderTile({ entry, folderToken, now, variants, onOpen }: Folder
         >
           {entry.name}
           <TypeTag kind={kindNamed(entry.kind)} />
+          {/* The state is part of the link's name ("Brand guide, PDF, Password needed"), so it's
+              heard before opening, in a links list too; the chip below is then hidden from AT. */}
+          {chip ? <span className="sr-only">, {spokenChip(chip)}</span> : null}
         </Link>
       </h2>
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-2">
-        {chip ? <FolderEntryChip chip={chip} /> : <span />}
+      {/* min-h-6: a chip's height, so tiles with and without one keep the same rhythm. */}
+      <div className="flex min-h-6 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 px-2">
+        {chip ? <FolderEntryChip chip={chip} spokenElsewhere /> : <span />}
         {counts ? (
           <p
             className="inline-flex items-center gap-1 text-meta text-muted tabular-nums"

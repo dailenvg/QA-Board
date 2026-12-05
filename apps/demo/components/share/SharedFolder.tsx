@@ -51,6 +51,19 @@ export function SharedFolder({ token, initial }: SharedFolderProps) {
   useEffect(() => {
     if (ready) focusOpenedTile();
   }, [ready]);
+  // A failed refresh's Try again is busy until the list answers (any answer replaces `listing`,
+  // a failure too), so the press shows at once and can't be stacked.
+  const [retrying, setRetrying] = useState(false);
+  const [answered, setAnswered] = useState(listing);
+  if (answered !== listing) {
+    setAnswered(listing);
+    setRetrying(false);
+  }
+  const retryStale = () => {
+    if (retrying) return;
+    setRetrying(true);
+    retry();
+  };
 
   if (listing.status === "gone") return <ShareUnavailable paused={listing.paused} />;
   const view = listing.status === "ready" ? listing.view : null;
@@ -74,9 +87,11 @@ export function SharedFolder({ token, initial }: SharedFolderProps) {
         {view ? (
           <FolderHeader view={view} />
         ) : listing.status === "loading" ? (
-          <div className="flex flex-col gap-2">
+          // FolderHeader's shape: the name, the invitation line, the project count chip.
+          <div className="flex flex-col items-start">
             <Skeleton className="h-8 w-56 max-w-full" />
-            <Skeleton className="h-5 w-96 max-w-full" />
+            <Skeleton className="mt-1 h-5 w-96 max-w-full" />
+            <Skeleton className="mt-2 h-6 w-24 rounded-pill" />
           </div>
         ) : null}
         <AnimatePresence initial={false}>
@@ -92,7 +107,13 @@ export function SharedFolder({ token, initial }: SharedFolderProps) {
               className="flex flex-wrap items-center justify-between gap-3 rounded-tile bg-tile p-3"
             >
               <p className="text-body text-ink-2">{FOLDER_COPY.refreshFailed}</p>
-              <Button variant="secondary" size="sm" onClick={retry}>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={retryStale}
+                aria-disabled={retrying || undefined}
+                aria-busy={retrying || undefined}
+              >
                 {FOLDER_COPY.tryAgain}
               </Button>
             </motion.div>
@@ -100,30 +121,40 @@ export function SharedFolder({ token, initial }: SharedFolderProps) {
         </AnimatePresence>
         {listing.status === "loading" ? <SharedFolderSkeleton /> : null}
         {listing.status === "failed" ? <LoadFailed onRetry={retry} /> : null}
-        {view && view.entries.length === 0 ? <FolderEmpty brand={view.brand} /> : null}
-        {view && view.entries.length > 0 ? (
-          <motion.ul
-            variants={stagger}
-            initial="hidden"
-            animate="visible"
-            aria-label="Projects"
-            // `relative`: popLayout positions leaving tiles against this list.
-            className="relative grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4"
-          >
-            <AnimatePresence mode="popLayout">
-              {view.entries.map((entry) => (
-                <FolderTile
-                  key={entry.key}
-                  entry={entry}
-                  folderToken={token}
-                  now={now}
-                  variants={firstKeys.has(entry.key) ? reveal : pop}
-                  onOpen={rememberOpened}
-                />
-              ))}
-            </AnimatePresence>
-          </motion.ul>
-        ) : null}
+        {/*
+          One at a time (FolderView's way): when the last tile leaves, the list fades out with it
+          before the empty state comes in, and the other way round, rather than vanishing.
+        */}
+        <AnimatePresence mode="wait">
+          {view && view.entries.length === 0 ? (
+            <FolderEmpty key="empty" brand={view.brand} />
+          ) : null}
+          {view && view.entries.length > 0 ? (
+            <motion.ul
+              key="list"
+              variants={stagger}
+              initial="hidden"
+              animate="visible"
+              exit={{ opacity: 0, transition: { duration: duration.micro } }}
+              aria-label="Projects"
+              // `relative`: popLayout positions leaving tiles against this list.
+              className="relative grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4"
+            >
+              <AnimatePresence mode="popLayout">
+                {view.entries.map((entry) => (
+                  <FolderTile
+                    key={entry.key}
+                    entry={entry}
+                    folderToken={token}
+                    now={now}
+                    variants={firstKeys.has(entry.key) ? reveal : pop}
+                    onOpen={rememberOpened}
+                  />
+                ))}
+              </AnimatePresence>
+            </motion.ul>
+          ) : null}
+        </AnimatePresence>
       </main>
     </div>
   );
