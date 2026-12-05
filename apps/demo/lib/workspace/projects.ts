@@ -4,6 +4,7 @@ import { audit } from "../account/audit";
 import { toSignOff } from "../share/sign-offs";
 import type { Page, PagesSource, ProjectSource, ProjectStage } from "../store/types";
 import { placeFrameComments } from "./comments";
+import { dropFolderEntries } from "./folder-links";
 import { ARCHIVE_GRACE_MS } from "./limits";
 import { pagesByProject, replacePages } from "./pages";
 import type { ProjectCreate, ProjectPatch, SourceInput } from "./schemas";
@@ -269,12 +270,13 @@ export async function updateProject(
   now: number,
 ): Promise<QueryResult<WorkspaceProject>> {
   const updated = await db.transaction(async (tx): Promise<QueryResult<null>> => {
-    const { rows } = await tx.query(
-      `SELECT 1 FROM projects AS project
+    const { rows } = await tx.query<{ folder_id: string | null }>(
+      `SELECT project.folder_id FROM projects AS project
        WHERE project.workspace_id = $1 AND project.id = $2 AND ${LIVE} FOR UPDATE`,
       [workspaceId, id],
     );
-    if (rows.length === 0) return refuse("not-found");
+    const before = rows[0];
+    if (!before) return refuse("not-found");
     if (patch.folderId && !(await folderExists(tx, workspaceId, patch.folderId))) {
       return refuse("unknown-folder");
     }
@@ -301,6 +303,10 @@ export async function updateProject(
         toDate(now),
       ],
     );
+    // Moved out of its folder: off every folder link it was on, for good (Decision 1).
+    if (patch.folderId && patch.folderId !== before.folder_id) {
+      await dropFolderEntries(tx, workspaceId, id);
+    }
     return done(null);
   });
   if (!updated.ok) return updated;

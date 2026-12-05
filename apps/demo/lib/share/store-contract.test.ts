@@ -15,6 +15,7 @@ import { storeBefore035 } from "@/test/legacy-share-store";
 import { adaptPglite, migratedPglite } from "@/test/pglite";
 import { toShareState } from "../share-client/share-state";
 import { parseData } from "../store/persist";
+import { SQUINT_BRAND } from "./brand";
 import { digest } from "./digest";
 import { projectSchema } from "./schemas";
 import { createMemoryStore } from "./memory-store";
@@ -381,6 +382,17 @@ describe.each(stores)("%s share store", (_name, make) => {
     expect(await store.teamReplyAuthors(RECORD.id)).toEqual(new Map());
     expect(await store.teamAvatar(RECORD.id, "A".repeat(22))).toBeNull();
     expect(await store.teamAvatar(RECORD.id, "not-a-key")).toBeNull();
+  });
+
+  it("opens no folder link without a workspace: a share's token is never a folder's (4b-4)", async () => {
+    const store = await make();
+    await store.create(RECORD);
+    expect(await store.folderLink(RECORD.tokenHash)).toBeNull();
+    expect(await store.pausedFolderLink(RECORD.tokenHash)).toBeNull();
+    expect(await store.folderEntry(RECORD.tokenHash, "k".repeat(22))).toBeNull();
+    expect(await store.folderEntries("no-such-link")).toEqual([]);
+    expect(await store.folderBrand("no-such-link")).toEqual(SQUINT_BRAND);
+    expect(await store.folderBrandLogo("no-such-link")).toBeNull();
   });
 
   it("has nothing team only on a share without a workspace, and runs a locked callback on itself", async () => {

@@ -42,6 +42,17 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   "/api/w/:workspaceId/snapshot": { GET: READ },
   "/api/w/:workspaceId/folders": { GET: READ, POST: WRITE },
   "/api/w/:workspaceId/folders/:folderId": { PATCH: WRITE, DELETE: WRITE },
+  // A folder's guest link (4b-4 §5.3): every member reads it, as a project's; managing it is the
+  // review-links switch's.
+  "/api/w/:workspaceId/folders/:folderId/share-link": {
+    GET: READ,
+    POST: may("links.manage"),
+    DELETE: may("links.manage"),
+  },
+  "/api/w/:workspaceId/folders/:folderId/share-link/entries": { PUT: may("links.manage") },
+  "/api/w/:workspaceId/folders/:folderId/share-link/entries/:projectId": {
+    DELETE: may("links.manage"),
+  },
   "/api/w/:workspaceId/import": { POST: may("workspace.import") },
   "/api/w/:workspaceId/projects": { GET: READ, POST: WRITE },
   "/api/w/:workspaceId/projects/:projectId": {
@@ -148,6 +159,8 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
 
   // A review link's guests.
   "/api/s/:token": { GET: GUEST },
+  // A folder link's list, by its own token (`asFolderGuest`).
+  "/api/s/:token/folder": { GET: GUEST },
   "/api/s/:token/unlock": { POST: GUEST },
   "/api/s/:token/comments": { POST: GUEST },
   // A client's edit of their own comment: the token, and the comment's edit key (4.12).

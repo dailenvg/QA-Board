@@ -87,7 +87,7 @@ export function ShareGate({ token, initial, authorName }: ShareGateProps) {
       kind: "review",
       view,
       // Named in this tab since the page loaded, maybe: the cookie has the latest.
-      authorName: reviewerNameOf(document.cookie) ?? authorName,
+      authorName: reviewerNameOf(document.cookie, token) ?? authorName,
       drafts: relocked ? { ...drafts, restoredNotice: RESUMED_DRAFT } : drafts,
     });
   };

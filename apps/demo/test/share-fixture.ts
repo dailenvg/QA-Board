@@ -79,6 +79,7 @@ export const VIEW: ClientView = {
   commentsPaused: false,
   signOff: null,
   expiresAt: RECORD.expiresAt,
+  folder: null,
 };
 
 /** The smallest valid PNG and JPEG headers, padded: enough for type sniffing. */

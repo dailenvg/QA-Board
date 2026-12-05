@@ -5,12 +5,19 @@ import {
   LEGACY_NAME_KEY,
   linkNameMemory,
   nameCookie,
+  nameScope,
   REVIEWER_NAME_COOKIE,
   reviewerNameOf,
 } from "./reviewer-name";
 
 const A = "a".repeat(43);
 const B = "b".repeat(43);
+/** Two projects on folder link F, and one on folder link G (4b-4 D16). */
+const F = "f".repeat(43);
+const G = "g".repeat(43);
+const F1 = `${F}.${"1".repeat(22)}`;
+const F2 = `${F}.${"2".repeat(22)}`;
+const G1 = `${G}.${"1".repeat(22)}`;
 
 /** RFC 6265 path-match: the cookie's path is the request's, or a directory of it. */
 function pathMatches(requestPath: string, cookiePath: string): boolean {
@@ -144,5 +151,36 @@ describe("a link's name memory", () => {
     browserAt(`/s/${A}`);
     expect(linkNameMemory(A).carryOver()).toBeNull();
     expect(document.cookie).toBe("");
+  });
+});
+
+describe("a folder link's name memory (D20)", () => {
+  it("is one name for every project on the folder link, apart from other links", () => {
+    const browser = browserAt(`/s/${F1}`);
+    linkNameMemory(F1).save("Cleo");
+    expect(reviewerNameOf(document.cookie, F1)).toBe("Cleo");
+    browser.visit(`/s/${F2}`);
+    expect(reviewerNameOf(document.cookie, F2)).toBe("Cleo");
+    browser.visit(`/s/${G1}`);
+    expect(reviewerNameOf(document.cookie, G1)).toBeNull();
+    // A review link's own name is never the folder link's, nor the reverse.
+    browser.visit(`/s/${A}`);
+    expect(reviewerNameOf(document.cookie, A)).toBeNull();
+    linkNameMemory(A).save("Ana");
+    browser.visit(`/s/${F2}`);
+    expect(reviewerNameOf(document.cookie, F2)).toBe("Cleo");
+  });
+
+  it("names no token in its cookie, and keeps it where every project on the link is", () => {
+    const scope = nameScope(F1);
+    expect(scope.path).toBe("/s");
+    expect(scope.cookie).toMatch(/^squint_reviewer_name_[a-z0-9]+$/);
+    expect(scope.cookie).not.toContain(F.slice(0, 8));
+    expect(nameScope(F2)).toEqual(scope);
+    expect(nameScope(G1).cookie).not.toBe(scope.cookie);
+    expect(nameScope(A)).toEqual({ cookie: REVIEWER_NAME_COOKIE, path: `/s/${A}` });
+    expect(nameCookie(F1, "Cleo", true)).toBe(
+      `${scope.cookie}=Cleo; Path=/s; Max-Age=7776000; SameSite=Lax; Secure`,
+    );
   });
 });

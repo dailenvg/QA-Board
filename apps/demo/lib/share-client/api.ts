@@ -5,6 +5,7 @@ import type {
   ClientSignOff,
   ClientView,
   CreatedShare,
+  FolderClientView,
   PostedComment,
   SharedComment,
   SharedReply,
@@ -105,6 +106,8 @@ export function clientApi(token: string) {
   const base = `/api/s/${encodeURIComponent(token)}`;
   return {
     view: () => call<ClientView>(base),
+    /** A folder link's list, by its own token (4b-4). */
+    folder: () => call<FolderClientView>(`${base}/folder`),
     blobUrl: (key: string) => `${base}/blobs/${blobPath(key)}`,
     /** The company's logo at `version` (`ClientBrand.logoVersion`), so a new logo is a new URL. */
     logoUrl: (version: string) => `${base}/brand/logo?v=${encodeURIComponent(version)}`,

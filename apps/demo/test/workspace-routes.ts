@@ -5,6 +5,9 @@ import * as clickUpChannels from "@/app/api/w/[workspaceId]/clickup/channels/rou
 import * as clickUpPeople from "@/app/api/w/[workspaceId]/clickup/people/route";
 import * as folder from "@/app/api/w/[workspaceId]/folders/[folderId]/route";
 import * as folders from "@/app/api/w/[workspaceId]/folders/route";
+import * as folderLink from "@/app/api/w/[workspaceId]/folders/[folderId]/share-link/route";
+import * as folderEntries from "@/app/api/w/[workspaceId]/folders/[folderId]/share-link/entries/route";
+import * as folderEntry from "@/app/api/w/[workspaceId]/folders/[folderId]/share-link/entries/[projectId]/route";
 import * as importRoute from "@/app/api/w/[workspaceId]/import/route";
 import * as notifications from "@/app/api/w/[workspaceId]/notifications/route";
 import * as archive from "@/app/api/w/[workspaceId]/projects/[projectId]/archive/route";
@@ -48,6 +51,9 @@ const ROUTES: Array<[string, Partial<Record<string, unknown>>]> = [
   ["/import", importRoute],
   ["/folders", folders],
   ["/folders/:folderId", folder],
+  ["/folders/:folderId/share-link", folderLink],
+  ["/folders/:folderId/share-link/entries", folderEntries],
+  ["/folders/:folderId/share-link/entries/:projectId", folderEntry],
   ["/projects", projects],
   ["/projects/:projectId", project],
   ["/projects/:projectId/restore", restore],

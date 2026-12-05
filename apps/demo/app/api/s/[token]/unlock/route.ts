@@ -3,7 +3,8 @@ import { clientAddress } from "@/lib/capture/rate-limit";
 import { crossSiteRefusal, isCrossSite, LoggableError } from "@/lib/auth/http";
 import { database } from "@/lib/db/database";
 import { guestPassCookieOptions } from "@/lib/share/guest-pass";
-import { json, readJson } from "@/lib/share/http";
+import { folderUnlocked } from "@/lib/share/folder-access";
+import { json, passwordRequired, readJson } from "@/lib/share/http";
 import { asClient } from "@/lib/share/routes";
 import { unlockSchema } from "@/lib/share/schemas";
 import { unlockShare } from "@/lib/share/unlock";
@@ -38,7 +39,12 @@ export async function POST(request: Request, { params }: Params) {
     request,
     token,
     "clientUnlock",
-    async ({ share }) => {
+    async ({ share, folder }) => {
+      // A folder link's own password comes first (B3); its unlock is PR 7's. Until then a project
+      // behind a locked folder link stays locked, whatever its own password.
+      if (folder && !folderUnlocked(request.headers.get("cookie"), folder, Date.now())) {
+        return passwordRequired();
+      }
       const body = await readJson(request, unlockSchema);
       if (!body.ok) return body.response;
       const now = Date.now();

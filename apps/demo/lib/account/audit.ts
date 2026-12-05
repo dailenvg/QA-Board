@@ -78,6 +78,21 @@ export type ShareAction =
   | "share.review_reopened";
 
 /**
+ * A member created or revoked a folder's guest link (4b-4 §5.3), added projects to it or removed
+ * one, or (PR 7, PR 8) changed its settings or password or emailed its invitation: targets the
+ * folder.
+ */
+export type FolderShareAction =
+  | "folder_share.created"
+  | "folder_share.revoked"
+  | "folder_share.projects_added"
+  | "folder_share.project_removed"
+  | "folder_share.settings_changed"
+  | "folder_share.password_set"
+  | "folder_share.password_removed"
+  | "folder_share.invites_sent";
+
+/**
  * What the Squint admin does to a workspace from the admin panel: the admin
  * is the actor, with the workspace's id. A new reset link targets the owner
  * it's for (never the link or its token); the rest target the workspace.
@@ -119,9 +134,10 @@ export interface AuditEntry {
     | ProjectAction
     | CommentAction
     | ShareAction
+    | FolderShareAction
     | AdminAction;
   /** What it was done to; null for the admin's actions on Squint as a whole. */
-  target: { type: "user" | "workspace" | "project" | "invite"; id: string } | null;
+  target: { type: "user" | "workspace" | "project" | "invite" | "folder"; id: string } | null;
   /** The fields that changed: never a value, an email, a hash or a token. */
   fields: readonly string[];
   /**
@@ -134,8 +150,9 @@ export interface AuditEntry {
    * membership came from accepting an invite; a member's switches before
    * and after the owner changed them (their names only); a project's new
    * stage (a fixed choice, null for none); how much a review link was
-   * extended by (a fixed choice); or which comment's pin moved, from where to
-   * where (percentages of its surface, never anything the comment says).
+   * extended by (a fixed choice); which comment's pin moved, from where to
+   * where (percentages of its surface, never anything the comment says); how
+   * many projects an Add put on a folder link; or which project came off one.
    */
   meta?:
     | { reviewWindow: ReviewWindowChoice }
@@ -145,6 +162,8 @@ export interface AuditEntry {
     | { before: readonly MemberSwitch[]; after: readonly MemberSwitch[] }
     | { shareId: string; recipients: readonly string[] }
     | { comment: string; from: PinPosition; to: PinPosition }
+    | { added: number }
+    | { project: string }
     | ClickUpSentMeta;
 }
 

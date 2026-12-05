@@ -331,6 +331,23 @@ export const replyPatchSchema = z
     message: "Mentions change with the words",
   });
 
+/** At most this many projects in one Add to a folder link. */
+export const FOLDER_ENTRIES_MAX = 100;
+
+/**
+ * An Add to a folder link (Rev 3, B1): each project with the share the member saw it linked by,
+ * each project once.
+ */
+export const folderEntriesSchema = z.object({
+  entries: z
+    .array(z.object({ projectId: idSchema, shareId: idSchema }))
+    .min(1)
+    .max(FOLDER_ENTRIES_MAX)
+    .refine((entries) => new Set(entries.map((entry) => entry.projectId)).size === entries.length, {
+      message: "Each project once",
+    }),
+});
+
 const reviewWindow = z.enum(REVIEW_WINDOWS);
 
 /**
@@ -487,6 +504,7 @@ export type CommentPatch = z.infer<typeof commentPatchSchema>;
 export type ReplyCreate = z.infer<typeof replyCreateSchema>;
 export type ReplyPatch = z.infer<typeof replyPatchSchema>;
 export type ShareAttach = z.infer<typeof shareAttachSchema>;
+export type FolderEntries = z.infer<typeof folderEntriesSchema>;
 export type ShareSync = z.infer<typeof shareSyncSchema>;
 export type ShareSettings = z.infer<typeof shareSettingsSchema>;
 export type SharePasswordInput = z.infer<typeof sharePasswordSchema>;

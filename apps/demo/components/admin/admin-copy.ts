@@ -615,6 +615,7 @@ export const TARGET_LABELS: Readonly<Record<string, string>> = {
   workspace: "Workspace",
   project: "Project",
   invite: "Invite",
+  folder: "Folder",
 };
 
 /** Each action in plain words; an action not listed here shows as recorded. */
@@ -660,6 +661,14 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   "share.comments_resumed": "Resumed review link comments",
   "share.signed_off": "Client finished the review",
   "share.review_reopened": "Reopened review",
+  "folder_share.created": "Created folder link",
+  "folder_share.revoked": "Revoked folder link",
+  "folder_share.projects_added": "Added projects to folder link",
+  "folder_share.project_removed": "Removed project from folder link",
+  "folder_share.settings_changed": "Changed folder link settings",
+  "folder_share.password_set": "Set folder link password",
+  "folder_share.password_removed": "Removed folder link password",
+  "folder_share.invites_sent": "Sent folder link invitations",
   "admin.workspace_quota_changed": "Changed workspace storage quota",
   "admin.owner_reset_link_created": "Made password reset link for owner",
   "admin.workspace_suspended": "Suspended workspace",

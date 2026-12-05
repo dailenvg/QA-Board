@@ -39,6 +39,20 @@ describe("a review link's preview", () => {
     expect(copy.title).toBe("ONE Agency invited Acme Studio to review Spring launch");
   });
 
+  it("names the folder on a folder link's, and asks to pick a project (4b-4 W18)", () => {
+    const copy = invitationPreview({
+      company: "ONE Agency",
+      project: "Spring campaign",
+      client: "Acme Studio",
+      folder: true,
+    });
+    expect(copy.title).toBe("ONE Agency invited Acme Studio to review Spring campaign");
+    expect(copy.description).toBe(
+      "Open the link, pick a project and leave ONE Agency a comment. No account needed.",
+    );
+    expect(copy.alt).toBe(INVITATION_CARD_ALT);
+  });
+
   it("stays generic on an anonymous link", () => {
     expect(SHARED_REVIEW_PREVIEW.title).toBe("You're invited to review");
     expect(SHARED_REVIEW_PREVIEW.description).toBe(

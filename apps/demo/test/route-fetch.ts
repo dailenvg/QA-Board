@@ -1,6 +1,7 @@
 import * as clientViewRoute from "@/app/api/s/[token]/route";
 import * as clientBlobRoute from "@/app/api/s/[token]/blobs/[key]/route";
 import * as clientLogoRoute from "@/app/api/s/[token]/brand/logo/route";
+import * as clientFolderRoute from "@/app/api/s/[token]/folder/route";
 import * as clientCommentRoute from "@/app/api/s/[token]/comments/[commentId]/route";
 import * as clientRepliesRoute from "@/app/api/s/[token]/comments/[commentId]/replies/route";
 import * as clientCommentsRoute from "@/app/api/s/[token]/comments/route";
@@ -52,6 +53,7 @@ const ROUTES: Route[] = [
   }),
   route(/^\/api\/s\/(?<token>[^/]+)$/, ["token"], { GET: clientViewRoute.GET }),
   route(/^\/api\/s\/(?<token>[^/]+)\/brand\/logo$/, ["token"], { GET: clientLogoRoute.GET }),
+  route(/^\/api\/s\/(?<token>[^/]+)\/folder$/, ["token"], { GET: clientFolderRoute.GET }),
   route(/^\/api\/s\/(?<token>[^/]+)\/comments$/, ["token"], { POST: clientCommentsRoute.POST }),
   route(/^\/api\/s\/(?<token>[^/]+)\/comments\/(?<commentId>[^/]+)$/, ["token", "commentId"], {
     PATCH: clientCommentRoute.PATCH,
