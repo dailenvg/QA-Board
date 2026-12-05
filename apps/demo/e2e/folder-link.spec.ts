@@ -45,9 +45,9 @@ async function addToLink(page: Page, link: FolderLink, projectId: string): Promi
   expect(await response.json()).toEqual({ results: [{ projectId, outcome: "added" }] });
 }
 
-/** A signed-out browser of its own, past the review guide. */
-async function guestBrowser(browser: Browser) {
-  const context = await browser.newContext({ storageState: SIGNED_OUT });
+/** A signed-out browser of its own, past the review guide; at `viewport` when given. */
+async function guestBrowser(browser: Browser, viewport?: { width: number; height: number }) {
+  const context = await browser.newContext({ storageState: SIGNED_OUT, viewport });
   const guest = await context.newPage();
   await skipReviewGuide(guest);
   return { context, guest };
@@ -132,5 +132,26 @@ test("a project moved out of the folder leaves the guest's list at once, for goo
   await expect(guest.getByTestId("shared-folder-empty")).toBeVisible();
   await expect(guest.getByText("No projects here yet")).toBeVisible();
   expect((await guest.goto(href))?.status()).toBe(404);
+  await context.close();
+});
+
+test("a long project name never makes a small phone's folder page scroll sideways (U37)", async ({
+  page,
+  browser,
+}) => {
+  const name = "A very long project name that should truncate nicely on small phones";
+  const { projectId } = await shareWorkspaceProject(page, name);
+  const link = await createFolderLink(page);
+  await addToLink(page, link, projectId);
+
+  const phone = { width: 375, height: 812 };
+  const { context, guest } = await guestBrowser(browser, phone);
+  await guest.goto(`/s/${link.token}`);
+  await expect(tiles(guest)).toHaveCount(1);
+  await expect(tiles(guest).getByRole("heading", { name })).toBeVisible();
+  // Against the phone's width, not innerWidth: an emulated phone (isMobile) widens its layout
+  // viewport to fit the page, so innerWidth would grow with the overflow.
+  const width = await guest.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(phone.width);
   await context.close();
 });
