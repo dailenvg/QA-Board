@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import {
   dailyEmailCap,
   DEFAULT_DAILY_EMAIL_CAP,
+  DEFAULT_TEAM_DAILY_EMAIL_CAP,
   notifyEnabled,
   notifySite,
+  teamDailyEmailCap,
 } from "./notify-enabled";
 
 const EMAIL = { RESEND_API_KEY: "re_x", EMAIL_FROM: "Squint <hello@squint.test>" };
@@ -71,6 +73,18 @@ describe("dailyEmailCap", () => {
     expect(dailyEmailCap({ NOTIFY_DAILY_EMAIL_CAP: "500" })).toBe(500);
     for (const value of ["0", "-3", "2.5", "lots", ""]) {
       expect(dailyEmailCap({ NOTIFY_DAILY_EMAIL_CAP: value })).toBe(40);
+    }
+  });
+});
+
+describe("teamDailyEmailCap", () => {
+  it("reads its own variable, a whole number of at least 1, else the default of 20", () => {
+    expect(DEFAULT_TEAM_DAILY_EMAIL_CAP).toBe(20);
+    expect(teamDailyEmailCap({})).toBe(20);
+    expect(teamDailyEmailCap({ NOTIFY_DAILY_EMAIL_CAP: "500" })).toBe(20);
+    expect(teamDailyEmailCap({ NOTIFY_TEAM_DAILY_EMAIL_CAP: " 5 " })).toBe(5);
+    for (const value of ["0", "-3", "2.5", "lots", ""]) {
+      expect(teamDailyEmailCap({ NOTIFY_TEAM_DAILY_EMAIL_CAP: value })).toBe(20);
     }
   });
 });

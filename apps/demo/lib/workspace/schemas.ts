@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { clientInfoSchema } from "../client-info/schema";
-import { SETTABLE_CHOICES } from "../notify/choices";
+import { SETTABLE_CHOICES, TEAM_CHOICES } from "../notify/choices";
 import { CLIENT_NAME_MAX, storedClientName } from "../share/client-name";
 import { MAX_INVITES_PER_SEND } from "../share/invite-addresses";
 import { SHARE_LIMITS } from "../share/limits";
@@ -198,6 +198,11 @@ export const commentCreateSchema = z
     teamOnly: z.boolean().optional(),
     /** Who its words mention (`mentionsSchema`): sent only when someone is. An Undo sends them back. */
     mentions: mentionsSchema.optional(),
+    /**
+     * An Undo bringing the comment back (a deleted one's restore): its mentions are written, and
+     * nobody is emailed about them again (D34).
+     */
+    restore: z.literal(true).optional(),
   })
   .refine((comment) => !(comment.fromShare && comment.teamOnly), {
     message: "A client's comment is never team only",
@@ -238,6 +243,11 @@ export const commentPatchSchema = z
      * member sets or clears it, on any comment, always on its own (`assignComment`).
      */
     assignee: personKeySchema.nullable().optional(),
+    /**
+     * Only with `assignee`: an Undo putting back a deleted comment's assignee, who isn't emailed
+     * about it again (D34).
+     */
+    restore: z.literal(true).optional(),
   })
   .refine((patch) => Object.values(patch).some((value) => value !== undefined), {
     message: "Nothing to change",
@@ -258,10 +268,13 @@ export const commentPatchSchema = z
     { message: "A pin moves on its own" },
   )
   .refine(
-    ({ assignee, ...rest }) =>
+    ({ assignee, restore: _restore, ...rest }) =>
       assignee === undefined || Object.values(rest).every((value) => value === undefined),
     { message: "A comment is assigned on its own" },
-  );
+  )
+  .refine((patch) => patch.restore === undefined || patch.assignee !== undefined, {
+    message: "Only an assignee is restored",
+  });
 
 /**
  * A reply by the signed-in member, posted under their own name (`author`
@@ -291,6 +304,8 @@ export const replyCreateSchema = z
     teamOnly: z.boolean().optional(),
     /** Who its words mention (`mentionsSchema`), as on a comment. */
     mentions: mentionsSchema.optional(),
+    /** An Undo bringing the reply back, as on a comment: its mentions email nobody again (D34). */
+    restore: z.literal(true).optional(),
   })
   .refine((reply) => !(reply.fromShare && reply.teamOnly), {
     message: "A client's reply is never team only",
@@ -392,8 +407,15 @@ export const blobCommitSchema = z.object({ projectId: idSchema, key: blobKeySche
 
 export const authorSchema = z.object({ name: text(LIMITS.author) });
 
-/** A member's own client activity emails: Off, As they come or the daily digest. */
-export const notificationsSchema = z.object({ guestActivity: z.enum(SETTABLE_CHOICES) });
+/** One setting or both: client activity emails, and mention and assignment emails. */
+export const notificationsSchema = z
+  .object({
+    guestActivity: z.enum(SETTABLE_CHOICES).optional(),
+    teamActivity: z.enum(TEAM_CHOICES).optional(),
+  })
+  .refine((body) => body.guestActivity !== undefined || body.teamActivity !== undefined, {
+    message: "Nothing to change",
+  });
 
 // ── Import ─────────────────────────────────────────────────────────────────
 

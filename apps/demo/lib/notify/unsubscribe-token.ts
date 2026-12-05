@@ -1,17 +1,21 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { serverKey } from "../share/server-key";
+import { UNSUBSCRIBE_KINDS, type UnsubscribeKind } from "./choices";
+
+export type { UnsubscribeKind } from "./choices";
 
 /**
- * A client activity email's unsubscribe token (D32): base64url JSON of the
- * recipient's account, the workspace, the setting it turns off and a
- * version, then an HMAC of it keyed from `AUTH_SECRET`. It never expires, so
- * an old email's link keeps working; rotating `AUTH_SECRET` voids them all.
+ * An email's unsubscribe token (D32): base64url JSON of the recipient's
+ * account, the workspace, the setting it turns off and a version, then an
+ * HMAC of it keyed from `AUTH_SECRET`. It never expires, so an old email's
+ * link keeps working; rotating `AUTH_SECRET` voids them all. Each kind of
+ * email carries its own (D35): a token turns off only its own setting.
  */
 
 const UNSUBSCRIBE_INFO = "squint/notify-unsubscribe/v1";
 
-/** The only setting a token turns off today. */
-const KIND = "guest_activity";
+const isKind = (value: unknown): value is UnsubscribeKind =>
+  UNSUBSCRIBE_KINDS.some((kind) => kind === value);
 
 const VERSION = 1;
 
@@ -26,46 +30,52 @@ export interface UnsubscribeTarget {
   workspaceId: string;
 }
 
+/** A target and the setting its token turns off. */
+export interface UnsubscribeClaim extends UnsubscribeTarget {
+  kind: UnsubscribeKind;
+}
+
 function signature(payload: string, secret: string | undefined): Buffer {
   return createHmac("sha256", serverKey(UNSUBSCRIBE_INFO, secret)).update(payload, "utf8").digest();
 }
 
-/** The token that turns off `target`'s client activity emails. */
+/** The token that turns off `target`'s emails of `kind`: client activity ones unless it says. */
 export function unsubscribeToken(
-  target: UnsubscribeTarget,
+  target: UnsubscribeTarget & { kind?: UnsubscribeKind },
   secret: string | undefined = process.env.AUTH_SECRET,
 ): string {
+  const kind = target.kind ?? "guest_activity";
   const payload = Buffer.from(
-    JSON.stringify({ u: target.userId, w: target.workspaceId, k: KIND, v: VERSION }),
+    JSON.stringify({ u: target.userId, w: target.workspaceId, k: kind, v: VERSION }),
   ).toString("base64url");
   return `${payload}.${signature(payload, secret).toString("base64url")}`;
 }
 
-function parsePayload(payload: string): UnsubscribeTarget | null {
+function parsePayload(payload: string): UnsubscribeClaim | null {
   try {
     const value = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as unknown;
     if (!value || typeof value !== "object") return null;
     const { u, w, k, v } = value as Record<string, unknown>;
-    if (k !== KIND || v !== VERSION) return null;
+    if (!isKind(k) || v !== VERSION) return null;
     if (typeof u !== "string" || typeof w !== "string" || !UUID.test(u) || !UUID.test(w)) {
       return null;
     }
-    return { userId: u, workspaceId: w };
+    return { userId: u, workspaceId: w, kind: k };
   } catch {
     return null;
   }
 }
 
 /**
- * Who and where `token` names, when its signature matches (in constant time),
- * spelled exactly as `unsubscribeToken` writes it, and it's an unsubscribe
- * from client activity emails; null otherwise,
- * whatever is wrong with it. Throws only without `AUTH_SECRET`.
+ * Who, where and which setting `token` names, when its signature matches (in
+ * constant time), spelled exactly as `unsubscribeToken` writes it, and its
+ * kind is one of `UNSUBSCRIBE_KINDS`; null otherwise, whatever is wrong with
+ * it. Throws only without `AUTH_SECRET`.
  */
 export function verifyUnsubscribeToken(
   token: string,
   secret: string | undefined = process.env.AUTH_SECRET,
-): UnsubscribeTarget | null {
+): UnsubscribeClaim | null {
   const match = TOKEN_SHAPE.exec(token);
   if (!match?.[1] || !match[2]) return null;
   const expected = signature(match[1], secret);

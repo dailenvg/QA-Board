@@ -68,27 +68,30 @@ export function assignments({
     );
   }
 
-  /** Assigns `comment` to `to` from More ("Assign to me", an Undo, a Retry): no dialog to wait. */
-  function assign(comment: Comment, to: string | null, telling: Telling = "now") {
+  /**
+   * Assigns `comment` to `to` from More ("Assign to me", an Undo, a Retry): no dialog to wait.
+   * `restore` for an Undo (and its Retry): the server emails nobody about it (D34).
+   */
+  function assign(comment: Comment, to: string | null, telling: Telling = "now", restore = false) {
     const from = comment.assignee ?? null;
     if (from === to) return;
-    void backend.setCommentAssignee(comment.id, to).then((result) => {
+    void backend.setCommentAssignee(comment.id, to, restore).then((result) => {
       if (result.ok) {
         if (telling === "once-saved") announce(comment.id, to, from);
         return;
       }
       failed(result, () => {
         const now = commentOf(comment.id);
-        if (now) assign(now, to, "once-saved");
+        if (now) assign(now, to, "once-saved", restore);
       });
     });
     if (telling === "now") announce(comment.id, to, from);
   }
 
-  /** Undo: back to `from`, from whoever it's assigned to now. */
+  /** Undo: back to `from`, from whoever it's assigned to now, as a restore (no email, D34). */
   function back(id: string, from: string | null) {
     const comment = commentOf(id);
-    if (comment) assign(comment, from, "never");
+    if (comment) assign(comment, from, "never", true);
   }
 
   /**

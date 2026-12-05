@@ -190,6 +190,11 @@ describe("writesFor", () => {
       { method: "PATCH", path: "/projects/p1/comments/c1", body: { assignee: null } },
     ]);
     expect(reduce(assigned, assign), "the store sends nothing for no change").toBe(assigned);
+    const undo: Action = { type: "comment/set-assignee", id: "c1", assignee: ben, restore: true };
+    expect(writes(undo)[0]?.body, "an Undo emails nobody (D34)").toEqual({
+      assignee: ben,
+      restore: true,
+    });
     expect(writes({ type: "comment/set-assignee", id: "nope", assignee: ben })).toEqual([]);
     expect(refusalMessage(assign, 422, { error: "not-a-member" }, CONTEXT)).toBe(NOT_A_MEMBER);
     expect(refusalMessage(assign, 404, null, CONTEXT)).toBe(
@@ -209,7 +214,7 @@ describe("writesFor", () => {
       expect(assign).toEqual({
         method: "PATCH",
         path: "/projects/p1/comments/c2",
-        body: { assignee: ben },
+        body: { assignee: ben, restore: true },
         tolerate: [422],
       });
       expect(rest).toEqual([]);
@@ -262,7 +267,7 @@ describe("writesFor", () => {
     expect(write).toEqual({
       method: "POST",
       path: "/projects/p1/comments",
-      body: { ...comment, id: "c2", projectId: undefined },
+      body: { ...comment, id: "c2", projectId: undefined, restore: true },
       tolerate: [409],
     });
     expect(write?.body).not.toHaveProperty("projectId");
@@ -518,7 +523,15 @@ describe("reply writes", () => {
       {
         method: "POST",
         path: PATH,
-        body: { id: "r1", body: "On it", author: "Ana", createdAt: 6, editedAt: 8, clientInfo },
+        body: {
+          id: "r1",
+          body: "On it",
+          author: "Ana",
+          createdAt: 6,
+          editedAt: 8,
+          clientInfo,
+          restore: true,
+        },
         tolerate: [409],
       },
     ]);

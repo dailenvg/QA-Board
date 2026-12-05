@@ -1,4 +1,5 @@
 import { userAgentOf } from "@/lib/client-info/schema";
+import { notifyAfterMemberWrite } from "@/lib/notify/after-member-write";
 import { json } from "@/lib/share/http";
 import { notFound, param, readBody, refusal } from "@/lib/workspace/http";
 import { isLiveProject } from "@/lib/workspace/projects";
@@ -23,7 +24,8 @@ type Params = { workspaceId: string; projectId: string; commentId: string };
  * words, name, time and browser details as the link holds them (whatever the
  * body says); 404 unless a guest posted that reply there, under this comment.
  * A member's `mentions` (person keys, never with `fromShare`) are stored with
- * it, in one transaction (`addMentioningReply`).
+ * it, in one transaction (`addMentioningReply`), and each member it mentions
+ * is emailed after the response, unless it's an Undo's `restore`.
  */
 export const POST = withMember<Params>(async (request, { db, user, workspaceId, now }, params) => {
   const projectId = param(idSchema, params.projectId);
@@ -56,5 +58,7 @@ export const POST = withMember<Params>(async (request, { db, user, workspaceId, 
           user.id,
           now,
         );
-  return added.ok ? json(added.value, 201) : refusal(added.reason);
+  if (!added.ok) return refusal(added.reason);
+  if (mentions !== undefined && sent.restore !== true) notifyAfterMemberWrite(workspaceId);
+  return json(added.value, 201);
 });

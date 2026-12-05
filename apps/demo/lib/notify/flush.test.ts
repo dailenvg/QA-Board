@@ -17,6 +17,7 @@ import {
 import { NOW, PNG, TEST_AUTH_SECRET } from "@/test/workspace-fixture";
 import type { Database } from "../db/database";
 import { emailsToday } from "./daily-cap";
+import { CLIENT_KINDS } from "./send-kinds";
 import { flushDue, flushProject, sendSize } from "./flush";
 import { dailyEmailCap } from "./notify-enabled";
 import { verifyUnsubscribeToken } from "./unsubscribe-token";
@@ -215,8 +216,8 @@ describe.each(notifyDatabases)("flushing a project's outbox (%s)", (_name, open)
       return verifyUnsubscribeToken(token, TEST_AUTH_SECRET);
     });
     expect(tokens).toEqual([
-      { userId: w.owner.userId, workspaceId: w.workspaceId },
-      { userId: bo, workspaceId: w.workspaceId },
+      { userId: w.owner.userId, workspaceId: w.workspaceId, kind: "guest_activity" },
+      { userId: bo, workspaceId: w.workspaceId, kind: "guest_activity" },
     ]);
     expect(emails[0]?.html).not.toBe(emails[1]?.html);
     expect(emails[0]?.subject).toBe(emails[1]?.subject);
@@ -265,7 +266,7 @@ describe.each(notifyDatabases)("flushing a project's outbox (%s)", (_name, open)
     await insert("digest", 30, `${today} + interval '1 second'`);
     await insert("batch", 9, today);
     await insert("batch", 100, `${today} - interval '1 second'`);
-    expect(await emailsToday(w.db)).toBe(39);
+    expect(await emailsToday(w.db, CLIENT_KINDS)).toBe(39);
     await guestComment(w, "c1");
     await flush(w, 40);
     expect((await sends(w.db, w.workspaceId)).at(-1)?.state).toBe("pending");

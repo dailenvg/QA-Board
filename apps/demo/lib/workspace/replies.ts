@@ -1,5 +1,7 @@
 import type { ClientInfo } from "../client-info/schema";
 import type { Database } from "../db/database";
+import { enqueueMemberItems } from "../notify/member-outbox";
+import { notifyEnabled } from "../notify/notify-enabled";
 import { personAvatarSrc } from "../routes";
 import { logoVersion } from "../share/brand";
 import type { Queryable } from "../share/migrate";
@@ -247,9 +249,10 @@ export async function addReply(
 }
 
 /**
- * `addReply` for a member's reply whose words mention someone (`sent.mentions`, D22): the reply
- * and its mentions in one transaction, under the members lock shared (`withMentionLock`). An
- * Undo bringing the reply back writes them too.
+ * `addReply` for a member's reply whose words mention someone (`sent.mentions`, D22): the reply,
+ * its mentions and their emails' outbox rows (when `notify`) in one transaction, under the
+ * members lock shared (`withMentionLock`). An Undo bringing the reply back (`restore`) writes
+ * the mentions too, and emails nobody (D34).
  */
 export function addMentioningReply(
   db: Database,
@@ -258,6 +261,7 @@ export function addMentioningReply(
   sent: ReplyCreate & { mentions: string[] },
   userId: string,
   now: number,
+  notify: boolean = notifyEnabled(),
 ): Promise<QueryResult<Reply>> {
   return withMentionLock(db, workspaceId, async (tx) => {
     const { projectId, commentId } = target;
@@ -265,12 +269,16 @@ export function addMentioningReply(
     const added = await addReply(tx, workspaceId, projectId, commentId, sent, author, now);
     if (!added.ok) return added;
     const item = { projectId, commentId, replyId: added.value.id };
-    return done(
-      withMentions(
-        added.value,
-        await replaceMentions(tx, workspaceId, item, sent.mentions, userId),
-      ),
+    const replaced = await replaceMentions(tx, workspaceId, item, sent.mentions, userId);
+    const queued = { workspaceId, ...item, actorUserId: userId };
+    await enqueueMemberItems(
+      tx,
+      "mention",
+      queued,
+      replaced.added,
+      notify && sent.restore !== true,
     );
+    return done(withMentions(added.value, replaced.keys));
   });
 }
 
@@ -313,9 +321,10 @@ export async function updateReply(
 
 /**
  * `updateReply`, and when the new words carry who they mention (`mentions`), the reply's
- * mentions replaced in the same transaction, under the members lock shared (`withMentionLock`).
- * Without them the mentions stay as they are, and no members lock is taken. Null as
- * `updateReply`: someone else's reply keeps its words and its mentions.
+ * mentions replaced in the same transaction, under the members lock shared (`withMentionLock`),
+ * with an email queued for each member they newly mention (when `notify`). Without them the
+ * mentions stay as they are, and no members lock is taken. Null as `updateReply`: someone
+ * else's reply keeps its words and its mentions.
  */
 export async function changeReply(
   db: Database,
@@ -324,6 +333,7 @@ export async function changeReply(
   patch: { body: string; mentions?: string[] },
   now: number,
   actor: Pick<CommentActor, "userId">,
+  notify: boolean = notifyEnabled(),
 ): Promise<Reply | null> {
   const { body, mentions } = patch;
   if (mentions === undefined) {
@@ -333,10 +343,10 @@ export async function changeReply(
     const reply = await updateReply(tx, workspaceId, target, { body }, now, actor);
     if (!reply) return null;
     const item = { projectId: target.projectId, commentId: target.commentId, replyId: target.id };
-    return withMentions(
-      reply,
-      await replaceMentions(tx, workspaceId, item, mentions, actor.userId),
-    );
+    const replaced = await replaceMentions(tx, workspaceId, item, mentions, actor.userId);
+    const queued = { workspaceId, ...item, actorUserId: actor.userId };
+    await enqueueMemberItems(tx, "mention", queued, replaced.added, notify);
+    return withMentions(reply, replaced.keys);
   });
 }
 

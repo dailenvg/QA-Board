@@ -91,6 +91,20 @@ export async function clearNotificationSettings(slug: string): Promise<void> {
   );
 }
 
+/** The owner of workspace `slug`'s saved mention and assignment email choice; null for the default. */
+export async function ownerTeamChoice(slug: string): Promise<string | null> {
+  return withClient(async (client) => {
+    const { rows } = await client.query<{ team_activity: string | null }>(
+      `SELECT s.team_activity FROM member_notification_settings AS s
+       JOIN memberships AS m ON m.user_id = s.user_id AND m.workspace_id = s.workspace_id
+       JOIN workspaces AS w ON w.id = s.workspace_id
+       WHERE w.slug = $1 AND m.role = 'owner'`,
+      [slug],
+    );
+    return rows[0]?.team_activity ?? null;
+  });
+}
+
 /** The spare account's unsubscribe link, as its client activity emails carry it (a page path). */
 export async function spareUnsubscribePath(): Promise<string> {
   const { userId, workspaceId } = await withClient(async (client) => {

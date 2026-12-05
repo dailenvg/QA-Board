@@ -1,12 +1,19 @@
 import { emailConfigured, type EmailEnv } from "../email/resend";
 import type { Queryable } from "../share/migrate";
 import { notifySite } from "./notify-enabled";
-import { ROLE_DEFAULT, type GuestActivity, type MemberRef } from "./settings";
+import {
+  ROLE_DEFAULT,
+  TEAM_ROLE_DEFAULT,
+  type GuestActivity,
+  type MemberRef,
+  type TeamActivity,
+} from "./settings";
 
 /**
- * What Account → Notifications shows a member about their own client
- * activity emails in one workspace: the choice, where the emails go, and
- * whether this copy of Squint can send them at all.
+ * What Account → Notifications shows a member about their own emails in one
+ * workspace: each setting's choice (client activity, and mentions and
+ * assignments), where the emails go, and whether this copy of Squint can
+ * send them at all.
  */
 
 /**
@@ -21,8 +28,10 @@ export interface NotificationSettings {
   workspaceName: string;
   /** The member's sign-in address, where the emails go. */
   email: string;
-  /** What they saved, or their role's default. */
+  /** What they saved for client activity emails, or their role's default. */
   guestActivity: GuestActivity;
+  /** What they saved for mention and assignment emails, or their role's default. */
+  teamActivity: TeamActivity;
   notSending: NotSending | null;
 }
 
@@ -47,8 +56,10 @@ export async function loadNotificationSettings(
     email: string;
     role: keyof typeof ROLE_DEFAULT;
     guest_activity: GuestActivity | null;
+    team_activity: TeamActivity | null;
   }>(
-    `SELECT workspace.name AS workspace_name, account.email, member.role, setting.guest_activity
+    `SELECT workspace.name AS workspace_name, account.email, member.role, setting.guest_activity,
+       setting.team_activity
      FROM memberships AS member
      JOIN workspaces AS workspace ON workspace.id = member.workspace_id
      JOIN users AS account ON account.id = member.user_id
@@ -64,6 +75,7 @@ export async function loadNotificationSettings(
     workspaceName: row.workspace_name,
     email: row.email,
     guestActivity: row.guest_activity ?? ROLE_DEFAULT[row.role],
+    teamActivity: row.team_activity ?? TEAM_ROLE_DEFAULT[row.role],
     notSending: notSendingReason(env),
   };
 }

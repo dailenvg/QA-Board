@@ -452,10 +452,16 @@ export const setCommentPriority = (id: string, priority: CommentPriority | null)
 /**
  * Assigns a comment to the member whose person key is `assignee`, or to nobody (null), and
  * resolves once the server has it; a refusal rolls it back, and its `error` says why
- * (`NOT_A_MEMBER` for someone no longer in the workspace).
+ * (`NOT_A_MEMBER` for someone no longer in the workspace). `restore`: an Undo putting back who
+ * had it, which emails nobody (D34).
  */
-export const setCommentAssignee = (id: string, assignee: string | null) =>
-  dispatchConfirmed({ type: "comment/set-assignee", id, assignee });
+export const setCommentAssignee = (id: string, assignee: string | null, restore = false) =>
+  dispatchConfirmed({
+    type: "comment/set-assignee",
+    id,
+    assignee,
+    ...(restore ? { restore: true as const } : {}),
+  });
 
 /**
  * Moves a comment's pin to `to` (percentages of its surface) and resolves once the server has

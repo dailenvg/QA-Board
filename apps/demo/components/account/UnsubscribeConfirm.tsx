@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useState, type FormEvent } from "react";
 import { unsubscribeByToken } from "@/lib/account/notifications-client";
 import { useSwapVariants } from "@/lib/motion";
+import type { UnsubscribeKind } from "@/lib/notify/choices";
 import { ACCOUNT_NOTIFICATIONS_HREF } from "@/lib/routes";
 import { AuthPanel } from "../auth/AuthPanel";
 import { FormAlert } from "../auth/FormAlert";
@@ -12,13 +13,13 @@ import { Button } from "../ui/Button";
 import { ButtonLink } from "../ui/ButtonLink";
 import { UNSUBSCRIBE_COPY as COPY } from "./unsubscribe-copy";
 
-/** What the page knew when it loaded. */
+/** What the page knew when it loaded; `emails`, which emails the link stops. */
 export type UnsubscribeStart =
   /** A working link: the workspace whose emails it stops. */
-  | { kind: "ask"; workspaceName: string }
+  | { kind: "ask"; workspaceName: string; emails: UnsubscribeKind }
   | { kind: "invalid" }
   /** Reading the link failed: the button can still try. */
-  | { kind: "unavailable" };
+  | { kind: "unavailable"; emails: UnsubscribeKind };
 
 interface UnsubscribeConfirmProps {
   token: string;
@@ -26,28 +27,41 @@ interface UnsubscribeConfirmProps {
 }
 
 type Shown =
-  | { kind: "ask"; workspaceName: string | null; initialError: string | null }
-  | { kind: "done"; workspaceName: string }
+  | {
+      kind: "ask";
+      workspaceName: string | null;
+      emails: UnsubscribeKind;
+      initialError: string | null;
+    }
+  | { kind: "done"; workspaceName: string; emails: UnsubscribeKind }
   | { kind: "invalid" };
 
 function initial(start: UnsubscribeStart): Shown {
   if (start.kind === "invalid") return { kind: "invalid" };
   return start.kind === "ask"
-    ? { kind: "ask", workspaceName: start.workspaceName, initialError: null }
-    : { kind: "ask", workspaceName: null, initialError: COPY.failed };
+    ? { kind: "ask", workspaceName: start.workspaceName, emails: start.emails, initialError: null }
+    : { kind: "ask", workspaceName: null, emails: start.emails, initialError: COPY.failed };
 }
 
 interface AskPanelProps {
   token: string;
   /** Null when the page couldn't read the link: the line that names it is left out. */
   workspaceName: string | null;
+  emails: UnsubscribeKind;
   initialError: string | null;
-  onDone: (workspaceName: string) => void;
+  onDone: (workspaceName: string, emails: UnsubscribeKind) => void;
   onInvalid: () => void;
 }
 
 /** The question and its one button; a failed try shows its error, and the button tries again. */
-function AskPanel({ token, workspaceName, initialError, onDone, onInvalid }: AskPanelProps) {
+function AskPanel({
+  token,
+  workspaceName,
+  emails,
+  initialError,
+  onDone,
+  onInvalid,
+}: AskPanelProps) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState(initialError);
   const submit = async (event: FormEvent) => {
@@ -57,14 +71,14 @@ function AskPanel({ token, workspaceName, initialError, onDone, onInvalid }: Ask
     setError(null);
     const outcome = await unsubscribeByToken(token);
     setPending(false);
-    if (outcome.kind === "done") onDone(outcome.workspaceName);
+    if (outcome.kind === "done") onDone(outcome.workspaceName, outcome.emails);
     else if (outcome.kind === "invalid") onInvalid();
     else setError(COPY.failed);
   };
   return (
     <AuthPanel
-      title={COPY.ask.title}
-      description={workspaceName === null ? null : COPY.ask.line(workspaceName)}
+      title={COPY.ask.title[emails]}
+      description={workspaceName === null ? null : COPY.ask.line[emails](workspaceName)}
       mood={pending ? "thinking" : error ? "surprised" : "idle"}
     >
       {/* A press before hydration reloads this page with its token, changing nothing. */}
@@ -86,8 +100,9 @@ function AskPanel({ token, workspaceName, initialError, onDone, onInvalid }: Ask
 
 /**
  * The page an email's Unsubscribe link opens. Opening it changes nothing
- * (mail scanners open links too); its button turns the emails off. Then it
- * says so and leads to the email settings. It never shows an address.
+ * (mail scanners open links too); its button turns the emails off, only the
+ * kind its link names (client activity, or mentions and assignments). Then
+ * it says so and leads to the email settings. It never shows an address.
  */
 export function UnsubscribeConfirm({ token, start }: UnsubscribeConfirmProps) {
   const variants = useSwapVariants();
@@ -116,14 +131,15 @@ export function UnsubscribeConfirm({ token, start }: UnsubscribeConfirmProps) {
             <AskPanel
               token={token}
               workspaceName={shown.workspaceName}
+              emails={shown.emails}
               initialError={shown.initialError}
-              onDone={(workspaceName) => swapTo({ kind: "done", workspaceName })}
+              onDone={(workspaceName, emails) => swapTo({ kind: "done", workspaceName, emails })}
               onInvalid={() => swapTo({ kind: "invalid" })}
             />
           ) : shown.kind === "done" ? (
             <AuthPanel
               title={COPY.done.title}
-              description={COPY.done.line(shown.workspaceName)}
+              description={COPY.done.line[shown.emails](shown.workspaceName)}
               mood="happy"
               focusTitle
             >

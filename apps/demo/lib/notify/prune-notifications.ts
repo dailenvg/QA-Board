@@ -7,7 +7,10 @@ import type { Queryable } from "../share/migrate";
  */
 export const NOTIFY_KEEP_MS = 8 * 24 * 60 * 60 * 1000;
 
-/** Deletes outbox rows and sends older than `NOTIFY_KEEP_MS`. Answers how many rows it deleted. */
+/**
+ * Deletes outbox rows (client and team) and sends older than `NOTIFY_KEEP_MS`.
+ * Answers how many rows it deleted.
+ */
 export async function pruneNotifications(db: Queryable, now: number): Promise<number> {
   const cutoff = new Date(now - NOTIFY_KEEP_MS);
   const count = async (table: string) => {
@@ -18,6 +21,6 @@ export async function pruneNotifications(db: Queryable, now: number): Promise<nu
     );
     return rows[0]?.count ?? 0;
   };
-  const outbox = await count("guest_notifications");
+  const outbox = (await count("guest_notifications")) + (await count("member_notifications"));
   return outbox + (await count("notify_sends"));
 }

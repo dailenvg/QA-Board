@@ -15,6 +15,8 @@ type SettingsCardProps = CardSymbol & {
   testId?: string;
   /** The card's `id`, so a link elsewhere can lead straight to it (`/account/profile#clickup`). */
   anchorId?: string;
+  /** The title's `id`, for a control inside that's labelled by it too; one of its own otherwise. */
+  titleId?: string;
 };
 
 /**
@@ -29,9 +31,11 @@ export function SettingsCard({
   children,
   testId,
   anchorId,
+  titleId: givenTitleId,
 }: SettingsCardProps) {
   const variants = useRevealVariants();
-  const titleId = useId();
+  const ownTitleId = useId();
+  const titleId = givenTitleId ?? ownTitleId;
   return (
     <motion.section
       variants={variants}

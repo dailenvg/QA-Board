@@ -93,11 +93,19 @@ async function mentionedMembers(
   return chosen;
 }
 
+/** What replacing an item's mentions came to. */
+export interface ReplacedMentions {
+  /** The stored set's keys, as the answer carries them. */
+  keys: string[];
+  /** The members mentioned now who weren't before: whom a mention email goes to (D34). */
+  added: string[];
+}
+
 /**
- * Replaces the item's mentions with the members `keys` name (`mentionedMembers`), and answers
- * the stored set's keys. Run inside the write's transaction, after `lockMembersShared` and the
- * write that locked the item's row. Mentions that stay keep their row (and when they were made);
- * only those left out go, and only new ones are added.
+ * Replaces the item's mentions with the members `keys` name (`mentionedMembers`). Run inside the
+ * write's transaction, after `lockMembersShared` and the write that locked the item's row, so the
+ * set it replaces holds still. Mentions that stay keep their row (and when they were made); only
+ * those left out go, and only new ones are added: those are `added`, the set difference.
  */
 export async function replaceMentions(
   tx: Queryable,
@@ -105,7 +113,7 @@ export async function replaceMentions(
   target: MentionTarget,
   keys: readonly string[],
   actorId: string,
-): Promise<string[]> {
+): Promise<ReplacedMentions> {
   const members = await mentionedMembers(tx, workspaceId, keys, actorId);
   const userIds = members.map((member) => member.userId);
   const item = [target.projectId, target.commentId, target.replyId];
@@ -115,15 +123,19 @@ export async function replaceMentions(
        AND NOT (user_id = ANY($4::uuid[]))`,
     [...item, userIds],
   );
-  if (userIds.length) {
-    await tx.query(
-      `INSERT INTO comment_mentions (project_id, comment_id, reply_id, user_id)
-       SELECT $1, $2, $3, mentioned FROM unnest($4::uuid[]) AS mentioned
-       ON CONFLICT (project_id, comment_id, COALESCE(reply_id, ''), user_id) DO NOTHING`,
-      [...item, userIds],
-    );
-  }
-  return members.map((member) => member.key);
+  const added = userIds.length
+    ? await tx.query<{ user_id: string }>(
+        `INSERT INTO comment_mentions (project_id, comment_id, reply_id, user_id)
+         SELECT $1, $2, $3, mentioned FROM unnest($4::uuid[]) AS mentioned
+         ON CONFLICT (project_id, comment_id, COALESCE(reply_id, ''), user_id) DO NOTHING
+         RETURNING user_id::text`,
+        [...item, userIds],
+      )
+    : { rows: [] };
+  return {
+    keys: members.map((member) => member.key),
+    added: added.rows.map((row) => row.user_id),
+  };
 }
 
 /**

@@ -157,6 +157,7 @@ describe("unsubscribing from client activity emails", () => {
     expect(pressed.status).toBe(200);
     expect(await pressed.json()).toEqual({
       workspaceName: expect.stringMatching(/^unsub-/) as unknown,
+      kind: "guest_activity",
     });
     expect(await choice(bo.userId, bo.workspaceId)).toBe("off");
     expect((await pressButton(bo.token)).status).toBe(200);
@@ -200,6 +201,7 @@ describe("unsubscribing from client activity emails", () => {
     expect(ended.status).toBe(200);
     expect(await ended.json()).toEqual({
       workspaceName: expect.stringMatching(/^unsub-/) as unknown,
+      kind: "guest_activity",
     });
     await db().query("DELETE FROM workspaces WHERE id = $1", [bo.workspaceId]);
     expect((await pressButton(bo.token)).status).toBe(404);

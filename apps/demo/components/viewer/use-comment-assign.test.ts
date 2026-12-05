@@ -52,7 +52,7 @@ describe("assignments (U18, §8.5)", () => {
   it("says an assignment at once, naming the person or you, with Undo, which puts it back quietly", async () => {
     const { assigning, toasts, setCommentAssignee, now } = setup();
     assigning.assign(COMMENT, "k-cleo");
-    expect(setCommentAssignee).toHaveBeenCalledWith("c-1", "k-cleo");
+    expect(setCommentAssignee).toHaveBeenCalledWith("c-1", "k-cleo", false);
     expect(toasts).toHaveLength(1);
     expect(toasts[0]).toMatchObject({
       message: "Comment T2 assigned to Cleo Park",
@@ -60,7 +60,8 @@ describe("assignments (U18, §8.5)", () => {
     });
     await settled();
     toasts[0]?.action?.onAction();
-    expect(setCommentAssignee).toHaveBeenLastCalledWith("c-1", null);
+    // An Undo is a restore: the server emails nobody about it (D34).
+    expect(setCommentAssignee).toHaveBeenLastCalledWith("c-1", null, true);
     await settled();
     expect(now()).not.toHaveProperty("assignee");
     expect(toasts).toHaveLength(1);
@@ -80,7 +81,7 @@ describe("assignments (U18, §8.5)", () => {
     assigning.assign(now(), "k-cleo");
     await settled();
     toasts[0]?.action?.onAction();
-    expect(setCommentAssignee).toHaveBeenLastCalledWith("c-1", "k-ana");
+    expect(setCommentAssignee).toHaveBeenLastCalledWith("c-1", "k-ana", true);
     await settled();
     expect(now().assignee).toBe("k-ana");
     expect(toasts).toHaveLength(1);
@@ -112,6 +113,25 @@ describe("assignments (U18, §8.5)", () => {
     await settled();
     expect(now().assignee).toBe("k-ana");
     expect(toasts[2]?.message).toBe("Comment T2 assigned to Ana Ruiz");
+  });
+
+  it("keeps an Undo a restore when its Retry sends it again", async () => {
+    const { assigning, toasts, setCommentAssignee, now } = setup(
+      [
+        { ok: true, value: undefined },
+        { ok: false, error: SAVE_FAILED },
+      ],
+      { ...COMMENT, assignee: "k-ana" },
+    );
+    assigning.assign(now(), "k-cleo");
+    await settled();
+    toasts[0]?.action?.onAction();
+    await settled();
+    expect(now().assignee).toBe("k-cleo");
+    toasts[1]?.action?.onAction();
+    expect(setCommentAssignee).toHaveBeenLastCalledWith("c-1", "k-ana", true);
+    await settled();
+    expect(now().assignee).toBe("k-ana");
   });
 
   it("says a refusal as the store words it, without Retry", async () => {

@@ -104,9 +104,10 @@ export interface ViewerBackend {
   setCommentPriority(id: string, priority: CommentPriority | null): Result;
   /**
    * The team's: assigns any comment to a member (their person key) or to nobody (null), at once,
-   * and resolves once the server has it (rolled back if refused). Guests never assign.
+   * and resolves once the server has it (rolled back if refused). Guests never assign. `restore`:
+   * an Undo putting back who had it, who isn't emailed about it again (D34).
    */
-  setCommentAssignee(id: string, assignee: string | null): Promise<Result>;
+  setCommentAssignee(id: string, assignee: string | null, restore?: boolean): Promise<Result>;
   /** New words; `mentions` (person keys) only when who they mention changed. */
   editComment(id: string, body: string, mentions?: string[]): Result;
   /**

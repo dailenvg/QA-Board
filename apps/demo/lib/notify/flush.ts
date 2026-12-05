@@ -9,6 +9,7 @@ import { insertSend } from "./insert-send";
 import { loadMessage, type OutboxItem } from "./load-message";
 import type { NotifyDeps } from "./notify-deps";
 import { recipientEmail } from "./recipient-email";
+import { CLIENT_KINDS } from "./send-kinds";
 import { recipientsFor, type Recipient } from "./settings";
 
 /**
@@ -94,7 +95,7 @@ async function freezeSends(
   deps: Pick<NotifyDeps, "cap" | "env">,
 ): Promise<string[]> {
   const { cap } = deps;
-  const used = await emailsToday(tx);
+  const used = await emailsToday(tx, CLIENT_KINDS);
   const render = (links: RecipientLinks) => renderNotifyEmail(batch.message, links);
   const ids: string[] = [];
   for (const group of chunks(recipients, sendSize(cap))) {

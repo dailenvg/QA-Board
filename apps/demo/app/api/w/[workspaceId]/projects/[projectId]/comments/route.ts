@@ -1,4 +1,5 @@
 import { userAgentOf } from "@/lib/client-info/schema";
+import { notifyAfterMemberWrite } from "@/lib/notify/after-member-write";
 import { json } from "@/lib/share/http";
 import { addComment, addMentioningComment, listComments } from "@/lib/workspace/comments";
 import { notFound, param, readBody, refusal } from "@/lib/workspace/http";
@@ -30,8 +31,10 @@ export const GET = withMember<Params>(async (_request, { db, user, workspaceId }
  * when the id is taken. A member's `clientInfo` is kept with the request's
  * user agent, unless it brings its own (an Undo putting back what was recorded).
  * A member's `mentions` (person keys, never with `fromShare`) are stored with
- * it, in one transaction (`addMentioningComment`); without them nothing about
- * mentions is read or locked.
+ * it, in one transaction (`addMentioningComment`), and each member it
+ * mentions is emailed after the response (`notifyAfterMemberWrite`), unless
+ * it's an Undo's `restore`; without them nothing about mentions is read or
+ * locked.
  */
 export const POST = withMember<Params>(async (request, { db, user, workspaceId, now }, params) => {
   const projectId = param(idSchema, params.projectId);
@@ -52,5 +55,7 @@ export const POST = withMember<Params>(async (request, { db, user, workspaceId, 
     mentions === undefined
       ? await addComment(db, workspaceId, projectId, sent, author, now, guest)
       : await addMentioningComment(db, workspaceId, projectId, { ...sent, mentions }, user.id, now);
-  return added.ok ? json(added.value, 201) : refusal(added.reason);
+  if (!added.ok) return refusal(added.reason);
+  if (mentions !== undefined && sent.restore !== true) notifyAfterMemberWrite(workspaceId);
+  return json(added.value, 201);
 });

@@ -57,8 +57,12 @@ export function fakeSender(...outcomes: BatchOutcome[]): KeyedBatchSender & { se
   return Object.assign(send, { sent });
 }
 
-export function notifyTestDeps(send: KeyedBatchSender = fakeSender(), cap = 40): NotifyDeps {
-  return { env: NOTIFY_ENV, send, cap, now: () => NOW };
+export function notifyTestDeps(
+  send: KeyedBatchSender = fakeSender(),
+  cap = 40,
+  teamCap = 20,
+): NotifyDeps {
+  return { env: NOTIFY_ENV, send, cap, teamCap, now: () => NOW };
 }
 
 /** PGlite always, and Postgres too when `TEST_DATABASE_URL` is set; `close` after each. */
@@ -300,4 +304,30 @@ export async function letTimePass(db: Queryable, minutes = 3) {
      WHERE digest_sent_through IS NOT NULL`,
     [minutes],
   );
+}
+
+/**
+ * An untried send of `kind` frozen straight into `notify_sends` (no outbox), one email per
+ * account in `userIds`, as a flush or a digest freezes them: for the kinds a test doesn't flush.
+ */
+export async function untriedSend(
+  db: Queryable,
+  kind: "batch" | "digest" | "team",
+  workspaceId: string,
+  userIds: readonly string[],
+): Promise<string> {
+  const id = randomUUID();
+  const emails = userIds.map((userId) => ({
+    userId,
+    to: `${userId}@acme.test`,
+    subject: kind,
+    text: kind,
+    html: `<p>${kind}</p>`,
+  }));
+  await db.query(
+    `INSERT INTO notify_sends (id, kind, workspace_id, emails, email_count, state)
+     VALUES ($1, $2, $3, $4::jsonb, $5, 'pending')`,
+    [id, kind, workspaceId, JSON.stringify(emails), emails.length],
+  );
+  return id;
 }

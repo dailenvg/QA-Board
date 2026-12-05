@@ -5,6 +5,7 @@ import type { Queryable } from "../share/migrate";
 import { CAP_LOCK, emailsToday, NEXT_UTC_MIDNIGHT } from "./daily-cap";
 import type { FrozenEmail } from "./flush";
 import type { NotifyDeps } from "./notify-deps";
+import { capFor, capKinds, type NotifyKind } from "./send-kinds";
 
 /**
  * Delivering a frozen send (plan §4.3 step 4, D40). A lease, on the
@@ -27,7 +28,7 @@ const KEY_WINDOW = "23 hours";
 const HELD_LIMIT = "7 days";
 
 /** The send, when it's due now and its key window hasn't closed if it was ever tried. */
-const DUE_SEND = `SELECT email_count, attempts > 0 AND created_at <= now() - interval '${KEY_WINDOW}' AS expired
+const DUE_SEND = `SELECT kind, email_count, attempts > 0 AND created_at <= now() - interval '${KEY_WINDOW}' AS expired
   FROM notify_sends WHERE id = $1 AND ${OPEN} AND next_attempt_at <= now() FOR UPDATE`;
 
 /**
@@ -123,13 +124,21 @@ function log(step: Step, error: string | null) {
 /**
  * Leases the send under `CAP_LOCK`: nothing when it isn't due; abandoned
  * when it was tried and its key window has closed; held until 00:00 UTC
- * when it would pass today's cap (checked again here, since sends claimed
- * under it may have gone since); else leased, answering its frozen emails.
+ * when it would pass today's cap for its kind (`capFor`, checked again here,
+ * since sends claimed under it may have gone since); else leased, answering
+ * its frozen emails.
  */
-function lease(db: Database, id: string, cap: number): Promise<Leased> {
+function lease(
+  db: Database,
+  id: string,
+  caps: Pick<NotifyDeps, "cap" | "teamCap">,
+): Promise<Leased> {
   return db.transaction(async (tx) => {
     await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [CAP_LOCK]);
-    const { rows } = await tx.query<{ email_count: number; expired: boolean }>(DUE_SEND, [id]);
+    const { rows } = await tx.query<{ kind: NotifyKind; email_count: number; expired: boolean }>(
+      DUE_SEND,
+      [id],
+    );
     const send = rows[0];
     if (!send) return { kind: "skipped" };
     if (send.expired) {
@@ -137,7 +146,8 @@ function lease(db: Database, id: string, cap: number): Promise<Leased> {
       console.error("squint notify: send abandoned, its key window closed (expired)");
       return { kind: "abandoned" };
     }
-    if ((await emailsToday(tx, id)) + send.email_count > cap) {
+    const used = await emailsToday(tx, capKinds(send.kind), id);
+    if (used + send.email_count > capFor(send.kind, caps)) {
       await settle(
         tx,
         id,
@@ -174,9 +184,9 @@ function outgoing({ userId: _userId, ...email }: FrozenEmail): OutgoingEmail {
 export async function deliver(
   db: Database,
   id: string,
-  deps: Pick<NotifyDeps, "send" | "cap">,
+  deps: Pick<NotifyDeps, "send" | "cap" | "teamCap">,
 ): Promise<Delivery> {
-  const leased = await lease(db, id, deps.cap);
+  const leased = await lease(db, id, deps);
   if (leased.kind !== "leased") return leased.kind;
   const outcome = await deps.send(leased.emails.map(outgoing), { idempotencyKey: id });
   const { step, error } = stepFor(outcome);
@@ -212,7 +222,7 @@ export type DeliveryReport = Record<Delivery, number> & { expired: number; faile
  */
 export async function deliverDue(
   db: Database,
-  deps: Pick<NotifyDeps, "send" | "cap">,
+  deps: Pick<NotifyDeps, "send" | "cap" | "teamCap">,
   { limit, deadline }: { limit: number; deadline: number },
 ): Promise<DeliveryReport> {
   const report: DeliveryReport = {

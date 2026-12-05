@@ -8,6 +8,7 @@ import {
   notifyTestDeps,
   notifyWorld,
   sends,
+  untriedSend,
   type NotifyWorld,
 } from "@/test/notify-fixture";
 import { TEST_AUTH_SECRET } from "@/test/workspace-fixture";
@@ -17,6 +18,7 @@ import type { Database } from "../db/database";
 import type { Queryable } from "../share/migrate";
 import { removeMember } from "../workspace/members/remove-member";
 import { emailsToday } from "./daily-cap";
+import { CLIENT_KINDS } from "./send-kinds";
 import { deliver } from "./deliver";
 import { dropFromUntriedSends } from "./drop-recipient";
 import { flushProject } from "./flush";
@@ -105,6 +107,7 @@ describe.each(notifyDatabases)("taking someone out of untried sends (%s)", (_nam
     );
     expect(await unsubscribe(f.w.db, token, TEST_AUTH_SECRET)).toEqual({
       workspaceName: expect.any(String) as unknown,
+      kind: "guest_activity",
     });
     await expectDropped(f, before);
   });
@@ -220,7 +223,7 @@ describe.each(notifyDatabases)("taking someone out of untried sends (%s)", (_nam
       [cancelledId],
     );
     expect((await sends(database, cancelled.workspaceId))[0]?.state).toBe("cancelled");
-    expect(await emailsToday(database)).toBe(0);
+    expect(await emailsToday(database, CLIENT_KINDS)).toBe(0);
     const other = await notifyWorld(database);
     await guestComment(other, "c1");
     const [otherId = ""] = await flushProject(
@@ -260,6 +263,65 @@ describe.each(notifyDatabases)("taking someone out of untried sends (%s)", (_nam
     const [heldSend] = await sends(database, held.w.workspaceId);
     expect(heldSend).toMatchObject({ state: "held", email_count: 2 });
     expect(await Promise.all(tried.map((f) => rowText(database, f.id)))).toEqual(before);
+  });
+
+  describe("by kind (B2): client and team emails are pruned apart", () => {
+    /** Bo in one untried send of each kind, beside the owner. */
+    async function everyKind() {
+      const w = await notifyWorld(await db());
+      const bo = await memberWith(w.db, w.workspaceId, `bo-${w.workspaceId}@acme.test`, null);
+      const both = [w.owner.userId, bo];
+      const ids = {
+        batch: await untriedSend(w.db, "batch", w.workspaceId, both),
+        digest: await untriedSend(w.db, "digest", w.workspaceId, both),
+        team: await untriedSend(w.db, "team", w.workspaceId, both),
+      };
+      const texts = async () => ({
+        batch: await rowText(w.db, ids.batch),
+        digest: await rowText(w.db, ids.digest),
+        team: await rowText(w.db, ids.team),
+      });
+      return { w, bo, member: { userId: bo, workspaceId: w.workspaceId }, ids, texts };
+    }
+
+    const holds = async (db: Queryable, id: string, userId: string) =>
+      (await emailTexts(db, id)).has(userId);
+
+    it("client activity Off leaves queued team sends untried and intact", async () => {
+      const k = await everyKind();
+      const before = await k.texts();
+      await k.w.db.transaction((tx) => saveGuestActivity(tx, k.member, "off"));
+      expect(await holds(k.w.db, k.ids.batch, k.bo)).toBe(false);
+      expect(await holds(k.w.db, k.ids.digest, k.bo)).toBe(false);
+      expect((await k.texts()).team).toBe(before.team);
+    });
+
+    it("a client one-click unsubscribe leaves queued team sends untried and intact", async () => {
+      const k = await everyKind();
+      const before = await k.texts();
+      const token = unsubscribeToken(k.member, TEST_AUTH_SECRET);
+      expect(await unsubscribe(k.w.db, token, TEST_AUTH_SECRET)).not.toBeNull();
+      expect(await holds(k.w.db, k.ids.batch, k.bo)).toBe(false);
+      expect(await holds(k.w.db, k.ids.digest, k.bo)).toBe(false);
+      expect((await k.texts()).team).toBe(before.team);
+    });
+
+    it("switching client activity to daily drops only batches", async () => {
+      const k = await everyKind();
+      const before = await k.texts();
+      await k.w.db.transaction((tx) => saveGuestActivity(tx, k.member, "daily"));
+      expect(await holds(k.w.db, k.ids.batch, k.bo)).toBe(false);
+      const after = await k.texts();
+      expect(after.digest).toBe(before.digest);
+      expect(after.team).toBe(before.team);
+    });
+
+    it("removal still drops every kind", async () => {
+      const k = await everyKind();
+      const owner = { userId: k.w.owner.userId, workspaceId: k.w.workspaceId };
+      expect(await removeMember(k.w.db, owner, k.bo, NOW)).toEqual({ ok: true });
+      for (const id of Object.values(k.ids)) expect(await holds(k.w.db, id, k.bo)).toBe(false);
+    });
   });
 
   it("leaves other workspaces' sends alone when the scope names one", async () => {
