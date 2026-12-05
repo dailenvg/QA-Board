@@ -136,6 +136,23 @@ describe("the workspace store", () => {
     expect(data().projects.map((project) => project.id)).toEqual(["p9"]);
   });
 
+  it("shows another tab's folder link on the next read, and this tab's own change at once", async () => {
+    const { owner, store } = await connected();
+    expect(store.getFolderLinks()).toEqual([]);
+    const made = await call("POST", `/api/w/${owner.workspaceId}/folders/f1/share-link`, {
+      cookie: owner.cookie,
+    });
+    expect(made.status).toBe(201);
+    const { token } = (await made.json()) as { token: string };
+    await store.refreshWorkspace();
+    expect(store.getFolderLinks()).toEqual([
+      expect.objectContaining({ folderId: "f1", token, entryProjectIds: [] }),
+    ]);
+
+    store.putFolderLink("f1", null);
+    expect(store.getFolderLinks()).toEqual([]);
+  });
+
   it("a poll joins a read on its way, and waits for this tab's saves before reading", async () => {
     const { db, owner, store, actions, data } = await connected();
     const readAt = store.workspaceReadAt();

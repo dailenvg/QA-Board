@@ -249,6 +249,15 @@ export interface WorkspaceStart {
 }
 
 /**
+ * What a member's tab reads on focus and every minute (`GET …/snapshot`): the workspace, and its
+ * folder links with their secrets, so another tab's new link, Add or Remove shows here too.
+ * Members only: never in a guest's answer.
+ */
+export interface WorkspaceSnapshot extends WorkspaceData {
+  folderLinks: FolderShare[];
+}
+
+/**
  * A folder's guest link (065) as the workspace load gives it to a member: its token, its
  * settings, and which projects are on it as guests see them now (`entryProjectIds`, by the entry
  * rule, so a stale entry shows as off the link to the team too). Never sent to a guest.
