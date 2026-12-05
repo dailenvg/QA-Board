@@ -100,7 +100,7 @@ export function teamCommentMeta(
 export const TEAM_COPY = {
   mentioned: (actor: string) => `${actor} mentioned you`,
   assigned: (actor: string) => `${actor} assigned it to you`,
-  /** Items past `TEAM_MAX_ITEMS` in one project. */
+  /** A project's items that didn't fit under `TEAM_MAX_ITEMS`. */
   more: (count: number, project: string) => `And ${count} more in ${project}`,
   footer: (workspace: string) =>
     `You got this email because you get mention and assignment emails for ${workspace} as they come.`,

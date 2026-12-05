@@ -1,8 +1,8 @@
 import { emailConfigured, type EmailEnv } from "../email/resend";
 
 /**
- * Whether this deployment may send client activity emails at all:
- * production, or an explicit local opt-in that only counts off Vercel
+ * Whether this deployment may send client activity, mention and assignment
+ * emails at all: production, or an explicit local opt-in that only counts off Vercel
  * (`NOTIFY_LOCAL_SEND=1` with no `VERCEL_ENV`). An allowlist, since previews,
  * development and a plain `.env.local` reach databases holding real
  * members' addresses.
@@ -19,8 +19,9 @@ export function notifySite(env: EmailEnv = process.env): boolean {
 const SWITCHED_OFF: ReadonlySet<string> = new Set(["off", "false", "0", "no"]);
 
 /**
- * Whether client activity emails run at all: the one gate of the whole
- * pipeline (enqueue, the flush after a guest's write, the notify cron).
+ * Whether client activity, mention and assignment emails run at all: the one
+ * gate of the whole pipeline (enqueue, the flush after a guest's or a member's
+ * write, the notify cron).
  * Resend set up, on a site that sends (`notifySite`), unless `NOTIFY_EMAILS`
  * turns the emergency switch off (`SWITCHED_OFF`).
  */
