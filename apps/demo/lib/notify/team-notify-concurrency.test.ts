@@ -70,6 +70,33 @@ describe.skipIf(!TEST_DATABASE_URL)("mention and assignment emails racing on Pos
     expect(await sends(db, w.workspaceId)).toEqual([]);
   });
 
+  it("a flush waits for another holding the member's advisory lock, then takes its turn", async () => {
+    const w = await teamWorld(db);
+    await teamComment(w, "c1", { mentioning: [w.ben] });
+    // Another flush of Ben's, mid-transaction: it holds his lock (flush-member.ts's key).
+    const other = await fresh.pool.connect();
+    await other.query("BEGIN");
+    await other.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+      `squint:notify:member:${w.workspaceId}:${w.ben}`,
+    ]);
+    let done = false;
+    const flushing = flushMember(db, w.workspaceId, w.ben, notifyTestDeps()).finally(() => {
+      done = true;
+    });
+    try {
+      await waitingForLock(1);
+      expect(done, "it waits for the lock before reading anything").toBe(false);
+      expect(await memberOutbox(db, w.workspaceId)).toEqual([
+        expect.objectContaining({ claimed: false }),
+      ]);
+    } finally {
+      await other.query("COMMIT");
+      other.release();
+    }
+    expect(await flushing).toEqual(expect.any(String));
+    expect(await sends(db, w.workspaceId)).toHaveLength(1);
+  });
+
   it("two overlapping cron runs send each member's email once", async () => {
     const worlds = await Promise.all(Array.from({ length: 3 }, () => teamWorld(db)));
     for (const w of worlds) await teamComment(w, "c1", { mentioning: [w.ben, w.cy] });
