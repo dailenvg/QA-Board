@@ -49,7 +49,18 @@ export type EntryChip =
   | { kind: "open"; left: TimeLeft; lastDay: boolean }
   | { kind: "closed" | "paused" | "finished" | "password"; label: string };
 
-export function entryChip(entry: FolderClientEntry, now: number): EntryChip | null {
+/**
+ * What a chip reads of a project on a folder link: a guest's tile, or the team's row for it,
+ * which sees the same chip (U29).
+ */
+export type EntryState =
+  | { locked: true }
+  | Pick<
+      Extract<FolderClientEntry, { locked: false }>,
+      "locked" | "closure" | "reviewEndsAt" | "signOff"
+    >;
+
+export function entryChip(entry: EntryState, now: number): EntryChip | null {
   if (entry.locked) return { kind: "password", label: FOLDER_COPY.password };
   if (entry.closure === "signed-off" && entry.signOff) {
     return { kind: "finished", label: FOLDER_COPY.finishedBy(entry.signOff.name) };

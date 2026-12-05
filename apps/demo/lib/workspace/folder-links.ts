@@ -2,7 +2,7 @@ import { audit } from "../account/audit";
 import type { Database } from "../db/database";
 import { entryJoins, folderEntryKey } from "../share/folder-entries";
 import type { Queryable } from "../share/migrate";
-import { shareClosure } from "../share/service";
+import { shareClosure, shareReviewEndsAt } from "../share/service";
 import { READ_COLUMNS, SHARE_ANSWERS, toRecord, type ShareRow } from "../share/share-sql";
 import { createSecret, createShareId, hashSecret } from "../share/tokens";
 import { openSecret, sealSecret } from "./sealed-secrets";
@@ -110,6 +110,7 @@ async function linkEntries(db: Queryable, linkId: string, now: number): Promise<
       projectId: row.project_id,
       shareId: share.id,
       closure: shareClosure(share, now),
+      reviewEndsAt: shareReviewEndsAt(share),
       hasPassword: share.password !== null,
       signOff: share.signOff ? { name: share.signOff.name, at: share.signOff.at } : null,
     };

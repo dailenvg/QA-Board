@@ -53,7 +53,7 @@ describe("a folder link's guest copy", () => {
   });
 
   it("chips a tile's state: password, finished, paused, closed, time left, or nothing", () => {
-    expect(entryChip({ key: "k", name: "A", kind: "pdf", locked: true }, NOW)).toEqual({
+    expect(entryChip({ locked: true }, NOW)).toEqual({
       kind: "password",
       label: "Password needed",
     });

@@ -280,6 +280,8 @@ export interface FolderLinkEntry {
   /** The share it's served through: what Remove answers, for Undo. */
   shareId: string;
   closure: Closure;
+  /** When its review window closes, an extension included; null without one. */
+  reviewEndsAt: number | null;
   hasPassword: boolean;
   signOff: { name: string; at: number } | null;
 }
