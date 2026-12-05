@@ -15,6 +15,7 @@ import type { Database } from "../db/database";
 import { clientAccess } from "../share/folder-access";
 import { migrate } from "../share/migrate";
 import { createShare, revokeShare } from "../share/service";
+import { lockShare } from "../share/share-lock";
 import { addFolderEntries } from "./folder-links";
 import { deleteFolder } from "./folders";
 import { trashProject, updateProject } from "./projects";
@@ -296,57 +297,79 @@ describe.skipIf(!TEST_DATABASE_URL)("folder link Adds racing on Postgres", () =>
     expect(await entriesOf(made)).toEqual([p1]);
   });
 
-  it.each([
-    ["the first", 0],
-    ["the second", 1],
-  ] as const)(
-    "two tabs linking one project at once, %s tab first: one share kept, the project added once",
-    async (_order, first) => {
-      slugs += 1;
-      const made = await folderWorld(fresh.db, `race-${slugs}`);
-      const p1 = `p1-${slugs}`;
-      await addProject(made, p1);
-      await createLink(made);
-      // Each tab makes its own share in its browser, then attaches it.
-      const shares = await Promise.all(
-        [0, 1].map(() => createShare(made.services, sharedState(`Project ${p1}`), Date.now())),
+  /** p1 in f1 with f1's link, and a share made in each of two tabs, neither attached yet. */
+  async function twoTabs() {
+    slugs += 1;
+    const made = await folderWorld(fresh.db, `race-${slugs}`);
+    const p1 = `p1-${slugs}`;
+    await addProject(made, p1);
+    await createLink(made);
+    const make = () => createShare(made.services, sharedState(`Project ${p1}`), Date.now());
+    const [winner, loser] = [await make(), await make()];
+    const attach = (db: Database, share: typeof winner) =>
+      db.transaction((tx) =>
+        attachShare(
+          tx,
+          made.owner.workspaceId,
+          p1,
+          { shareId: share.shareId, token: share.token, ownerKey: share.ownerKey },
+          Date.now(),
+        ),
       );
-      const winner = shares[first]!;
-      const loser = shares[1 - first]!;
-      const attach = (db: Database, share: (typeof shares)[number]) =>
-        db.transaction((tx) =>
-          attachShare(
-            tx,
-            made.owner.workspaceId,
-            p1,
-            { shareId: share.shareId, token: share.token, ownerKey: share.ownerKey },
-            Date.now(),
-          ),
-        );
-      const held = await heldDatabase(fresh.pool);
-      const winning = attach(held.db, winner);
-      await held.ready;
-      const losing = attach(fresh.db, loser);
+    return { made, p1, winner, loser, attach };
+  }
+
+  /**
+   * After the race: the losing tab discards its share once (makeShareLink), reads the winning
+   * link in, and both tabs add it. One share is left, and the project is on the link once.
+   */
+  async function bothAdd({ made, p1, winner, loser }: Awaited<ReturnType<typeof twoTabs>>) {
+    await revokeShare(made.services, { id: loser.shareId });
+    const pair = [{ projectId: p1, shareId: winner.shareId }];
+    const outcomes = await Promise.all([add(made, fresh.db, pair), add(made, fresh.db, pair)]);
+    expect(outcomes.map((results) => results?.[0]?.outcome)).toEqual(["added", "added"]);
+    expect(await entriesOf(made)).toEqual([p1]);
+    const { rows } = await fresh.db.query<{ id: string }>(
+      "SELECT id FROM squint_shares WHERE id = ANY($1::text[])",
+      [[winner.shareId, loser.shareId]],
+    );
+    expect(rows.map((row) => row.id)).toEqual([winner.shareId]);
+    const { rows: entryShares } = await fresh.db.query<{ share_id: string }>(
+      "SELECT share_id FROM folder_share_entries WHERE workspace_id = $1",
+      [made.owner.workspaceId],
+    );
+    expect(entryShares).toEqual([{ share_id: winner.shareId }]);
+  }
+
+  it("two tabs linking one project, the winner first: the other waits, then answers linked", async () => {
+    const tabs = await twoTabs();
+    const held = await heldDatabase(fresh.pool);
+    const winning = tabs.attach(held.db, tabs.winner);
+    await held.ready;
+    const losing = tabs.attach(fresh.db, tabs.loser);
+    await waitForLockWaits(fresh, 1);
+    held.release();
+    expect((await winning).ok).toBe(true);
+    expect(await losing).toEqual({ ok: false, reason: "linked" });
+    await bothAdd(tabs);
+  });
+
+  it("two tabs linking one project, the loser first: held on its share, it answers linked", async () => {
+    const tabs = await twoTabs();
+    // The losing tab's own sync holds its share's lock as its attach starts.
+    const sync = await fresh.pool.connect();
+    try {
+      await sync.query("BEGIN");
+      await lockShare(sync, tabs.loser.shareId);
+      const losing = tabs.attach(fresh.db, tabs.loser);
       await waitForLockWaits(fresh, 1);
-      held.release();
-      expect((await winning).ok).toBe(true);
+      // Meanwhile the other tab attaches its share, and commits.
+      expect((await tabs.attach(fresh.db, tabs.winner)).ok).toBe(true);
+      await sync.query("COMMIT");
       expect(await losing).toEqual({ ok: false, reason: "linked" });
-      // The losing tab discards its share once (makeShareLink), reads the link in, and both add.
-      await revokeShare(made.services, { id: loser.shareId });
-      const pair = [{ projectId: p1, shareId: winner.shareId }];
-      const outcomes = await Promise.all([add(made, fresh.db, pair), add(made, fresh.db, pair)]);
-      expect(outcomes.map((results) => results?.[0]?.outcome)).toEqual(["added", "added"]);
-      expect(await entriesOf(made)).toEqual([p1]);
-      const { rows } = await fresh.db.query<{ id: string }>(
-        "SELECT id FROM squint_shares WHERE id = ANY($1::text[])",
-        [[winner.shareId, loser.shareId]],
-      );
-      expect(rows.map((row) => row.id)).toEqual([winner.shareId]);
-      const { rows: entryShares } = await fresh.db.query<{ share_id: string }>(
-        "SELECT share_id FROM folder_share_entries WHERE workspace_id = $1",
-        [made.owner.workspaceId],
-      );
-      expect(entryShares).toEqual([{ share_id: winner.shareId }]);
-    },
-  );
+    } finally {
+      sync.release();
+    }
+    await bothAdd(tabs);
+  });
 });
