@@ -1,0 +1,166 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type * as StoreModule from "@/lib/store/store";
+import { sentMessage } from "@/lib/share-client/invites";
+import type { FolderLinkEntry, FolderShareLink } from "@/lib/workspace/types";
+import type * as InvitesModule from "../../viewer/use-share-invites";
+import { listedEntries, type ListedEntry } from "./folder-share-entries";
+import { FolderShareSettings } from "./FolderShareSettings";
+import type { FolderShareController } from "./use-folder-share-dialog";
+import { useFolderInvites } from "./use-folder-invites";
+
+/**
+ * Share folder's invite step (4b-4 PR 8, Qanto rev 3): the shipped step with the folder's words,
+ * a notice that never blocks (D6), and a send that speaks through the dialog's own status and
+ * takes the link's new count, never a toast (U26): a spy on `useToast` stays uncalled.
+ */
+
+type InviteOptions = Parameters<typeof InvitesModule.useShareInvites>[0];
+
+const mocks = vi.hoisted(() => ({
+  requestDirect: vi.fn(),
+  toast: vi.fn(),
+  useToast: vi.fn(),
+  options: [] as unknown[],
+}));
+
+vi.mock("@/lib/store/store", async (importOriginal) => ({
+  ...(await importOriginal<typeof StoreModule>()),
+  requestDirect: mocks.requestDirect,
+}));
+
+vi.mock("../../ui/ToastProvider", () => ({ useToast: mocks.useToast }));
+
+vi.mock("../../viewer/use-share-invites", async (importOriginal) => {
+  const actual = await importOriginal<typeof InvitesModule>();
+  return {
+    ...actual,
+    useShareInvites: (options: InviteOptions) => {
+      mocks.options.push(options);
+      return actual.useShareInvites(options);
+    },
+  };
+});
+
+const URL = "https://squint.test/s/folder-token";
+const CONTEXT = { ownerName: "Dana", workspaceName: "Acme" };
+
+const LINK: FolderShareLink = {
+  id: "l1",
+  token: "folder-token",
+  createdAt: 0,
+  clientName: "Bravo Co",
+  passwordSetAt: null,
+  invitedCount: 3,
+  entries: [],
+  pending: [],
+};
+
+function entry(projectId: string, change: Partial<FolderLinkEntry> = {}): FolderLinkEntry {
+  return {
+    projectId,
+    shareId: `s-${projectId}`,
+    closure: "open",
+    reviewEndsAt: null,
+    hasPassword: false,
+    signOff: null,
+    ...change,
+  };
+}
+
+const listedOf = (...entries: FolderLinkEntry[]) => listedEntries(entries, new Map(), (id) => id);
+
+/** The step as View 3 renders it for a member who can manage links, its invites from the hook. */
+function render(listed: ListedEntry[]) {
+  const onSaved = vi.fn();
+  const say = vi.fn();
+  function Step() {
+    const invites = useFolderInvites({
+      folderId: "f1",
+      linkId: LINK.id,
+      context: CONTEXT,
+      onSaved,
+      onGone: () => {},
+      onSent: say,
+    });
+    const ctrl = {
+      askContext: CONTEXT,
+      company: "Acme",
+      listed,
+      invites,
+      revoking: false,
+      patchLink: () => {},
+      fetchLink: () => Promise.resolve("failed"),
+    } as unknown as FolderShareController;
+    return createElement(FolderShareSettings, {
+      ctrl,
+      folderId: "f1",
+      folderName: "Spring launch",
+      link: LINK,
+      url: URL,
+    });
+  }
+  const html = renderToStaticMarkup(createElement(Step));
+  return { html, onSaved, say, options: mocks.options.at(-1) as InviteOptions };
+}
+
+beforeEach(() => {
+  mocks.requestDirect.mockReset();
+  mocks.useToast.mockReset().mockReturnValue(mocks.toast);
+  mocks.toast.mockReset();
+  mocks.options.length = 0;
+});
+
+describe("Share folder's invite step", () => {
+  it("is the shipped step under Client name, with the link's count and the folder's message", () => {
+    const { html } = render(listedOf(entry("p1"), entry("p2")));
+    expect(html).toContain("Who&#x27;s reviewing?");
+    expect(html.indexOf("Client name")).toBeLessThan(html.indexOf('data-testid="send-invites"'));
+    expect(html).toContain("Sent to 3 people so far");
+    const message = decodeURIComponent(/href="(sms:[^"]+)"/.exec(html)?.[1] ?? "");
+    expect(message).toContain("Hi Bravo Co,");
+    expect(message).toContain("Acme has invited you to review Spring launch:");
+    expect(message).toContain(URL);
+    expect(message).toContain("The link has 2 projects to review.");
+  });
+
+  it("notes when no project on the link takes comments, and Send stays on for it (D6)", () => {
+    const closed = listedOf(
+      entry("p1", { closure: "comments-paused" }),
+      entry("p2", { closure: "closed" }),
+    );
+    const { html } = render(closed);
+    expect(html).toContain('data-testid="invite-notice"');
+    expect(html).toContain(
+      "No project on this link takes comments right now, so clients can only read. You can still send it.",
+    );
+    // Not an alert, and no Go to settings: there's nothing to change.
+    expect(html).not.toMatch(/role="alert"[^>]*data-testid="invite-notice"/);
+    expect(html).not.toContain("Go to settings");
+    // Messages stays, as on an open link.
+    expect(html).toContain('data-testid="share-via-messages"');
+    expect(render(listedOf(entry("p1"), entry("p2", { closure: "closed" }))).html).not.toContain(
+      "invite-notice",
+    );
+  });
+
+  it("sends to the folder link's route, takes the new count and says so in the dialog, never a toast", async () => {
+    const { onSaved, say, options } = render(listedOf(entry("p1")));
+    mocks.requestDirect.mockResolvedValue({ ok: true, value: { sent: 1, invitedCount: 4 } });
+    expect(await options.onSend(["ana@bravo.test"])).toEqual({
+      ok: true,
+      sent: 1,
+      invitedCount: 4,
+    });
+    expect(mocks.requestDirect).toHaveBeenCalledWith("POST", "/folders/f1/share-link/invites", {
+      addresses: ["ana@bravo.test"],
+    });
+    expect(onSaved).toHaveBeenCalledWith({ invitedCount: 4 });
+    expect(options.onSent).toBe(say);
+    options.onSent(sentMessage(1));
+    expect(say).toHaveBeenCalledWith("Invite sent to 1 person.");
+    expect(mocks.useToast).not.toHaveBeenCalled();
+    expect(mocks.toast).not.toHaveBeenCalled();
+  });
+});
