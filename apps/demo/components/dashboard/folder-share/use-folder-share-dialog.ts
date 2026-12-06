@@ -128,6 +128,8 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
   const [revoking, setRevoking] = useState(false);
   const [revokeError, setRevokeError] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>({ text: "", n: 0 });
+  /** Above View 1 after a send or a setting found the link gone, until a link is made. */
+  const [goneNote, setGoneNote] = useState<string | null>(null);
   const stopping = useRef(false);
   const [stopRequested, setStopRequested] = useState(false);
 
@@ -142,6 +144,7 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
   const adopt = useCallback(
     (next: FolderShareLink | null) => {
       setLink(next);
+      if (next) setGoneNote(null);
       putFolderLink(folder.id, next ? toFolderShare(folder.id, next) : null);
     },
     [folder.id, setLink],
@@ -171,6 +174,21 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
     setLoadFailed(true);
     return "failed";
   }, [adopt, path]);
+
+  /**
+   * A send or a setting found the link gone (404): it's read again, and once it's confirmed gone,
+   * View 1 says why above its boxes and the dialog's status says it once. Set before the read, so
+   * View 1 opens with it; a read that finds the link, or fails, takes it back.
+   */
+  const linkGone = useCallback(
+    async (after: "send" | "setting") => {
+      const note = after === "send" ? COPY.goneAfterSend : COPY.goneAfterSetting;
+      setGoneNote(note);
+      if ((await fetchLink()) === "gone") say(note);
+      else setGoneNote(null);
+    },
+    [fetchLink, say],
+  );
 
   /**
    * The Add view once its read lands: what waits, the projects needing a link ticked; or, with
@@ -433,7 +451,7 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
     projects: onLinkCount(listed),
     context: askContext,
     onSaved: patchLink,
-    onGone: () => void fetchLink(),
+    onGone: () => void linkGone("send"),
     onEmpty: () => void fetchLink(),
     onSent: say,
   });
@@ -505,6 +523,8 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
     revoking,
     revokeError,
     status,
+    goneNote,
+    linkGone,
     create,
     add,
     tryAgain,

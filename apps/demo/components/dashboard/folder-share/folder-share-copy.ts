@@ -128,6 +128,12 @@ export const FOLDER_SHARE_COPY = {
   revokedStatus: "Folder link revoked. Each project's review link still works.",
   revokeFailed: "The folder link wasn't revoked. Check your connection and try again.",
   noLinkAsk: (owner: string) => `This folder has no link yet. Ask ${owner} to create one.`,
+  /** Above View 1 when a setting found the link gone (404), and in the dialog's status. */
+  goneAfterSetting:
+    "This folder link no longer works. It was revoked, or the server no longer has it. Create a new link to share again.",
+  /** The same after a Send. */
+  goneAfterSend:
+    "This folder link no longer works, so nothing was sent. It was revoked, or the server no longer has it. Create a new link to share again.",
 
   noticeRegion: "Folder link",
   notice: (count: number) =>

@@ -51,7 +51,7 @@ export function FolderShareSettings({
     folderId,
     context: ctrl.askContext,
     onSaved: ctrl.patchLink,
-    onGone: () => void ctrl.fetchLink(),
+    onGone: () => void ctrl.linkGone("setting"),
   });
   const clientName = useClientNameField({
     linkId: link.id,

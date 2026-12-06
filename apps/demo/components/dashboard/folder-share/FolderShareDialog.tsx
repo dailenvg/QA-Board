@@ -133,17 +133,23 @@ export function FolderShareDialog({
     switch (view) {
       case "choose":
         return ctrl.canManage ? (
-          <FolderShareChoose
-            folderName={folder.name}
-            rows={ctrl.rows}
-            ticked={ctrl.ticked}
-            onToggle={ctrl.toggle}
-            loading={false}
-            sending={ctrl.sending}
-            replaced={ctrl.replaced}
-            reviewWindow={ctrl.reviewWindow}
-            onReviewWindow={ctrl.setReviewWindow}
-          />
+          <div className="flex flex-col gap-4">
+            {/* Quiet: the dialog's status said it once, so it isn't heard twice. */}
+            {ctrl.goneNote ? (
+              <FormAlert tone="note" message={ctrl.goneNote} quiet testId="folder-share-gone" />
+            ) : null}
+            <FolderShareChoose
+              folderName={folder.name}
+              rows={ctrl.rows}
+              ticked={ctrl.ticked}
+              onToggle={ctrl.toggle}
+              loading={false}
+              sending={ctrl.sending}
+              replaced={ctrl.replaced}
+              reviewWindow={ctrl.reviewWindow}
+              onReviewWindow={ctrl.setReviewWindow}
+            />
+          </div>
         ) : (
           <div
             className="flex items-start gap-2 rounded-card bg-tile p-4 text-body text-ink-2 sm:p-5"
