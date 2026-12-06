@@ -64,7 +64,7 @@ async function shareSteps(now: number, deadline: number): Promise<[StepResult, S
   return [shares, blobs];
 }
 
-/** Wrong review link passwords a day old (037). Skipped without a database. */
+/** Wrong link passwords a day old, at review links (037) and folder links (066). Skipped without a database. */
 function passwordAttemptSteps(now: number): Promise<StepResult> {
   return step("passwordAttempts", async () => {
     const pending = database();
