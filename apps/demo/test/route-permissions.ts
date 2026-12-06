@@ -55,6 +55,7 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   },
   "/api/w/:workspaceId/folders/:folderId/share-link/settings": { PATCH: may("links.manage") },
   "/api/w/:workspaceId/folders/:folderId/share-link/password": { PUT: may("links.manage") },
+  "/api/w/:workspaceId/folders/:folderId/share-link/invites": { POST: may("links.manage") },
   "/api/w/:workspaceId/import": { POST: may("workspace.import") },
   "/api/w/:workspaceId/projects": { GET: READ, POST: WRITE },
   "/api/w/:workspaceId/projects/:projectId": {

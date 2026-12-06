@@ -59,7 +59,9 @@ export function entryJoins(link = "link"): string {
 }
 
 /** How many projects are on the link whose id is `linkId` (an SQL expression), by the entry rule. */
-const entryCount = (linkId: string) => `(SELECT count(*)::int FROM folder_share_links AS counted
+export const entryCount = (
+  linkId: string,
+) => `(SELECT count(*)::int FROM folder_share_links AS counted
     ${entryJoins("counted")}
     WHERE counted.id = ${linkId} AND ${SHARE_ANSWERS})`;
 
