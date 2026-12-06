@@ -336,6 +336,23 @@ describe.each(databases)("folder link password and client name (%s)", (_name, ma
     expect((await lockQuery("x".repeat(43))).status).toBe(404);
   });
 
+  it("answers a bare folder token's unlock GET with the folder's lock, as its POST takes it", async () => {
+    const { link } = await onLink();
+    await changeShareSettings(world.db, world.actor, "p1", { clientName: "Alpha" }, Date.now());
+    await setClient("Bravo");
+    expect(await standingLockOf(link.token)).toBeNull();
+    await setPassword(FOLDER_PASSWORD);
+    const locked = await standingLockOf(link.token);
+    expect(locked).toEqual({
+      brand: expect.anything() as unknown,
+      projectName: "Spring launch",
+      clientName: "Bravo",
+    });
+    expect(JSON.stringify(locked)).not.toMatch(/Project p1|Alpha/);
+    const pass = passOf(await unlock(link.token, FOLDER_PASSWORD, ip));
+    expect(await standingLockOf(link.token, pass)).toBeNull();
+  });
+
   it("names the folder's lock first when the folder and the project both have passwords", async () => {
     const { token } = await onLink();
     await changeShareSettings(world.db, world.actor, "p1", { clientName: "Alpha" }, Date.now());
@@ -352,20 +369,21 @@ describe.each(databases)("folder link password and client name (%s)", (_name, ma
   });
 
   it("answers the unlock GET and POST with 404 paused while the workspace is suspended", async () => {
-    const { one, token } = await onLink();
+    const { one, link, token } = await onLink();
     await setPassword(FOLDER_PASSWORD);
     await changeSharePassword(world.db, world.actor, "p1", PROJECT_PASSWORD, Date.now());
     await world.db.query("UPDATE workspaces SET suspended_at = now()");
-    for (const [link, password] of [
+    for (const [guestToken, password] of [
       [token, FOLDER_PASSWORD],
+      [link.token, FOLDER_PASSWORD],
       [one.token, PROJECT_PASSWORD],
     ] as const) {
-      const asked = await lockQuery(link);
-      expect(asked.status, link).toBe(404);
-      expect(await asked.json(), link).toEqual({ error: "paused" });
-      const posted = await unlock(link, password, ip);
-      expect(posted.status, link).toBe(404);
-      expect(posted.headers.get("set-cookie"), link).toBeNull();
+      const asked = await lockQuery(guestToken);
+      expect(asked.status, guestToken).toBe(404);
+      expect(await asked.json(), guestToken).toEqual({ error: "paused" });
+      const posted = await unlock(guestToken, password, ip);
+      expect(posted.status, guestToken).toBe(404);
+      expect(posted.headers.get("set-cookie"), guestToken).toBeNull();
     }
   });
 

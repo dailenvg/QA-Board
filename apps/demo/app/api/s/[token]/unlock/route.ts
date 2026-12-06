@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { clientAddress } from "@/lib/capture/rate-limit";
 import { crossSiteRefusal, isCrossSite, LoggableError } from "@/lib/auth/http";
 import { database } from "@/lib/db/database";
-import { standingLock } from "@/lib/share/folder-access";
+import { folderUnlocked, standingLock } from "@/lib/share/folder-access";
 import { guestPassCookieOptions, verifyGuestPass } from "@/lib/share/guest-pass";
-import { lockedAnswer } from "@/lib/share/guest-share";
+import { lockedAnswer, lockedFolder } from "@/lib/share/guest-share";
 import { json, readJson } from "@/lib/share/http";
-import { asClient, asGuestLock, type GuestLock } from "@/lib/share/routes";
+import { asGuestLock, type GuestLock } from "@/lib/share/routes";
 import { unlockSchema } from "@/lib/share/schemas";
 import type { ShareStore } from "@/lib/share/store";
 import type { LockedShare } from "@/lib/share/types";
@@ -89,24 +89,36 @@ export async function POST(request: Request, { params }: Params) {
 }
 
 /**
+ * The lock that stands first for a guest holding `cookieHeader` (`standingLock`, B3), as its
+ * password screen names it, or null: a bare folder token's is the folder link's own.
+ */
+async function firstLock(
+  store: ShareStore,
+  lock: GuestLock,
+  cookieHeader: string | null,
+  now: number,
+): Promise<LockedShare | null> {
+  const { access } = lock;
+  if (!access) {
+    if (lock.kind !== "folder" || folderUnlocked(cookieHeader, lock.folder, now)) return null;
+    return lockedFolder(store, lock.folder);
+  }
+  const standing = standingLock(cookieHeader, access, now);
+  return standing && lockedAnswer(store, access, standing);
+}
+
+/**
  * `GET`: the lock that stands first for this request now (B3), as its password screen names it:
- * `{ locked }`, the folder link's while a project's token has no pass for it, else the review
- * link's own while there's none for that, else null. For a review that asked for its password
- * again: a new folder password locks a project opened through the folder link behind the
- * folder's lock, never the project's. Ungated, as the lock screen is; 404 like any unknown link.
+ * `{ locked }`, the folder link's while a project's token, or the folder link's own, has no pass
+ * for it, else the review link's own while there's none for that, else null. For a review that
+ * asked for its password again: a new folder password locks a project opened through the folder
+ * link behind the folder's lock, never the project's. Ungated, as the lock screen is; any guest
+ * token the unlock `POST` takes, a bare folder token included; 404 like any unknown link.
  */
 export async function GET(request: Request, { params }: Params) {
   const { token } = await params;
-  return asClient(
-    request,
-    token,
-    "clientRead",
-    async ({ services, share, folder }) => {
-      const access = { share, folder };
-      const lock = standingLock(request.headers.get("cookie"), access, Date.now());
-      const locked = lock && (await lockedAnswer(services.store, access, lock));
-      return json({ locked });
-    },
-    { gated: false },
-  );
+  return asGuestLock(request, token, "clientRead", async ({ services, lock }) => {
+    const cookieHeader = request.headers.get("cookie");
+    return json({ locked: await firstLock(services.store, lock, cookieHeader, Date.now()) });
+  });
 }

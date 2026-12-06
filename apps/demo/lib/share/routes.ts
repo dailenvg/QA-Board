@@ -86,15 +86,14 @@ export async function asOwner(
  * folder link); unknown, revoked, expired or off its folder link is a plain 404, paused (its
  * workspace suspended) a 404 `paused`, and a storage failure a JSON 500. Then the password gates,
  * the folder link's first, then the project link's own (`standingLock`, B3): without a valid
- * guest pass, 401 `password-required`. Only what a locked link may still show passes
- * `{ gated: false }`: the company's logo, and the unlock route itself.
+ * guest pass, 401 `password-required`. What a locked link may still show has its own wrapper:
+ * the company's logo (`asBrandGuest`) and the unlock route (`asGuestLock`).
  */
 export async function asClient(
   request: Request,
   token: string,
   limit: LimitName,
   run: Handler,
-  { gated = true }: { gated?: boolean } = {},
 ): Promise<Response> {
   const limited = rateLimit(request, limit);
   if (limited) return limited;
@@ -103,9 +102,7 @@ export async function asClient(
     const now = Date.now();
     const access = await clientAccess(services.store, token, now);
     if (!access) return (await isPausedAccess(services.store, token, now)) ? paused() : notFound();
-    if (gated && standingLock(request.headers.get("cookie"), access, now)) {
-      return passwordRequired();
-    }
+    if (standingLock(request.headers.get("cookie"), access, now)) return passwordRequired();
     return run({ services, ...access });
   });
 }

@@ -17,7 +17,13 @@ import { folderClientView } from "./folder-listing";
 import { shareServices } from "./server";
 import { clientView } from "./service";
 import type { ShareStore } from "./store";
-import type { ClientBrand, ClientView, FolderClientView, LockedShare } from "./types";
+import type {
+  ClientBrand,
+  ClientView,
+  FolderClientView,
+  FolderLinkRecord,
+  LockedShare,
+} from "./types";
 
 /**
  * What a guest's link opens to: the review, or, on a password-protected link
@@ -70,12 +76,20 @@ export const openGuestFolder = cache(
     const link = await folderAccess(store, token);
     if (!link) return null;
     if (!folderUnlocked(cookieHeader, link, now)) {
-      const brand = toClientBrand(await store.folderBrand(link.id));
-      return { locked: true, brand, projectName: link.folderName, clientName: link.clientName };
+      return { locked: true, ...(await lockedFolder(store, link)) };
     }
     return { locked: false, view: await folderClientView(store, link, token, now) };
   },
 );
+
+/** What a folder link's own token shows behind its password: the folder and its link's client. */
+export async function lockedFolder(
+  store: ShareStore,
+  link: FolderLinkRecord,
+): Promise<LockedShare> {
+  const brand = toClientBrand(await store.folderBrand(link.id));
+  return { brand, projectName: link.folderName, clientName: link.clientName };
+}
 
 /**
  * Whether a link that doesn't open (`openGuestShare` and `openGuestFolder`
