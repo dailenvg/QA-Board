@@ -164,6 +164,15 @@ export async function onFolderLink(page: Page): Promise<string> {
   return link.token;
 }
 
+/** Revokes DEFAULT_FOLDER's link through the server, as another tab would, behind the dialog. */
+export async function offFolderLink(page: Page): Promise<void> {
+  const revoked = await page.request.delete(
+    await workspaceApi(`/folders/${DEFAULT_FOLDER.id}/share-link`),
+    { headers: { "content-type": "application/json" } },
+  );
+  expect(revoked.status()).toBe(204);
+}
+
 /**
  * Shows one of the Share window's steps: on a phone it's a tab (Invite or
  * Settings) to choose; on wider screens both are always there.

@@ -5,6 +5,7 @@ import { E2E_COMPANY } from "./e2e-env";
 import {
   DEFAULT_FOLDER,
   mockFrameCheck,
+  offFolderLink,
   onFolderLink,
   openFolder,
   shareImageProject,
@@ -254,4 +255,54 @@ test("Share folder emails its link only to members on a preview, and says so in 
   await expect(dialog.getByTestId("invites-sent")).toHaveText("Sent to 1 person so far");
   await expect(chips).toHaveCount(0);
   await expect(page.getByTestId("toast")).toHaveCount(0);
+  // Said under Send too, until the field changes.
+  const line = dialog.getByTestId("invite-sent-line");
+  await expect(line).toHaveText("Invite sent to 1 person.");
+  await emails.pressSequentially("le");
+  await expect(line).toHaveCount(0);
+});
+
+test("Share folder holds Send on an empty link, and says why when its link is gone", async ({
+  page,
+}) => {
+  await shareImageProject(page, "launch.png");
+  await onFolderLink(page);
+  await openFolder(page);
+  await page.getByTestId("folder-share-button").click();
+  const dialog = page.getByTestId("folder-share-dialog");
+  const status = page.getByTestId("folder-share-status");
+  const gone = dialog.getByTestId("folder-share-gone");
+  await showShareTab(dialog, "invite");
+
+  // Revoked behind the dialog: Send finds it gone, and View 1 says why, read once by the status.
+  await offFolderLink(page);
+  await dialog.getByLabel("Email them the link").fill(`${E2E_COMPANY.email},`);
+  const answer = invitesAnswer(page);
+  await dialog.getByTestId("send-invites").click();
+  expect((await answer).status()).toBe(404);
+  const afterSend =
+    "This folder link no longer works, so nothing was sent. It was revoked, or the server no longer has it. Create a new link to share again.";
+  await expect(gone).toHaveText(afterSend);
+  await expect(gone).toHaveAttribute("aria-live", "off");
+  await expect(status).toHaveText(afterSend);
+  await expect(dialog.getByRole("checkbox").first()).toBeFocused();
+
+  // A new link, with nothing ticked: the note goes, and Send waits for a project.
+  await dialog.getByTestId("folder-share-create").click();
+  await expect(dialog.getByTestId("folder-share-ready")).toBeVisible();
+  await expect(gone).toHaveCount(0);
+  await showShareTab(dialog, "invite");
+  await expect(dialog.getByTestId("invite-error")).toHaveText(
+    "This link has no projects yet. Add one to send it.",
+  );
+  await expect(dialog.getByTestId("send-invites")).toHaveAttribute("aria-disabled", "true");
+
+  // Gone again, under a setting this time.
+  await offFolderLink(page);
+  await dialog.getByLabel("Client name").fill("Bravo Co");
+  await dialog.getByLabel("Client name").press("Enter");
+  await expect(gone).toHaveText(
+    "This folder link no longer works. It was revoked, or the server no longer has it. Create a new link to share again.",
+  );
+  await expect(dialog.getByRole("checkbox").first()).toBeFocused();
 });
