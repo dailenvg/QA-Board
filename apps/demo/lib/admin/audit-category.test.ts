@@ -11,6 +11,8 @@ describe("auditCategory", () => {
     ["project.clickup_sent", "projects"],
     ["comment.moved", "projects"],
     ["share.invites_sent", "reviewLinks"],
+    ["folder_share.created", "reviewLinks"],
+    ["folder_share.invites_sent", "reviewLinks"],
     ["admin.workspace_suspended", "admin"],
     ["admin.sweep_run", "admin"],
     ["seed.user_created", "other"],
