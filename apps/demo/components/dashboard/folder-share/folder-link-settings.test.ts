@@ -102,3 +102,55 @@ describe("a folder link's password", () => {
     expect(onGone).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("a folder link's invitations", () => {
+  it("sends the addresses, and takes the link's new count", async () => {
+    mocks.requestDirect.mockResolvedValue({ ok: true, value: { sent: 2, invitedCount: 5 } });
+    const { sendInvites, onSaved } = settings();
+    expect(await sendInvites(["ana@bravo.test", "leo@bravo.test"])).toEqual({
+      ok: true,
+      sent: 2,
+      invitedCount: 5,
+    });
+    expect(mocks.requestDirect).toHaveBeenCalledWith("POST", "/folders/f%201/share-link/invites", {
+      addresses: ["ana@bravo.test", "leo@bravo.test"],
+    });
+    expect(onSaved).toHaveBeenCalledWith({ invitedCount: 5 });
+  });
+
+  it("answers a refusal as the project dialog's, and rereads a gone link", async () => {
+    const { sendInvites, onSaved, onGone } = settings();
+    mocks.requestDirect.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      error: "members-only",
+      body: { error: "members-only", addresses: ["ana@bravo.test"] },
+    });
+    expect(await sendInvites(["ana@bravo.test"])).toEqual({
+      ok: false,
+      reason: "members-only",
+      addresses: ["ana@bravo.test"],
+    });
+    mocks.requestDirect.mockResolvedValueOnce({
+      ok: false,
+      status: 403,
+      error: "not-allowed",
+      body: { error: "not-allowed", permission: "links.manage" },
+    });
+    expect(await sendInvites(["ana@bravo.test"])).toMatchObject({
+      ok: false,
+      reason: "not-allowed",
+      message: expect.stringContaining("Ask Dana") as unknown,
+    });
+    expect(onGone).not.toHaveBeenCalled();
+    mocks.requestDirect.mockResolvedValueOnce({
+      ok: false,
+      status: 404,
+      error: "not-found",
+      body: { error: "not-found" },
+    });
+    expect(await sendInvites(["ana@bravo.test"])).toEqual({ ok: false, reason: "gone" });
+    expect(onGone).toHaveBeenCalledTimes(1);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+});

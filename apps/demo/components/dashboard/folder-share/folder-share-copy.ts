@@ -110,8 +110,21 @@ export const FOLDER_SHARE_COPY = {
       ? `1 project isn't on it yet. Ask ${owner} to add it.`
       : `${count} projects aren't on it yet. Ask ${owner} to add them.`,
   addAside: "Add",
-  /** View 3's steps (U29, PR 7): the project dialog's titles, with the folder's password line. */
-  whoStep: "Who's reviewing?",
+  /** Under the invite step's Send while no project on the link takes comments (D6, PR 8). */
+  inviteNoComments:
+    "No project on this link takes comments right now, so clients can only view. You can still send it.",
+  /**
+   * Why Send is off while no project is on the link and some wait to go on it (with Add), read
+   * with it; also the server's `empty`.
+   */
+  inviteEmpty: "This link has no projects yet. Add one to send it.",
+  /**
+   * The same while the folder has none to add: none directly in it, or only archived or trashed
+   * ones (subfolders' projects never go on its link).
+   */
+  inviteEmptyFolder:
+    "This folder has no projects to share yet. Once there's one, add it to the link to send it.",
+  /** View 3's second step (U29, PR 7): the project dialog's title, with the folder's password line. */
   settingsStep: "Settings",
   /** After "On since {date}: " (§8.9). */
   passwordOn: "guests enter it to see the list. Protected projects ask for theirs too.",
@@ -124,6 +137,12 @@ export const FOLDER_SHARE_COPY = {
   revokedStatus: "Folder link revoked. Each project's review link still works.",
   revokeFailed: "The folder link wasn't revoked. Check your connection and try again.",
   noLinkAsk: (owner: string) => `This folder has no link yet. Ask ${owner} to create one.`,
+  /** Above View 1 when a setting found the link gone (404), and in the dialog's status. */
+  goneAfterSetting:
+    "This folder link no longer works. It was revoked, or the server no longer has it. Create a new link to share again.",
+  /** The same after a Send. */
+  goneAfterSend:
+    "This folder link no longer works, so nothing was sent. It was revoked, or the server no longer has it. Create a new link to share again.",
 
   noticeRegion: "Folder link",
   notice: (count: number) =>

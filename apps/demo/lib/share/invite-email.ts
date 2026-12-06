@@ -16,7 +16,7 @@ import {
   type EmailEnv,
   type OutgoingEmail,
 } from "../email/resend";
-import { inviteCopy, type InviteDetails } from "./invite-copy";
+import { inviteCopy, inviteNotes, type AnyInviteDetails } from "./invite-copy";
 
 export { emailAccent };
 
@@ -26,7 +26,8 @@ export { emailAccent };
  * the copy in `invite-copy.ts`, and an Open review button. The HTML carries
  * the company's look (`branded-html.ts`): its icon and name on top, its color
  * on the button. Text and HTML say the same; every value in the HTML is
- * escaped. Never the password.
+ * escaped. Never the password. A folder link's (4b-4 PR 8) is the same email
+ * with the folder's words: its name, and the count of projects on its link.
  */
 
 /** How the email shows the company. */
@@ -43,7 +44,7 @@ function footer(company: string): string {
   return `You got this email because ${company} shared a review with this address on Squint.`;
 }
 
-export function inviteEmailText(details: InviteDetails): string {
+export function inviteEmailText(details: AnyInviteDetails): string {
   const copy = inviteCopy(details);
   return [
     copy.greeting,
@@ -52,8 +53,7 @@ export function inviteEmailText(details: InviteDetails): string {
     "",
     `Open review: ${details.link}`,
     "",
-    ...(copy.deadline ? [copy.deadline] : []),
-    ...(copy.passwordNote ? [copy.passwordNote] : []),
+    ...inviteNotes(copy),
     copy.howTo,
     "",
     "-- ",
@@ -61,10 +61,10 @@ export function inviteEmailText(details: InviteDetails): string {
   ].join("\n");
 }
 
-export function inviteEmailHtml(details: InviteDetails, brand: InviteBrand = NO_BRAND): string {
+export function inviteEmailHtml(details: AnyInviteDetails, brand: InviteBrand = NO_BRAND): string {
   const copy = inviteCopy(details);
   const accent = emailAccent(brand.color);
-  const notes = [copy.deadline, copy.passwordNote].filter((note): note is string => note !== null);
+  const notes = inviteNotes(copy);
   return `<div style="max-width:560px;margin:0 auto;padding:24px">
 ${brandHeader(details.company, brand.iconUrl)}
 ${paragraph(copy.greeting)}
@@ -77,7 +77,7 @@ ${footerNote(footer(details.company))}
 </div>`;
 }
 
-export function inviteEmail(details: InviteDetails, brand: InviteBrand = NO_BRAND): InviteEmail {
+export function inviteEmail(details: AnyInviteDetails, brand: InviteBrand = NO_BRAND): InviteEmail {
   return {
     subject: oneLine(inviteCopy(details).subject),
     text: inviteEmailText(details),
@@ -95,7 +95,7 @@ export interface InviteBatch {
   to: readonly string[];
   /** The workspace's From header; null keeps `EMAIL_FROM`. */
   from: string | null;
-  details: InviteDetails;
+  details: AnyInviteDetails;
   brand: InviteBrand;
 }
 

@@ -27,6 +27,7 @@ import { ShareLinkSkeleton } from "./ShareLinkSkeleton";
 import { ShareReadOnlyStep } from "./ShareReadOnlyStep";
 import type { SettingsFocus, ShareReview } from "./share-review";
 import { ShareSettingsStep } from "./ShareSettingsStep";
+import { ShareSyncNotice } from "./ShareSyncNotice";
 import { ShareTabPanels, useShareTab } from "./ShareTabPanels";
 import { useClientNameField } from "./use-client-name-field";
 import { useShareInvites } from "./use-share-invites";
@@ -265,9 +266,8 @@ export function ShareDialog({
         onOpenSettings={openSettings}
         message={inviteMessage(details)}
         url={url}
-        share={share}
-        status={status}
-        onRetry={onRetry}
+        invitedCount={share.invitedCount ?? 0}
+        after={<ShareSyncNotice share={share} status={status} onRetry={onRetry} />}
       />
     ) : null;
 

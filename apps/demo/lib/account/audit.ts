@@ -152,7 +152,9 @@ export interface AuditEntry {
    * stage (a fixed choice, null for none); how much a review link was
    * extended by (a fixed choice); which comment's pin moved, from where to
    * where (percentages of its surface, never anything the comment says); how
-   * many projects an Add put on a folder link; or which project came off one.
+   * many projects an Add put on a folder link, or which project came off one;
+   * or which folder link an invitation went out on and to whom, again as
+   * HMACs only (`folder-invites.ts`).
    */
   meta?:
     | { reviewWindow: ReviewWindowChoice }
@@ -161,6 +163,7 @@ export interface AuditEntry {
     | { source: "invite" }
     | { before: readonly MemberSwitch[]; after: readonly MemberSwitch[] }
     | { shareId: string; recipients: readonly string[] }
+    | { linkId: string; recipients: readonly string[] }
     | { comment: string; from: PinPosition; to: PinPosition }
     | { added: number }
     | { project: string }

@@ -10,6 +10,7 @@ import * as folderEntries from "@/app/api/w/[workspaceId]/folders/[folderId]/sha
 import * as folderEntry from "@/app/api/w/[workspaceId]/folders/[folderId]/share-link/entries/[projectId]/route";
 import * as folderLinkPassword from "@/app/api/w/[workspaceId]/folders/[folderId]/share-link/password/route";
 import * as folderLinkSettings from "@/app/api/w/[workspaceId]/folders/[folderId]/share-link/settings/route";
+import * as folderLinkInvites from "@/app/api/w/[workspaceId]/folders/[folderId]/share-link/invites/route";
 import * as importRoute from "@/app/api/w/[workspaceId]/import/route";
 import * as notifications from "@/app/api/w/[workspaceId]/notifications/route";
 import * as archive from "@/app/api/w/[workspaceId]/projects/[projectId]/archive/route";
@@ -58,6 +59,7 @@ const ROUTES: Array<[string, Partial<Record<string, unknown>>]> = [
   ["/folders/:folderId/share-link/entries/:projectId", folderEntry],
   ["/folders/:folderId/share-link/settings", folderLinkSettings],
   ["/folders/:folderId/share-link/password", folderLinkPassword],
+  ["/folders/:folderId/share-link/invites", folderLinkInvites],
   ["/projects", projects],
   ["/projects/:projectId", project],
   ["/projects/:projectId/restore", restore],

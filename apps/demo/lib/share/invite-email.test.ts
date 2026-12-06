@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { describeError } from "../auth/http";
-import type { InviteDetails } from "./invite-copy";
+import type { FolderInviteDetails, InviteDetails } from "./invite-copy";
 import {
   emailAccent,
   inviteEmail,
@@ -29,6 +29,16 @@ const DETAILS: InviteDetails = {
   client: "Acme Studio",
   link: "https://squint.test/s/abc",
   reviewEndsAt: SENT_AT + 72 * 60 * 60 * 1000,
+  hasPassword: true,
+  sentAt: SENT_AT,
+};
+
+const FOLDER: FolderInviteDetails = {
+  company: "E2E Agency",
+  folder: "Spring launch",
+  projects: 2,
+  client: "Acme Studio",
+  link: "https://squint.test/s/folder",
   hasPassword: true,
   sentAt: SENT_AT,
 };
@@ -107,6 +117,46 @@ describe("the invitation email", () => {
   it("keeps the subject on one line whatever the names hold", () => {
     const { subject } = inviteEmail({ ...DETAILS, project: "Spring\r\nBcc: someone@evil.test" });
     expect(subject).toBe("E2E Agency has invited you to review Spring Bcc: someone@evil.test");
+  });
+});
+
+describe("a folder link's invitation email", () => {
+  it("reads the folder's words in the project email's order, with no deadline (snapshot)", () => {
+    expect(inviteEmail(FOLDER).text).toBe(
+      [
+        "Hi Acme Studio,",
+        "",
+        "E2E Agency has invited you to review Spring launch.",
+        "",
+        "Open review: https://squint.test/s/folder",
+        "",
+        "The link has 2 projects to review.",
+        "The review is password protected. E2E Agency will send you the password separately.",
+        "No account needed: open the link, pick a project, drop a pin and leave a comment.",
+        "",
+        "-- ",
+        "You got this email because E2E Agency shared a review with this address on Squint.",
+      ].join("\n"),
+    );
+  });
+
+  it("says the same in the HTML, the count before the password note, and no preheader", () => {
+    const { subject, html } = inviteEmail(FOLDER, BRAND);
+    expect(subject).toBe("E2E Agency has invited you to review Spring launch");
+    expect(html).toContain("E2E Agency has invited you to review Spring launch");
+    expect(html).toContain('<a href="https://squint.test/s/folder"');
+    expect(html).toContain(">Open review</a>");
+    const count = html.indexOf("The link has 2 projects to review.");
+    expect(count).toBeGreaterThan(html.indexOf(">Open review</a>"));
+    expect(html.indexOf("password protected")).toBeGreaterThan(count);
+    expect(html).toContain("pick a project, drop a pin");
+    expect(html).not.toMatch(/to comment\.|display:none/);
+  });
+
+  it("counts one project in the singular and leaves out the password note on an open link", () => {
+    const { text } = inviteEmail({ ...FOLDER, projects: 1, hasPassword: false });
+    expect(text).toContain("The link has 1 project to review.");
+    expect(text).not.toContain("password");
   });
 });
 

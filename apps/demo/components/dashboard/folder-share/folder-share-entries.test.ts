@@ -5,6 +5,7 @@ import {
   focusAfterLeaving,
   linkAfterUndo,
   listedEntries,
+  noneTakesComments,
   notOnLinkCount,
   onLinkCount,
   type EntryOverlay,
@@ -96,5 +97,34 @@ describe("an Undo after another Undo's refetch", () => {
     expect(entryIdsShown(listed)).toEqual(["A", "C"]);
     expect(back.pending.map((item) => item.projectId)).toEqual(["B"]);
     expect(notOnLinkCount(back.pending, new Map())).toBe(1);
+  });
+});
+
+describe("the invite step's notice (D6)", () => {
+  const NOW = 1_000_000;
+  const rows = (...entries: FolderLinkEntry[]) => listedEntries(entries, new Map(), nameOf);
+  const closed = (id: string, change: Partial<FolderLinkEntry>) => ({ ...entry(id), ...change });
+
+  it("shows only while every project on the link is closed, paused or finished", () => {
+    const paused = closed("A", { closure: "comments-paused" });
+    const finished = closed("B", { closure: "signed-off" });
+    const over = closed("C", { closure: "closed" });
+    expect(noneTakesComments(rows(paused, finished, over), NOW)).toBe(true);
+    expect(noneTakesComments(rows(paused, entry("D")), NOW)).toBe(false);
+  });
+
+  it("counts a window that ran out since the read, but never a project removed here", () => {
+    const running = closed("A", { reviewEndsAt: NOW + 1 });
+    expect(noneTakesComments(rows(running), NOW)).toBe(false);
+    expect(noneTakesComments(rows(running), NOW + 1)).toBe(true);
+    const overlay: EntryOverlay = new Map([
+      ["B", { entry: entry("B"), state: { kind: "removed", shareId: "s-B" } }],
+    ]);
+    const listed = listedEntries([closed("A", { closure: "closed" })], overlay, nameOf);
+    expect(noneTakesComments(listed, NOW)).toBe(true);
+  });
+
+  it("isn't shown for a link with no projects on it", () => {
+    expect(noneTakesComments([], NOW)).toBe(false);
   });
 });
