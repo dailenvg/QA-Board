@@ -407,6 +407,14 @@ export const sharePasswordSchema = z.object({
   password: z.string().min(SHARE_LIMITS.password.min).max(SHARE_LIMITS.password.max),
 });
 
+/** Who a folder link is for (4b-4 PR 7), cleaned as a review link's: blank or null clears it. */
+export const folderLinkSettingsSchema = z.object({ clientName });
+
+/** A folder link's new password, as a review link's; null removes it. */
+export const folderLinkPasswordSchema = z.object({
+  password: sharePasswordSchema.shape.password.nullable(),
+});
+
 export const shareSyncSchema = z.object({
   cursor: z.number().int().nonnegative(),
   lastSyncedAt: time,
@@ -508,6 +516,7 @@ export type FolderEntries = z.infer<typeof folderEntriesSchema>;
 export type ShareSync = z.infer<typeof shareSyncSchema>;
 export type ShareSettings = z.infer<typeof shareSettingsSchema>;
 export type SharePasswordInput = z.infer<typeof sharePasswordSchema>;
+export type FolderLinkSettings = z.infer<typeof folderLinkSettingsSchema>;
 export type UploadRequest = z.infer<typeof uploadRequestSchema>;
 export type ImportData = z.infer<typeof importSchema>;
 export type ImportProject = ImportData["projects"][number];

@@ -79,7 +79,7 @@ export type ShareAction =
 
 /**
  * A member created or revoked a folder's guest link (4b-4 §5.3), added projects to it or removed
- * one, or (PR 7, PR 8) changed its settings or password or emailed its invitation: targets the
+ * one, changed its client name or password, or (PR 8) emailed its invitation: targets the
  * folder.
  */
 export type FolderShareAction =
