@@ -258,7 +258,7 @@ describe("folder link password limits", () => {
  * Under real concurrency (PGlite runs one transaction at a time), in a schema
  * of its own in TEST_DATABASE_URL; skipped without it.
  */
-describe.skipIf(!TEST_DATABASE_URL)("review link password limits in parallel", () => {
+describe.skipIf(!TEST_DATABASE_URL)("link password limits in parallel", () => {
   let fresh: Awaited<ReturnType<typeof freshSchema>>;
 
   beforeAll(async () => {
