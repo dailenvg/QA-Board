@@ -5,7 +5,7 @@ import { useId, type ComponentProps, type ReactNode } from "react";
 import { usePopVariants } from "@/lib/motion";
 import { minutesLeft, sendLabel, sentToLine } from "@/lib/share-client/invites";
 import { Button } from "../ui/Button";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { InviteChipsField } from "./InviteChipsField";
 import { ShareClientNameField } from "./ShareClientNameField";
 import { ShareOtherWays } from "./ShareOtherWays";
@@ -26,9 +26,16 @@ interface ShareInviteStepProps {
   /**
    * Why Send can't go that isn't the link's closure (a folder link with no projects on it yet):
    * read with Send and shown in the danger tone as `blocked` is, with no setting to go to, and
-   * Messages and Copy link stay.
+   * only Copy link stays, as on a closed link. Its `action`, when there is one, is the box's
+   * button where "Go to settings" would be (Share folder's Add).
    */
-  cannotSend?: string | null;
+  cannotSend?: CannotSend | null;
+  /**
+   * The step's own blockers (`blocked`, `cannotSend`) aren't alerts: they're there from the start
+   * and read with Send. A send's answer still is. Left out by the project dialog, whose closed box
+   * stays an alert.
+   */
+  quietBlockers?: boolean;
   /**
    * What clients will find that doesn't stop a send (a folder link where no project takes
    * comments, D6): shown where the closed notice is, in a neutral tone (it isn't an error), read
@@ -53,6 +60,12 @@ interface ShareInviteStepProps {
   invitedCount: number;
   /** Under the other ways: a project link's sync notice. */
   after?: ReactNode;
+}
+
+/** Why Send can't go, and the box's way forward, if it has one. */
+export interface CannotSend {
+  message: string;
+  action?: { label: string; icon: IconName; onClick: () => void };
 }
 
 /** Where "Go to settings" goes after the server refused a send for the link's closure. */
@@ -92,6 +105,7 @@ export function ShareInviteStep({
   invites,
   blocked,
   cannotSend = null,
+  quietBlockers = false,
   notice = null,
   sent,
   onOpenSettings,
@@ -106,7 +120,9 @@ export function ShareInviteStep({
   const errorId = useId();
   const noticeId = useId();
   const closed = blocked?.message ?? null;
-  const stop = closed ?? cannotSend;
+  const stop = closed ?? cannotSend?.message ?? null;
+  // What the box offers for an empty folder link (its Add); a closed link has Go to settings.
+  const action = closed === null ? cannotSend?.action : undefined;
   const blocker = sendBlocker(invites, stop);
   // An empty folder link's reason is the box Send already points at: said once, not twice.
   const ownLine = blocker !== null && !(closed === null && cannotSend !== null);
@@ -115,6 +131,8 @@ export function ShareInviteStep({
   // An error says what's in the way; the notice, only what clients will find, while nothing is.
   const shown = error ?? notice;
   const shownId = error ? errorId : noticeId;
+  // A send's answer is announced; a blocker the step opened with is only read with Send.
+  const alert = error !== null && (!quietBlockers || invites.error !== null);
   const settings = blocked?.focus ?? (invites.failure ? REFUSAL_FOCUS[invites.failure] : undefined);
   return (
     <ShareStep step={step} title="Who's reviewing?" testId="share-invite-step">
@@ -175,7 +193,7 @@ export function ShareInviteStep({
             initial="hidden"
             animate="visible"
             exit="exit"
-            role={error ? "alert" : undefined}
+            role={alert ? "alert" : undefined}
             id={shownId}
             className={`flex flex-col items-start gap-2 rounded-tile p-3 text-meta ${
               error ? ERROR_TONE : NOTICE_TONE
@@ -191,10 +209,21 @@ export function ShareInviteStep({
                 Go to settings
               </Button>
             ) : null}
+            {error && action ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={action.onClick}
+                data-testid="invite-error-action"
+              >
+                <Icon name={action.icon} className="size-4" />
+                {action.label}
+              </Button>
+            ) : null}
           </motion.div>
         ) : null}
       </AnimatePresence>
-      <ShareOtherWays message={message} url={url} unavailable={closed} />
+      <ShareOtherWays message={message} url={url} unavailable={stop} />
       {after}
     </ShareStep>
   );

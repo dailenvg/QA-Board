@@ -79,8 +79,11 @@ function entry(projectId: string, change: Partial<FolderLinkEntry> = {}): Folder
 
 const listedOf = (...entries: FolderLinkEntry[]) => listedEntries(entries, new Map(), (id) => id);
 
-/** The step as View 3 renders it for a member who can manage links, its invites from the hook. */
-function render(listed: ListedEntry[], sent: string | null = null) {
+/**
+ * The step as View 3 renders it for a member who can manage links, its invites from the hook,
+ * with `waiting` projects not on the link yet.
+ */
+function render(listed: ListedEntry[], sent: string | null = null, waiting = 1) {
   const onSaved = vi.fn();
   const onEmpty = vi.fn();
   const say = vi.fn();
@@ -103,6 +106,7 @@ function render(listed: ListedEntry[], sent: string | null = null) {
       revoking: false,
       patchLink: () => {},
       fetchLink: () => Promise.resolve("failed"),
+      openAdd: () => Promise.resolve(),
     } as unknown as FolderShareController;
     return createElement(FolderShareSettings, {
       ctrl,
@@ -110,6 +114,7 @@ function render(listed: ListedEntry[], sent: string | null = null) {
       folderName: "Spring launch",
       link: LINK,
       url: URL,
+      waiting,
     });
   }
   const html = renderToStaticMarkup(createElement(Step));
@@ -166,20 +171,25 @@ describe("Share folder's invite step", () => {
     );
   });
 
-  it("stops Send while no project is on the link, says why with it, and keeps the other ways", () => {
+  it("stops Send while no project is on the link, says why with it, offers Add, and keeps Copy link alone", () => {
     const { html } = render([]);
     const send = tagOf(html, "send-invites");
     expect(attr(send, "aria-disabled")).toBe("true");
     const error = tagOf(html, "invite-error");
-    expect(error).toContain('role="alert"');
+    // There from the start and read with Send: not an alert.
+    expect(error).not.toContain('role="alert"');
     expect(html).toContain("This link has no projects yet. Add one to send it.");
     // Read with Send once, from the box alone: not twice, nor "Add at least one email address".
     expect(attr(send, "aria-describedby")).toBe(attr(error, "id"));
     expect(html).not.toMatch(/<span id="[^"]+" class="sr-only">This link has no projects yet\./);
-    // Nothing in Settings adds a project; Messages and Copy link stay.
+    // Nothing in Settings adds a project: the box's button is "Not on the link yet"'s Add.
     expect(html).not.toContain("Go to settings");
-    expect(html).toContain('data-testid="share-via-messages"');
-    expect(html).toContain('data-testid="copy-share-link"');
+    expect(html).toMatch(
+      new RegExp(`data-testid="invite-error-action"[^>]*>.*${COPY.addAside}</button>`),
+    );
+    // Nothing to invite anyone to: Messages goes, and Copy link takes the row.
+    expect(html).not.toContain('data-testid="share-via-messages"');
+    expect(attr(tagOf(html, "copy-share-link"), "class")).toContain("col-span-2");
     // A removed row's project isn't on the link either.
     const removed = listedEntries(
       [entry("p1")],
@@ -188,6 +198,26 @@ describe("Share folder's invite step", () => {
     );
     expect(attr(tagOf(render(removed).html, "send-invites"), "aria-disabled")).toBe("true");
     expect(render(listedOf(entry("p1"))).html).not.toContain(COPY.inviteEmpty);
+  });
+
+  it("says the folder has none when nothing waits to go on the link, with no Add", () => {
+    const { html } = render([], null, 0);
+    expect(html).toContain(
+      "This folder has no projects yet. Add one to the folder to send its link.",
+    );
+    expect(html).not.toContain(COPY.inviteEmpty);
+    expect(html).not.toContain("invite-error-action");
+    expect(tagOf(html, "invite-error")).not.toContain('role="alert"');
+    expect(attr(tagOf(html, "send-invites"), "aria-disabled")).toBe("true");
+  });
+
+  it("makes a send's answer an alert", () => {
+    mocks.invites = { failure: "failed", error: "Invites didn't send." };
+    const failed = tagOf(render(listedOf(entry("p1"))).html, "invite-error");
+    expect(failed).toContain('role="alert"');
+    // The server's empty, once the read finds the link empty: the box answers the Send.
+    mocks.invites = { failure: "empty", error: COPY.inviteEmpty };
+    expect(tagOf(render([]).html, "invite-error")).toContain('role="alert"');
   });
 
   it("says the server's empty in the same words, reads the link again, and drops it once a project is on", async () => {

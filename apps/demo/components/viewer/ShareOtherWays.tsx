@@ -14,9 +14,10 @@ interface ShareOtherWaysProps {
   /** The bare link, for Copy link. */
   url: string;
   /**
-   * Why the link can't take comments now (its review window closed), or null.
-   * Then only Copy link stays: there's nothing to invite anyone to. The step
-   * above says why (with Go to settings), so it isn't said again here.
+   * Why the link can't take comments now (its review window closed), or has
+   * nothing on it yet (an empty folder link), or null. Then only Copy link
+   * stays: there's nothing to invite anyone to. The step above says why (with
+   * its way forward), so it isn't said again here.
    */
   unavailable: string | null;
   /**
@@ -87,7 +88,7 @@ export function ShareOtherWays({ message, url, unavailable, heading = true }: Sh
         <Button
           variant="lime"
           size="sm"
-          // Alone when the review is closed: the full row, not half of it.
+          // Alone when there's nothing to invite to: the full row, not half of it.
           className={`px-3 ${blocked ? "col-span-2" : ""}`}
           onClick={() => void copy(url).then((copied) => tell("link", copied))}
           data-testid="copy-share-link"

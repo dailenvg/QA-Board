@@ -113,6 +113,7 @@ export function FolderShareReady({ ctrl, folderId, folderName, token }: FolderSh
               folderName={folderName}
               link={link}
               url={url}
+              waiting={waiting}
             />
           ) : null}
           <div className="flex flex-col gap-2">

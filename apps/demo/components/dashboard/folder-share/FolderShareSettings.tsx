@@ -5,7 +5,7 @@ import { inviteMessage, type FolderInviteDetails } from "@/lib/share/invite-copy
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useNow } from "@/lib/use-now";
 import type { FolderShareLink } from "@/lib/workspace/types";
-import { ShareInviteStep } from "../../viewer/ShareInviteStep";
+import { ShareInviteStep, type CannotSend } from "../../viewer/ShareInviteStep";
 import { SharePasswordControl } from "../../viewer/SharePasswordControl";
 import { ShareStep } from "../../viewer/ShareStep";
 import { ShareTabPanels, useShareTab } from "../../viewer/ShareTabPanels";
@@ -23,10 +23,25 @@ interface FolderShareSettingsProps {
   link: FolderShareLink;
   /** The link's address (`/s/<token>`), as the field above shows it. */
   url: string;
+  /** How many projects in the folder aren't on the link yet ("Not on the link yet"). */
+  waiting: number;
 }
 
 /** Phones: Invite and Settings tabs, as the project's Share dialog. */
 const PHONE = "(max-width: 39.999rem)";
+
+/**
+ * Why an empty link can't be sent: with Add (as "Not on the link yet" has it) while projects wait
+ * to go on it, else that the folder has none.
+ */
+function emptyLink(waiting: number, openAdd: () => void): CannotSend {
+  return waiting > 0
+    ? {
+        message: COPY.inviteEmpty,
+        action: { label: COPY.addAside, icon: "plus", onClick: openAdd },
+      }
+    : { message: COPY.inviteEmptyFolder };
+}
 
 /**
  * View 3's steps for a member who can manage links (U29, PR 7, PR 8): 1, who's reviewing (the
@@ -35,7 +50,8 @@ const PHONE = "(max-width: 39.999rem)";
  * settings (its password, which guests enter before they see the list). On phones, Invite and
  * Settings tabs. There's no review window: each project keeps its own (D6), so no project's
  * closure blocks a send, and a notice says when none on the link takes comments. Only an empty
- * link stops Send.
+ * link stops Send, with Add while projects wait to go on it. Its reason isn't an alert, as the
+ * notice isn't: both are read with Send.
  */
 export function FolderShareSettings({
   ctrl,
@@ -43,6 +59,7 @@ export function FolderShareSettings({
   folderName,
   link,
   url,
+  waiting,
 }: FolderShareSettingsProps) {
   const phone = useMediaQuery(PHONE);
   const now = useNow();
@@ -75,7 +92,8 @@ export function FolderShareSettings({
       clientName={clientName.field}
       invites={ctrl.invites}
       blocked={null}
-      cannotSend={projects === 0 ? COPY.inviteEmpty : null}
+      cannotSend={projects === 0 ? emptyLink(waiting, () => void ctrl.openAdd()) : null}
+      quietBlockers
       notice={noneTakesComments(ctrl.listed, now) ? COPY.inviteNoComments : null}
       sent={{ message: ctrl.invites.sent, onType: ctrl.invites.clearSent }}
       message={inviteMessage(details)}
