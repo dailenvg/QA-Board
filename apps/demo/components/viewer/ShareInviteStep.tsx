@@ -108,6 +108,8 @@ export function ShareInviteStep({
   const closed = blocked?.message ?? null;
   const stop = closed ?? cannotSend;
   const blocker = sendBlocker(invites, stop);
+  // An empty folder link's reason is the box Send already points at: said once, not twice.
+  const ownLine = blocker !== null && !(closed === null && cannotSend !== null);
   const count = invites.chips.length;
   const error = stop ?? invites.error;
   // An error says what's in the way; the notice, only what clients will find, while nothing is.
@@ -134,7 +136,7 @@ export function ShareInviteStep({
             onClick={blocker === null ? () => void invites.send() : undefined}
             aria-disabled={blocker !== null || invites.sending || undefined}
             aria-describedby={
-              `${blocker ? blockerId : ""} ${shown ? shownId : ""}`.trim() || undefined
+              `${ownLine ? blockerId : ""} ${shown ? shownId : ""}`.trim() || undefined
             }
             className="max-sm:w-full"
             data-testid="send-invites"
@@ -142,7 +144,7 @@ export function ShareInviteStep({
             <Icon name="send" className="size-4" />
             {sendLabel(count, invites.sending)}
           </Button>
-          {blocker ? (
+          {ownLine ? (
             <span id={blockerId} className="sr-only">
               {blocker}
             </span>

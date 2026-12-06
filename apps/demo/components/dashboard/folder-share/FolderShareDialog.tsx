@@ -114,6 +114,9 @@ export function FolderShareDialog({
       root.querySelector<HTMLElement>("input");
     if (target) {
       target.focus();
+      // A gone link's note sits above the first box: a phone's sheet, scrolled to the box, would
+      // leave the why above its top edge. The note comes into view, and the box stays below it.
+      root.querySelector<HTMLElement>("[data-view-note]")?.scrollIntoView({ block: "nearest" });
       return;
     }
     // Nothing to focus yet (the Add view's skeleton): the view holds it, so it stays in the
@@ -136,7 +139,9 @@ export function FolderShareDialog({
           <div className="flex flex-col gap-4">
             {/* Quiet: the dialog's status said it once, so it isn't heard twice. */}
             {ctrl.goneNote ? (
-              <FormAlert tone="note" message={ctrl.goneNote} quiet testId="folder-share-gone" />
+              <div data-view-note>
+                <FormAlert tone="note" message={ctrl.goneNote} quiet testId="folder-share-gone" />
+              </div>
             ) : null}
             <FolderShareChoose
               folderName={folder.name}

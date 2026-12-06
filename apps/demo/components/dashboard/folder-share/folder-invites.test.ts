@@ -173,9 +173,9 @@ describe("Share folder's invite step", () => {
     const error = tagOf(html, "invite-error");
     expect(error).toContain('role="alert"');
     expect(html).toContain("This link has no projects yet. Add one to send it.");
-    expect(attr(send, "aria-describedby").split(" ")).toContain(attr(error, "id"));
-    // Read with Send too, ahead of "Add at least one email address".
-    expect(html).toMatch(/<span id="[^"]+" class="sr-only">This link has no projects yet\./);
+    // Read with Send once, from the box alone: not twice, nor "Add at least one email address".
+    expect(attr(send, "aria-describedby")).toBe(attr(error, "id"));
+    expect(html).not.toMatch(/<span id="[^"]+" class="sr-only">This link has no projects yet\./);
     // Nothing in Settings adds a project; Messages and Copy link stay.
     expect(html).not.toContain("Go to settings");
     expect(html).toContain('data-testid="share-via-messages"');
