@@ -11,7 +11,7 @@ type Params = { params: Promise<{ token: string }> };
  * `GET`: a folder link's list (`FolderClientView`), by its own token only: the company, the
  * folder's name, the folder link's client name, and the projects on it now by name, each through
  * its own review link (a protected one by name and kind only). 404 like an unknown link for any
- * other token; 401 `password-required` behind the folder link's own password (PR 7).
+ * other token; 401 `password-required` behind the folder link's own password.
  */
 export async function GET(request: Request, { params }: Params) {
   const { token } = await params;

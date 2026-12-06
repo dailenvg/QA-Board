@@ -455,7 +455,8 @@ describe.each(databases)("folder link resolver (%s)", (_name, make) => {
       projectName: "Spring launch",
       clientName: "Bravo",
     });
-    // Behind the folder link's lock, a project's unlock is refused before any password check.
+    // Behind the folder link's lock, a project's own password is checked against the folder
+    // link's (folder-password.test.ts has the rest), so it's wrong there and earns no pass.
     await changeSharePassword(world.db, world.actor, "p1", "secret words", Date.now());
     const unlock = await unlockRoute.POST(
       new Request(`http://localhost/api/s/${token}/unlock`, {
@@ -466,7 +467,7 @@ describe.each(databases)("folder link resolver (%s)", (_name, make) => {
       { params: Promise.resolve({ token }) },
     );
     expect(unlock.status).toBe(401);
-    expect(await unlock.json()).toEqual({ error: "password-required" });
+    expect(await unlock.json()).toEqual({ error: "wrong-password" });
     expect(unlock.headers.get("set-cookie")).toBeNull();
   });
 

@@ -4,6 +4,7 @@ import { refusalFor, type Permission } from "../auth/permissions";
 import {
   clientAccess,
   folderAccess,
+  type ClientAccess,
   folderUnlocked,
   guestBrandOwner,
   isPausedAccess,
@@ -106,6 +107,45 @@ export async function asClient(
       return passwordRequired();
     }
     return run({ services, ...access });
+  });
+}
+
+/**
+ * Which password a guest's unlock is for, in the gates' order (B3): the folder link's, while it
+ * stands, for its own token or a project's on it (`access`); else the review link's own.
+ */
+export type GuestLock =
+  | { kind: "folder"; folder: FolderLinkRecord; access: ClientAccess | null }
+  | { kind: "share"; access: ClientAccess };
+
+/**
+ * `asClient` for the unlock route: any guest token, a bare folder token included, resolved to the
+ * password that stands first (`standingLock`): a project's token behind its folder link's
+ * password unlocks the folder link, and only then the project's own. Unknown answers 404, paused
+ * 404 `paused`.
+ */
+export async function asGuestLock(
+  request: Request,
+  token: string,
+  limit: LimitName,
+  run: (context: { services: ShareServices; lock: GuestLock }) => Promise<Response>,
+): Promise<Response> {
+  const limited = rateLimit(request, limit);
+  if (limited) return limited;
+  return guardStorage(async () => {
+    const services = await shareServices();
+    const now = Date.now();
+    const access = await clientAccess(services.store, token, now);
+    if (access) {
+      const { folder } = access;
+      if (folder && standingLock(request.headers.get("cookie"), access, now) === "folder") {
+        return run({ services, lock: { kind: "folder", folder, access } });
+      }
+      return run({ services, lock: { kind: "share", access } });
+    }
+    const folder = await folderAccess(services.store, token);
+    if (folder) return run({ services, lock: { kind: "folder", folder, access: null } });
+    return (await isPausedGuestToken(services.store, token, now)) ? paused() : notFound();
   });
 }
 

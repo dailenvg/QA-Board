@@ -385,7 +385,7 @@ export interface FolderLinkRecord {
   folderName: string;
   /** Who the folder link is for; null: "invited you". Never a child link's (D9). */
   clientName: string | null;
-  /** The folder link's own password (PR 7), or null while it has none. */
+  /** The folder link's own password, or null while it has none. */
   password: SharePassword | null;
   /** How many projects are on the link now, by the entry rule (`folder-entries.ts`). */
   entries: number;

@@ -5,6 +5,7 @@ import { cardLogoUri, readOwnerBrandLogo } from "./brand-logo";
 import {
   clientAccess,
   folderAccess,
+  type ClientAccess,
   folderUnlocked,
   isPausedGuestToken,
   lockedShare,
@@ -15,6 +16,7 @@ import {
 import { folderClientView } from "./folder-listing";
 import { shareServices } from "./server";
 import { clientView } from "./service";
+import type { ShareStore } from "./store";
 import type { ClientBrand, ClientView, FolderClientView, LockedShare } from "./types";
 
 /**
@@ -24,7 +26,7 @@ import type { ClientBrand, ClientView, FolderClientView, LockedShare } from "./t
  */
 export type GuestShare = { locked: false; view: ClientView } | ({ locked: true } & LockedShare);
 
-/** What a folder link's own token opens to: its list, or its password screen (PR 7). */
+/** What a folder link's own token opens to: its list, or its password screen. */
 export type GuestFolder =
   { locked: false; view: FolderClientView } | ({ locked: true } & LockedShare);
 
@@ -42,17 +44,23 @@ export const openGuestShare = cache(
     const access = await clientAccess(store, token, now);
     if (!access) return null;
     const lock = standingLock(cookieHeader, access, now);
-    if (lock) {
-      const brand = toClientBrand(await store.brandOf(access.share.id));
-      return { locked: true, ...lockedShare(access, lock, brand) };
-    }
+    if (lock) return { locked: true, ...(await lockedAnswer(store, access, lock)) };
     return { locked: false, view: await clientView(store, access.share, token, access.folder) };
   },
 );
 
+/** What a token's standing `lock` shows (`lockedShare`), with the share's company. */
+export async function lockedAnswer(
+  store: ShareStore,
+  access: ClientAccess,
+  lock: "folder" | "share",
+): Promise<LockedShare> {
+  return lockedShare(access, lock, toClientBrand(await store.brandOf(access.share.id)));
+}
+
 /**
  * What a folder link's own token opens at this moment: its list of projects, or, behind its own
- * password (PR 7), its lock with the folder's name and the folder link's client name. Null when
+ * password, its lock with the folder's name and the folder link's client name. Null when
  * it's no folder link's token, or the link doesn't answer.
  */
 export const openGuestFolder = cache(
@@ -117,8 +125,9 @@ export interface InvitationCard extends Invitation {
 
 /**
  * Who a guest token invites to review what, without its password: a review link's project, a
- * folder project's (naming the folder link's client, never the project link's, D9), or a folder
- * link's folder. Null when it opens nothing.
+ * folder project's (naming the folder link's client, never the project link's, D9; and the
+ * folder, not the project, behind the folder link's own password, B3), or a folder link's
+ * folder. Null when it opens nothing.
  */
 async function invitationSubject(
   token: string,
@@ -128,7 +137,8 @@ async function invitationSubject(
   if (access) {
     const { share, folder } = access;
     const client = folder ? folder.clientName : share.clientName;
-    return { owner: { kind: "share", id: share.id }, project: share.project.name, client };
+    const project = folder?.password ? folder.folderName : share.project.name;
+    return { owner: { kind: "share", id: share.id }, project, client };
   }
   const link = await folderAccess(store, token);
   if (!link) return null;
