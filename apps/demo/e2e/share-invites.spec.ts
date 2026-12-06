@@ -163,6 +163,7 @@ test("a closed review holds Send, and Go to settings takes the keyboard to Exten
   const dialog = await openShareWindow(page, projectId);
   const error = dialog.getByTestId("invite-error");
   await expect(error).toContainText("The review window has closed");
+  await expect(error).toHaveAttribute("role", "alert");
 
   // Send stays off: nothing goes, however it's pressed.
   let sends = 0;
@@ -294,10 +295,20 @@ test("Share folder holds Send on an empty link, and says why when its link is go
   await expect(dialog.getByTestId("folder-share-ready")).toBeVisible();
   await expect(gone).toHaveCount(0);
   await showShareTab(dialog, "invite");
-  await expect(dialog.getByTestId("invite-error")).toHaveText(
-    "This link has no projects yet. Add one to send it.",
-  );
+  const blocker = dialog.getByTestId("invite-error");
+  await expect(blocker).toContainText("This link has no projects yet. Add one to send it.");
   await expect(dialog.getByTestId("send-invites")).toHaveAttribute("aria-disabled", "true");
+  // Read with Send, not announced; nothing to invite anyone to, so only Copy link stays.
+  await expect(blocker).not.toHaveAttribute("role", "alert");
+  await expect(dialog.getByTestId("share-via-messages")).toHaveCount(0);
+
+  // Its Add opens the Add view, as "Not on the link yet"'s does, focus on the first box.
+  await blocker.getByRole("button", { name: "Add", exact: true }).click();
+  await expect(dialog.getByTestId("folder-share-add")).toBeVisible();
+  await expect(dialog.getByRole("checkbox").first()).toBeFocused();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog.getByTestId("folder-share-ready")).toBeVisible();
+  await showShareTab(dialog, "invite");
 
   // Gone again, under a setting this time.
   await offFolderLink(page);
