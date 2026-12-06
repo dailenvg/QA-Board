@@ -1,4 +1,4 @@
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type * as StoreModule from "@/lib/store/store";
@@ -9,7 +9,7 @@ import { FOLDER_SHARE_COPY as COPY } from "./folder-share-copy";
 import { listedEntries, onLinkCount, type ListedEntry } from "./folder-share-entries";
 import { FolderShareSettings } from "./FolderShareSettings";
 import type { FolderShareController } from "./use-folder-share-dialog";
-import { useFolderInvites } from "./use-folder-invites";
+import { useFolderInvites, type FolderInvites } from "./use-folder-invites";
 
 /**
  * Share folder's invite step (4b-4 PR 8, Qanto rev 3): the shipped step with the folder's words,
@@ -266,5 +266,49 @@ describe("Share folder's invite step", () => {
     expect(html.indexOf('data-testid="send-invites"')).toBeLessThan(html.indexOf(line));
     expect(html.indexOf(line)).toBeLessThan(html.indexOf('data-testid="share-other-ways"'));
     expect(render(listedOf(entry("p1"))).html).not.toContain("invite-sent-line");
+  });
+});
+
+/**
+ * The hook across three renders of one component, as render-phase updates drive it (there's no
+ * DOM here): the first says a send went, the second does `change` to what the hook returned, and
+ * each render's `sent` is kept.
+ */
+function sentAcross(change: (invites: FolderInvites, setLinkId: (id: string) => void) => void) {
+  const seen: (string | null)[] = [];
+  function Step() {
+    const [pass, setPass] = useState(0);
+    const [linkId, setLinkId] = useState(LINK.id);
+    const invites = useFolderInvites({
+      folderId: "f1",
+      linkId,
+      projects: 1,
+      context: CONTEXT,
+      onSaved: () => {},
+      onGone: () => {},
+      onEmpty: () => {},
+      onSent: () => {},
+    });
+    seen.push(invites.sent);
+    if (pass === 0) (mocks.options.at(-1) as InviteOptions).onSent(sentMessage(1));
+    if (pass === 1) change(invites, setLinkId);
+    if (pass < 2) setPass(pass + 1);
+    return null;
+  }
+  renderToStaticMarkup(createElement(Step));
+  return seen;
+}
+
+describe("Share folder's sent line", () => {
+  it("goes once the chips change", () => {
+    const seen = sentAcross((invites) =>
+      invites.setChips([{ address: "ben@bravo.test", problem: null }]),
+    );
+    expect(seen).toEqual([null, "Invite sent to 1 person.", null]);
+  });
+
+  it("goes with the link it was sent on", () => {
+    const seen = sentAcross((_, setLinkId) => setLinkId("l2"));
+    expect(seen).toEqual([null, "Invite sent to 1 person.", null]);
   });
 });
