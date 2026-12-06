@@ -110,6 +110,12 @@ export const FOLDER_SHARE_COPY = {
       ? `1 project isn't on it yet. Ask ${owner} to add it.`
       : `${count} projects aren't on it yet. Ask ${owner} to add them.`,
   addAside: "Add",
+  /** View 3's steps (U29, PR 7): the project dialog's titles, with the folder's password line. */
+  whoStep: "Who's reviewing?",
+  settingsStep: "Settings",
+  /** After "On since {date}: " (§8.9). */
+  passwordOn:
+    "guests enter it before they see the list. Projects with their own password still ask for it.",
   revoke: "Revoke link",
   revoking: "Revoking…",
   done: "Done",

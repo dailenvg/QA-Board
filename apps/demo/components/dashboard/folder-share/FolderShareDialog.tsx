@@ -204,7 +204,14 @@ export function FolderShareDialog({
           </div>
         );
       case "ready":
-        return <FolderShareReady ctrl={ctrl} folderName={folder.name} token={url ? token : null} />;
+        return (
+          <FolderShareReady
+            ctrl={ctrl}
+            folderId={folder.id}
+            folderName={folder.name}
+            token={url ? token : null}
+          />
+        );
     }
   })();
 

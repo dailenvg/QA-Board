@@ -404,6 +404,21 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
     [fetchLink, replaceOverlay, setLink],
   );
 
+  /**
+   * A setting the server saved (client name, password), here and in the workspace store, which
+   * keeps the projects on the link as it has them.
+   */
+  const patchLink = useCallback(
+    (patch: Partial<Pick<FolderShareLink, "clientName" | "passwordSetAt">>) => {
+      const current = linkNow.current;
+      if (!current) return;
+      const next = { ...current, ...patch };
+      setLink(next);
+      putFolderLink(folder.id, known ? { ...known, ...patch } : toFolderShare(folder.id, next));
+    },
+    [folder.id, known, setLink],
+  );
+
   /** Revokes the link; whether it's gone. */
   const revoke = useCallback(async (): Promise<boolean> => {
     setRevoking(true);
@@ -443,6 +458,8 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
   return {
     canManage,
     ownerName: access?.ownerName ?? null,
+    /** Who a refusal names. */
+    askContext: { ownerName: access?.ownerName ?? null, workspaceName: access?.name ?? "" },
     known,
     link,
     loading,
@@ -478,6 +495,7 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
     stop,
     fetchLink,
     nameOf,
+    patchLink,
   };
 }
 
