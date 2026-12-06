@@ -133,7 +133,7 @@ describe("Share folder's invite step", () => {
     const { html } = render(closed);
     expect(html).toContain('data-testid="invite-notice"');
     expect(html).toContain(
-      "No project on this link takes comments right now, so clients can only read. You can still send it.",
+      "No project on this link takes comments right now, so clients can only view. You can still send it.",
     );
     // Not an alert, and no Go to settings: there's nothing to change.
     expect(html).not.toMatch(/role="alert"[^>]*data-testid="invite-notice"/);

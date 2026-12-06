@@ -114,7 +114,7 @@ export const FOLDER_SHARE_COPY = {
   whoStep: "Who's reviewing?",
   /** Under the invite step's Send while no project on the link takes comments (D6, PR 8). */
   inviteNoComments:
-    "No project on this link takes comments right now, so clients can only read. You can still send it.",
+    "No project on this link takes comments right now, so clients can only view. You can still send it.",
   settingsStep: "Settings",
   /** After "On since {date}: " (§8.9). */
   passwordOn: "guests enter it to see the list. Protected projects ask for theirs too.",
