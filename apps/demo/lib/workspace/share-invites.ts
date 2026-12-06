@@ -6,7 +6,7 @@ import type { Database } from "../db/database";
 import { workspaceFromHeader } from "../email/from-header";
 import { emailConfigured, type EmailEnv } from "../email/resend";
 import { brandColor, brandIconPath, toClientBrand } from "../share/brand";
-import type { InviteDetails } from "../share/invite-copy";
+import type { AnyInviteDetails, InviteDetails } from "../share/invite-copy";
 import type { InviteBrand, SendInvites } from "../share/invite-email";
 import { claimInviteSends } from "../share/invite-limits";
 import type { Queryable } from "../share/migrate";
@@ -46,7 +46,15 @@ export function membersOnly(env: EmailEnv = process.env): boolean {
   return env.VERCEL_ENV === "preview" || env.NEXT_PUBLIC_VERCEL_ENV === "preview";
 }
 
-interface TargetRow {
+/** What an invitation needs of the workspace sending it: its name, sender name and look. */
+export interface InviteWorkspace {
+  company: string;
+  from_email_name: string | null;
+  brand_color: string | null;
+  logo_key: string | null;
+}
+
+interface TargetRow extends InviteWorkspace {
   share_id: string;
   token_sealed: string;
   created_at: string | number;
@@ -59,10 +67,6 @@ interface TargetRow {
   client_name: string | null;
   project_name: string;
   archived_at: Date | null;
-  company: string;
-  from_email_name: string | null;
-  brand_color: string | null;
-  logo_key: string | null;
 }
 
 /** A live project's link, as an invitation needs it; null without one. */
@@ -89,7 +93,7 @@ async function inviteTarget(db: Queryable, workspaceId: string, projectId: strin
 }
 
 /** Which of `addresses` (normalized) aren't the sign-in email of a member of the workspace. */
-async function nonMembers(
+export async function nonMembers(
   db: Queryable,
   workspaceId: string,
   addresses: readonly string[],
@@ -142,26 +146,86 @@ async function recordInvites(
   });
 }
 
+/** Why an invitation didn't go, after its link's own checks. */
+export type DeliveryRefusal =
+  | { ok: false; reason: "email-off" | "send-failed" }
+  | { ok: false; reason: "members-only"; addresses: string[] }
+  | { ok: false; reason: "rate-limited"; retryAfterSeconds: number };
+
 export type InviteOutcome =
   | { ok: true; sent: number; invitedCount: number }
   | {
       ok: false;
-      reason:
-        | "not-found"
-        | "link-closed"
-        | "review-closed"
-        | "comments-paused"
-        | "signed-off"
-        | "email-off"
-        | "send-failed";
+      reason: "not-found" | "link-closed" | "review-closed" | "comments-paused" | "signed-off";
     }
-  | { ok: false; reason: "members-only"; addresses: string[] }
-  | { ok: false; reason: "rate-limited"; retryAfterSeconds: number };
+  | DeliveryRefusal;
 
 export interface InviteDeps {
   send: SendInvites;
   env?: EmailEnv;
   secret?: string;
+}
+
+/** One invitation, once its link has passed its own checks: who sends it, and its words. */
+export interface InviteLetter {
+  workspace: InviteWorkspace;
+  /** Opens the link's sealed token; throws without `AUTH_SECRET` (fails closed). */
+  openToken: (secret: string | undefined) => string;
+  /** The invitation's words, for the guest link `link`. */
+  details: (link: string) => AnyInviteDetails;
+}
+
+/**
+ * The steps every invitation takes once its link has passed its own checks, project or folder
+ * link alike, in order: `email-off` on a deployment that can't email; on a preview, every
+ * address must be a member's (`members-only`, listing the others); then the addresses' HMACs
+ * and the link's token (no `AUTH_SECRET`: it throws, nothing sent), the rate limits shared by
+ * every invitation (`rate-limited`, `invite-limits.ts`), and the send itself (`send-failed`:
+ * Resend refused, logged without addresses). Answers the recipients' HMACs, for the record.
+ */
+export async function deliverInvites(
+  db: Database,
+  actor: { userId: string; workspaceId: string },
+  addresses: readonly string[],
+  now: number,
+  letter: InviteLetter,
+  { send, env = process.env, secret = env.AUTH_SECRET }: InviteDeps,
+): Promise<{ ok: true; recipients: string[] } | DeliveryRefusal> {
+  if (emailOff(env)) return { ok: false, reason: "email-off" };
+  if (membersOnly(env)) {
+    const outside = await nonMembers(db, actor.workspaceId, addresses);
+    if (outside.length) return { ok: false, reason: "members-only", addresses: outside };
+  }
+  const recipients = addresses.map((address) => inviteeKey(address, secret));
+  const token = letter.openToken(secret);
+  const claim = await claimInviteSends(db, actor, addresses.length, now);
+  if (!claim.ok)
+    return { ok: false, reason: "rate-limited", retryAfterSeconds: claim.retryAfterSeconds };
+  const { workspace } = letter;
+  const details = letter.details(new URL(`/s/${token}`, authOrigin(env)).toString());
+  // The email's icon is the link's own (`/api/s/<token>/brand/icon`), as previews show it.
+  const color = brandColor(workspace.brand_color);
+  const shown = toClientBrand({
+    custom: true,
+    name: workspace.company,
+    color,
+    logoKey: workspace.logo_key,
+  });
+  const brand: InviteBrand = {
+    iconUrl: new URL(brandIconPath(token, shown), authOrigin(env)).toString(),
+    color,
+  };
+  const from = workspaceFromHeader(
+    { fromEmailName: workspace.from_email_name, workspaceName: workspace.company },
+    env.EMAIL_FROM,
+  );
+  try {
+    await send({ to: addresses, from, details, brand });
+  } catch (error) {
+    console.error(`squint share: invites not sent (${describeError(error)})`);
+    return { ok: false, reason: "send-failed" };
+  }
+  return { ok: true, recipients };
 }
 
 /**
@@ -170,11 +234,8 @@ export interface InviteDeps {
  * (`not-found`), open (`link-closed`: its project archived) and take comments
  * (`closure`: `review-closed` once its window, Extend included, is over,
  * `comments-paused` while the team has paused them, and `signed-off` once a
- * client has finished the review); on a preview, every address must be a member's
- * (`members-only`, listing the others); then the addresses' HMACs (no
- * `AUTH_SECRET`: it throws, nothing sent), the rate limits (`rate-limited`),
- * the send itself (`send-failed`: Resend refused, logged without addresses),
- * and finally the record. Never the password, only whether there is one.
+ * client has finished the review); then `deliverInvites`, and finally the
+ * record. Never the password, only whether there is one.
  */
 export async function sendInvites(
   db: Database,
@@ -182,7 +243,7 @@ export async function sendInvites(
   projectId: string,
   addresses: readonly string[],
   now: number,
-  { send, env = process.env, secret = env.AUTH_SECRET }: InviteDeps,
+  deps: InviteDeps,
 ): Promise<InviteOutcome> {
   const { workspaceId } = actor;
   const target = await inviteTarget(db, workspaceId, projectId);
@@ -198,48 +259,28 @@ export async function sendInvites(
   if (state === "closed") return { ok: false, reason: "review-closed" };
   if (state === "comments-paused") return { ok: false, reason: "comments-paused" };
   if (state === "signed-off") return { ok: false, reason: "signed-off" };
-  if (emailOff(env)) return { ok: false, reason: "email-off" };
-  if (membersOnly(env)) {
-    const outside = await nonMembers(db, workspaceId, addresses);
-    if (outside.length) return { ok: false, reason: "members-only", addresses: outside };
-  }
-  const recipients = addresses.map((address) => inviteeKey(address, secret));
-  const sealedTo = linkSecretContext(workspaceId, projectId, "token");
-  const token = openSecret(target.token_sealed, sealedTo, secret);
-  const claim = await claimInviteSends(db, actor, addresses.length, now);
-  if (!claim.ok)
-    return { ok: false, reason: "rate-limited", retryAfterSeconds: claim.retryAfterSeconds };
-  const details: InviteDetails = {
-    company: target.company,
-    project: target.project_name,
-    client: target.client_name,
-    link: new URL(`/s/${token}`, authOrigin(env)).toString(),
-    reviewEndsAt,
-    hasPassword: target.password_set_at !== null,
-  };
-  // The email's icon is the link's own (`/api/s/<token>/brand/icon`), as previews show it.
-  const color = brandColor(target.brand_color);
-  const shown = toClientBrand({
-    custom: true,
-    name: target.company,
-    color,
-    logoKey: target.logo_key,
-  });
-  const brand: InviteBrand = {
-    iconUrl: new URL(brandIconPath(token, shown), authOrigin(env)).toString(),
-    color,
-  };
-  const from = workspaceFromHeader(
-    { fromEmailName: target.from_email_name, workspaceName: target.company },
-    env.EMAIL_FROM,
+  const delivered = await deliverInvites(
+    db,
+    actor,
+    addresses,
+    now,
+    {
+      workspace: target,
+      openToken: (secret) =>
+        openSecret(target.token_sealed, linkSecretContext(workspaceId, projectId, "token"), secret),
+      details: (link): InviteDetails => ({
+        company: target.company,
+        project: target.project_name,
+        client: target.client_name,
+        link,
+        reviewEndsAt,
+        hasPassword: target.password_set_at !== null,
+      }),
+    },
+    deps,
   );
-  try {
-    await send({ to: addresses, from, details, brand });
-  } catch (error) {
-    console.error(`squint share: invites not sent (${describeError(error)})`);
-    return { ok: false, reason: "send-failed" };
-  }
+  if (!delivered.ok) return delivered;
   const shareTarget = { projectId, shareId: target.share_id };
-  const invitedCount = await recordInvites(db, actor, shareTarget, recipients, now);
+  const invitedCount = await recordInvites(db, actor, shareTarget, delivered.recipients, now);
   return { ok: true, sent: addresses.length, invitedCount };
 }
