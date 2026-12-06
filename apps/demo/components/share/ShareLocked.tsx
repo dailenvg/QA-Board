@@ -7,11 +7,11 @@ import {
   retryMessage,
   secondsUntil,
   unlockFeedback,
-  unlockLink,
   unlockPasswordError,
+  type UnlockFailure,
 } from "@/lib/share-client/unlock";
 import { useRetryWait } from "@/lib/share-client/use-retry-wait";
-import type { ClientView, LockedShare } from "@/lib/share/types";
+import type { LockedShare } from "@/lib/share/types";
 import { AuthField } from "../auth/AuthField";
 import { FormAlert } from "../auth/FormAlert";
 import { Button } from "../ui/Button";
@@ -20,12 +20,14 @@ import { accentStyle } from "./brand-accent";
 import { BrandMark } from "./BrandMark";
 import { lockedHeading } from "./invitation-copy";
 
-interface ShareLockedProps extends LockedShare {
+interface ShareLockedProps<Opened extends { ok: true }> extends LockedShare {
   token: string;
   /** Why the screen is back, such as the review having been open a moment ago; null on arrival. */
   notice: string | null;
-  /** The right password: the review, read with the guest pass it earned. */
-  onUnlocked: (view: ClientView) => void;
+  /** Tries the password (`unlockLink`, `unlockFolder`): what it opened, or why not. */
+  unlock: (password: string) => Promise<Opened | UnlockFailure>;
+  /** The right password: what it opened with the guest pass it earned (or the lock next, D8). */
+  onUnlocked: (opened: Opened) => void;
   /** The link stopped working (revoked or expired) while the screen was up. */
   onGone: () => void;
 }
@@ -39,20 +41,21 @@ function submitLabel(submitting: boolean, failedToReach: boolean): string {
 
 /**
  * A password-protected link opened without a valid guest pass: the company's
- * name and logo, the project's name, and its password. Shows nothing else of
- * the project (no pages or comments) and no way into anyone's workspace. The
- * password is sent once, by `fetch`, and never kept: not in storage, the
- * address or a log.
+ * name and logo, the project's name (a folder link's folder, behind its own
+ * password), and its password. Shows nothing else of the project (no pages or
+ * comments) and no way into anyone's workspace. The password is sent once, by
+ * `fetch`, and never kept: not in storage, the address or a log.
  */
-export function ShareLocked({
+export function ShareLocked<Opened extends { ok: true }>({
   token,
   brand,
   projectName,
   clientName,
   notice,
+  unlock,
   onUnlocked,
   onGone,
-}: ShareLockedProps) {
+}: ShareLockedProps<Opened>) {
   const reveal = useRevealVariants();
   const titleId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -84,11 +87,11 @@ export function ShareLocked({
       return;
     }
     setSubmitting(true);
-    const outcome = await unlockLink(token, password);
+    const outcome = await unlock(password);
     if (outcome.ok) {
-      // Stays "Opening…" while the review takes this screen's place.
+      // Stays "Opening…" while what it opened takes this screen's place.
       setPassword("");
-      onUnlocked(outcome.view);
+      onUnlocked(outcome);
       return;
     }
     setSubmitting(false);

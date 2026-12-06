@@ -1,6 +1,7 @@
 import type { Metadata, ResolvingMetadata } from "next";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
+import { FolderGate } from "@/components/share/FolderGate";
 import { ShareGate } from "@/components/share/ShareGate";
 import { SharedFolder } from "@/components/share/SharedFolder";
 import { ShareUnavailable } from "@/components/share/ShareUnavailable";
@@ -94,8 +95,8 @@ export async function generateMetadata(
 
 /**
  * A folder link's own page: its list of projects. A list the server couldn't read is read
- * again in the browser, which says so if it fails too (`SharedFolder`). Its own password
- * (PR 7) shows its lock, naming the folder.
+ * again in the browser, which says so if it fails too (`SharedFolder`). Behind its own
+ * password, its lock, naming the folder, until the guest unlocks it (`FolderGate`).
  */
 async function SharedFolderPage({ token, cookies }: { token: string; cookies: string | null }) {
   let folder: GuestFolder | null;
@@ -111,13 +112,7 @@ async function SharedFolderPage({ token, cookies }: { token: string; cookies: st
   }
   if (!folder.locked) return <SharedFolder token={token} initial={folder.view} />;
   const { brand, projectName, clientName } = folder;
-  return (
-    <ShareGate
-      token={token}
-      initial={{ locked: true, brand, projectName, clientName }}
-      authorName={null}
-    />
-  );
+  return <FolderGate token={token} locked={{ brand, projectName, clientName }} />;
 }
 
 /**

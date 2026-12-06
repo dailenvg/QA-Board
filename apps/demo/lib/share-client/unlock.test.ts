@@ -8,6 +8,7 @@ import {
   secondsUntil,
   UNLOCK_MESSAGES,
   unlockFeedback,
+  unlockFolder,
   unlockLink,
   unlockPasswordError,
 } from "./unlock";
@@ -102,6 +103,34 @@ describe("unlocking", () => {
       () => Response.json(VIEW),
     );
     expect(await unlockLink(TOKEN, "anything")).toEqual({ ok: true, view: VIEW });
+  });
+
+  it("asks for a project's own password next, after its folder link's, without reading the review", async () => {
+    const locked = { brand: VIEW.brand, projectName: "Project p1", clientName: "Bravo" };
+    const calls = answer(() => Response.json({ passExpiresAt: NOW + 1_000, locked }));
+    expect(await unlockLink(`${TOKEN}.${"k".repeat(22)}`, "folder words")).toEqual({
+      ok: true,
+      locked,
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("reads a folder link's list with its pass, and tells its refusals apart", async () => {
+    const list = { brand: VIEW.brand, folderName: "Spring launch", clientName: null, entries: [] };
+    const calls = answer(
+      () => Response.json({ passExpiresAt: NOW + 1_000, locked: null }),
+      () => Response.json(list),
+      () => Response.json({ error: "wrong-password" }, { status: 401 }),
+      () => Response.json({ passExpiresAt: NOW, locked: null }),
+      () => Response.json({ error: "password-required" }, { status: 401 }),
+    );
+    expect(await unlockFolder(TOKEN, "folder words")).toEqual({ ok: true, view: list });
+    expect(calls.map((call) => call.url)).toEqual([
+      `/api/s/${TOKEN}/unlock`,
+      `/api/s/${TOKEN}/folder`,
+    ]);
+    expect(await unlockFolder(TOKEN, "guess")).toEqual({ ok: false, reason: "wrong-password" });
+    expect(await unlockFolder(TOKEN, "right")).toEqual({ ok: false, reason: "no-pass" });
   });
 
   it("tells each refusal apart", async () => {
