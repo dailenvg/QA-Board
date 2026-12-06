@@ -3,6 +3,7 @@ import { expect, test } from "./test";
 import { SIGNED_OUT } from "./auth-fixtures";
 import {
   DEFAULT_FOLDER,
+  openFolder,
   postComment,
   shareImageProject,
   shareWorkspaceProject,
@@ -12,9 +13,11 @@ import {
 import { e2eWorkspaceId } from "./workspace-db";
 
 /**
- * Folder links (4b-4 PR 6a): no team UI yet, so the link and its projects are made through the
- * team API, as the dialog (PR 6b) will make them. The guest sees only the projects added, opens
- * one, and comments through the folder link onto that project's own review link.
+ * Folder links (4b-4 PR 6a, 6b). The team makes one in the Share folder dialog: it links the
+ * ticked projects that need a link, adds them, and leaves already-shared ones off unless ticked.
+ * The other tests make the link and its projects through the team API, as the dialog does. The
+ * guest sees only the projects added, opens one, and comments through the folder link onto that
+ * project's own review link.
  */
 
 interface FolderLink {
@@ -62,6 +65,139 @@ async function pullUntil(page: Page, check: Locator): Promise<void> {
     await expect(check).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 15_000 });
 }
+
+/** A project in the default folder with no review link, made through the server. */
+async function addPlainProject(page: Page, name: string): Promise<string> {
+  const id = `plain-${Date.now().toString(36)}`;
+  const response = await page.request.post(`/api/w/${await e2eWorkspaceId()}/projects`, {
+    data: {
+      id,
+      folderId: DEFAULT_FOLDER.id,
+      name,
+      source: { kind: "url", url: "https://example.com/" },
+    },
+  });
+  expect(response.status()).toBe(201);
+  return id;
+}
+
+/** The guest's list, read again (it refreshes on focus). */
+async function guestSees(guest: Page, names: string[]): Promise<void> {
+  await expect(async () => {
+    await guest.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(tiles(guest)).toHaveCount(names.length, { timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  for (const name of names) await expect(tiles(guest).filter({ hasText: name })).toHaveCount(1);
+}
+
+test("the team makes a folder link in the dialog, then adds an already-shared project", async ({
+  page,
+  browser,
+}) => {
+  await shareWorkspaceProject(page, "Pricing page");
+  await addPlainProject(page, "Launch site");
+  await openFolder(page);
+
+  await page.getByTestId("folder-share-button").click();
+  const dialog = page.getByTestId("folder-share-dialog");
+  await expect(dialog.getByRole("heading", { name: "Share folder with clients" })).toBeVisible();
+  // Needs a link: ticked. Already shared: left unticked, each a choice of its own.
+  const launch = dialog.getByRole("checkbox", { name: "Launch site" });
+  const pricing = dialog.getByRole("checkbox", { name: "Pricing page" });
+  await expect(launch).toBeChecked();
+  await expect(launch).toBeFocused();
+  await expect(pricing).not.toBeChecked();
+  await dialog.getByTestId("folder-share-create").click();
+
+  // Linked, uploaded, then added: the link and what's on it.
+  // The linking view's link field can linger a moment as View 3 comes in: read View 3's.
+  const ready = dialog.getByTestId("folder-share-ready");
+  const entries = ready.getByTestId("folder-share-entry");
+  await expect(entries).toHaveCount(1, { timeout: 15_000 });
+  await expect(entries).toContainText("Launch site");
+  await expect(dialog.getByTestId("folder-share-status")).toContainText("Launch site added.");
+  const url = await ready.getByTestId("folder-link-url").inputValue();
+
+  const { context, guest } = await guestBrowser(browser);
+  await guest.goto(url);
+  await guestSees(guest, ["Launch site"]);
+  await expect(guest.getByText("Pricing page")).toHaveCount(0);
+
+  // Remove keeps focus on the row's one button, which now reads Undo; Undo puts it back.
+  const action = entries.getByTestId("folder-share-entry-action");
+  await action.click();
+  await expect(dialog.getByRole("button", { name: "Undo removing Launch site" })).toBeFocused();
+  await action.click();
+  await expect(
+    dialog.getByRole("button", { name: "Remove Launch site from the folder link" }),
+  ).toBeFocused();
+
+  // The Add view: the shared project unticked, and Add at 0 does nothing, even on Enter.
+  await dialog.getByTestId("folder-share-add-pending").click();
+  await expect(pricing).not.toBeChecked();
+  const add = dialog.getByTestId("folder-share-add");
+  await expect(add).toHaveText("Add 0 projects");
+  await expect(add).toHaveAttribute("aria-disabled", "true");
+  await add.focus();
+  await page.keyboard.press("Enter");
+  await expect(pricing).toBeVisible();
+  await pricing.check();
+  await expect(add).toHaveText("Add 1 project");
+  await add.click();
+  await expect(entries).toHaveCount(2, { timeout: 15_000 });
+  await expect(dialog.getByTestId("folder-share-status")).toContainText(/added/i);
+
+  await guestSees(guest, ["Launch site", "Pricing page"]);
+  await context.close();
+
+  // The folder page shows it has a link.
+  await dialog.getByTestId("folder-share-done").click();
+  await expect(page.getByTestId("folder-shared-chip")).toHaveText("Shared");
+  await expect(page.getByTestId("folder-share-button")).toHaveAccessibleName(
+    "Share folder, link is on",
+  );
+  await expect(page.getByTestId("project-card-off-link")).toHaveCount(0);
+});
+
+test("Share folder's lists fit a 375px screen with long project and client names (U44)", async ({
+  page,
+}) => {
+  const { projectId } = await shareWorkspaceProject(page, "Pricing page for the spring campaign");
+  const named = await page.request.patch(
+    `/api/w/${await e2eWorkspaceId()}/projects/${projectId}/share-link/settings`,
+    { data: { clientName: "Northwind Traders International Holdings Group Limited" } },
+  );
+  expect(named.status()).toBe(200);
+  await addPlainProject(page, "Launch site for the autumn product range");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openFolder(page);
+
+  await page.getByTestId("folder-share-button").click();
+  const dialog = page.getByTestId("folder-share-dialog");
+  await expect(dialog.getByTestId("folder-share-flag-client")).toBeVisible();
+  // Each list and row stays inside the box it's in: a long name truncates rather than widening
+  // it (a fieldset's default min-content width did). Against the elements and the phone's width,
+  // not innerWidth: an emulated phone (isMobile) widens its layout viewport to fit the page.
+  for (const testId of ["folder-share-needs-link", "folder-share-shared"]) {
+    const fit = await dialog.getByTestId(testId).evaluate((list) => {
+      const box = list.parentElement as HTMLElement;
+      const rows = [...list.querySelectorAll<HTMLElement>('[data-testid="folder-share-row"]')];
+      return {
+        list: list.getBoundingClientRect().width,
+        room: box.clientWidth,
+        boxScroll: box.scrollWidth,
+        widest: Math.max(...rows.map((row) => row.getBoundingClientRect().right)),
+        edge: box.getBoundingClientRect().right,
+      };
+    });
+    expect(fit.list).toBeLessThanOrEqual(fit.room);
+    expect(fit.boxScroll).toBeLessThanOrEqual(fit.room);
+    expect(fit.widest).toBeLessThanOrEqual(fit.edge + 1);
+    expect(fit.edge).toBeLessThanOrEqual(375);
+  }
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  expect(width).toBeLessThanOrEqual(375);
+});
 
 test("a guest lists the folder link's projects, comments in one, and the team sees it", async ({
   page,

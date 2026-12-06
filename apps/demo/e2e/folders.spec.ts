@@ -121,7 +121,7 @@ test("the sidebar tree works from the keyboard and remembers what's open", async
   await expect(page.getByRole("tree").locator('[tabindex="0"]')).toHaveCount(1);
   // Shift+F10 opens the focused folder's menu; Escape brings focus back to the folder.
   await page.keyboard.press("Shift+F10");
-  await expect(page.getByRole("menuitem", { name: "New folder inside" })).toBeFocused();
+  await expect(page.getByRole("menuitem", { name: "Share folder" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(treeItem(page, "Omega")).toBeFocused();
   await expect(page.getByRole("menu")).toHaveCount(0);

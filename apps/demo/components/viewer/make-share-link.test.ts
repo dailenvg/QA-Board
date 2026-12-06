@@ -70,6 +70,15 @@ describe("making a link", () => {
     expect(calls).toEqual(["POST /api/shares", "PUT share-link", "DELETE /api/shares/s1"]);
   });
 
+  it("takes another tab's link when the attach answers linked: its own share is discarded once", async () => {
+    const linked: Result = { ok: false, error: "That change didn't save.", linked: true };
+    const { calls, made } = steps({ attach: linked });
+    const answer = await makeShareLink(false, made);
+    expect(answer).toEqual({ ok: true, alreadyLinked: true });
+    expect(calls).toEqual(["POST /api/shares", "PUT share-link", "DELETE /api/shares/s1"]);
+    expect(calls.filter((call) => call.startsWith("DELETE /api/shares"))).toHaveLength(1);
+  });
+
   it("stops before making anything when taking the gone link away is refused", async () => {
     const { calls, made } = steps({ unshare: REFUSED });
     expect(await makeShareLink(true, made)).toEqual({ ok: false, refused: true });

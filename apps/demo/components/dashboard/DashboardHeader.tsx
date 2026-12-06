@@ -2,7 +2,9 @@
 
 import type { ReactNode } from "react";
 import type { Folder } from "@/lib/store/types";
+import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
+import { FOLDER_SHARE_COPY } from "./folder-share/folder-share-copy";
 import { LabelFilter } from "./LabelFilter";
 import { PROJECT_SORT, type ProjectSort, type SortKey } from "./project-sort";
 import { SortControls } from "./SortControls";
@@ -13,6 +15,10 @@ import { StatusFilter } from "./StatusFilter";
 interface DashboardHeaderProps {
   folder: Folder;
   chips: readonly string[];
+  /** The folder has a guest link: the summary says "Shared". */
+  shared: boolean;
+  /** The folder's Share button, beside its menu. */
+  share: ReactNode;
   filter: ProjectFilter;
   /** The labels of the folder's projects, for the label filter. */
   labels: readonly string[];
@@ -31,12 +37,14 @@ interface DashboardHeaderProps {
 }
 
 /**
- * Folder title with summary chips, folder actions, the status, label and stage filters and the
+ * Folder title with summary chips, folder actions and Share, the status, label and stage filters and the
  * sort controls.
  */
 export function DashboardHeader({
   folder,
   chips,
+  shared,
+  share,
   filter,
   labels,
   stagesInUse,
@@ -57,6 +65,7 @@ export function DashboardHeader({
         <div className="flex items-center gap-1">
           <h1 className="truncate text-title font-bold">{folder.name}</h1>
           <Menu label="Folder actions" testId="folder-menu" items={actions} />
+          <div className="ml-1 shrink-0">{share}</div>
         </div>
         <ul className="mt-1 flex flex-wrap gap-2" aria-label="Folder summary">
           {chips.map((chip) => (
@@ -67,6 +76,15 @@ export function DashboardHeader({
               {chip}
             </li>
           ))}
+          {shared ? (
+            <li
+              className="inline-flex items-center gap-1 rounded-pill bg-panel px-3 py-1 text-label font-medium text-ink-2"
+              data-testid="folder-shared-chip"
+            >
+              <Icon name="link" className="size-3.5" />
+              {FOLDER_SHARE_COPY.summaryChip}
+            </li>
+          ) : null}
         </ul>
       </div>
       {/*

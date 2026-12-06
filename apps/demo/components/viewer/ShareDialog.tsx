@@ -77,11 +77,14 @@ interface ShareDialogProps {
   ownerName: string | null;
   /** The switch went off while this window tried to make the link: it says so above the rest. */
   refused: boolean;
+  /** The folder whose guest link the project is also on, by name; null when it's on none. */
+  folderLinkName: string | null;
 }
 
 const TITLE = "Share with clients";
 const DESCRIPTION =
   "Clients can view and add comments, and edit their own until they're resolved. Only your team can resolve or delete them.";
+const alsoOnFolderLink = (folder: string) => `This project is also on the ${folder} folder link.`;
 const GONE =
   "This project's share link no longer works. It was revoked, or the server no longer has it. Create a new link to share again.";
 /** Without the review-links switch: there's nothing to create, so each line says who can. */
@@ -156,6 +159,7 @@ export function ShareDialog({
   canManage,
   ownerName,
   refused,
+  folderLinkName,
 }: ShareDialogProps) {
   const now = useNow();
   const phone = useMediaQuery(PHONE);
@@ -437,7 +441,9 @@ export function ShareDialog({
       open={open}
       onClose={onClose}
       title={TITLE}
-      description={DESCRIPTION}
+      description={
+        folderLinkName ? `${DESCRIPTION} ${alsoOnFolderLink(folderLinkName)}` : DESCRIPTION
+      }
       testId="share-dialog"
       fitKeyboard
       sheet

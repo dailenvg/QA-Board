@@ -183,6 +183,22 @@ describe.each([
     expect(contrast(color(tokens, "on-inv"), color(tokens, "inv"))).toBeGreaterThanOrEqual(TEXT);
   });
 
+  it("draws a CheckRow's box edge at 3:1 on its row, resting and hovered, and its tick on the fill (U38)", () => {
+    expect(worst(color(tokens, "ink-2"), surfaces(tokens, ["tile", "seg"]))).toBeGreaterThanOrEqual(
+      MARK,
+    );
+    expect(contrast(color(tokens, "card"), color(tokens, "brand-text"))).toBeGreaterThanOrEqual(
+      MARK,
+    );
+  });
+
+  it("reads a folder link's warning chip at 4.5:1 on its tint over a row (U27)", () => {
+    const rows = surfaces(tokens, ["tile", "seg"]);
+    expect(
+      worst(color(tokens, "warning-text"), softOver(tokens, "warning-soft", rows)),
+    ).toBeGreaterThanOrEqual(TEXT);
+  });
+
   it("edges resolved pins at 3:1 on their white halo and on their Mint fill", () => {
     // Mint is about as light as the halo, so this line is what draws the pin's edge.
     const line = color(tokens, "resolved-pin-line");

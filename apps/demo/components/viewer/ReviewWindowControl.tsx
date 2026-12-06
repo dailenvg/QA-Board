@@ -11,6 +11,8 @@ import { SegmentedControl, type SegmentOption } from "../ui/SegmentedControl";
 import { ShareSettingRow } from "./ShareSettingRow";
 
 interface ReviewWindowControlProps {
+  /** The row's name; "Review window" unless it's for links not made yet. */
+  title?: string;
   value: ReviewWindowChoice;
   onChange: (choice: ReviewWindowChoice) => void;
   /** What the choice means now: "Open until …", or when it starts. */
@@ -68,6 +70,7 @@ const DISABLED_OPTIONS = OPTIONS.map((option) => ({ ...option, disabled: true })
  * as children, and the row's last result is said at its foot.
  */
 export function ReviewWindowControl({
+  title = "Review window",
   value,
   onChange,
   summary,
@@ -85,7 +88,7 @@ export function ReviewWindowControl({
     <ShareSettingRow
       icon="clock"
       titleId={titleId}
-      title="Review window"
+      title={title}
       summary={summary}
       summaryId={summaryId}
       testId="review-window-row"

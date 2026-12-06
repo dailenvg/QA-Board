@@ -2,8 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { useBlobSource } from "@/lib/blob-store/blob-source";
-import { ownerApi, shareUrl } from "@/lib/share-client/api";
+import { shareUrl } from "@/lib/share-client/api";
 import { createLatestSaves } from "@/lib/share-client/latest-saves";
+import { rereadShare } from "@/lib/share-client/linked-share";
 import { pushNow, resetSync, syncNow } from "@/lib/share-client/owner-sync";
 import { toShareState } from "@/lib/share-client/share-state";
 import { shareImages, shareSizeProblem } from "@/lib/share-client/share-size";
@@ -22,7 +23,6 @@ import {
   setReviewWindow,
   setShareClientName,
   setSharePassword,
-  shareProject,
   unshareProject,
 } from "@/lib/store/actions";
 import { commentsFor } from "@/lib/store/selectors";
@@ -31,12 +31,14 @@ import type { Project, ProjectShare, SquintData } from "@/lib/store/types";
 import { useIsClient } from "@/lib/use-is-client";
 import { useNow } from "@/lib/use-now";
 import { can } from "@/lib/auth/permissions";
+import { useFolderLinkOf } from "@/lib/workspace-client/use-folder-links";
 import { useWorkspaceAccess } from "@/lib/workspace-client/use-workspace-access";
 import { Button } from "../ui/Button";
 import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { Icon } from "../ui/Icon";
 import { useToast, type ToastInput } from "../ui/ToastProvider";
 import { createsOnOpen, makeShareLink } from "./make-share-link";
+import { projectLinkSteps } from "./project-link-steps";
 import { ReopenReviewDialog, type ReopenOutcome } from "./ReopenReviewDialog";
 import { closesExtensionNote } from "./review-window-summary";
 import { shareButtonState } from "./share-button-state";
@@ -104,6 +106,11 @@ function closesNow(share: ProjectShare, choice: ReviewWindowChoice, now: number)
 /** Stands in outside a workspace (never on a signed-in page), so the invitation never names a blank. */
 const UNNAMED = "Your company";
 
+const REVOKE_BODY =
+  "The link stops working for clients, and the copy on the server is deleted. Comments already in this project stay here.";
+const revokeAlsoFolder = (folder: string) =>
+  `It also comes off the ${folder} folder link until someone adds it again.`;
+
 /**
  * The owner's Share button and dialog, and the sync that runs while the
  * project is shared. A member without the review-links switch never makes a
@@ -116,6 +123,11 @@ export function ShareControl({ data, project }: ShareControlProps) {
   // The company the invitation comes from, as the workspace's settings have it.
   const company = access?.name.trim() || UNNAMED;
   const canManage = access !== null && can(access, "links.manage");
+  // The folder link the project is on, by its folder's name: the dialog and revoke say so.
+  const folderLink = useFolderLinkOf(project.id);
+  const folderLinkName = folderLink
+    ? (data.folders.find((folder) => folder.id === folderLink.folderId)?.name ?? null)
+    : null;
   const isClient = useIsClient();
   const now = useNow();
   const [open, setOpen] = useState(false);
@@ -196,22 +208,10 @@ export function ShareControl({ data, project }: ShareControlProps) {
         if (unshared.ok || !unshared.notAllowed) resetSync(project.id);
         return unshared;
       },
-      // Just the project: the sync that follows sends everything else in batches.
-      create: () =>
-        ownerApi.create({ project: state.project, snapshots: [], comments: [], replies: [] }),
-      // The server's creation time: the review window counts from it, whatever this clock says.
-      attach: ({ shareId, token, ownerKey, createdAt }) =>
-        shareProject(project.id, {
-          id: shareId,
-          token,
-          ownerKey,
-          createdAt,
-          cursor: 0,
-          reviewWindowHours: hours,
-          reviewEndsAt: reviewDeadline(createdAt, hours),
-        }),
-      discard: ({ shareId, ownerKey }) => ownerApi.revoke({ id: shareId, ownerKey }),
+      ...projectLinkSteps(project, hours),
     });
+    // Another tab linked it first: this tab takes that link, and the push below syncs it.
+    if (made.ok && made.alreadyLinked) await rereadShare(project.id);
     setCreating(false);
     if (!made.ok && made.refused) {
       setRefused(true);
@@ -225,7 +225,9 @@ export function ShareControl({ data, project }: ShareControlProps) {
       return;
     }
     void pushNow(project.id);
-    if (replacing) toast({ message: "The old link had stopped working, so this is a new one." });
+    if (replacing && !made.alreadyLinked) {
+      toast({ message: "The old link had stopped working, so this is a new one." });
+    }
   };
 
   // Opening Share makes the link when there's none (or it stopped working), so the window opens
@@ -393,6 +395,7 @@ export function ShareControl({ data, project }: ShareControlProps) {
         canManage={canManage && !refused}
         ownerName={access?.ownerName ?? null}
         refused={refused}
+        folderLinkName={share ? folderLinkName : null}
         onCreate={() => {
           if (canManage) void create();
         }}
@@ -416,7 +419,9 @@ export function ShareControl({ data, project }: ShareControlProps) {
         open={confirming}
         onClose={() => setConfirming(false)}
         title="Revoke this link?"
-        description="The link stops working for clients, and the copy on the server is deleted. Comments already in this project stay here."
+        description={
+          folderLinkName ? `${REVOKE_BODY} ${revokeAlsoFolder(folderLinkName)}` : REVOKE_BODY
+        }
         confirmLabel="Revoke link"
         onConfirm={revoke}
       />

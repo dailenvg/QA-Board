@@ -5,11 +5,13 @@ import { reduce, type Action } from "../store/reducer";
 import type { SquintData } from "../store/types";
 import type {
   ClientCommentActivity,
+  FolderShare,
   Person,
   ShareLink,
   SignedInWorkspace,
   StorageSummary,
   WorkspaceData,
+  WorkspaceSnapshot,
   WorkspaceStart,
 } from "../workspace/types";
 import { createWorkspaceBlobs, type WorkspaceBlobs } from "./blob-source";
@@ -29,8 +31,12 @@ import { fileOrphans, projectsMissingLinks, toSquintData } from "./workspace-dat
 
 export type Result<T = undefined> =
   | { ok: true; value: T }
-  /** `notAllowed`: the switch the server refused it for (turned off since the page loaded). */
-  | { ok: false; error: string; notAllowed?: SwitchPermission };
+  /**
+   * `notAllowed`: the switch the server refused it for (turned off since the page loaded).
+   * `linked`: the project already has another review link (409 `linked`): another tab or
+   * browser made one first.
+   */
+  | { ok: false; error: string; notAllowed?: SwitchPermission; linked?: true };
 
 /** Why the workspace can't be shown: the session ended, or the workspace is gone for this user. */
 export type WorkspaceFailure = "signed-out" | "gone";
@@ -78,6 +84,8 @@ let storage: StorageSummary | null = null;
 let access: SignedInWorkspace | null = null;
 /** The workspace's active members as of the last server read; null until this tab connects. */
 let people: readonly Person[] | null = null;
+/** The workspace's folder links with their secrets, as of the last read; null until this tab connects. */
+let folderLinks: readonly FolderShare[] | null = null;
 const listeners = new Set<() => void>();
 const noticeListeners = new Set<(message: string) => void>();
 let lastNotice = { message: "", at: 0 };
@@ -168,11 +176,15 @@ async function run(target: Connection, job: Job): Promise<Result> {
     }
     const error = refusalMessage(job.action, result.status, result.body, askContext());
     const notAllowed = notAllowedPermission(result.status, result.body);
-    // The read after the rollback brings this tab the switches as they are now.
+    const linked = result.status === 409 && result.error === "linked";
+    // The read after the rollback brings this tab the switches (and another tab's link) as they
+    // are now.
     rollBack(job);
-    emitSquiggy({ type: "save-failed" });
+    // Another tab's link isn't a failure: the caller takes that link instead.
+    if (!linked) emitSquiggy({ type: "save-failed" });
     if (!job.quiet) notice(error);
-    return notAllowed ? { ok: false, error, notAllowed } : { ok: false, error };
+    if (notAllowed) return { ok: false, error, notAllowed };
+    return linked ? { ok: false, error, linked: true } : { ok: false, error };
   }
   if (job.writes.length > 0) {
     lastSavedAt = Date.now();
@@ -277,7 +289,7 @@ async function fetchLinks(target: Connection, data: WorkspaceData): Promise<void
 
 async function read(target: Connection): Promise<void> {
   const seen = changes;
-  const result = await call<WorkspaceData>(`${base(target.workspaceId)}/snapshot`);
+  const result = await call<WorkspaceSnapshot>(`${base(target.workspaceId)}/snapshot`);
   if (connection !== target) return;
   if (!result.ok) {
     // Offline or a server error: keep what's shown; the next focus reads again.
@@ -298,6 +310,8 @@ async function read(target: Connection): Promise<void> {
   storage = result.value.storage ?? null;
   access = result.value.workspace;
   people = result.value.people ?? null;
+  // A server from before folder links (mid-deploy) sends none: keep what this tab has.
+  folderLinks = result.value.folderLinks ?? folderLinks;
   setData(toSquintData(result.value, target.links));
   target.blobs.retryMissing();
   fileProjects();
@@ -367,6 +381,7 @@ function adopt(target: Connection, start: WorkspaceStart): void {
   storage = start.data.storage;
   access = start.data.workspace;
   people = start.data.people;
+  folderLinks = start.folderLinks;
   state = startState(start);
   emit();
   target.blobs.retryMissing();
@@ -438,6 +453,27 @@ export function getWorkspaceAccess(): SignedInWorkspace | null {
  */
 export function getWorkspacePeople(): readonly Person[] | null {
   return people;
+}
+
+/**
+ * The workspace's folder links with their secrets (`WorkspaceStart.folderLinks`), as of the
+ * server's last read or this tab's last change to one; null before this tab connects. Changes
+ * notify `subscribeWorkspace`.
+ */
+export function getFolderLinks(): readonly FolderShare[] | null {
+  return folderLinks;
+}
+
+/**
+ * Shows a folder link as this tab just changed it (made, an Add or Remove landed), or with null
+ * that it's gone (revoked), before the next read brings it. A read already on its way is read
+ * again, so it can't put back the link as it was.
+ */
+export function putFolderLink(folderId: string, share: FolderShare | null): void {
+  const others = (folderLinks ?? []).filter((link) => link.folderId !== folderId);
+  folderLinks = share ? [...others, share] : others;
+  changes += 1;
+  emit();
 }
 
 export function subscribeWorkspace(listener: () => void): () => void {

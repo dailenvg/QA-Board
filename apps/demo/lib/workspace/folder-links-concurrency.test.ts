@@ -6,6 +6,7 @@ import {
   entryTokenOf,
   folderWorld,
   linkProject,
+  sharedState,
   type FolderWorld,
 } from "@/test/folder-link-fixture";
 import { freshSchema, TEST_DATABASE_URL, waitForLockWaits } from "@/test/postgres";
@@ -13,16 +14,20 @@ import { TEST_AUTH_SECRET } from "@/test/workspace-fixture";
 import type { Database } from "../db/database";
 import { clientAccess } from "../share/folder-access";
 import { migrate } from "../share/migrate";
-import { revokeShare } from "../share/service";
+import { createShare, revokeShare } from "../share/service";
+import { lockShare } from "../share/share-lock";
 import { addFolderEntries } from "./folder-links";
 import { deleteFolder } from "./folders";
 import { trashProject, updateProject } from "./projects";
+import { attachShare } from "./share-links";
 
 /**
  * An Add to a folder link racing a move, a project link's revoke and the folder's delete
  * (4b-4 §6, Rev 3 Qanto 1), on two connections, which PGlite can't run (it has one): set
  * TEST_DATABASE_URL to a throwaway local Postgres. Whichever goes first, no moved-out project
  * stays on the link, no foreign key error turns the batch into a 500, and nothing deadlocks.
+ * Then two tabs linking one project for the folder link at once (PR 6b): one share is attached,
+ * the other discarded, and the project is on the link once.
  */
 
 /**
@@ -290,5 +295,81 @@ describe.skipIf(!TEST_DATABASE_URL)("folder link Adds racing on Postgres", () =>
     const second = await deleteFolder(fresh.db, made.owner.workspaceId, "f1");
     expect(second).toEqual({ ok: false, reason: "not-empty" });
     expect(await entriesOf(made)).toEqual([p1]);
+  });
+
+  /** p1 in f1 with f1's link, and a share made in each of two tabs, neither attached yet. */
+  async function twoTabs() {
+    slugs += 1;
+    const made = await folderWorld(fresh.db, `race-${slugs}`);
+    const p1 = `p1-${slugs}`;
+    await addProject(made, p1);
+    await createLink(made);
+    const make = () => createShare(made.services, sharedState(`Project ${p1}`), Date.now());
+    const [winner, loser] = [await make(), await make()];
+    const attach = (db: Database, share: typeof winner) =>
+      db.transaction((tx) =>
+        attachShare(
+          tx,
+          made.owner.workspaceId,
+          p1,
+          { shareId: share.shareId, token: share.token, ownerKey: share.ownerKey },
+          Date.now(),
+        ),
+      );
+    return { made, p1, winner, loser, attach };
+  }
+
+  /**
+   * After the race: the losing tab discards its share once (makeShareLink), reads the winning
+   * link in, and both tabs add it. One share is left, and the project is on the link once.
+   */
+  async function bothAdd({ made, p1, winner, loser }: Awaited<ReturnType<typeof twoTabs>>) {
+    await revokeShare(made.services, { id: loser.shareId });
+    const pair = [{ projectId: p1, shareId: winner.shareId }];
+    const outcomes = await Promise.all([add(made, fresh.db, pair), add(made, fresh.db, pair)]);
+    expect(outcomes.map((results) => results?.[0]?.outcome)).toEqual(["added", "added"]);
+    expect(await entriesOf(made)).toEqual([p1]);
+    const { rows } = await fresh.db.query<{ id: string }>(
+      "SELECT id FROM squint_shares WHERE id = ANY($1::text[])",
+      [[winner.shareId, loser.shareId]],
+    );
+    expect(rows.map((row) => row.id)).toEqual([winner.shareId]);
+    const { rows: entryShares } = await fresh.db.query<{ share_id: string }>(
+      "SELECT share_id FROM folder_share_entries WHERE workspace_id = $1",
+      [made.owner.workspaceId],
+    );
+    expect(entryShares).toEqual([{ share_id: winner.shareId }]);
+  }
+
+  it("two tabs linking one project, the winner first: the other waits, then answers linked", async () => {
+    const tabs = await twoTabs();
+    const held = await heldDatabase(fresh.pool);
+    const winning = tabs.attach(held.db, tabs.winner);
+    await held.ready;
+    const losing = tabs.attach(fresh.db, tabs.loser);
+    await waitForLockWaits(fresh, 1);
+    held.release();
+    expect((await winning).ok).toBe(true);
+    expect(await losing).toEqual({ ok: false, reason: "linked" });
+    await bothAdd(tabs);
+  });
+
+  it("two tabs linking one project, the loser first: held on its share, it answers linked", async () => {
+    const tabs = await twoTabs();
+    // The losing tab's own sync holds its share's lock as its attach starts.
+    const sync = await fresh.pool.connect();
+    try {
+      await sync.query("BEGIN");
+      await lockShare(sync, tabs.loser.shareId);
+      const losing = tabs.attach(fresh.db, tabs.loser);
+      await waitForLockWaits(fresh, 1);
+      // Meanwhile the other tab attaches its share, and commits.
+      expect((await tabs.attach(fresh.db, tabs.winner)).ok).toBe(true);
+      await sync.query("COMMIT");
+      expect(await losing).toEqual({ ok: false, reason: "linked" });
+    } finally {
+      sync.release();
+    }
+    await bothAdd(tabs);
   });
 });

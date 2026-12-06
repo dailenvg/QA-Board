@@ -21,7 +21,8 @@ export type ReactionSpeech =
   | { kind: "just-approved" }
   | { kind: "just-signed-off"; name: string; projectName: string }
   | { kind: "save-failed" }
-  | { kind: "just-imported"; partial: boolean };
+  | { kind: "just-imported"; partial: boolean }
+  | { kind: "just-shared-folder"; folderName: string };
 
 export type SquiggySpeech = AmbientSpeech | ReactionSpeech;
 
@@ -63,6 +64,8 @@ export function reactionSpeech(event: SquiggyEvent): ReactionSpeech {
       return { kind: "save-failed" };
     case "imported":
       return { kind: "just-imported", partial: event.partial };
+    case "folder-shared":
+      return { kind: "just-shared-folder", folderName: event.folderName };
   }
 }
 

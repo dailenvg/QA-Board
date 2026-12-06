@@ -20,6 +20,13 @@ import {
 
 export type SyncPhase = "idle" | "syncing" | "error" | "gone";
 
+/**
+ * How a push ended: the link has everything, images included (`done`); it failed and tries again
+ * by itself (`failed`); the link is gone (`gone`); or this tab holds no link for the project
+ * (`missing`).
+ */
+export type PushOutcome = "done" | "failed" | "gone" | "missing";
+
 export interface SyncStatus {
   phase: SyncPhase;
   /** Client additions are waiting on a temporary error; the next pull tries again. */
@@ -44,7 +51,8 @@ const IDLE: SyncStatus = {
 interface Controller {
   status: SyncStatus;
   listeners: Set<() => void>;
-  pushing: boolean;
+  /** The push on its way, pushes again for changes made meanwhile included. */
+  running: Promise<PushOutcome> | null;
   /** A change arrived while a push was in flight; push again after it. */
   dirty: boolean;
   attempts: number;
@@ -59,7 +67,7 @@ function controller(projectId: string): Controller {
     found = {
       status: IDLE,
       listeners: new Set(),
-      pushing: false,
+      running: null,
       dirty: false,
       attempts: 0,
       retry: null,
@@ -170,41 +178,60 @@ function scheduleRetry(projectId: string): void {
  * has it, or as it was again once refused (a client replied, D10). So a push
  * never runs ahead of a change the server might refuse, and the one after
  * Show to client carries it (B1).
+ *
+ * Called while a push is on its way, it pushes again once that one is done, and
+ * both callers get how the last one ended: a caller that must know the link has
+ * everything (a folder link adds a project only then, 4b-4 §5.3) waits for it.
  */
-export async function pushNow(projectId: string): Promise<void> {
+export function pushNow(projectId: string): Promise<PushOutcome> {
   const entry = controller(projectId);
-  if (entry.pushing) {
+  if (entry.running) {
     entry.dirty = true;
-    return;
+    return entry.running;
   }
-  entry.pushing = true;
+  entry.running = pushUntilClean(projectId);
+  return entry.running;
+}
+
+/**
+ * Pushes, and again while changes arrived meanwhile, until one fails or none did. It lets go of
+ * `running` in the same step as its last look at `dirty`, so no change can slip between them.
+ */
+async function pushUntilClean(projectId: string): Promise<PushOutcome> {
+  const entry = controller(projectId);
+  try {
+    let outcome: PushOutcome;
+    do {
+      entry.dirty = false;
+      outcome = await pushOnce(projectId);
+    } while (outcome === "done" && entry.dirty);
+    return outcome;
+  } finally {
+    entry.running = null;
+  }
+}
+
+async function pushOnce(projectId: string): Promise<PushOutcome> {
   await whenSaved();
   const found = current(projectId);
   const local = found && stateOf(found.project);
-  if (!found || !local) {
-    entry.pushing = false;
-    return;
-  }
+  if (!found || !local) return "missing";
   update(projectId, { phase: "syncing" });
   const outcome = await sendChanges(found.project, found.share, local);
-  entry.pushing = false;
   if (outcome === "gone") {
     update(projectId, { phase: "gone", uploading: null });
-    return;
+    return "gone";
   }
   if (outcome === "failed") {
     update(projectId, { phase: "error", uploading: null });
     scheduleRetry(projectId);
-    return;
+    return "failed";
   }
-  entry.attempts = 0;
+  controller(projectId).attempts = 0;
   const at = Date.now();
   dispatch({ type: "share/synced", id: projectId, at });
   update(projectId, { phase: "idle", checkedAt: at });
-  if (entry.dirty) {
-    entry.dirty = false;
-    void pushNow(projectId);
-  }
+  return "done";
 }
 
 async function sendChanges(

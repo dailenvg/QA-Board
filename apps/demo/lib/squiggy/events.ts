@@ -19,7 +19,9 @@ export type SquiggyEvent =
   /** A client's sign-off this browser sees for the first time (`use-sign-off-sighting.ts`). */
   | { type: "review-signed-off"; name: string; projectName: string }
   | { type: "save-failed" }
-  | { type: "imported"; partial: boolean };
+  | { type: "imported"; partial: boolean }
+  /** A folder link made for `folderName` (4b-4 §5.3): the "invite sent → talking" family. */
+  | { type: "folder-shared"; folderName: string };
 
 export type SquiggyEventType = SquiggyEvent["type"];
 
