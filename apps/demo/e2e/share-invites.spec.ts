@@ -273,6 +273,8 @@ test("Share folder holds Send on an empty link, and says why when its link is go
   const status = page.getByTestId("folder-share-status");
   const gone = dialog.getByTestId("folder-share-gone");
   await showShareTab(dialog, "invite");
+  // The dialog's own read has landed: the revoke below can't race it.
+  await expect(dialog.getByTestId("folder-share-entries-toggle")).toHaveText(/On the link \(1\)/);
 
   // Revoked behind the dialog: Send finds it gone, and View 1 says why, read once by the status.
   await offFolderLink(page);
