@@ -40,6 +40,12 @@ interface ShareInviteStepProps {
    * no refusal has a setting (a folder link has no window of its own).
    */
   onOpenSettings?: (focus: SettingsFocus) => void;
+  /**
+   * Share folder's line under Send once a send went (`message`, null otherwise), and what
+   * forgets it as the field's text changes. Not a live region: the dialog's own status says it.
+   * Left out by the project dialog, which says it in a toast.
+   */
+  sent?: { message: string | null; onType: () => void };
   /** The invitation as a message, for Messages. */
   message: string;
   url: string;
@@ -87,6 +93,7 @@ export function ShareInviteStep({
   blocked,
   cannotSend = null,
   notice = null,
+  sent,
   onOpenSettings,
   message,
   url,
@@ -114,30 +121,49 @@ export function ShareInviteStep({
         chips={invites.chips}
         onChange={invites.setChips}
         readOnly={invites.sending}
+        onType={sent?.onType}
       />
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="flex items-center gap-2 text-meta text-muted" data-testid="invites-sent">
-          <Icon name={invited ? "check" : "mail"} className="size-4 shrink-0" />
-          {sentToLine(invited)}
-        </p>
-        <Button
-          // Off while anything's in the way (a closed window included): only the reason is read.
-          onClick={blocker === null ? () => void invites.send() : undefined}
-          aria-disabled={blocker !== null || invites.sending || undefined}
-          aria-describedby={
-            `${blocker ? blockerId : ""} ${shown ? shownId : ""}`.trim() || undefined
-          }
-          className="max-sm:w-full"
-          data-testid="send-invites"
-        >
-          <Icon name="send" className="size-4" />
-          {sendLabel(count, invites.sending)}
-        </Button>
-        {blocker ? (
-          <span id={blockerId} className="sr-only">
-            {blocker}
-          </span>
-        ) : null}
+      <div className="flex flex-col gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="flex items-center gap-2 text-meta text-muted" data-testid="invites-sent">
+            <Icon name={invited ? "check" : "mail"} className="size-4 shrink-0" />
+            {sentToLine(invited)}
+          </p>
+          <Button
+            // Off while anything's in the way (a closed window included): only the reason is read.
+            onClick={blocker === null ? () => void invites.send() : undefined}
+            aria-disabled={blocker !== null || invites.sending || undefined}
+            aria-describedby={
+              `${blocker ? blockerId : ""} ${shown ? shownId : ""}`.trim() || undefined
+            }
+            className="max-sm:w-full"
+            data-testid="send-invites"
+          >
+            <Icon name="send" className="size-4" />
+            {sendLabel(count, invites.sending)}
+          </Button>
+          {blocker ? (
+            <span id={blockerId} className="sr-only">
+              {blocker}
+            </span>
+          ) : null}
+        </div>
+        <AnimatePresence initial={false}>
+          {sent?.message ? (
+            <motion.p
+              key="invite-sent"
+              variants={variants}
+              initial="hidden"
+              animate="visible"
+              exit="exit"
+              className="flex items-start gap-2 text-meta text-resolved-text"
+              data-testid="invite-sent-line"
+            >
+              <Icon name="check" className="mt-0.5 size-4 shrink-0" />
+              {sent.message}
+            </motion.p>
+          ) : null}
+        </AnimatePresence>
       </div>
       <AnimatePresence initial={false}>
         {shown ? (

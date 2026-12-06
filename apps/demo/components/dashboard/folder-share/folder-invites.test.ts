@@ -75,7 +75,7 @@ function entry(projectId: string, change: Partial<FolderLinkEntry> = {}): Folder
 const listedOf = (...entries: FolderLinkEntry[]) => listedEntries(entries, new Map(), (id) => id);
 
 /** The step as View 3 renders it for a member who can manage links, its invites from the hook. */
-function render(listed: ListedEntry[]) {
+function render(listed: ListedEntry[], sent: string | null = null) {
   const onSaved = vi.fn();
   const onEmpty = vi.fn();
   const say = vi.fn();
@@ -94,7 +94,7 @@ function render(listed: ListedEntry[]) {
       askContext: CONTEXT,
       company: "Acme",
       listed,
-      invites,
+      invites: sent ? { ...invites, sent } : invites,
       revoking: false,
       patchLink: () => {},
       fetchLink: () => Promise.resolve("failed"),
@@ -215,10 +215,21 @@ describe("Share folder's invite step", () => {
       addresses: ["ana@bravo.test"],
     });
     expect(onSaved).toHaveBeenCalledWith({ invitedCount: 4 });
-    expect(options.onSent).toBe(say);
     options.onSent(sentMessage(1));
     expect(say).toHaveBeenCalledWith("Invite sent to 1 person.");
     expect(mocks.useToast).not.toHaveBeenCalled();
     expect(mocks.toast).not.toHaveBeenCalled();
+  });
+
+  it("shows the send's words under Send, outside any live region", () => {
+    const { html } = render(listedOf(entry("p1")), sentMessage(2));
+    const line = tagOf(html, "invite-sent-line");
+    expect(line).toMatch(/^<p /);
+    expect(line).not.toMatch(/role=|aria-live/);
+    expect(html).toMatch(/data-testid="invite-sent-line"[^>]*>.*Invites sent to 2 people\.<\/p>/);
+    // Under the Send row, before the other ways.
+    expect(html.indexOf('data-testid="send-invites"')).toBeLessThan(html.indexOf(line));
+    expect(html.indexOf(line)).toBeLessThan(html.indexOf('data-testid="share-other-ways"'));
+    expect(render(listedOf(entry("p1"))).html).not.toContain("invite-sent-line");
   });
 });

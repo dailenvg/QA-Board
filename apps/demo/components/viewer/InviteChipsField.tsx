@@ -49,6 +49,8 @@ interface InviteChipsFieldProps {
   describedBy?: string;
   /** The field itself, for whoever needs to focus it (after a send). */
   inputRef?: RefObject<HTMLInputElement | null>;
+  /** Told as the text typed changes, before it's a chip (Share folder forgets its sent line). */
+  onType?: () => void;
 }
 
 /** Keys that end an address: it becomes a chip. Tab only with text typed, so focus can still move. */
@@ -73,6 +75,7 @@ export function InviteChipsField({
   noun = RECIPIENTS_NOUN,
   describedBy,
   inputRef,
+  onType,
 }: InviteChipsFieldProps) {
   const inputId = useId();
   const hintId = useId();
@@ -204,6 +207,7 @@ export function InviteChipsField({
           aria-invalid={message ? true : undefined}
           onChange={(event) => {
             const value = event.target.value;
+            onType?.();
             // A comma or semicolon typed (or dropped) ends the address before it.
             if (/[,;]/.test(value)) commit(value);
             else setDraft(value);

@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import type { AskContext } from "@/lib/workspace-client/permission-copy";
+import type { InviteChip } from "../../viewer/invite-chips";
 import { useShareInvites, type ShareInvites } from "../../viewer/use-share-invites";
 import { folderLinkSettings, type FolderLinkPatch } from "./folder-link-settings";
 
@@ -22,10 +24,18 @@ interface Options {
   onSent: (message: string) => void;
 }
 
+export interface FolderInvites extends ShareInvites {
+  /** The last send's "Invite sent to …" for the line under Send, until the field changes. */
+  sent: string | null;
+  /** Forgets it: the text typed changed. */
+  clearSent: () => void;
+}
+
 /**
  * Share folder's invite step (4b-4 PR 8): the project dialog's chips and Send, against the folder
  * link's invites route. A send that went takes the link's new count, so "Sent to N people so far"
- * confirms it. A send refused for an empty link says so until a project is on it again.
+ * confirms it, and says so under Send until the chips or the text typed change, or the link does.
+ * A send refused for an empty link says so until a project is on it again.
  */
 export function useFolderInvites({
   folderId,
@@ -36,9 +46,27 @@ export function useFolderInvites({
   onGone,
   onEmpty,
   onSent,
-}: Options): ShareInvites {
+}: Options): FolderInvites {
+  const [sent, setSent] = useState<{ linkId: string | null; message: string } | null>(null);
   const { sendInvites } = folderLinkSettings({ folderId, context, onSaved, onGone, onEmpty });
-  const invites = useShareInvites({ shareId: linkId, onSend: sendInvites, onSent });
+  const invites = useShareInvites({
+    shareId: linkId,
+    onSend: sendInvites,
+    onSent: (message) => {
+      setSent({ linkId, message });
+      onSent(message);
+    },
+  });
+  const clearSent = () => setSent(null);
   const answered = invites.failure === "empty" && projects > 0;
-  return answered ? { ...invites, error: null, failure: null } : invites;
+  return {
+    ...invites,
+    ...(answered ? { error: null, failure: null } : {}),
+    setChips: (chips: InviteChip[]) => {
+      clearSent();
+      invites.setChips(chips);
+    },
+    sent: sent?.linkId === linkId ? sent.message : null,
+    clearSent,
+  };
 }

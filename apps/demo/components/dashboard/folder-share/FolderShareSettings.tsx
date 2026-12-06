@@ -77,6 +77,7 @@ export function FolderShareSettings({
       blocked={null}
       cannotSend={projects === 0 ? COPY.inviteEmpty : null}
       notice={noneTakesComments(ctrl.listed, now) ? COPY.inviteNoComments : null}
+      sent={{ message: ctrl.invites.sent, onType: ctrl.invites.clearSent }}
       message={inviteMessage(details)}
       url={url}
       invitedCount={link.invitedCount}
