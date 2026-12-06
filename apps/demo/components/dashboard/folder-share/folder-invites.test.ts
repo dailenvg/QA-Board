@@ -19,14 +19,19 @@ import { useFolderInvites } from "./use-folder-invites";
 
 type InviteOptions = Parameters<typeof InvitesModule.useShareInvites>[0];
 
-const mocks = vi.hoisted(() => ({
-  requestDirect: vi.fn(),
-  toast: vi.fn(),
-  useToast: vi.fn(),
-  options: [] as unknown[],
-  /** What the step's invites say beyond the hook's own (a refusal it had). */
-  invites: {} as Partial<InvitesModule.ShareInvites>,
-}));
+/** What the step's invites say beyond the hook's own (a refusal it had). */
+type InvitesOverride = Partial<InvitesModule.ShareInvites>;
+
+const mocks = vi.hoisted(() => {
+  const invites: InvitesOverride = {};
+  return {
+    requestDirect: vi.fn(),
+    toast: vi.fn(),
+    useToast: vi.fn(),
+    options: [] as unknown[],
+    invites,
+  };
+});
 
 vi.mock("@/lib/store/store", async (importOriginal) => ({
   ...(await importOriginal<typeof StoreModule>()),
