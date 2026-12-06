@@ -18,6 +18,7 @@ import { routeFetch } from "@/test/route-fetch";
 import { memberSeat, TEST_AUTH_SECRET } from "@/test/workspace-fixture";
 import { call } from "@/test/workspace-routes";
 import type { Database } from "../db/database";
+import { removeFolderEntry, revokeFolderLink } from "../workspace/folder-links";
 import { changeSharePassword, changeShareSettings } from "../workspace/share-links";
 import { folderAccess, folderPassId, folderUnlocked } from "./folder-access";
 import { issueGuestPass } from "./guest-pass";
@@ -110,14 +111,19 @@ function unlock(token: string, password: string, ip: string, cookie = "") {
   );
 }
 
-/** The lock that stands first for a guest holding `cookie`, as the unlock route's `GET` says. */
-async function standingLockOf(token: string, cookie = ""): Promise<LockedShare | null> {
-  const response = await unlockRoute.GET(
+/** The unlock route's `GET`, as a guest holding `cookie` asks it. */
+function lockQuery(token: string, cookie = "") {
+  return unlockRoute.GET(
     new Request(`http://localhost/api/s/${token}/unlock`, {
       headers: { "x-forwarded-for": nextAddress(), ...(cookie ? { cookie } : {}) },
     }),
     { params: Promise.resolve({ token }) },
   );
+}
+
+/** The lock that stands first for a guest holding `cookie`, as the unlock route's `GET` says. */
+async function standingLockOf(token: string, cookie = ""): Promise<LockedShare | null> {
+  const response = await lockQuery(token, cookie);
   expect(response.status).toBe(200);
   return ((await response.json()) as { locked: LockedShare | null }).locked;
 }
@@ -327,11 +333,7 @@ describe.each(databases)("folder link password and client name (%s)", (_name, ma
       clientName: "Bravo",
     });
     // Unknown tokens answer as any guest route does.
-    const unknown = await unlockRoute.GET(
-      new Request(`http://localhost/api/s/${"x".repeat(43)}/unlock`),
-      { params: Promise.resolve({ token: "x".repeat(43) }) },
-    );
-    expect(unknown.status).toBe(404);
+    expect((await lockQuery("x".repeat(43))).status).toBe(404);
   });
 
   it("names the folder's lock first when the folder and the project both have passwords", async () => {
@@ -347,6 +349,53 @@ describe.each(databases)("folder link password and client name (%s)", (_name, ma
       clientName: "Bravo",
     });
     expect(JSON.stringify(locked)).not.toMatch(/Project p1|Alpha/);
+  });
+
+  it("answers the unlock GET and POST with 404 paused while the workspace is suspended", async () => {
+    const { one, token } = await onLink();
+    await setPassword(FOLDER_PASSWORD);
+    await changeSharePassword(world.db, world.actor, "p1", PROJECT_PASSWORD, Date.now());
+    await world.db.query("UPDATE workspaces SET suspended_at = now()");
+    for (const [link, password] of [
+      [token, FOLDER_PASSWORD],
+      [one.token, PROJECT_PASSWORD],
+    ] as const) {
+      const asked = await lockQuery(link);
+      expect({ status: asked.status, body: await asked.json() }, link).toEqual({
+        status: 404,
+        body: { error: "paused" },
+      });
+      const posted = await unlock(link, password, ip);
+      expect(posted.status, link).toBe(404);
+      expect(posted.headers.get("set-cookie"), link).toBeNull();
+    }
+  });
+
+  it.each([
+    [
+      "removed from the folder link",
+      (gone: FolderWorld) => removeFolderEntry(gone.db, gone.actor, "f1", "p1", Date.now()),
+    ],
+    [
+      "whose project link is revoked",
+      async (gone: FolderWorld, shareId: string) => gone.services.store.remove(shareId),
+    ],
+    [
+      "on a revoked folder link",
+      (gone: FolderWorld) => revokeFolderLink(gone.db, gone.actor, "f1", Date.now()),
+    ],
+  ] as const)("answers the unlock GET and POST with 404 for a project %s", async (_, end) => {
+    const { one, token } = await onLink();
+    await setPassword(FOLDER_PASSWORD);
+    await end(world, one.shareId);
+    const asked = await lockQuery(token);
+    expect({ status: asked.status, body: await asked.json() }).toEqual({
+      status: 404,
+      body: { error: "not-found" },
+    });
+    const posted = await unlock(token, FOLDER_PASSWORD, ip);
+    expect(posted.status).toBe(404);
+    expect(posted.headers.get("set-cookie")).toBeNull();
   });
 
   it("keys the folder pass to the folder link's own id space, apart from every share's", async () => {
