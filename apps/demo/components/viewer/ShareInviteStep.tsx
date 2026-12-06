@@ -25,7 +25,8 @@ interface ShareInviteStepProps {
   blocked: { message: string; focus: SettingsFocus } | null;
   /**
    * What clients will find that doesn't stop a send (a folder link where no project takes
-   * comments, D6): shown as the closed notice is, read with Send, and Send stays on.
+   * comments, D6): shown where the closed notice is, in a neutral tone (it isn't an error), read
+   * with Send, and Send stays on.
    */
   notice?: string | null;
   /**
@@ -48,6 +49,14 @@ const REFUSAL_FOCUS: Partial<Record<string, SettingsFocus>> = {
   "comments-paused": "pause",
   "signed-off": "reopen",
 };
+
+/** What's in the way of a send, in the danger tone. */
+const ERROR_TONE = "bg-danger-soft text-danger";
+/**
+ * What clients will find, which isn't wrong and doesn't stop Send: the step's neutral inner card,
+ * as its setting rows have it, with FormAlert's note icon and ink.
+ */
+const NOTICE_TONE = "bg-card text-ink-2 ring-1 ring-line ring-inset";
 
 /** Why Send is off, read with it. */
 function sendBlocker(invites: ShareInvites, closed: string | null): string | null {
@@ -129,11 +138,13 @@ export function ShareInviteStep({
             exit="exit"
             role={error ? "alert" : undefined}
             id={errorId}
-            className="flex flex-col items-start gap-2 rounded-tile bg-danger-soft p-3 text-meta text-danger"
+            className={`flex flex-col items-start gap-2 rounded-tile p-3 text-meta ${
+              error ? ERROR_TONE : NOTICE_TONE
+            }`}
             data-testid={error ? "invite-error" : "invite-notice"}
           >
             <p className="flex items-start gap-2">
-              <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
+              <Icon name={error ? "alert" : "info"} className="mt-0.5 size-4 shrink-0" />
               <span>{shown}</span>
             </p>
             {error && settings && onOpenSettings ? (
