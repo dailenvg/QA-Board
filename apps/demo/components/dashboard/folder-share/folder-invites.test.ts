@@ -203,7 +203,7 @@ describe("Share folder's invite step", () => {
   it("says the folder has none when nothing waits to go on the link, with no Add", () => {
     const { html } = render([], null, 0);
     expect(html).toContain(
-      "This folder has no projects yet. Add one to the folder to send its link.",
+      "This folder has no projects to share yet. Once there&#x27;s one, add it to the link to send it.",
     );
     expect(html).not.toContain(COPY.inviteEmpty);
     expect(html).not.toContain("invite-error-action");
