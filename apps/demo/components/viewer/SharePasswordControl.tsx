@@ -9,7 +9,7 @@ import { AuthField } from "../auth/AuthField";
 import { Button } from "../ui/Button";
 import { FieldError } from "../ui/FieldError";
 import { Switch } from "../ui/Switch";
-import { ShareSettingRow } from "./ShareSettingRow";
+import { ASIDE_STATUS, ShareSettingRow, STATUS_ASIDE } from "./ShareSettingRow";
 import {
   linkPasswordError,
   PASSWORD_CONTROL_START,
@@ -25,6 +25,8 @@ interface SharePasswordControlProps {
   onChange: (password: string | null) => Promise<Result>;
   /** The link is on its way out (revoking): nothing can change. */
   disabled?: boolean;
+  /** What the password does, after "On since {date}: " (a folder link's says more, §8.9). */
+  onSummary?: string;
 }
 
 const LABEL = "Password";
@@ -48,6 +50,7 @@ export function SharePasswordControl({
   passwordSetAt,
   onChange,
   disabled = false,
+  onSummary = "guests enter it before they see anything",
 }: SharePasswordControlProps) {
   const [state, send] = useReducer(passwordControl, PASSWORD_CONTROL_START);
   const [password, setPassword] = useState("");
@@ -136,7 +139,7 @@ export function SharePasswordControl({
       <time dateTime={new Date(passwordSetAt).toISOString()} title={absoluteTime(passwordSetAt)}>
         {calendarDate(passwordSetAt)}
       </time>
-      : guests enter it before they see anything
+      : {onSummary}
     </span>
   ) : (
     <span>Off: anyone with the link can open it</span>
@@ -151,8 +154,8 @@ export function SharePasswordControl({
         summary={<span data-testid="share-password-state">{summary}</span>}
         summaryId={summaryId}
         aside={
-          <div className="flex shrink-0 items-center gap-2">
-            <p role="status" className="text-meta text-muted" data-testid="share-password-status">
+          <div className={STATUS_ASIDE}>
+            <p role="status" className={ASIDE_STATUS} data-testid="share-password-status">
               {passwordStatus(state)}
             </p>
             <Switch

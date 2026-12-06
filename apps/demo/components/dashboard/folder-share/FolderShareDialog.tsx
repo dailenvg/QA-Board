@@ -105,8 +105,11 @@ export function FolderShareDialog({
     // A read on its way (opening, or after an Add): focus on Close or "Adding…" waits for it
     // rather than jumping to a box that's about to change. Lost focus is rescued at once.
     if (loading && !lost) return;
+    // Not View 3's Client name (its `data-view-focus` is the project dialog's, after Create): a
+    // jump into a text field once the read lands would raise a phone's keyboard over the link and
+    // switch a screen reader into forms mode. Copy link stays View 3's first stop.
     const target =
-      root.querySelector<HTMLElement>("[data-view-focus], [data-autofocus]") ??
+      root.querySelector<HTMLElement>("[data-view-focus]:not(input), [data-autofocus]") ??
       root.querySelector<HTMLElement>("button") ??
       root.querySelector<HTMLElement>("input");
     if (target) {
@@ -204,7 +207,14 @@ export function FolderShareDialog({
           </div>
         );
       case "ready":
-        return <FolderShareReady ctrl={ctrl} folderName={folder.name} token={url ? token : null} />;
+        return (
+          <FolderShareReady
+            ctrl={ctrl}
+            folderId={folder.id}
+            folderName={folder.name}
+            token={url ? token : null}
+          />
+        );
     }
   })();
 

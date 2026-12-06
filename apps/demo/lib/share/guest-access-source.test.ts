@@ -45,7 +45,9 @@ describe("guest token resolution", () => {
     expect(routes.length).toBeGreaterThan(10);
     for (const file of routes) {
       const source = read(file);
-      const guarded = /\b(asClient|asFolderGuest|asBrandGuest|invitationCard)\(/.test(source);
+      const guarded = /\b(asClient|asFolderGuest|asBrandGuest|asGuestLock|invitationCard)\(/.test(
+        source,
+      );
       expect(guarded, `${file} resolves its token through a guard`).toBe(true);
       expect(source, `${file} never reads a token's row itself`).not.toMatch(
         /byTokenHash|folderLink\(|folderEntry\(|hashSecret/,

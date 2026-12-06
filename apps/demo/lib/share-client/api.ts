@@ -6,6 +6,7 @@ import type {
   ClientView,
   CreatedShare,
   FolderClientView,
+  LockedShare,
   PostedComment,
   SharedComment,
   SharedReply,
@@ -108,6 +109,8 @@ export function clientApi(token: string) {
     view: () => call<ClientView>(base),
     /** A folder link's list, by its own token (4b-4). */
     folder: () => call<FolderClientView>(`${base}/folder`),
+    /** The lock that stands first for this browser now (B3): the folder link's, the project's, or none. */
+    lock: () => call<{ locked: LockedShare | null }>(`${base}/unlock`),
     blobUrl: (key: string) => `${base}/blobs/${blobPath(key)}`,
     /** The company's logo at `version` (`ClientBrand.logoVersion`), so a new logo is a new URL. */
     logoUrl: (version: string) => `${base}/brand/logo?v=${encodeURIComponent(version)}`,

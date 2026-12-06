@@ -7,27 +7,36 @@ import {
   retryMessage,
   secondsUntil,
   unlockFeedback,
-  unlockLink,
   unlockPasswordError,
+  type UnlockFailure,
 } from "@/lib/share-client/unlock";
 import { useRetryWait } from "@/lib/share-client/use-retry-wait";
-import type { ClientView, LockedShare } from "@/lib/share/types";
+import type { LockedShare } from "@/lib/share/types";
 import { AuthField } from "../auth/AuthField";
 import { FormAlert } from "../auth/FormAlert";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { accentStyle } from "./brand-accent";
 import { BrandMark } from "./BrandMark";
+import { focusTitle } from "./focus-title";
 import { lockedHeading } from "./invitation-copy";
 
-interface ShareLockedProps extends LockedShare {
+interface ShareLockedProps<Opened extends { ok: true }> extends LockedShare {
   token: string;
   /** Why the screen is back, such as the review having been open a moment ago; null on arrival. */
   notice: string | null;
-  /** The right password: the review, read with the guest pass it earned. */
-  onUnlocked: (view: ClientView) => void;
+  /** Tries the password (`unlockLink`, `unlockFolder`): what it opened, or why not. */
+  unlock: (password: string) => Promise<Opened | UnlockFailure>;
+  /** The right password: what it opened with the guest pass it earned (or the lock next, D8). */
+  onUnlocked: (opened: Opened) => void;
   /** The link stopped working (revoked or expired) while the screen was up. */
   onGone: () => void;
+  /**
+   * Where focus starts: the password field, or the heading when this lock replaced another (a
+   * project's after its folder link's, D8). Only the heading tells a screen reader it's a new
+   * screen; on the field it would sound like the last password was refused.
+   */
+  arrival?: "field" | "title";
 }
 
 const STAGGER = staggerGroup();
@@ -39,23 +48,32 @@ function submitLabel(submitting: boolean, failedToReach: boolean): string {
 
 /**
  * A password-protected link opened without a valid guest pass: the company's
- * name and logo, the project's name, and its password. Shows nothing else of
- * the project (no pages or comments) and no way into anyone's workspace. The
- * password is sent once, by `fetch`, and never kept: not in storage, the
- * address or a log.
+ * name and logo, the project's name (a folder link's folder, behind its own
+ * password), and its password. Shows nothing else of the project (no pages or
+ * comments) and no way into anyone's workspace. The password is sent once, by
+ * `fetch`, and never kept: not in storage, the address or a log.
  */
-export function ShareLocked({
+export function ShareLocked<Opened extends { ok: true }>({
   token,
   brand,
   projectName,
   clientName,
   notice,
+  unlock,
   onUnlocked,
   onGone,
-}: ShareLockedProps) {
+  arrival = "field",
+}: ShareLockedProps<Opened>) {
   const reveal = useRevealVariants();
   const titleId = useId();
+  const root = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Mounted once the lock before it has left (AnimatePresence mode="wait"), so focus is free.
+  useEffect(() => {
+    if (arrival === "title") focusTitle(root.current);
+    // Once, on arrival: a later change of the prop isn't a new screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [password, setPassword] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -84,11 +102,11 @@ export function ShareLocked({
       return;
     }
     setSubmitting(true);
-    const outcome = await unlockLink(token, password);
+    const outcome = await unlock(password);
     if (outcome.ok) {
-      // Stays "Opening…" while the review takes this screen's place.
+      // Stays "Opening…" while what it opened takes this screen's place.
       setPassword("");
-      onUnlocked(outcome.view);
+      onUnlocked(outcome);
       return;
     }
     setSubmitting(false);
@@ -108,7 +126,7 @@ export function ShareLocked({
   };
 
   return (
-    <main id="main" className="grid min-h-dvh place-items-center px-4 py-8">
+    <main ref={root} id="main" className="grid min-h-dvh place-items-center px-4 py-8">
       <motion.div
         variants={STAGGER}
         initial="hidden"
@@ -183,7 +201,7 @@ export function ShareLocked({
                 type="password"
                 name=""
                 autoComplete="current-password"
-                autoFocus
+                autoFocus={arrival === "field"}
                 inputRef={inputRef}
                 value={password}
                 error={fieldError}

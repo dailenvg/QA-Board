@@ -1,12 +1,12 @@
 import { SHARE_LIMITS } from "../share/limits";
-import type { ClientView } from "../share/types";
+import type { ClientView, FolderClientView, LockedShare } from "../share/types";
 import { clientApi, type ApiResult } from "./api";
 
 /**
- * A guest unlocking a password-protected review link, in the browser: the
- * post, what each answer means, and what the password screen says about it.
- * The password is only ever in the request's body: never kept, logged or put
- * in an address.
+ * A guest unlocking a password-protected review link or folder link, in the
+ * browser: the post, what each answer means, and what the password screen
+ * says about it. The password is only ever in the request's body: never kept,
+ * logged or put in an address.
  */
 
 /** The password limit's window, for a 429 that somehow says nothing of when to try again. */
@@ -26,7 +26,14 @@ export type UnlockFailure =
   /** No answer, a server error, or a refusal the form can't help with. */
   | { ok: false; reason: "failed" };
 
-export type UnlockOutcome = { ok: true; view: ClientView } | UnlockFailure;
+export type UnlockOutcome =
+  | { ok: true; view: ClientView }
+  /** The folder link's password was right; the project's own is asked for next (D8). */
+  | { ok: true; locked: LockedShare }
+  | UnlockFailure;
+
+/** A folder link's own token unlocked: its list, read with the pass. */
+export type FolderUnlockOutcome = { ok: true; view: FolderClientView } | UnlockFailure;
 
 /** A guest route's answer that the link is paused: its workspace is suspended for now. */
 export function isPaused(result: ApiResult<unknown>): boolean {
@@ -56,12 +63,11 @@ export function retryAfterSeconds(header: string | null, body: unknown, now: num
   return Math.ceil(bodyRetrySeconds(body) ?? DEFAULT_RETRY_SECONDS);
 }
 
-/** The review, read with the pass the unlock just set. */
-async function openView(token: string): Promise<UnlockOutcome> {
-  const view = await clientApi(token).view();
-  if (view.ok) return { ok: true, view: view.value };
-  if (view.status === 404) return { ok: false, reason: "gone" };
-  if (isPasswordRequired(view)) return { ok: false, reason: "no-pass" };
+/** What was read with the pass the unlock just set: the review, or a folder link's list. */
+function opened<T>(read: ApiResult<T>): { ok: true; view: T } | UnlockFailure {
+  if (read.ok) return { ok: true, view: read.value };
+  if (read.status === 404) return { ok: false, reason: "gone" };
+  if (isPasswordRequired(read)) return { ok: false, reason: "no-pass" };
   return { ok: false, reason: "failed" };
 }
 
@@ -83,13 +89,24 @@ function failureOf(response: Response, body: unknown): UnlockFailure {
   }
 }
 
+/** The project's own lock an unlock answered with, after a folder link's password; else null. */
+function nextLockOf(body: unknown): LockedShare | null {
+  if (typeof body !== "object" || body === null || !("locked" in body)) return null;
+  const { locked } = body;
+  if (typeof locked !== "object" || locked === null || !("projectName" in locked)) return null;
+  return locked as LockedShare;
+}
+
 /**
- * Tries `password` on the link and, when it's right, reads the review with
- * the guest pass that came back. Must be a `fetch()`: the page sends no
- * referrer, so a plain form post would carry `Origin: null` and be refused.
- * Never throws.
+ * Tries `password` on the link: the lock still to come when it's right (a
+ * project's own, after its folder link's), or why not. Must be a `fetch()`:
+ * the page sends no referrer, so a plain form post would carry `Origin: null`
+ * and be refused. Never throws.
  */
-export async function unlockLink(token: string, password: string): Promise<UnlockOutcome> {
+async function postUnlock(
+  token: string,
+  password: string,
+): Promise<{ ok: true; locked: LockedShare | null } | UnlockFailure> {
   let response: Response;
   try {
     response = await fetch(`/api/s/${encodeURIComponent(token)}/unlock`, {
@@ -103,7 +120,41 @@ export async function unlockLink(token: string, password: string): Promise<Unloc
     return { ok: false, reason: "failed" };
   }
   const body: unknown = await response.json().catch(() => null);
-  return response.ok ? openView(token) : failureOf(response, body);
+  return response.ok ? { ok: true, locked: nextLockOf(body) } : failureOf(response, body);
+}
+
+/**
+ * Tries `password` on a review link, or a project's on a folder link, and,
+ * when it's right, reads the review with the guest pass that came back; on a
+ * project's token behind its folder link's password, the project's own lock
+ * when that still stands (D8). Never throws.
+ */
+export async function unlockLink(token: string, password: string): Promise<UnlockOutcome> {
+  const posted = await postUnlock(token, password);
+  if (!posted.ok) return posted;
+  if (posted.locked) return { ok: true, locked: posted.locked };
+  return opened(await clientApi(token).view());
+}
+
+/**
+ * The lock a review that asked for its password again goes back to (B3): the folder link's while
+ * its pass is what's missing on a project opened through it, else the project's own. `fallback`,
+ * the review's own names, when the server can't say, or no longer asks for a password. Never
+ * throws.
+ */
+export async function standingLockOf(token: string, fallback: LockedShare): Promise<LockedShare> {
+  const read = await clientApi(token).lock();
+  return (read.ok && read.value.locked) || fallback;
+}
+
+/**
+ * Tries `password` on a folder link's own token and, when it's right, reads
+ * its list with the pass that came back. Never throws.
+ */
+export async function unlockFolder(token: string, password: string): Promise<FolderUnlockOutcome> {
+  const posted = await postUnlock(token, password);
+  if (!posted.ok) return posted;
+  return opened(await clientApi(token).folder());
 }
 
 /** The password field's own check, before anything is sent. */

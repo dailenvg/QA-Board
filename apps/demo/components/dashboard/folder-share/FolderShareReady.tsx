@@ -17,6 +17,7 @@ import { FOLDER_SHARE_COPY as COPY } from "./folder-share-copy";
 import { focusAfterLeaving, notOnLinkCount, onLinkCount } from "./folder-share-entries";
 import { FolderShareEntry } from "./FolderShareEntry";
 import { FolderShareFailures } from "./FolderShareFailures";
+import { FolderShareSettings } from "./FolderShareSettings";
 import type { FolderShareController } from "./use-folder-share-dialog";
 
 /** Focus on a row's action once it's on screen, else on the list's disclosure. */
@@ -31,18 +32,20 @@ function focusAction(projectId: string | null): void {
 
 interface FolderShareReadyProps {
   ctrl: FolderShareController;
+  folderId: string;
   folderName: string;
   /** The link's token as the workspace already knows it: the field shows before the read. */
   token: string | null;
 }
 
 /**
- * View 3 (U29): the link and Copy, the projects on it with the chip their guests see (Remove for
- * a member who can manage links), and the ones not on it yet (Add for that member, else who to
- * ask). Above them, whatever didn't work: a run's failures with Try again, a failed read or
- * revoke, or that someone made the link first.
+ * View 3 (U29): the link and Copy; for a member who can manage links, who's reviewing and its
+ * settings (`FolderShareSettings`); the projects on it with the chip their guests see (Remove for
+ * that member), and the ones not on it yet (Add for that member, else who to ask). Above them,
+ * whatever didn't work: a run's failures with Try again, a failed read or revoke, or that someone
+ * made the link first.
  */
-export function FolderShareReady({ ctrl, folderName, token }: FolderShareReadyProps) {
+export function FolderShareReady({ ctrl, folderId, folderName, token }: FolderShareReadyProps) {
   const reveal = useRevealVariants();
   const now = useNow();
   const listId = useId();
@@ -103,6 +106,7 @@ export function FolderShareReady({ ctrl, folderName, token }: FolderShareReadyPr
         </div>
       ) : (
         <>
+          {canManage ? <FolderShareSettings ctrl={ctrl} folderId={folderId} link={link} /> : null}
           <div className="flex flex-col gap-2">
             {listed.length ? (
               <button

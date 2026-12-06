@@ -355,7 +355,7 @@ describe("unlocking a link without a password", () => {
     const created = await linkedShare("p1", null);
     const response = await guest(created.token).unlock("anything at all");
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ passExpiresAt: null });
+    expect(await response.json()).toEqual({ passExpiresAt: null, locked: null });
     expect(response.headers.get("set-cookie")).toBeNull();
     expect((await guest(created.token).view()).status).toBe(200);
   });

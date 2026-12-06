@@ -3,8 +3,10 @@ import { expect, test } from "./test";
 import { SIGNED_OUT } from "./auth-fixtures";
 import { E2E_COMPANY } from "./e2e-env";
 import {
+  DEFAULT_FOLDER,
   dropPin,
   mockFrameCheck,
+  openFolder,
   setLinkPassword,
   shareImageProject,
   shareWorkspaceProject,
@@ -344,4 +346,183 @@ test("the owner adds, changes and removes the password in the Share dialog; an o
   await expect(fresh.guest.getByRole("img", { name: /the image under review/ })).toBeVisible();
   await expect(fresh.guest.getByTestId("share-locked")).toHaveCount(0);
   await fresh.context.close();
+});
+
+/** Puts the image project the page is on onto the default folder's link; the link's token. */
+async function onFolderLink(page: Page): Promise<string> {
+  const projectId = new URL(page.url()).pathname.split("/").pop() ?? "";
+  const api = `/api/w/${await e2eWorkspaceId()}/folders/${DEFAULT_FOLDER.id}/share-link`;
+  const made = await page.request.post(api, { headers: { "content-type": "application/json" } });
+  expect(made.status()).toBe(201);
+  const link = (await made.json()) as {
+    token: string;
+    pending: Array<{ projectId: string; shareId?: string }>;
+  };
+  const shareId = link.pending.find((entry) => entry.projectId === projectId)?.shareId;
+  const added = await page.request.put(`${api}/entries`, {
+    data: { entries: [{ projectId, shareId }] },
+  });
+  expect(added.status()).toBe(200);
+  return link.token;
+}
+
+test("a folder link's password locks its list until it's entered, naming the folder and its client", async ({
+  page,
+  browser,
+}) => {
+  await shareImageProject(page, "launch.png");
+  const token = await onFolderLink(page);
+
+  // Share folder: the client's name in step 1, the password in Settings, with the folder's words.
+  await openFolder(page);
+  await page.getByTestId("folder-share-button").click();
+  const dialog = page.getByTestId("folder-share-dialog");
+  const client = dialog.getByTestId("client-name");
+  await client.fill("Northwind");
+  await client.press("Enter");
+  await expect(dialog.getByTestId("client-name-status")).toHaveText("Saved");
+  await showShareTab(dialog, "settings");
+  await dialog.getByRole("switch", { name: "Password" }).click();
+  await savePassword(page, dialog, "Password for this link", "folder password");
+  await expect(dialog.getByTestId("share-password-state")).toContainText(
+    /^On since \w{3} \d{1,2}, \d{4}: guests enter it to see the list\. Protected projects ask for theirs too\.$/,
+  );
+
+  // The guest sees the folder's lock, never its list, until the folder's password.
+  const { context, guest } = await guestBrowser(browser);
+  await guest.goto(`/s/${token}`);
+  await expect(
+    guest.getByRole("heading", {
+      level: 1,
+      name: `${E2E_COMPANY.name} invited Northwind to review ${DEFAULT_FOLDER.name}`,
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(guest.getByTestId("folder-entry")).toHaveCount(0);
+  expect(await guest.content()).not.toContain("launch");
+  expect((await context.request.get(`/api/s/${token}/folder`)).status()).toBe(401);
+  const lock = lockScreen(guest);
+  await lock.field.fill("not the password");
+  await lock.submit.click();
+  await expect(guest.getByRole("alert").filter({ hasText: "isn't right" })).toBeVisible();
+  await lock.field.fill("folder password");
+  await lock.submit.click();
+  await expect(
+    guest.getByRole("heading", { level: 1, name: DEFAULT_FOLDER.name, exact: true }),
+  ).toBeFocused();
+  await expect(guest.getByTestId("folder-entry")).toHaveCount(1);
+  await guest.getByTestId("folder-entry").getByRole("link").click();
+  await expect(guest.getByRole("img", { name: /the image under review/ })).toBeVisible();
+  await context.close();
+});
+
+test("a project opened through a folder link asks for the folder's password first, then its own", async ({
+  page,
+  browser,
+}) => {
+  await shareImageProject(page, "launch.png");
+  const projectId = new URL(page.url()).pathname.split("/").pop() ?? "";
+  const token = await onFolderLink(page);
+  const folderApi = `/api/w/${await e2eWorkspaceId()}/folders/${DEFAULT_FOLDER.id}/share-link`;
+  const locked = await page.request.put(`${folderApi}/password`, {
+    data: { password: "folder password" },
+  });
+  expect(locked.status()).toBe(200);
+  await setLinkPassword(page, projectId, "project password");
+
+  // The project's own URL on the folder link, as its tile links to it, read with the folder's
+  // pass; then the guest starts over without it.
+  const { context, guest } = await guestBrowser(browser);
+  const unlocked = await context.request.post(`/api/s/${token}/unlock`, {
+    data: { password: "folder password" },
+  });
+  expect(unlocked.status()).toBe(200);
+  const list = (await (await context.request.get(`/api/s/${token}/folder`)).json()) as {
+    entries: Array<{ key: string; locked: boolean }>;
+  };
+  expect(list.entries).toEqual([expect.objectContaining({ locked: true })]);
+  const projectUrl = `/s/${token}.${list.entries[0]?.key}`;
+  await context.clearCookies();
+
+  // Without the folder's pass: the folder's lock, though the URL names the project.
+  await guest.goto(projectUrl);
+  const heading = (name: string) =>
+    guest.getByRole("heading", {
+      level: 1,
+      name: `${E2E_COMPANY.name} invited you to review ${name}`,
+      exact: true,
+    });
+  await expect(heading(DEFAULT_FOLDER.name)).toBeVisible();
+  const lock = lockScreen(guest);
+  // The project's password isn't the folder's.
+  await lock.field.fill("project password");
+  await lock.submit.click();
+  await expect(guest.getByRole("alert").filter({ hasText: "isn't right" })).toBeVisible();
+  await lock.field.fill("folder password");
+  await lock.submit.click();
+  // Then the project's own lock, in place, with an empty field. Focus is on its heading, so a
+  // screen reader hears the new name rather than what sounds like a refused password.
+  await expect(heading("launch")).toBeVisible();
+  await expect(heading("launch")).toBeFocused();
+  await expect(lock.field).toHaveValue("");
+  await lock.field.fill("project password");
+  await lock.submit.click();
+  await expect(guest.getByRole("img", { name: /the image under review/ })).toBeVisible();
+  await context.close();
+});
+
+test("a project open through a folder link goes back to the folder's lock when the folder gets a password, then its own", async ({
+  page,
+  browser,
+}) => {
+  await shareImageProject(page, "launch.png");
+  const projectId = new URL(page.url()).pathname.split("/").pop() ?? "";
+  const token = await onFolderLink(page);
+  await setLinkPassword(page, projectId, "first project password");
+
+  // The guest opens the project from the folder's list (no folder password yet) and starts a
+  // comment.
+  const { context, guest } = await guestBrowser(browser);
+  await guest.goto(`/s/${token}`);
+  await guest.getByTestId("folder-entry").getByRole("link").click();
+  const heading = (name: string) =>
+    guest.getByRole("heading", {
+      level: 1,
+      name: `${E2E_COMPANY.name} invited you to review ${name}`,
+      exact: true,
+    });
+  await expect(heading("launch")).toBeVisible();
+  const lock = lockScreen(guest);
+  await lock.field.fill("first project password");
+  await lock.submit.click();
+  await expect(guest.getByRole("img", { name: /the image under review/ })).toBeVisible();
+  const composer = await dropPin(guest, { x: 140, y: 110 });
+  await composer.getByLabel("Your name").fill("Cleo");
+  await composer.getByLabel("Comment", { exact: true }).fill("Half-written thought");
+
+  // The team sets the folder's password and changes the project's: the folder's lock comes
+  // first, naming the folder, never the project behind it, and the draft is kept.
+  const folderApi = `/api/w/${await e2eWorkspaceId()}/folders/${DEFAULT_FOLDER.id}/share-link`;
+  const locked = await page.request.put(`${folderApi}/password`, {
+    data: { password: "folder password" },
+  });
+  expect(locked.status()).toBe(200);
+  await setLinkPassword(page, projectId, "second project password");
+  await refreshUntilLocked(guest);
+  await expect(heading(DEFAULT_FOLDER.name)).toBeVisible();
+  await expect(heading("launch")).toHaveCount(0);
+  const notice = guest.getByTestId("share-locked-notice");
+  await expect(notice).toContainText("Your unsent comment is kept.");
+  await expect(lock.field).toBeFocused();
+  await lock.field.fill("folder password");
+  await lock.submit.click();
+
+  // Then the project's own lock, still keeping the draft, and back to the review with it.
+  await expect(heading("launch")).toBeFocused();
+  await expect(notice).toContainText("Your unsent comment is kept.");
+  await lock.field.fill("second project password");
+  await lock.submit.click();
+  await expect(composer.getByLabel("Comment", { exact: true })).toHaveValue("Half-written thought");
+  await expect(composer.getByTestId("composer-send-error")).toContainText("wasn't sent yet");
+  await context.close();
 });

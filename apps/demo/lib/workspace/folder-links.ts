@@ -1,4 +1,5 @@
-import { audit } from "../account/audit";
+import { audit, type FolderShareAction } from "../account/audit";
+import { hashPassword } from "../auth/password";
 import type { Database } from "../db/database";
 import { entryJoins, folderEntryKey } from "../share/folder-entries";
 import type { Queryable } from "../share/migrate";
@@ -6,14 +7,17 @@ import { shareClosure, shareReviewEndsAt } from "../share/service";
 import { READ_COLUMNS, SHARE_ANSWERS, toRecord, type ShareRow } from "../share/share-sql";
 import { createSecret, createShareId, hashSecret } from "../share/tokens";
 import { openSecret, sealSecret } from "./sealed-secrets";
+import { passwordState } from "./share-links";
 import { done, refuse, type QueryResult } from "./query-result";
-import { toMs, toMsOrNull } from "./times";
+import { toDate, toMs, toMsOrNull } from "./times";
+import type { FolderLinkSettings } from "./schemas";
 import type {
   FolderEntryOutcome,
   FolderLinkEntry,
   FolderLinkPending,
   FolderShare,
   FolderShareLink,
+  SharePasswordState,
 } from "./types";
 
 /**
@@ -249,7 +253,7 @@ export async function createFolderLink(
 function folderAudit(
   { userId, workspaceId }: Actor,
   folderId: string,
-  action: "folder_share.created" | "folder_share.revoked",
+  action: FolderShareAction,
   fields: readonly string[],
 ) {
   return {
@@ -279,6 +283,65 @@ export async function revokeFolderLink(
     if (rows.length === 0) return false;
     await audit(tx, folderAudit(actor, folderId, "folder_share.revoked", ["link"]), now);
     return true;
+  });
+}
+
+/**
+ * Changes who the folder's guest link is for (`clientName`, cleaned; null clears it): its list,
+ * its lock screen, its preview and every project opened through it name them (D9). Audited as
+ * `folder_share.settings_changed` with the field, never the name. Null without a link.
+ */
+export async function changeFolderLinkSettings(
+  db: Database,
+  actor: Actor,
+  folderId: string,
+  { clientName }: FolderLinkSettings,
+  now: number,
+): Promise<{ clientName: string | null } | null> {
+  return db.transaction(async (tx) => {
+    const { rows } = await tx.query<{ client_name: string | null }>(
+      `UPDATE folder_share_links SET client_name = $3
+       WHERE workspace_id = $1 AND folder_id = $2 RETURNING client_name`,
+      [actor.workspaceId, folderId, clientName],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    await audit(
+      tx,
+      folderAudit(actor, folderId, "folder_share.settings_changed", ["clientName"]),
+      now,
+    );
+    return { clientName: row.client_name };
+  });
+}
+
+/**
+ * Sets, changes or (with null) removes the password guests of the folder's link must enter
+ * before they see its list or any project on it (B3), and records who did it (never the
+ * password or its hash). Any new password, even the same one again, voids every folder pass
+ * issued before it (`guest-pass.ts`), as removing it does; projects' own passwords and passes
+ * are untouched (D8). Null without a link.
+ */
+export async function changeFolderLinkPassword(
+  db: Database,
+  actor: Actor,
+  folderId: string,
+  password: string | null,
+  now: number,
+): Promise<SharePasswordState | null> {
+  // Hashed before the transaction: Argon2 takes a while and needs no lock.
+  const hash = password === null ? null : await hashPassword(password);
+  return db.transaction(async (tx) => {
+    const { rows } = await tx.query<{ password_set_at: Date | null }>(
+      `UPDATE folder_share_links SET password_hash = $3, password_set_at = $4
+       WHERE workspace_id = $1 AND folder_id = $2 RETURNING password_set_at`,
+      [actor.workspaceId, folderId, hash, hash === null ? null : toDate(now)],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    const action = hash === null ? "folder_share.password_removed" : "folder_share.password_set";
+    await audit(tx, folderAudit(actor, folderId, action, ["password"]), now);
+    return passwordState(row.password_set_at);
   });
 }
 

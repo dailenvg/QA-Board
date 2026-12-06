@@ -30,8 +30,32 @@ async function addShares(db: Database, count: number) {
   }
 }
 
+/** Folder links `l0`…`l{count-1}`, each on a folder of its own (rows only, for the foreign key). */
+async function addFolderLinks(db: Database, count: number) {
+  const { rows } = await db.query<{ id: string }>(
+    "INSERT INTO workspaces (slug, name) VALUES ('acme', 'Acme') RETURNING id",
+  );
+  const workspaceId = rows[0]?.id;
+  for (let index = 0; index < count; index += 1) {
+    await db.query("INSERT INTO folders (workspace_id, id, name) VALUES ($1, $2, $2)", [
+      workspaceId,
+      `f${index}`,
+    ]);
+    await db.query(
+      `INSERT INTO folder_share_links (id, workspace_id, folder_id, token_hash, token_sealed)
+       VALUES ($1, $2, $3, $1 || '-hash', 'sealed')`,
+      [`l${index}`, workspaceId, `f${index}`],
+    );
+  }
+}
+
 const key = (share: number, ip = "198.51.100.7"): PasswordAttemptKey => ({
   shareId: `s${share}`,
+  ipHash: addressKey(ip, SECRET),
+});
+
+const folderKey = (link: number, ip = "198.51.100.7"): PasswordAttemptKey => ({
+  folderLinkId: `l${link}`,
   ipHash: addressKey(ip, SECRET),
 });
 
@@ -42,12 +66,12 @@ async function fail(db: Database, attempt: PasswordAttemptKey, count: number, at
   }
 }
 
-async function rowCount(db: Database): Promise<number> {
-  const { rows } = await db.query<{ count: number }>(
-    "SELECT count(*)::int AS count FROM squint_share_password_attempts",
-  );
+async function rowCount(db: Database, table = "squint_share_password_attempts"): Promise<number> {
+  const { rows } = await db.query<{ count: number }>(`SELECT count(*)::int AS count FROM ${table}`);
   return rows[0]?.count ?? 0;
 }
+
+const FOLDER_TABLE = "folder_share_password_attempts";
 
 describe("review link password limits", () => {
   let db: Database;
@@ -156,17 +180,92 @@ describe("review link password limits", () => {
   });
 });
 
+describe("folder link password limits", () => {
+  let db: Database;
+
+  beforeEach(async () => {
+    db = await migratedPglite();
+    await addShares(db, 8);
+    await addFolderLinks(db, 8);
+  });
+
+  it("refuses a 6th try on a folder link from one address, in the folder links' own table", async () => {
+    await fail(db, folderKey(0), MAX_FAILURES_PER_LINK);
+    expect(await claimPasswordAttempt(db, folderKey(0), NOW + MINUTE)).toEqual({
+      ok: false,
+      retryAfterSeconds: 14 * 60,
+    });
+    expect(await rowCount(db, FOLDER_TABLE)).toBe(MAX_FAILURES_PER_LINK);
+    expect(await rowCount(db)).toBe(0);
+    // A folder link's tries are its own: the same address's next folder link and review link go.
+    expect(await claimPasswordAttempt(db, folderKey(1), NOW + MINUTE)).toMatchObject({ ok: true });
+    expect(await claimPasswordAttempt(db, key(0), NOW + MINUTE)).toMatchObject({ ok: true });
+    expect(await claimPasswordAttempt(db, folderKey(0), NOW + 15 * MINUTE)).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("counts 25 review link and 5 folder link failures as the address's 30: the next at either waits", async () => {
+    for (let share = 0; share < 5; share += 1) await fail(db, key(share), 5);
+    await fail(db, folderKey(0), 5);
+    for (const next of [key(5), folderKey(1)]) {
+      expect(await claimPasswordAttempt(db, next, NOW + MINUTE)).toEqual({
+        ok: false,
+        retryAfterSeconds: 14 * 60,
+      });
+    }
+    expect(await claimPasswordAttempt(db, folderKey(1, "203.0.113.9"), NOW)).toMatchObject({
+      ok: true,
+    });
+  });
+
+  it("counts 25 folder link and 5 review link failures as the address's 30: the next at either waits", async () => {
+    for (let link = 0; link < 5; link += 1) await fail(db, folderKey(link), 5);
+    await fail(db, key(0), 5);
+    for (const next of [key(1), folderKey(5)]) {
+      expect(await claimPasswordAttempt(db, next, NOW + MINUTE)).toEqual({
+        ok: false,
+        retryAfterSeconds: 14 * 60,
+      });
+    }
+  });
+
+  it("starts only that folder link over for the address that got it right", async () => {
+    await fail(db, folderKey(0), 4);
+    await fail(db, folderKey(1), 2);
+    await fail(db, key(0), 3);
+    const right = await claimPasswordAttempt(db, folderKey(0), NOW);
+    if (!right.ok) throw new Error("refused");
+    await releasePasswordClaim(db, folderKey(0), right.attemptId, NOW);
+    const { rows } = await db.query<{ link_id: string }>(
+      `SELECT link_id FROM ${FOLDER_TABLE} ORDER BY link_id`,
+    );
+    expect(rows.map((row) => row.link_id)).toEqual(["l1", "l1"]);
+    expect(await rowCount(db)).toBe(3);
+  });
+
+  it("prunes both kinds of tries a day old for the daily cleanup", async () => {
+    await fail(db, key(0), 2, NOW - 25 * 60 * MINUTE);
+    await fail(db, folderKey(0), 3, NOW - 25 * 60 * MINUTE);
+    await fail(db, folderKey(1), 1, NOW);
+    expect(await prunePasswordAttempts(db, NOW)).toBe(5);
+    expect(await rowCount(db)).toBe(0);
+    expect(await rowCount(db, FOLDER_TABLE)).toBe(1);
+  });
+});
+
 /**
  * Under real concurrency (PGlite runs one transaction at a time), in a schema
  * of its own in TEST_DATABASE_URL; skipped without it.
  */
-describe.skipIf(!TEST_DATABASE_URL)("review link password limits in parallel", () => {
+describe.skipIf(!TEST_DATABASE_URL)("link password limits in parallel", () => {
   let fresh: Awaited<ReturnType<typeof freshSchema>>;
 
   beforeAll(async () => {
     fresh = await freshSchema(TEST_DATABASE_URL as string, 12);
     await migrate(fresh.db);
     await addShares(fresh.db, 8);
+    await addFolderLinks(fresh.db, 8);
   });
 
   afterAll(async () => {
@@ -187,6 +286,19 @@ describe.skipIf(!TEST_DATABASE_URL)("review link password limits in parallel", (
     const claims = await Promise.all(
       Array.from({ length: 60 }, (_, index) =>
         claimPasswordAttempt(fresh.db, key(index % 8, "race-b"), NOW),
+      ),
+    );
+    expect(allowed(claims)).toBe(MAX_FAILURES_PER_ADDRESS);
+  });
+
+  it("lets exactly 30 of 60 parallel guesses across review and folder links from one address through", async () => {
+    const claims = await Promise.all(
+      Array.from({ length: 60 }, (_, index) =>
+        claimPasswordAttempt(
+          fresh.db,
+          index % 2 ? key(index % 8, "race-c") : folderKey(index % 8, "race-c"),
+          NOW,
+        ),
       ),
     );
     expect(allowed(claims)).toBe(MAX_FAILURES_PER_ADDRESS);

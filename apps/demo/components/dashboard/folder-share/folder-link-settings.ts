@@ -1,0 +1,60 @@
+"use client";
+
+import { storedClientName } from "@/lib/share/client-name";
+import { requestDirect, type Result } from "@/lib/store/store";
+import { passwordRefusal } from "@/lib/workspace-client/mutations";
+import {
+  notAllowedMessage,
+  notAllowedPermission,
+  type AskContext,
+} from "@/lib/workspace-client/permission-copy";
+import type { FolderShareLink, SharePasswordState } from "@/lib/workspace/types";
+
+interface Options {
+  folderId: string;
+  /** Who a refusal names. */
+  context: AskContext;
+  /** Takes what the server saved, here and in the workspace store. */
+  onSaved: (patch: Partial<Pick<FolderShareLink, "clientName" | "passwordSetAt">>) => void;
+  /** The link wasn't there any more (404): read it again, so the dialog shows it's gone. */
+  onGone: () => void;
+}
+
+const OK: Result = { ok: true, value: undefined };
+
+/**
+ * The folder link's settings (4b-4 PR 7): who it's for (`PATCH …/share-link/settings`) and its
+ * password (`PUT …/share-link/password`, null removes it). Each resolves with the server's answer
+ * as the project dialog's do; an empty error leaves the field's own "didn't save" line.
+ */
+export function folderLinkSettings({ folderId, context, onSaved, onGone }: Options) {
+  const path = `/folders/${encodeURIComponent(folderId)}/share-link`;
+
+  const saveClientName = async (name: string): Promise<Result> => {
+    const result = await requestDirect<{ clientName: string | null }>("PATCH", `${path}/settings`, {
+      clientName: storedClientName(name),
+    });
+    if (result.ok) {
+      onSaved({ clientName: result.value.clientName });
+      return OK;
+    }
+    if (result.status === 404) onGone();
+    const permission = notAllowedPermission(result.status, result.body);
+    return { ok: false, error: permission ? notAllowedMessage(permission, context) : "" };
+  };
+
+  const savePassword = async (password: string | null): Promise<Result> => {
+    const result = await requestDirect<SharePasswordState>("PUT", `${path}/password`, {
+      password,
+    });
+    if (result.ok) {
+      onSaved({ passwordSetAt: result.value.passwordSetAt });
+      return OK;
+    }
+    if (result.status === 404) onGone();
+    const error = passwordRefusal(result.status, password === null, result.body, context);
+    return { ok: false, error };
+  };
+
+  return { saveClientName, savePassword };
+}
