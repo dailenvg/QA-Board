@@ -91,12 +91,13 @@ async function recordFolderInvites(
 
 export type FolderInviteOutcome =
   | { ok: true; sent: number; invitedCount: number }
-  | { ok: false; reason: "not-found" }
+  | { ok: false; reason: "not-found" | "empty" }
   | DeliveryRefusal;
 
 /**
  * Emails the folder's guest link to `addresses` (already normalized, valid and deduped): the
- * link must exist (`not-found`, as a project's without a link); then `deliverInvites`, and
+ * link must exist (`not-found`, as a project's without a link) and have a project on it
+ * (`empty`, before anything is claimed, keyed, recorded or sent); then `deliverInvites`, and
  * finally the record. No project's closure, pause or sign-off refuses it, since the folder has
  * no window of its own (D6): the dialog only notes when no project on it takes comments. Never
  * the password, only whether the folder link has one.
@@ -112,6 +113,7 @@ export async function sendFolderInvites(
   const { workspaceId } = actor;
   const target = await folderInviteTarget(db, workspaceId, folderId);
   if (!target) return { ok: false, reason: "not-found" };
+  if (Number(target.entries) === 0) return { ok: false, reason: "empty" };
   const delivered = await deliverInvites(
     db,
     actor,

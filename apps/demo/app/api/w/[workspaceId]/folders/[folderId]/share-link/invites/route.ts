@@ -16,6 +16,8 @@ function refused(outcome: Exclude<FolderInviteOutcome, { ok: true }>): Response 
   switch (outcome.reason) {
     case "not-found":
       return notFound();
+    case "empty":
+      return json({ error: outcome.reason }, 409);
     case "members-only":
       return json({ error: outcome.reason, addresses: outcome.addresses }, 403);
     case "rate-limited":
@@ -42,7 +44,8 @@ function refused(outcome: Exclude<FolderInviteOutcome, { ok: true }>): Response 
  * many projects are on its link (4b-4 PR 8). Answers `{ sent, invitedCount }`: how many went,
  * and how many different people this link's invitations have reached. 400 `invalid-addresses`
  * (with `addresses`) when any entry isn't an address; 404 for a folder without a link (revoked,
- * or never made), or not in this workspace; 403 `members-only` (with `addresses`) on a preview,
+ * or never made), or not in this workspace; 409 `empty` while no project is on the link
+ * (nothing claimed, recorded or sent); 403 `members-only` (with `addresses`) on a preview,
  * for anyone outside the workspace; 429 `rate-limited` with `Retry-After`, counted with the
  * project links' invitations (30 per workspace and 20 per member an hour); 503 `email-off` on a
  * deployment without Resend settings (nothing sent or counted); 502 `send-failed`. No project's

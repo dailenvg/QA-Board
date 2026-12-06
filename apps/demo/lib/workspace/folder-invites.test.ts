@@ -156,14 +156,39 @@ describe.each(databases)("emailing a folder link's invitation (%s)", (_name, mak
     ]);
   });
 
-  it("counts what guests see: an archived project drops out, and none is still a count", async () => {
+  it("counts what guests see: an archived project drops out", async () => {
     await onLink();
     await setArchived(world.db, world.owner.workspaceId, "p2", true, Date.now());
     await send(ANA);
     expect(sent[0]?.details).toMatchObject({ projects: 1 });
+  });
+
+  it("refuses a link with no project on it before any limit, key, record or email", async () => {
+    const one = await linkProject(world, "p1");
+    await createLink(world);
+    const ten = Array.from({ length: 10 }, (_, index) => `p${index}@bravo.test`);
+    // Three tens: claimed, they'd use up the member's 20 and the workspace's 30 for the hour.
+    for (let round = 0; round < 3; round += 1) {
+      expect(await send(ten)).toEqual({ ok: false, reason: "empty" });
+    }
+    // Refused before the addresses are keyed, and before email-off or members-only.
+    expect(await send(ANA, { ...deps, secret: "" })).toEqual({ ok: false, reason: "empty" });
+    const deployed = { ...deps, env: { AUTH_URL: "https://squint.test", VERCEL: "1" } };
+    expect(await send(ANA, deployed)).toEqual({ ok: false, reason: "empty" });
+    expect(sent).toEqual([]);
+    expect(await auditRows()).toEqual([]);
+
+    // With a project on it, the hour's limits are all still there.
+    await addEntries(world, [{ projectId: "p1", shareId: one.shareId }]);
+    expect(await send(ten)).toMatchObject({ ok: true, sent: 10 });
+    expect(await send(ten)).toMatchObject({ ok: true, sent: 10 });
+    expect(sent[0]?.details).toMatchObject({ projects: 1 });
+
+    // And again once the last project on it drops out.
     await setArchived(world.db, world.owner.workspaceId, "p1", true, Date.now());
-    await send(ANA);
-    expect(sent[1]?.details).toMatchObject({ projects: 0 });
+    expect(await send(ANA)).toEqual({ ok: false, reason: "empty" });
+    expect(sent).toHaveLength(2);
+    expect(await auditRows()).toHaveLength(2);
   });
 
   it("says the folder link is protected, never its password, and not a project's", async () => {
@@ -191,7 +216,7 @@ describe.each(databases)("emailing a folder link's invitation (%s)", (_name, mak
   });
 
   it("counts different people per link, recording only HMACs, and starts again on a new link", async () => {
-    const { link } = await onLink();
+    const { one, link } = await onLink();
     expect(await send(["ana@bravo.test", "leo@bravo.test"])).toMatchObject({ invitedCount: 2 });
     expect(await send(["ana@bravo.test", "mia@bravo.test"])).toMatchObject({
       sent: 2,
@@ -220,6 +245,7 @@ describe.each(databases)("emailing a folder link's invitation (%s)", (_name, mak
 
     await revokeFolderLink(world.db, world.actor, "f1", Date.now());
     await createLink(world);
+    await addEntries(world, [{ projectId: "p1", shareId: one.shareId }]);
     expect(await send(["ana@bravo.test"])).toMatchObject({ invitedCount: 1 });
   });
 
@@ -320,6 +346,14 @@ describe.each(databases)("emailing a folder link's invitation (%s)", (_name, mak
       );
       expect(answer.status).toBe(200);
       expect(await answer.json()).toEqual({ sent: 2, invitedCount: 2 });
+    });
+
+    it("answers 409 empty while no project is on the link", async () => {
+      await createLink(world);
+      const empty = await post(ANA);
+      expect(empty.status).toBe(409);
+      expect(await empty.json()).toEqual({ error: "empty" });
+      expect(await auditRows()).toEqual([]);
     });
 
     it("answers 404 once the link is revoked, and 403 members-only on a preview", async () => {
