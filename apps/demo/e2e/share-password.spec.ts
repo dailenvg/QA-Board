@@ -385,7 +385,7 @@ test("a folder link's password locks its list until it's entered, naming the fol
   await dialog.getByRole("switch", { name: "Password" }).click();
   await savePassword(page, dialog, "Password for this link", "folder password");
   await expect(dialog.getByTestId("share-password-state")).toContainText(
-    /^On since \w{3} \d{1,2}, \d{4}: guests enter it before they see the list\. Projects with their own password still ask for it\.$/,
+    /^On since \w{3} \d{1,2}, \d{4}: guests enter it to see the list\. Protected projects ask for theirs too\.$/,
   );
 
   // The guest sees the folder's lock, never its list, until the folder's password.

@@ -114,8 +114,7 @@ export const FOLDER_SHARE_COPY = {
   whoStep: "Who's reviewing?",
   settingsStep: "Settings",
   /** After "On since {date}: " (§8.9). */
-  passwordOn:
-    "guests enter it before they see the list. Projects with their own password still ask for it.",
+  passwordOn: "guests enter it to see the list. Protected projects ask for theirs too.",
   revoke: "Revoke link",
   revoking: "Revoking…",
   done: "Done",
