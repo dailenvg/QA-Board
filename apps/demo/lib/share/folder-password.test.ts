@@ -334,6 +334,21 @@ describe.each(databases)("folder link password and client name (%s)", (_name, ma
     expect(unknown.status).toBe(404);
   });
 
+  it("names the folder's lock first when the folder and the project both have passwords", async () => {
+    const { token } = await onLink();
+    await changeShareSettings(world.db, world.actor, "p1", { clientName: "Alpha" }, Date.now());
+    await setClient("Bravo");
+    await setPassword(FOLDER_PASSWORD);
+    await changeSharePassword(world.db, world.actor, "p1", PROJECT_PASSWORD, Date.now());
+    const locked = await standingLockOf(token);
+    expect(locked).toEqual({
+      brand: expect.anything() as unknown,
+      projectName: "Spring launch",
+      clientName: "Bravo",
+    });
+    expect(JSON.stringify(locked)).not.toMatch(/Project p1|Alpha/);
+  });
+
   it("keys the folder pass to the folder link's own id space, apart from every share's", async () => {
     const { link } = await onLink();
     await setPassword(FOLDER_PASSWORD);
