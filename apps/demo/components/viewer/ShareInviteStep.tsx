@@ -88,13 +88,16 @@ export function ShareInviteStep({
 }: ShareInviteStepProps) {
   const variants = usePopVariants();
   const blockerId = useId();
+  // One id each: the box on its way out keeps its own, so Send is never described by it.
   const errorId = useId();
+  const noticeId = useId();
   const closed = blocked?.message ?? null;
   const blocker = sendBlocker(invites, closed);
   const count = invites.chips.length;
   const error = closed ?? invites.error;
   // An error says what's in the way; the notice, only what clients will find, while nothing is.
   const shown = error ?? notice;
+  const shownId = error ? errorId : noticeId;
   const settings = blocked?.focus ?? (invites.failure ? REFUSAL_FOCUS[invites.failure] : undefined);
   return (
     <ShareStep step={step} title="Who's reviewing?" testId="share-invite-step">
@@ -114,7 +117,7 @@ export function ShareInviteStep({
           onClick={blocker === null ? () => void invites.send() : undefined}
           aria-disabled={blocker !== null || invites.sending || undefined}
           aria-describedby={
-            `${blocker ? blockerId : ""} ${shown ? errorId : ""}`.trim() || undefined
+            `${blocker ? blockerId : ""} ${shown ? shownId : ""}`.trim() || undefined
           }
           className="max-sm:w-full"
           data-testid="send-invites"
@@ -137,7 +140,7 @@ export function ShareInviteStep({
             animate="visible"
             exit="exit"
             role={error ? "alert" : undefined}
-            id={errorId}
+            id={shownId}
             className={`flex flex-col items-start gap-2 rounded-tile p-3 text-meta ${
               error ? ERROR_TONE : NOTICE_TONE
             }`}
