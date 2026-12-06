@@ -6,6 +6,7 @@ import {
   retryAfterSeconds,
   retryMessage,
   secondsUntil,
+  standingLockOf,
   UNLOCK_MESSAGES,
   unlockFeedback,
   unlockFolder,
@@ -169,6 +170,28 @@ describe("unlocking", () => {
     );
     expect(await unlockLink(TOKEN, "right")).toEqual({ ok: false, reason: "no-pass" });
     expect(await unlockLink(TOKEN, "right")).toEqual({ ok: false, reason: "gone" });
+  });
+});
+
+describe("the lock a review goes back to", () => {
+  const REVIEW_LOCK = { brand: VIEW.brand, projectName: "Launch", clientName: null };
+  const FOLDER_LOCK = { brand: VIEW.brand, projectName: "Spring folder", clientName: "Bravo" };
+
+  it("is the one the server says stands first, the folder link's included", async () => {
+    const calls = answer(() => Response.json({ locked: FOLDER_LOCK }));
+    expect(await standingLockOf(TOKEN, REVIEW_LOCK)).toEqual(FOLDER_LOCK);
+    expect(calls.map((call) => call.url)).toEqual([`/api/s/${TOKEN}/unlock`]);
+  });
+
+  it("is the review's own when nothing stands any more, or the server can't say", async () => {
+    answer(
+      () => Response.json({ locked: null }),
+      () => Response.json({ error: "storage" }, { status: 500 }),
+    );
+    expect(await standingLockOf(TOKEN, REVIEW_LOCK)).toEqual(REVIEW_LOCK);
+    expect(await standingLockOf(TOKEN, REVIEW_LOCK)).toEqual(REVIEW_LOCK);
+    // No answer at all.
+    expect(await standingLockOf(TOKEN, REVIEW_LOCK)).toEqual(REVIEW_LOCK);
   });
 });
 

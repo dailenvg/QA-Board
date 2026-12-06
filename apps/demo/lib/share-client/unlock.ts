@@ -137,6 +137,17 @@ export async function unlockLink(token: string, password: string): Promise<Unloc
 }
 
 /**
+ * The lock a review that asked for its password again goes back to (B3): the folder link's while
+ * its pass is what's missing on a project opened through it, else the project's own. `fallback`,
+ * the review's own names, when the server can't say, or no longer asks for a password. Never
+ * throws.
+ */
+export async function standingLockOf(token: string, fallback: LockedShare): Promise<LockedShare> {
+  const read = await clientApi(token).lock();
+  return (read.ok && read.value.locked) || fallback;
+}
+
+/**
  * Tries `password` on a folder link's own token and, when it's right, reads
  * its list with the pass that came back. Never throws.
  */

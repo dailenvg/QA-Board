@@ -5,7 +5,7 @@ import { useCallback, useRef, useState } from "react";
 import { useScreenVariants } from "@/lib/motion";
 import { createDraftStorage, type DraftStorage } from "@/lib/share-client/draft-storage";
 import { reviewerNameOf } from "@/lib/share-client/reviewer-name";
-import { unlockLink } from "@/lib/share-client/unlock";
+import { standingLockOf, unlockLink } from "@/lib/share-client/unlock";
 import type { ClientView, LockedShare } from "@/lib/share/types";
 import { focusTitle } from "./focus-title";
 import { SharedReview } from "./SharedReview";
@@ -60,21 +60,28 @@ export function ShareGate({ token, initial, authorName }: ShareGateProps) {
   const [switched, setSwitched] = useState(false);
   const reviewRoot = useRef<HTMLDivElement>(null);
 
+  /**
+   * The review asked for a password again: back to the lock that stands first (B3), the folder
+   * link's when its pass is what's missing (named for the folder, never the project), else the
+   * project's own. Unlocking the folder's leads to the project's when that's missing too (D8).
+   */
   const lock = useCallback(
-    (locked: LockedShare) => {
-      setSwitched(true);
-      setScreen((current) =>
-        current.kind === "review"
-          ? {
-              kind: "locked",
-              ...locked,
-              notice: drafts.load()?.body.trim() ? RELOCKED_WITH_DRAFT : RELOCKED,
-              step: 0,
-            }
-          : current,
-      );
+    (fromReview: LockedShare) => {
+      void standingLockOf(token, fromReview).then((locked) => {
+        setSwitched(true);
+        setScreen((current) =>
+          current.kind === "review"
+            ? {
+                kind: "locked",
+                ...locked,
+                notice: drafts.load()?.body.trim() ? RELOCKED_WITH_DRAFT : RELOCKED,
+                step: 0,
+              }
+            : current,
+        );
+      });
     },
-    [drafts],
+    [drafts, token],
   );
 
   /** The folder link's password was right: the project's own lock comes in its place (D8). */

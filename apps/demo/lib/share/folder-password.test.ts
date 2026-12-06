@@ -110,6 +110,18 @@ function unlock(token: string, password: string, ip: string, cookie = "") {
   );
 }
 
+/** The lock that stands first for a guest holding `cookie`, as the unlock route's `GET` says. */
+async function standingLockOf(token: string, cookie = ""): Promise<LockedShare | null> {
+  const response = await unlockRoute.GET(
+    new Request(`http://localhost/api/s/${token}/unlock`, {
+      headers: { "x-forwarded-for": nextAddress(), ...(cookie ? { cookie } : {}) },
+    }),
+    { params: Promise.resolve({ token }) },
+  );
+  expect(response.status).toBe(200);
+  return ((await response.json()) as { locked: LockedShare | null }).locked;
+}
+
 /** The pass an unlock set, as a `Cookie` header pair. */
 function passOf(response: Response): string {
   const set = response.headers.get("set-cookie");
@@ -288,6 +300,38 @@ describe.each(databases)("folder link password and client name (%s)", (_name, ma
     expect(await statusOf(`/api/s/${token.split(".")[0]}/folder`, projectCookie)).toBe(401);
     // The project's own link asks only for its own password.
     expect(await statusOf(`/api/s/${one.token}`, projectCookie)).toBe(200);
+  });
+
+  it("says which lock stands for a project's token: the folder's first, then the project's, then none", async () => {
+    const { token } = await onLink();
+    await setClient("Bravo");
+    await changeSharePassword(world.db, world.actor, "p1", PROJECT_PASSWORD, Date.now());
+    const projectPass = passOf(await unlock(token, PROJECT_PASSWORD, ip));
+    expect(await standingLockOf(token, projectPass)).toBeNull();
+    // A new folder password: the folder's lock, naming the folder, never the project (B3).
+    await setPassword(FOLDER_PASSWORD);
+    const folderLock = await standingLockOf(token, projectPass);
+    expect(folderLock).toEqual({
+      brand: expect.anything() as unknown,
+      projectName: "Spring launch",
+      clientName: "Bravo",
+    });
+    expect(JSON.stringify(folderLock)).not.toContain("Project p1");
+    const folderPass = passOf(await unlock(token, FOLDER_PASSWORD, ip, projectPass));
+    expect(await standingLockOf(token, both(folderPass, projectPass))).toBeNull();
+    // A new project password too: with the folder's pass, the project's own lock.
+    await changeSharePassword(world.db, world.actor, "p1", "other project words", Date.now());
+    expect(await standingLockOf(token, both(folderPass, projectPass))).toEqual({
+      brand: expect.anything() as unknown,
+      projectName: "Project p1",
+      clientName: "Bravo",
+    });
+    // Unknown tokens answer as any guest route does.
+    const unknown = await unlockRoute.GET(
+      new Request(`http://localhost/api/s/${"x".repeat(43)}/unlock`),
+      { params: Promise.resolve({ token: "x".repeat(43) }) },
+    );
+    expect(unknown.status).toBe(404);
   });
 
   it("keys the folder pass to the folder link's own id space, apart from every share's", async () => {
