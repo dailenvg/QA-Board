@@ -146,6 +146,24 @@ export async function shareImageProject(page: Page, fileName: string): Promise<s
   return link;
 }
 
+/** Puts the image project the page is on onto the default folder's link; the link's token. */
+export async function onFolderLink(page: Page): Promise<string> {
+  const projectId = new URL(page.url()).pathname.split("/").pop() ?? "";
+  const api = await workspaceApi(`/folders/${DEFAULT_FOLDER.id}/share-link`);
+  const made = await page.request.post(api, { headers: { "content-type": "application/json" } });
+  expect(made.status()).toBe(201);
+  const link = (await made.json()) as {
+    token: string;
+    pending: Array<{ projectId: string; shareId?: string }>;
+  };
+  const shareId = link.pending.find((entry) => entry.projectId === projectId)?.shareId;
+  const added = await page.request.put(`${api}/entries`, {
+    data: { entries: [{ projectId, shareId }] },
+  });
+  expect(added.status()).toBe(200);
+  return link.token;
+}
+
 /**
  * Shows one of the Share window's steps: on a phone it's a tab (Invite or
  * Settings) to choose; on wider screens both are always there.

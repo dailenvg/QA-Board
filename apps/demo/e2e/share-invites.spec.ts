@@ -2,7 +2,15 @@ import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { SIGNED_OUT } from "./auth-fixtures";
 import { E2E_COMPANY } from "./e2e-env";
-import { mockFrameCheck, shareWorkspaceProject, showShareTab } from "./squint-fixtures";
+import {
+  DEFAULT_FOLDER,
+  mockFrameCheck,
+  onFolderLink,
+  openFolder,
+  shareImageProject,
+  shareWorkspaceProject,
+  showShareTab,
+} from "./squint-fixtures";
 import { ageShareLink } from "./workspace-db";
 
 const PROJECT = "Spring Campaign";
@@ -197,4 +205,53 @@ test("on a phone, the Invite and Settings tabs keep the sheet one height", async
   await showShareTab(dialog, "invite");
   await expect(dialog.getByTestId("share-invite-step")).toBeVisible();
   expect(await height()).toBe(invite);
+});
+
+test("Share folder emails its link only to members on a preview, and says so in the dialog", async ({
+  page,
+  baseURL,
+}) => {
+  await shareImageProject(page, "launch.png");
+  const token = await onFolderLink(page);
+  await openFolder(page);
+  await page.getByTestId("folder-share-button").click();
+  const dialog = page.getByTestId("folder-share-dialog");
+  await showShareTab(dialog, "invite");
+  await expect(dialog.getByTestId("invites-sent")).toHaveText("No invites sent yet");
+
+  // The folder's invitation as a message: its name, its link and the projects on it.
+  const href = (await dialog.getByTestId("share-via-messages").getAttribute("href")) ?? "";
+  const message = decodeURIComponent(href.slice("sms:?&body=".length));
+  expect(message).toContain(
+    `${E2E_COMPANY.name} has invited you to review ${DEFAULT_FOLDER.name}:`,
+  );
+  expect(message).toContain(`${baseURL}/s/${token}`);
+  expect(message).toContain("The link has 1 project to review.");
+
+  // The e2e server is a preview: an address outside the workspace is marked, and nothing goes.
+  const emails = dialog.getByLabel("Email them the link");
+  const chips = dialog.getByTestId("invite-chip");
+  await emails.fill(`ana@acme.studio, ${E2E_COMPANY.email},`);
+  await expect(chips).toHaveCount(2);
+  const send = dialog.getByTestId("send-invites");
+  const refused = invitesAnswer(page);
+  await send.click();
+  expect((await refused).status()).toBe(403);
+  await expect(chips.filter({ hasText: "ana@acme.studio" })).toHaveAttribute(
+    "data-problem",
+    "outside",
+  );
+  await expect(dialog.getByTestId("invites-sent")).toHaveText("No invites sent yet");
+
+  // The member's own address goes; the dialog's status says so, never a toast, and the count follows.
+  await dialog.getByRole("button", { name: "Remove ana@acme.studio" }).click();
+  const sent = invitesAnswer(page);
+  await send.click();
+  const answer = await sent;
+  expect(answer.url()).toContain(`/folders/${DEFAULT_FOLDER.id}/share-link/invites`);
+  expect(answer.status()).toBe(200);
+  await expect(page.getByTestId("folder-share-status")).toHaveText("Invite sent to 1 person.");
+  await expect(dialog.getByTestId("invites-sent")).toHaveText("Sent to 1 person so far");
+  await expect(chips).toHaveCount(0);
+  await expect(page.getByTestId("toast")).toHaveCount(0);
 });

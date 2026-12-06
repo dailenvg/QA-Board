@@ -6,6 +6,7 @@ import {
   DEFAULT_FOLDER,
   dropPin,
   mockFrameCheck,
+  onFolderLink,
   openFolder,
   setLinkPassword,
   shareImageProject,
@@ -347,24 +348,6 @@ test("the owner adds, changes and removes the password in the Share dialog; an o
   await expect(fresh.guest.getByTestId("share-locked")).toHaveCount(0);
   await fresh.context.close();
 });
-
-/** Puts the image project the page is on onto the default folder's link; the link's token. */
-async function onFolderLink(page: Page): Promise<string> {
-  const projectId = new URL(page.url()).pathname.split("/").pop() ?? "";
-  const api = `/api/w/${await e2eWorkspaceId()}/folders/${DEFAULT_FOLDER.id}/share-link`;
-  const made = await page.request.post(api, { headers: { "content-type": "application/json" } });
-  expect(made.status()).toBe(201);
-  const link = (await made.json()) as {
-    token: string;
-    pending: Array<{ projectId: string; shareId?: string }>;
-  };
-  const shareId = link.pending.find((entry) => entry.projectId === projectId)?.shareId;
-  const added = await page.request.put(`${api}/entries`, {
-    data: { entries: [{ projectId, shareId }] },
-  });
-  expect(added.status()).toBe(200);
-  return link.token;
-}
 
 test("a folder link's password locks its list until it's entered, naming the folder and its client", async ({
   page,
