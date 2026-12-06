@@ -361,10 +361,8 @@ describe.each(databases)("folder link password and client name (%s)", (_name, ma
       [one.token, PROJECT_PASSWORD],
     ] as const) {
       const asked = await lockQuery(link);
-      expect({ status: asked.status, body: await asked.json() }, link).toEqual({
-        status: 404,
-        body: { error: "paused" },
-      });
+      expect(asked.status, link).toBe(404);
+      expect(await asked.json(), link).toEqual({ error: "paused" });
       const posted = await unlock(link, password, ip);
       expect(posted.status, link).toBe(404);
       expect(posted.headers.get("set-cookie"), link).toBeNull();
@@ -389,10 +387,8 @@ describe.each(databases)("folder link password and client name (%s)", (_name, ma
     await setPassword(FOLDER_PASSWORD);
     await end(world, one.shareId);
     const asked = await lockQuery(token);
-    expect({ status: asked.status, body: await asked.json() }).toEqual({
-      status: 404,
-      body: { error: "not-found" },
-    });
+    expect(asked.status).toBe(404);
+    expect(await asked.json()).toEqual({ error: "not-found" });
     const posted = await unlock(token, FOLDER_PASSWORD, ip);
     expect(posted.status).toBe(404);
     expect(posted.headers.get("set-cookie")).toBeNull();
