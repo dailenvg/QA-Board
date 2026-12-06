@@ -211,7 +211,7 @@ describe("emailing a link's invitation", () => {
     expect(await sendInvites(db, actor, "p1", ["ana@bravo.test"], late + 1, deps)).toMatchObject({
       ok: true,
     });
-    expect(sent[0]?.details.reviewEndsAt).toBe(late + 24 * HOUR);
+    expect(sent[0]?.details).toMatchObject({ reviewEndsAt: late + 24 * HOUR });
   });
 
   it("never reaches another workspace's link", async () => {

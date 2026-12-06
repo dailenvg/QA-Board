@@ -3,7 +3,8 @@
  * the Share window's Messages button fills in both read from here, so they
  * never drift apart. Plain
  * strings: whatever shows them escapes them. Never the link's password: only
- * whether it has one.
+ * whether it has one. A folder link's invitation (4b-4 §8.10, W19) names the
+ * folder and how many projects are on its link, and has no deadline (D6).
  */
 
 export interface InviteDetails {
@@ -44,6 +45,19 @@ export function inviteTimeLeft(endsAt: number, sentAt: number): string {
   return `about ${plural(Math.round(hours), "hour")}`;
 }
 
+/** A folder link's invitation: the folder in the project's place, and no review window (D6). */
+export interface FolderInviteDetails extends Omit<InviteDetails, "project" | "reviewEndsAt"> {
+  /** The folder's name as it is now (D17). */
+  folder: string;
+  /** How many projects are on the link now, as its guests see it: not the folder's count. */
+  projects: number;
+}
+
+/** Either kind of invitation. */
+export type AnyInviteDetails = InviteDetails | FolderInviteDetails;
+
+const isFolder = (details: AnyInviteDetails): details is FolderInviteDetails => "folder" in details;
+
 export interface InviteCopy {
   subject: string;
   /** "Hi {Client}," or "Hi,". */
@@ -52,13 +66,36 @@ export interface InviteCopy {
   headline: string;
   /** "You have about {3 days} to comment." (or that it's closed); null without a review window. */
   deadline: string | null;
+  /** A folder link's "The link has {k} projects to review."; null for a project's. */
+  count: string | null;
   /** That it's password protected and who sends the password; null on an open link. */
   passwordNote: string | null;
   /** How to start, for someone who's never used Squint. */
   howTo: string;
 }
 
-export function inviteCopy(details: InviteDetails): InviteCopy {
+function passwordNote(company: string, hasPassword: boolean): string | null {
+  return hasPassword
+    ? `The review is password protected. ${company} will send you the password separately.`
+    : null;
+}
+
+function folderInviteCopy(details: FolderInviteDetails): InviteCopy {
+  const { company, folder, projects, client, hasPassword } = details;
+  const headline = `${company} has invited you to review ${folder}`;
+  return {
+    subject: headline,
+    greeting: client ? `Hi ${client},` : "Hi,",
+    headline,
+    deadline: null,
+    count: `The link has ${plural(projects, "project")} to review.`,
+    passwordNote: passwordNote(company, hasPassword),
+    howTo: "No account needed: open the link, pick a project, drop a pin and leave a comment.",
+  };
+}
+
+export function inviteCopy(details: AnyInviteDetails): InviteCopy {
+  if (isFolder(details)) return folderInviteCopy(details);
   const { company, project, client, reviewEndsAt, hasPassword, sentAt = Date.now() } = details;
   const headline = `${company} has invited you to review ${project}`;
   return {
@@ -72,11 +109,17 @@ export function inviteCopy(details: InviteDetails): InviteCopy {
         : sentAt >= reviewEndsAt
           ? "The review window has closed."
           : `You have ${inviteTimeLeft(reviewEndsAt, sentAt)} to comment.`,
-    passwordNote: hasPassword
-      ? `The review is password protected. ${company} will send you the password separately.`
-      : null,
+    count: null,
+    passwordNote: passwordNote(company, hasPassword),
     howTo: "No account needed: open the link, drop a pin and leave a comment.",
   };
+}
+
+/** The lines under the invitation, in order: the deadline or the count, then the password note. */
+export function inviteNotes(copy: InviteCopy): string[] {
+  return [copy.deadline, copy.count, copy.passwordNote].filter(
+    (note): note is string => note !== null,
+  );
 }
 
 /**
@@ -84,15 +127,14 @@ export function inviteCopy(details: InviteDetails): InviteCopy {
  * anywhere they paste it): the email's words, the link on its own line so
  * chat apps unfurl it.
  */
-export function inviteMessage(details: InviteDetails): string {
+export function inviteMessage(details: AnyInviteDetails): string {
   const copy = inviteCopy(details);
+  const notes = inviteNotes(copy);
   return [
     copy.greeting,
     "",
     `${copy.headline}:`,
     details.link,
-    ...(copy.deadline || copy.passwordNote ? [""] : []),
-    ...(copy.deadline ? [copy.deadline] : []),
-    ...(copy.passwordNote ? [copy.passwordNote] : []),
+    ...(notes.length ? ["", ...notes] : []),
   ].join("\n");
 }

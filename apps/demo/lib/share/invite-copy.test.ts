@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { inviteCopy, inviteMessage, inviteTimeLeft, type InviteDetails } from "./invite-copy";
+import {
+  inviteCopy,
+  inviteMessage,
+  inviteTimeLeft,
+  type FolderInviteDetails,
+  type InviteDetails,
+} from "./invite-copy";
 
 const HOUR = 60 * 60 * 1000;
 const SENT_AT = Date.UTC(2026, 10, 12, 16, 30);
@@ -14,6 +20,16 @@ const DETAILS: InviteDetails = {
   sentAt: SENT_AT,
 };
 
+const FOLDER: FolderInviteDetails = {
+  company: "E2E Agency",
+  folder: "Spring launch",
+  projects: 3,
+  client: "Acme Studio",
+  link: "https://squint.test/s/folder",
+  hasPassword: true,
+  sentAt: SENT_AT,
+};
+
 describe("an invitation's copy", () => {
   it("greets the client, names the company and the project, the time left and the password", () => {
     expect(inviteCopy(DETAILS)).toEqual({
@@ -21,6 +37,7 @@ describe("an invitation's copy", () => {
       greeting: "Hi Acme Studio,",
       headline: "E2E Agency has invited you to review Spring Campaign",
       deadline: "You have about 3 days to comment.",
+      count: null,
       passwordNote:
         "The review is password protected. E2E Agency will send you the password separately.",
       howTo: "No account needed: open the link, drop a pin and leave a comment.",
@@ -80,5 +97,41 @@ describe("an invitation as a message", () => {
   it("never holds a password: it only knows whether there is one", () => {
     expect(Object.keys(DETAILS)).not.toContain("password");
     expect(inviteMessage(DETAILS)).not.toMatch(/password:/i);
+  });
+});
+
+describe("a folder link's invitation (W19)", () => {
+  it("names the folder, counts the projects on the link, and asks to pick one", () => {
+    expect(inviteCopy(FOLDER)).toEqual({
+      subject: "E2E Agency has invited you to review Spring launch",
+      greeting: "Hi Acme Studio,",
+      headline: "E2E Agency has invited you to review Spring launch",
+      deadline: null,
+      count: "The link has 3 projects to review.",
+      passwordNote:
+        "The review is password protected. E2E Agency will send you the password separately.",
+      howTo: "No account needed: open the link, pick a project, drop a pin and leave a comment.",
+    });
+  });
+
+  it("counts one project in the singular, and greets plainly without a client or password", () => {
+    const copy = inviteCopy({ ...FOLDER, projects: 1, client: null, hasPassword: false });
+    expect(copy.count).toBe("The link has 1 project to review.");
+    expect(copy.greeting).toBe("Hi,");
+    expect(copy.passwordNote).toBeNull();
+  });
+
+  it("reads as a message in the email's order, with the folder link on its own line", () => {
+    expect(inviteMessage(FOLDER)).toBe(
+      [
+        "Hi Acme Studio,",
+        "",
+        "E2E Agency has invited you to review Spring launch:",
+        "https://squint.test/s/folder",
+        "",
+        "The link has 3 projects to review.",
+        "The review is password protected. E2E Agency will send you the password separately.",
+      ].join("\n"),
+    );
   });
 });
