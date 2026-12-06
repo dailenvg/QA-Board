@@ -25,6 +25,8 @@ interface SharePasswordControlProps {
   onChange: (password: string | null) => Promise<Result>;
   /** The link is on its way out (revoking): nothing can change. */
   disabled?: boolean;
+  /** What the password does, after "On since {date}: " (a folder link's says more, §8.9). */
+  onSummary?: string;
 }
 
 const LABEL = "Password";
@@ -48,6 +50,7 @@ export function SharePasswordControl({
   passwordSetAt,
   onChange,
   disabled = false,
+  onSummary = "guests enter it before they see anything",
 }: SharePasswordControlProps) {
   const [state, send] = useReducer(passwordControl, PASSWORD_CONTROL_START);
   const [password, setPassword] = useState("");
@@ -136,7 +139,7 @@ export function SharePasswordControl({
       <time dateTime={new Date(passwordSetAt).toISOString()} title={absoluteTime(passwordSetAt)}>
         {calendarDate(passwordSetAt)}
       </time>
-      : guests enter it before they see anything
+      : {onSummary}
     </span>
   ) : (
     <span>Off: anyone with the link can open it</span>

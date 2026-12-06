@@ -3,7 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { useSwapVariants } from "@/lib/motion";
-import { clientNameError, storedClientName } from "@/lib/share/client-name";
+import { storedClientName } from "@/lib/share/client-name";
 import { inviteMessage, type InviteDetails } from "@/lib/share/invite-copy";
 import { closure } from "@/lib/share/review-state";
 import {
@@ -27,7 +27,8 @@ import { ShareLinkSkeleton } from "./ShareLinkSkeleton";
 import { ShareReadOnlyStep } from "./ShareReadOnlyStep";
 import type { SettingsFocus, ShareReview } from "./share-review";
 import { ShareSettingsStep } from "./ShareSettingsStep";
-import { panelId, SHARE_TABS, ShareTabs, tabId, type ShareTab } from "./ShareTabs";
+import { ShareTabPanels, useShareTab } from "./ShareTabPanels";
+import { useClientNameField } from "./use-client-name-field";
 import { useShareInvites } from "./use-share-invites";
 
 interface ShareDialogProps {
@@ -96,9 +97,6 @@ const readOnly = (owner: string) => ({
   finished: `This review is finished, so clients can't comment. Ask ${owner} to reopen it.`,
 });
 const REFUSED = "You can no longer create or change share links.";
-const NAME_SAVE_FAILED = "The client name didn't save. Check your connection and try again.";
-/** How long "Saved" stands in for "Optional" beside the client's name. */
-const NAME_SAVED_MS = 3000;
 
 /** Why invites can't go while the link doesn't take comments, and which setting puts it right. */
 const BLOCKED = {
@@ -165,7 +163,6 @@ export function ShareDialog({
   const phone = useMediaQuery(PHONE);
   const swap = useSwapVariants();
   const errorId = useId();
-  const tabsId = useId();
   const gone = status.phase === "gone";
   // The store shows a new link before the server has kept it. Hold the link view until it has, so
   // a refused save doesn't flash a link (and announce "Link created.") and then take it back.
@@ -178,15 +175,7 @@ export function ShareDialog({
   const ask = readOnly(ownerLabel(ownerName));
 
   // Phones' tab, and which way the last switch went (for the slide).
-  const [tab, setTab] = useState<{ value: ShareTab; direction: number }>({
-    value: "invite",
-    direction: 1,
-  });
-  const chooseTab = (value: ShareTab) => {
-    const from = SHARE_TABS.findIndex((item) => item.value === tab.value);
-    const to = SHARE_TABS.findIndex((item) => item.value === value);
-    setTab({ value, direction: to >= from ? 1 : -1 });
-  };
+  const { tab, choose: chooseTab } = useShareTab();
   /**
    * "Go to settings" asks for a setting's focus (`settingsFocus`); the Settings step takes it once
    * it's on screen and says so (it's cleared). On a phone that's after the Invite tab has faded
@@ -194,61 +183,15 @@ export function ShareDialog({
    */
   const [settingsFocus, setSettingsFocus] = useState<SettingsFocus | null>(null);
 
-  // The client's name as typed, for this link; null shows the saved one.
   const shareId = share?.id ?? null;
-  const [nameDraft, setNameDraft] = useState<{ shareId: string | null; value: string } | null>(
-    null,
-  );
-  const [nameState, setNameState] = useState<{ status: string; error: string | null }>({
-    status: "",
-    error: null,
+  const clientName = useClientNameField({
+    linkId: shareId,
+    saved: share?.clientName ?? null,
+    onSave: onClientNameChange,
   });
-  const savedName = share?.clientName ?? "";
-  const nameValue = nameDraft?.shareId === shareId ? nameDraft.value : savedName;
+  const nameValue = clientName.value;
 
   const invites = useShareInvites({ shareId, onSend: onSendInvites, onSent: onInvitesSent });
-
-  // Each save's number: only the latest one's "Saved" fades back to "Optional".
-  const nameSave = useRef(0);
-  const savedTimer = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (savedTimer.current !== null) window.clearTimeout(savedTimer.current);
-    },
-    [],
-  );
-
-  const commitName = async () => {
-    const invalid = clientNameError(nameValue);
-    if (invalid) {
-      setNameState({ status: "", error: invalid });
-      return;
-    }
-    if (storedClientName(nameValue) === (share?.clientName ?? null)) {
-      setNameDraft(null);
-      setNameState((current) => ({ ...current, error: null }));
-      return;
-    }
-    const save = ++nameSave.current;
-    const saving = nameValue;
-    setNameState({ status: "Saving…", error: null });
-    const result = await onClientNameChange(saving);
-    if (save !== nameSave.current) return;
-    if (!result.ok) {
-      setNameState({ status: "", error: result.error || NAME_SAVE_FAILED });
-      return;
-    }
-    // Typing on while it saved keeps what was typed; the next blur or Enter saves that.
-    setNameDraft((current) => (current && current.value !== saving ? current : null));
-    setNameState({ status: "Saved", error: null });
-    if (savedTimer.current !== null) window.clearTimeout(savedTimer.current);
-    savedTimer.current = window.setTimeout(() => {
-      if (save !== nameSave.current) return;
-      setNameState((current) =>
-        current.status === "Saved" ? { ...current, status: "" } : current,
-      );
-    }, NAME_SAVED_MS);
-  };
 
   // Creating the link replaces the focused Create button with the link view; the link going
   // away (revoked, or gone in another tab) does the reverse. Carry focus to the view's main
@@ -316,19 +259,7 @@ export function ShareDialog({
     share && url && details ? (
       <ShareInviteStep
         step={step}
-        clientName={{
-          value: nameValue,
-          onChange: (value) => {
-            setNameDraft({ shareId, value });
-            setNameState((current) => ({
-              status: "",
-              error: current.error ? clientNameError(value) : null,
-            }));
-          },
-          onCommit: () => void commitName(),
-          status: nameState.status,
-          error: nameState.error,
-        }}
+        clientName={clientName.field}
         invites={invites}
         blocked={BLOCKED[notTaking]}
         onOpenSettings={openSettings}
@@ -378,25 +309,12 @@ export function ShareDialog({
   const linkedBody = !canManage ? (
     readOnlyBody
   ) : phone ? (
-    <div className="flex flex-col gap-4">
-      <ShareTabs value={tab.value} onChange={chooseTab} panelIdPrefix={tabsId} />
-      <AnimatePresence mode="wait" initial={false} custom={tab.direction}>
-        <motion.div
-          key={tab.value}
-          role="tabpanel"
-          id={panelId(tabsId, tab.value)}
-          aria-labelledby={tabId(tabsId, tab.value)}
-          custom={tab.direction}
-          variants={swap}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          className="flex flex-col gap-4"
-        >
-          {tab.value === "invite" ? inviteStep(null) : settingsStep(null)}
-        </motion.div>
-      </AnimatePresence>
-    </div>
+    <ShareTabPanels
+      tab={tab}
+      onChange={chooseTab}
+      invite={inviteStep(null)}
+      settings={settingsStep(null)}
+    />
   ) : (
     <div className="flex flex-col gap-4">
       {inviteStep(1)}
