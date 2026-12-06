@@ -120,6 +120,9 @@ export function ShareGate({ token, initial, authorName }: ShareGateProps) {
             projectName={screen.projectName}
             clientName={screen.clientName}
             notice={screen.notice}
+            // The project's own lock after its folder link's: focus on its heading, so the new
+            // name is heard and the swap isn't taken for a refused password.
+            arrival={screen.step > 0 ? "title" : "field"}
             unlock={(password) => unlockLink(token, password)}
             onUnlocked={(opened) =>
               "locked" in opened

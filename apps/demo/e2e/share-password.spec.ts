@@ -460,10 +460,11 @@ test("a project opened through a folder link asks for the folder's password firs
   await expect(guest.getByRole("alert").filter({ hasText: "isn't right" })).toBeVisible();
   await lock.field.fill("folder password");
   await lock.submit.click();
-  // Then the project's own lock, in place, with an empty field.
+  // Then the project's own lock, in place, with an empty field. Focus is on its heading, so a
+  // screen reader hears the new name rather than what sounds like a refused password.
   await expect(heading("launch")).toBeVisible();
+  await expect(heading("launch")).toBeFocused();
   await expect(lock.field).toHaveValue("");
-  await expect(lock.field).toBeFocused();
   await lock.field.fill("project password");
   await lock.submit.click();
   await expect(guest.getByRole("img", { name: /the image under review/ })).toBeVisible();

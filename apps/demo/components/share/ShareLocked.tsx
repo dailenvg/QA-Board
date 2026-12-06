@@ -18,6 +18,7 @@ import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { accentStyle } from "./brand-accent";
 import { BrandMark } from "./BrandMark";
+import { focusTitle } from "./focus-title";
 import { lockedHeading } from "./invitation-copy";
 
 interface ShareLockedProps<Opened extends { ok: true }> extends LockedShare {
@@ -30,6 +31,12 @@ interface ShareLockedProps<Opened extends { ok: true }> extends LockedShare {
   onUnlocked: (opened: Opened) => void;
   /** The link stopped working (revoked or expired) while the screen was up. */
   onGone: () => void;
+  /**
+   * Where focus starts: the password field, or the heading when this lock replaced another (a
+   * project's after its folder link's, D8). Only the heading tells a screen reader it's a new
+   * screen; on the field it would sound like the last password was refused.
+   */
+  arrival?: "field" | "title";
 }
 
 const STAGGER = staggerGroup();
@@ -55,10 +62,18 @@ export function ShareLocked<Opened extends { ok: true }>({
   unlock,
   onUnlocked,
   onGone,
+  arrival = "field",
 }: ShareLockedProps<Opened>) {
   const reveal = useRevealVariants();
   const titleId = useId();
+  const root = useRef<HTMLElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  // Mounted once the lock before it has left (AnimatePresence mode="wait"), so focus is free.
+  useEffect(() => {
+    if (arrival === "title") focusTitle(root.current);
+    // Once, on arrival: a later change of the prop isn't a new screen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const [password, setPassword] = useState("");
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
@@ -111,7 +126,7 @@ export function ShareLocked<Opened extends { ok: true }>({
   };
 
   return (
-    <main id="main" className="grid min-h-dvh place-items-center px-4 py-8">
+    <main ref={root} id="main" className="grid min-h-dvh place-items-center px-4 py-8">
       <motion.div
         variants={STAGGER}
         initial="hidden"
@@ -186,7 +201,7 @@ export function ShareLocked<Opened extends { ok: true }>({
                 type="password"
                 name=""
                 autoComplete="current-password"
-                autoFocus
+                autoFocus={arrival === "field"}
                 inputRef={inputRef}
                 value={password}
                 error={fieldError}
