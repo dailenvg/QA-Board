@@ -9,7 +9,7 @@ import { AuthField } from "../auth/AuthField";
 import { Button } from "../ui/Button";
 import { FieldError } from "../ui/FieldError";
 import { Switch } from "../ui/Switch";
-import { ShareSettingRow } from "./ShareSettingRow";
+import { ASIDE_STATUS, ShareSettingRow, STATUS_ASIDE } from "./ShareSettingRow";
 import {
   linkPasswordError,
   PASSWORD_CONTROL_START,
@@ -154,8 +154,8 @@ export function SharePasswordControl({
         summary={<span data-testid="share-password-state">{summary}</span>}
         summaryId={summaryId}
         aside={
-          <div className="flex shrink-0 items-center gap-2">
-            <p role="status" className="text-meta text-muted" data-testid="share-password-status">
+          <div className={STATUS_ASIDE}>
+            <p role="status" className={ASIDE_STATUS} data-testid="share-password-status">
               {passwordStatus(state)}
             </p>
             <Switch

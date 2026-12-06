@@ -4,7 +4,7 @@ import { useId } from "react";
 import { FieldError } from "../ui/FieldError";
 import { Switch } from "../ui/Switch";
 import { pauseSummary } from "./review-window-summary";
-import { ShareSettingRow } from "./ShareSettingRow";
+import { ASIDE_STATUS, ShareSettingRow, STATUS_ASIDE } from "./ShareSettingRow";
 
 interface SharePauseControlProps {
   /** Since when comments are paused (epoch ms); undefined while the link takes them. */
@@ -52,8 +52,8 @@ export function SharePauseControl({
         summaryId={summaryId}
         testId="share-pause-row"
         aside={
-          <div className="flex shrink-0 items-center gap-2">
-            <p role="status" className="text-meta text-muted" data-testid="share-pause-status">
+          <div className={STATUS_ASIDE}>
+            <p role="status" className={ASIDE_STATUS} data-testid="share-pause-status">
               {saving ? "Saving…" : status}
             </p>
             <Switch
