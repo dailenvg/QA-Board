@@ -1,33 +1,50 @@
 "use client";
 
+import { storedClientName } from "@/lib/share/client-name";
+import { inviteMessage, type FolderInviteDetails } from "@/lib/share/invite-copy";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { useNow } from "@/lib/use-now";
 import type { FolderShareLink } from "@/lib/workspace/types";
-import { ShareClientNameField } from "../../viewer/ShareClientNameField";
+import { ShareInviteStep } from "../../viewer/ShareInviteStep";
 import { SharePasswordControl } from "../../viewer/SharePasswordControl";
 import { ShareStep } from "../../viewer/ShareStep";
 import { ShareTabPanels, useShareTab } from "../../viewer/ShareTabPanels";
 import { useClientNameField } from "../../viewer/use-client-name-field";
 import { folderLinkSettings } from "./folder-link-settings";
 import { FOLDER_SHARE_COPY as COPY } from "./folder-share-copy";
+import { noneTakesComments, onLinkCount } from "./folder-share-entries";
 import type { FolderShareController } from "./use-folder-share-dialog";
 
 interface FolderShareSettingsProps {
   ctrl: FolderShareController;
   folderId: string;
+  /** The folder's name as it is now, as the invitation names it (D17). */
+  folderName: string;
   link: FolderShareLink;
+  /** The link's address (`/s/<token>`), as the field above shows it. */
+  url: string;
 }
 
 /** Phones: Invite and Settings tabs, as the project's Share dialog. */
 const PHONE = "(max-width: 39.999rem)";
 
 /**
- * View 3's steps for a member who can manage links (U29, PR 7): 1, who's reviewing (the folder
- * link's client name, which its list, lock screen, preview and every project opened through it
- * show), and 2, its settings (its password, which guests enter before they see the list). On
- * phones, Invite and Settings tabs. There's no review window: each project keeps its own (D6).
+ * View 3's steps for a member who can manage links (U29, PR 7, PR 8): 1, who's reviewing (the
+ * folder link's client name, which its list, lock screen, preview and every project opened
+ * through it show, then the project dialog's invite step with the folder's words), and 2, its
+ * settings (its password, which guests enter before they see the list). On phones, Invite and
+ * Settings tabs. There's no review window: each project keeps its own (D6), so nothing blocks a
+ * send, and a notice says when no project on the link takes comments.
  */
-export function FolderShareSettings({ ctrl, folderId, link }: FolderShareSettingsProps) {
+export function FolderShareSettings({
+  ctrl,
+  folderId,
+  folderName,
+  link,
+  url,
+}: FolderShareSettingsProps) {
   const phone = useMediaQuery(PHONE);
+  const now = useNow();
   const { tab, choose } = useShareTab();
   const { saveClientName, savePassword } = folderLinkSettings({
     folderId,
@@ -41,10 +58,26 @@ export function FolderShareSettings({ ctrl, folderId, link }: FolderShareSetting
     onSave: saveClientName,
   });
 
+  const details: FolderInviteDetails = {
+    company: ctrl.company,
+    folder: folderName,
+    projects: onLinkCount(ctrl.listed),
+    client: storedClientName(clientName.value),
+    link: url,
+    hasPassword: link.passwordSetAt !== null,
+  };
+
   const who = (step: number | null) => (
-    <ShareStep step={step} title={COPY.whoStep} testId="folder-share-who-step">
-      <ShareClientNameField {...clientName.field} />
-    </ShareStep>
+    <ShareInviteStep
+      step={step}
+      clientName={clientName.field}
+      invites={ctrl.invites}
+      blocked={null}
+      notice={noneTakesComments(ctrl.listed, now) ? COPY.inviteNoComments : null}
+      message={inviteMessage(details)}
+      url={url}
+      invitedCount={link.invitedCount}
+    />
   );
   const settings = (step: number | null) => (
     <ShareStep step={step} title={COPY.settingsStep} testId="folder-share-settings-step">

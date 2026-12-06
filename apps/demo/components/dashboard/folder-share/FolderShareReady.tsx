@@ -106,7 +106,15 @@ export function FolderShareReady({ ctrl, folderId, folderName, token }: FolderSh
         </div>
       ) : (
         <>
-          {canManage ? <FolderShareSettings ctrl={ctrl} folderId={folderId} link={link} /> : null}
+          {canManage && url ? (
+            <FolderShareSettings
+              ctrl={ctrl}
+              folderId={folderId}
+              folderName={folderName}
+              link={link}
+              url={url}
+            />
+          ) : null}
           <div className="flex flex-col gap-2">
             {listed.length ? (
               <button

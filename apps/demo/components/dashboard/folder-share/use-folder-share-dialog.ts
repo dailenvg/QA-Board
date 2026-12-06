@@ -25,6 +25,7 @@ import type {
   FolderShare,
   FolderShareLink,
 } from "@/lib/workspace/types";
+import type { FolderLinkPatch } from "./folder-link-settings";
 import { FOLDER_SHARE_COPY as COPY } from "./folder-share-copy";
 import {
   entryIdsShown,
@@ -34,6 +35,7 @@ import {
   type EntryRowState,
 } from "./folder-share-entries";
 import { folderLinkSteps } from "./folder-link-steps";
+import { useFolderInvites } from "./use-folder-invites";
 import {
   initialTicks,
   rowsFromPending,
@@ -45,6 +47,9 @@ import { removedRow, settleRun, ticksAfterChange, undoBody } from "./folder-shar
 
 /** View 1 before a link, View 2 while linking, View 3 once there's one, and its Add view (U26-U39). */
 export type FolderShareView = "choose" | "linking" | "ready" | "add";
+
+/** The company guests see when the workspace has no name, as the project dialog says it. */
+const UNNAMED = "Your company";
 
 /** Every new link opens for 3 days unless the dialog picks another window (D6). */
 const NEW_WINDOW: ReviewWindowChoice = "72h";
@@ -78,9 +83,9 @@ interface Options {
 
 /**
  * Everything FolderShareDialog does: reads the folder's link (`GET …/share-link`), makes it,
- * links and adds the ticked projects (`runLinking`), takes one off and puts it back, and revokes
- * the link. Every result speaks through the dialog's own status, never a toast (U26), and the
- * workspace store hears of each change at once (`putFolderLink`).
+ * links and adds the ticked projects (`runLinking`), takes one off and puts it back, emails its
+ * invitations (PR 8), and revokes the link. Every result speaks through the dialog's own status,
+ * never a toast (U26), and the workspace store hears of each change at once (`putFolderLink`).
  */
 export function useFolderShareDialog({ folder, data, startAdd, onClose }: Options) {
   const access = useWorkspaceAccess();
@@ -89,6 +94,7 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
   const activity = useClientActivity();
   const blobs = useBlobSource();
   const path = linkPath(folder.id);
+  const askContext = { ownerName: access?.ownerName ?? null, workspaceName: access?.name ?? "" };
 
   const [link, setLinkState] = useState<FolderShareLink | null>(null);
   // The latest link, so a row's change reads what the last read or Undo left, not a render's.
@@ -409,7 +415,7 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
    * keeps the projects on the link as it has them.
    */
   const patchLink = useCallback(
-    (patch: Partial<Pick<FolderShareLink, "clientName" | "passwordSetAt">>) => {
+    (patch: FolderLinkPatch) => {
       const current = linkNow.current;
       if (!current) return;
       const next = { ...current, ...patch };
@@ -418,6 +424,16 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
     },
     [folder.id, known, setLink],
   );
+
+  /** The invite step's chips and Send, kept here so they outlast a phone's tab switch and the Add view. */
+  const invites = useFolderInvites({
+    folderId: folder.id,
+    linkId: link?.id ?? known?.id ?? null,
+    context: askContext,
+    onSaved: patchLink,
+    onGone: () => void fetchLink(),
+    onSent: say,
+  });
 
   /** Revokes the link; whether it's gone. */
   const revoke = useCallback(async (): Promise<boolean> => {
@@ -459,7 +475,10 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
     canManage,
     ownerName: access?.ownerName ?? null,
     /** Who a refusal names. */
-    askContext: { ownerName: access?.ownerName ?? null, workspaceName: access?.name ?? "" },
+    askContext,
+    /** The company guests see, as the invitation names it. */
+    company: access?.name.trim() || UNNAMED,
+    invites,
     known,
     link,
     loading,

@@ -112,6 +112,9 @@ export const FOLDER_SHARE_COPY = {
   addAside: "Add",
   /** View 3's steps (U29, PR 7): the project dialog's titles, with the folder's password line. */
   whoStep: "Who's reviewing?",
+  /** Above the invite step's Send while no project on the link takes comments (D6, PR 8). */
+  inviteNoComments:
+    "No project on this link takes comments right now, so clients can only read. You can still send it.",
   settingsStep: "Settings",
   /** After "On since {date}: " (§8.9). */
   passwordOn: "guests enter it to see the list. Protected projects ask for theirs too.",

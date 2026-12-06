@@ -1,3 +1,4 @@
+import { reviewClosed } from "@/lib/share/review-window";
 import type { FolderLinkEntry, FolderLinkPending, FolderShareLink } from "@/lib/workspace/types";
 
 /**
@@ -48,6 +49,19 @@ export function listedEntries(
 /** "On the link ({n})": the listed rows still on it. */
 export function onLinkCount(listed: readonly ListedEntry[]): number {
   return listed.filter((row) => !isOff(row.state)).length;
+}
+
+/** A project on the link takes comments at `now`: open, and its window not over since the read. */
+const takesComments = (entry: FolderLinkEntry, now: number) =>
+  entry.closure === "open" && !reviewClosed(entry.reviewEndsAt, now);
+
+/**
+ * The invite step's notice (D6): there are projects on the link, and none takes comments (each
+ * closed, paused or finished). It never stops a send, and an empty link has no notice.
+ */
+export function noneTakesComments(listed: readonly ListedEntry[], now: number): boolean {
+  const on = listed.filter((row) => !isOff(row.state));
+  return on.length > 0 && !on.some((row) => takesComments(row.entry, now));
 }
 
 /** "Not on the link yet ({n})": the server's, and those removed here (counted once). */
