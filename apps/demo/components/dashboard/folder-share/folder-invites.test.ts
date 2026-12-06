@@ -5,7 +5,8 @@ import type * as StoreModule from "@/lib/store/store";
 import { sentMessage } from "@/lib/share-client/invites";
 import type { FolderLinkEntry, FolderShareLink } from "@/lib/workspace/types";
 import type * as InvitesModule from "../../viewer/use-share-invites";
-import { listedEntries, type ListedEntry } from "./folder-share-entries";
+import { FOLDER_SHARE_COPY as COPY } from "./folder-share-copy";
+import { listedEntries, onLinkCount, type ListedEntry } from "./folder-share-entries";
 import { FolderShareSettings } from "./FolderShareSettings";
 import type { FolderShareController } from "./use-folder-share-dialog";
 import { useFolderInvites } from "./use-folder-invites";
@@ -23,6 +24,8 @@ const mocks = vi.hoisted(() => ({
   toast: vi.fn(),
   useToast: vi.fn(),
   options: [] as unknown[],
+  /** What the step's invites say beyond the hook's own (a refusal it had). */
+  invites: {} as Partial<InvitesModule.ShareInvites>,
 }));
 
 vi.mock("@/lib/store/store", async (importOriginal) => ({
@@ -38,7 +41,7 @@ vi.mock("../../viewer/use-share-invites", async (importOriginal) => {
     ...actual,
     useShareInvites: (options: InviteOptions) => {
       mocks.options.push(options);
-      return actual.useShareInvites(options);
+      return { ...actual.useShareInvites(options), ...mocks.invites };
     },
   };
 });
@@ -74,14 +77,17 @@ const listedOf = (...entries: FolderLinkEntry[]) => listedEntries(entries, new M
 /** The step as View 3 renders it for a member who can manage links, its invites from the hook. */
 function render(listed: ListedEntry[]) {
   const onSaved = vi.fn();
+  const onEmpty = vi.fn();
   const say = vi.fn();
   function Step() {
     const invites = useFolderInvites({
       folderId: "f1",
       linkId: LINK.id,
+      projects: onLinkCount(listed),
       context: CONTEXT,
       onSaved,
       onGone: () => {},
+      onEmpty,
       onSent: say,
     });
     const ctrl = {
@@ -102,7 +108,7 @@ function render(listed: ListedEntry[]) {
     });
   }
   const html = renderToStaticMarkup(createElement(Step));
-  return { html, onSaved, say, options: mocks.options.at(-1) as InviteOptions };
+  return { html, onSaved, onEmpty, say, options: mocks.options.at(-1) as InviteOptions };
 }
 
 beforeEach(() => {
@@ -110,7 +116,13 @@ beforeEach(() => {
   mocks.useToast.mockReset().mockReturnValue(mocks.toast);
   mocks.toast.mockReset();
   mocks.options.length = 0;
+  mocks.invites = {};
 });
+
+/** The step's element whose `data-testid` is `testId`, as markup up to its first tag's end. */
+const tagOf = (html: string, testId: string) =>
+  new RegExp(`<[^>]*data-testid="${testId}"[^>]*>`).exec(html)?.[0] ?? "";
+const attr = (tag: string, name: string) => new RegExp(`${name}="([^"]*)"`).exec(tag)?.[1] ?? "";
 
 describe("Share folder's invite step", () => {
   it("is the shipped step under Client name, with the link's count and the folder's message", () => {
@@ -140,9 +152,55 @@ describe("Share folder's invite step", () => {
     expect(html).not.toContain("Go to settings");
     // Messages stays, as on an open link.
     expect(html).toContain('data-testid="share-via-messages"');
+    // Send is described by the notice's own id, which isn't an error's.
+    const notice = attr(tagOf(html, "invite-notice"), "id");
+    expect(notice).not.toBe("");
+    expect(attr(tagOf(html, "send-invites"), "aria-describedby").split(" ")).toContain(notice);
     expect(render(listedOf(entry("p1"), entry("p2", { closure: "closed" }))).html).not.toContain(
       "invite-notice",
     );
+  });
+
+  it("stops Send while no project is on the link, says why with it, and keeps the other ways", () => {
+    const { html } = render([]);
+    const send = tagOf(html, "send-invites");
+    expect(attr(send, "aria-disabled")).toBe("true");
+    const error = tagOf(html, "invite-error");
+    expect(error).toContain('role="alert"');
+    expect(html).toContain("This link has no projects yet. Add one to send it.");
+    expect(attr(send, "aria-describedby").split(" ")).toContain(attr(error, "id"));
+    // Read with Send too, ahead of "Add at least one email address".
+    expect(html).toMatch(/<span id="[^"]+" class="sr-only">This link has no projects yet\./);
+    // Nothing in Settings adds a project; Messages and Copy link stay.
+    expect(html).not.toContain("Go to settings");
+    expect(html).toContain('data-testid="share-via-messages"');
+    expect(html).toContain('data-testid="copy-share-link"');
+    // A removed row's project isn't on the link either.
+    const removed = listedEntries(
+      [entry("p1")],
+      new Map([["p1", { entry: entry("p1"), state: { kind: "removed", shareId: "s-p1" } }]]),
+      (id) => id,
+    );
+    expect(attr(tagOf(render(removed).html, "send-invites"), "aria-disabled")).toBe("true");
+    expect(render(listedOf(entry("p1"))).html).not.toContain(COPY.inviteEmpty);
+  });
+
+  it("says the server's empty in the same words, reads the link again, and drops it once a project is on", async () => {
+    const { onEmpty, options } = render(listedOf(entry("p1")));
+    mocks.requestDirect.mockResolvedValue({ ok: false, status: 409, error: "empty" });
+    expect(await options.onSend(["ana@bravo.test"])).toEqual({
+      ok: false,
+      reason: "empty",
+      message: COPY.inviteEmpty,
+    });
+    expect(onEmpty).toHaveBeenCalledOnce();
+
+    mocks.invites = { failure: "empty", error: COPY.inviteEmpty };
+    expect(render([]).html).toContain(COPY.inviteEmpty);
+    // A project on the link answers it: the refusal goes, and Send is on again.
+    const { html } = render(listedOf(entry("p1")));
+    expect(html).not.toContain(COPY.inviteEmpty);
+    expect(html).not.toContain('data-testid="invite-error"');
   });
 
   it("sends to the folder link's route, takes the new count and says so in the dialog, never a toast", async () => {

@@ -31,6 +31,7 @@ import {
   entryIdsShown,
   linkAfterUndo,
   listedEntries,
+  onLinkCount,
   type EntryOverlay,
   type EntryRowState,
 } from "./folder-share-entries";
@@ -429,9 +430,11 @@ export function useFolderShareDialog({ folder, data, startAdd, onClose }: Option
   const invites = useFolderInvites({
     folderId: folder.id,
     linkId: link?.id ?? known?.id ?? null,
+    projects: onLinkCount(listed),
     context: askContext,
     onSaved: patchLink,
     onGone: () => void fetchLink(),
+    onEmpty: () => void fetchLink(),
     onSent: say,
   });
 

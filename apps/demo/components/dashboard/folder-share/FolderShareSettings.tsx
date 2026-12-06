@@ -33,8 +33,9 @@ const PHONE = "(max-width: 39.999rem)";
  * folder link's client name, which its list, lock screen, preview and every project opened
  * through it show, then the project dialog's invite step with the folder's words), and 2, its
  * settings (its password, which guests enter before they see the list). On phones, Invite and
- * Settings tabs. There's no review window: each project keeps its own (D6), so nothing blocks a
- * send, and a notice says when no project on the link takes comments.
+ * Settings tabs. There's no review window: each project keeps its own (D6), so no project's
+ * closure blocks a send, and a notice says when none on the link takes comments. Only an empty
+ * link stops Send.
  */
 export function FolderShareSettings({
   ctrl,
@@ -58,10 +59,11 @@ export function FolderShareSettings({
     onSave: saveClientName,
   });
 
+  const projects = onLinkCount(ctrl.listed);
   const details: FolderInviteDetails = {
     company: ctrl.company,
     folder: folderName,
-    projects: onLinkCount(ctrl.listed),
+    projects,
     client: storedClientName(clientName.value),
     link: url,
     hasPassword: link.passwordSetAt !== null,
@@ -73,6 +75,7 @@ export function FolderShareSettings({
       clientName={clientName.field}
       invites={ctrl.invites}
       blocked={null}
+      cannotSend={projects === 0 ? COPY.inviteEmpty : null}
       notice={noneTakesComments(ctrl.listed, now) ? COPY.inviteNoComments : null}
       message={inviteMessage(details)}
       url={url}

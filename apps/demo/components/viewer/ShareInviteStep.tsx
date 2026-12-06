@@ -24,6 +24,12 @@ interface ShareInviteStepProps {
    */
   blocked: { message: string; focus: SettingsFocus } | null;
   /**
+   * Why Send can't go that isn't the link's closure (a folder link with no projects on it yet):
+   * read with Send and shown in the danger tone as `blocked` is, with no setting to go to, and
+   * Messages and Copy link stay.
+   */
+  cannotSend?: string | null;
+  /**
    * What clients will find that doesn't stop a send (a folder link where no project takes
    * comments, D6): shown where the closed notice is, in a neutral tone (it isn't an error), read
    * with Send, and Send stays on.
@@ -59,8 +65,8 @@ const ERROR_TONE = "bg-danger-soft text-danger";
 const NOTICE_TONE = "bg-card text-ink-2 ring-1 ring-line ring-inset";
 
 /** Why Send is off, read with it. */
-function sendBlocker(invites: ShareInvites, closed: string | null): string | null {
-  if (closed) return closed;
+function sendBlocker(invites: ShareInvites, stop: string | null): string | null {
+  if (stop) return stop;
   if (invites.waitSeconds > 0) return `Wait ${minutesLeft(invites.waitSeconds)} to send more.`;
   if (invites.chips.length === 0) return "Add at least one email address to send.";
   if (!invites.ready && !invites.sending) return "Remove the marked addresses first.";
@@ -79,6 +85,7 @@ export function ShareInviteStep({
   clientName,
   invites,
   blocked,
+  cannotSend = null,
   notice = null,
   onOpenSettings,
   message,
@@ -92,9 +99,10 @@ export function ShareInviteStep({
   const errorId = useId();
   const noticeId = useId();
   const closed = blocked?.message ?? null;
-  const blocker = sendBlocker(invites, closed);
+  const stop = closed ?? cannotSend;
+  const blocker = sendBlocker(invites, stop);
   const count = invites.chips.length;
-  const error = closed ?? invites.error;
+  const error = stop ?? invites.error;
   // An error says what's in the way; the notice, only what clients will find, while nothing is.
   const shown = error ?? notice;
   const shownId = error ? errorId : noticeId;

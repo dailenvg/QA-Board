@@ -32,7 +32,9 @@ export type InviteResult =
   /** No answer, or Resend refused: nothing went, and trying again may work. */
   | { ok: false; reason: "failed" }
   /** The member's review-links switch went off since the page loaded: `message` says so. */
-  | { ok: false; reason: "not-allowed"; message: string };
+  | { ok: false; reason: "not-allowed"; message: string }
+  /** A folder link with no project on it (Share folder): `message` says so in the folder's words. */
+  | { ok: false; reason: "empty"; message: string };
 
 function addressesOf(body: unknown): string[] {
   const addresses = (body as { addresses?: unknown } | null)?.addresses;
@@ -140,6 +142,7 @@ export function inviteError(
     case "failed":
       return "The invites didn't go out. Check your connection and try again.";
     case "not-allowed":
+    case "empty":
       return result.message;
   }
 }

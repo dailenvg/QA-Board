@@ -10,6 +10,7 @@ import {
   type AskContext,
 } from "@/lib/workspace-client/permission-copy";
 import type { FolderShareLink, SharePasswordState } from "@/lib/workspace/types";
+import { FOLDER_SHARE_COPY as COPY } from "./folder-share-copy";
 
 interface Options {
   folderId: string;
@@ -19,6 +20,8 @@ interface Options {
   onSaved: (patch: FolderLinkPatch) => void;
   /** The link wasn't there any more (404): read it again, so the dialog shows it's gone. */
   onGone: () => void;
+  /** A send found no project on the link (another tab took the last off): read it again. */
+  onEmpty?: () => void;
 }
 
 /** What a setting or a send changes of the folder link. */
@@ -35,7 +38,7 @@ const OK: Result = { ok: true, value: undefined };
  * invitations (`POST …/share-link/invites`, PR 8) answer as the project dialog's, and a send that
  * went takes the link's new count.
  */
-export function folderLinkSettings({ folderId, context, onSaved, onGone }: Options) {
+export function folderLinkSettings({ folderId, context, onSaved, onGone, onEmpty }: Options) {
   const path = `/folders/${encodeURIComponent(folderId)}/share-link`;
 
   const saveClientName = async (name: string): Promise<Result> => {
@@ -69,6 +72,10 @@ export function folderLinkSettings({ folderId, context, onSaved, onGone }: Optio
     const refused = answer.ok ? null : notAllowedPermission(answer.status, answer.body);
     if (refused) {
       return { ok: false, reason: "not-allowed", message: notAllowedMessage(refused, context) };
+    }
+    if (!answer.ok && answer.error === "empty") {
+      onEmpty?.();
+      return { ok: false, reason: "empty", message: COPY.inviteEmpty };
     }
     const result = inviteResult(answer, Date.now());
     if (result.ok) onSaved({ invitedCount: result.invitedCount });

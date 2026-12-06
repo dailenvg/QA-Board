@@ -113,6 +113,8 @@ export const FOLDER_SHARE_COPY = {
   /** Under the invite step's Send while no project on the link takes comments (D6, PR 8). */
   inviteNoComments:
     "No project on this link takes comments right now, so clients can only view. You can still send it.",
+  /** Why Send is off while no project is on the link, read with it; also the server's `empty`. */
+  inviteEmpty: "This link has no projects yet. Add one to send it.",
   /** View 3's second step (U29, PR 7): the project dialog's title, with the folder's password line. */
   settingsStep: "Settings",
   /** After "On since {date}: " (§8.9). */
