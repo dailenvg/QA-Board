@@ -110,11 +110,10 @@ export const FOLDER_SHARE_COPY = {
       ? `1 project isn't on it yet. Ask ${owner} to add it.`
       : `${count} projects aren't on it yet. Ask ${owner} to add them.`,
   addAside: "Add",
-  /** View 3's steps (U29, PR 7): the project dialog's titles, with the folder's password line. */
-  whoStep: "Who's reviewing?",
   /** Under the invite step's Send while no project on the link takes comments (D6, PR 8). */
   inviteNoComments:
     "No project on this link takes comments right now, so clients can only view. You can still send it.",
+  /** View 3's second step (U29, PR 7): the project dialog's title, with the folder's password line. */
   settingsStep: "Settings",
   /** After "On since {date}: " (§8.9). */
   passwordOn: "guests enter it to see the list. Protected projects ask for theirs too.",
