@@ -35,7 +35,8 @@ export interface FolderInvites extends ShareInvites {
  * Share folder's invite step (4b-4 PR 8): the project dialog's chips and Send, against the folder
  * link's invites route. A send that went takes the link's new count, so "Sent to N people so far"
  * confirms it, and says so under Send until the chips or the text typed change, or the link does.
- * A send refused for an empty link says so until a project is on it again.
+ * A send refused for an empty link says so until a project is on it again, and any refusal goes
+ * with the link it was about.
  */
 export function useFolderInvites({
   folderId,
@@ -48,17 +49,26 @@ export function useFolderInvites({
   onSent,
 }: Options): FolderInvites {
   const [sent, setSent] = useState<{ linkId: string | null; message: string } | null>(null);
+  /** The link the last refusal was about (none yet: this one, with nothing to forget). */
+  const [refusedOn, setRefusedOn] = useState(linkId);
   const { sendInvites } = folderLinkSettings({ folderId, context, onSaved, onGone, onEmpty });
   const invites = useShareInvites({
     shareId: linkId,
-    onSend: sendInvites,
+    onSend: async (addresses) => {
+      const result = await sendInvites(addresses);
+      if (!result.ok) setRefusedOn(linkId);
+      return result;
+    },
     onSent: (message) => {
       setSent({ linkId, message });
       onSent(message);
     },
   });
   const clearSent = () => setSent(null);
-  const answered = invites.failure === "empty" && projects > 0;
+  // A refusal about a link that's gone isn't the new link's; nor is an empty one once it has one.
+  const answered =
+    invites.failure !== null &&
+    (refusedOn !== linkId || (invites.failure === "empty" && projects > 0));
   return {
     ...invites,
     ...(answered ? { error: null, failure: null } : {}),
