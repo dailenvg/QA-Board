@@ -1,4 +1,5 @@
 import type { ClientInfo } from "../client-info/schema";
+import type { Reactions } from "../reactions/reaction-set";
 import type { SignOff } from "../share/types";
 
 export interface Folder {
@@ -274,6 +275,12 @@ export interface Comment {
    * client's export (D28).
    */
   assignee?: string;
+  /**
+   * Who reacted with which of the six Squiggy reactions (067); missing for none. In the
+   * workspace: members' and pulled guests' reactions, set by the server on every read. Never
+   * pushed (`toShareState`): a review link reads members' reactions on the server.
+   */
+  reactions?: Reactions;
 }
 
 /**
@@ -309,6 +316,8 @@ export interface Reply {
   clientInfo?: ClientInfo;
   /** Who its words mention, as on `Comment.mentions`. Team only: never pushed. */
   mentions?: string[];
+  /** Who reacted, as on `Comment.reactions`. Never pushed. */
+  reactions?: Reactions;
 }
 
 /** A client's edit to their comment, pulled from its review link (4.12): new words, and when. */

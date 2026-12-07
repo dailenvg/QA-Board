@@ -6,6 +6,7 @@ import { MAX_INVITES_PER_SEND } from "../share/invite-addresses";
 import { SHARE_LIMITS } from "../share/limits";
 import { EXTENSIONS, REVIEW_WINDOWS } from "../share/review-window";
 import { isSecretShape } from "../share/tokens";
+import { REACTION_IDS } from "../reactions/reaction-set";
 import { COMMENT_PRIORITIES } from "../store/priority";
 import { PROJECT_STAGES } from "../store/stage";
 import { BLOB_CONTENT_TYPES, WORKSPACE_LIMITS as LIMITS } from "./limits";
@@ -151,6 +152,9 @@ const personKeySchema = z.string().regex(/^[A-Za-z0-9_-]{22}$/);
  * and drops the rest without a word (W24). Never on a guest's (`fromShare`).
  */
 const mentionsSchema = z.array(personKeySchema).max(100);
+
+/** One of the six comment reactions, as a route names it (`…/reactions/love`). */
+export const reactionIdSchema = z.enum(REACTION_IDS);
 
 /** Must fix, Should fix or Nit; null for none. */
 const prioritySchema = z.enum(COMMENT_PRIORITIES).nullable();

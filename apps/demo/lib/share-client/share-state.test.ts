@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { Reactions } from "../reactions/reaction-set";
+import { digest } from "../share/digest";
 import { stateSchema } from "../share/schemas";
 import type { Comment, Project, Reply, Snapshot } from "../store/types";
 import { diffState } from "./diff";
@@ -142,6 +144,30 @@ describe("toShareState's replies", () => {
     );
     expect(JSON.stringify(pushed)).not.toMatch(/assignee|AAAAAAAAAA/);
     expect(pushed).toEqual(toShareState(project, [comment, client], [], []));
+  });
+
+  it("never pushes reactions: a link reads members' on the server, so digests don't change (067)", () => {
+    const reactions: Reactions = {
+      love: {
+        count: 2,
+        actors: [
+          { name: "Ana", key: "AAAAAAAAAAAAAAAAAAAAAA", team: true, at: 9 },
+          { name: "Cleo", key: "gBBBBBBBBBBBBBBBBBBBBBB", you: true, at: 10 },
+        ],
+        mine: true,
+      },
+    };
+    const pushed = toShareState(
+      project,
+      [{ ...comment, reactions }],
+      [],
+      [{ ...reply, reactions }],
+    );
+    expect(JSON.stringify(pushed)).not.toMatch(/reactions|love|AAAAAAAAAA|BBBBBBBBBB|Cleo/);
+    const plain = toShareState(project, [comment], [], [reply]);
+    expect(pushed).toEqual(plain);
+    expect(pushed.comments.map(digest)).toEqual(plain.comments.map(digest));
+    expect(pushed.replies.map(digest)).toEqual(plain.replies.map(digest));
   });
 
   it("never pushes a reply's browser details, so they never reach a link", () => {

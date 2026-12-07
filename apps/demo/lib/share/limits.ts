@@ -15,6 +15,11 @@ export const SHARE_LIMITS = {
   replies: 5000,
   /** Replies under one comment of a link, the team's and its guests' together (D22). */
   repliesPerComment: 200,
+  /**
+   * Guests' comment reactions on one link, un-reacted ones included (067, D11). Also how many the
+   * mirror reads in one run, so one run always reaches the end of a link.
+   */
+  reactions: 10_000,
   /** Pages of one project (the browser's `MAX_PAGES`). */
   pages: 50,
   /** Longest page edge in px the server accepts (pages are stored at 2400 px at most). */

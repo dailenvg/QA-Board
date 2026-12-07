@@ -149,6 +149,7 @@ async function hit(method: string, path: string, who: Seat): Promise<Response> {
     folderId: "f1",
     commentId: "c1",
     replyId: "r1",
+    reaction: "love",
     snapshotId: "s1",
     key: "page:p1",
     shareId: share.shareId,
