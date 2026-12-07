@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { instant, spring, useRevealVariants, useSwapVariants } from "@/lib/motion";
 import { absoluteTime, relativeTime } from "@/lib/relative-time";
 import { BREAKPOINT_LABEL, type Breakpoint } from "@/lib/store/breakpoints";
@@ -252,15 +252,19 @@ export function CommentCard({
     setSave(SAVE_IDLE);
     onEditing?.(comment, false);
     refocus.current = true;
-    requestAnimationFrame(() => {
-      const trigger = itemRef.current?.querySelector<HTMLElement>("[data-edit-trigger]");
-      // No Edit any more (the window closed meanwhile): the card's button isn't back yet,
-      // as the text waits for the editor's exit, so `focusOnReturn` takes it then.
-      if (!trigger) return;
-      refocus.current = false;
-      trigger.focus();
-    });
   };
+
+  // After the commit that closed the editor, not on a frame: once a save resolves, React
+  // renders in a task of its own, which a slow frame can beat, finding no Edit button yet.
+  useEffect(() => {
+    if (editing || !refocus.current) return;
+    const trigger = itemRef.current?.querySelector<HTMLElement>("[data-edit-trigger]");
+    // No Edit any more (the window closed meanwhile): the card's button isn't back yet,
+    // as the text waits for the editor's exit, so `focusOnReturn` takes it then.
+    if (!trigger) return;
+    refocus.current = false;
+    trigger.focus();
+  }, [editing]);
 
   const focusOnReturn = (node: HTMLButtonElement | null) => {
     if (!node || !refocus.current) return;
