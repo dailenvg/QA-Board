@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { displayActors, summarise } from "./aggregate";
+import type { ReactionActor } from "./reaction-set";
+
+const ana: ReactionActor = { name: "Ana", key: "a", team: true, at: 1 };
+const cleo: ReactionActor = { name: "Cleo", key: "c", at: 2 };
+const you: ReactionActor = { name: "Ben", key: "b", team: true, you: true, at: 3 };
+const luis: ReactionActor = { name: "Luis", key: "l", team: true, at: 4 };
+
+describe("summarise", () => {
+  it("counts each reaction's actors in the order given, in the set's order", () => {
+    const reactions = summarise([
+      { reaction: "later", actor: ana },
+      { reaction: "love", actor: cleo },
+      { reaction: "love", actor: ana },
+      { reaction: "hmm", actor: luis },
+    ]);
+    expect(Object.keys(reactions)).toEqual(["love", "hmm", "later"]);
+    expect(reactions.love).toEqual({ count: 2, actors: [cleo, ana], mine: false });
+    expect(reactions.hmm).toEqual({ count: 1, actors: [luis], mine: false });
+    expect(reactions.later).toEqual({ count: 1, actors: [ana], mine: false });
+  });
+
+  it("marks a reaction mine only where the viewer is one of its actors", () => {
+    const reactions = summarise([
+      { reaction: "love", actor: ana },
+      { reaction: "love", actor: you },
+      { reaction: "wow", actor: cleo },
+    ]);
+    expect(reactions.love?.mine).toBe(true);
+    expect(reactions.wow?.mine).toBe(false);
+  });
+
+  it("leaves out what nobody gave: none at all is an empty object", () => {
+    expect(summarise([])).toEqual({});
+    const reactions = summarise([{ reaction: "agree", actor: ana }]);
+    expect(reactions).not.toHaveProperty("love");
+    for (const summary of Object.values(reactions)) {
+      expect(summary.count).toBe(summary.actors.length);
+    }
+  });
+});
+
+describe("displayActors", () => {
+  it("puts the viewer first and keeps everyone else oldest first", () => {
+    const summary = { count: 4, actors: [ana, cleo, you, luis], mine: true };
+    expect(displayActors(summary)).toEqual([you, ana, cleo, luis]);
+  });
+
+  it("never reorders the summary itself, so storage and export keep oldest first", () => {
+    const actors = [ana, you, cleo];
+    const summary = { count: 3, actors, mine: true };
+    displayActors(summary);
+    expect(summary.actors).toEqual([ana, you, cleo]);
+    expect(summary.actors).toBe(actors);
+  });
+
+  it("keeps the order as it is when the viewer isn't there", () => {
+    expect(displayActors({ actors: [cleo, ana, luis] })).toEqual([cleo, ana, luis]);
+    expect(displayActors({ actors: [] })).toEqual([]);
+  });
+});

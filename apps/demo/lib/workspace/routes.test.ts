@@ -51,6 +51,7 @@ const IDS = {
   snapshotId: "s1",
   commentId: "c1",
   replyId: "r1",
+  reaction: "love",
   key: "page:page-1",
 };
 const path = (workspaceId: string, route: string) => `/api/w/${workspaceId}${fill(route, IDS)}`;

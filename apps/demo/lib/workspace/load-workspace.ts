@@ -8,6 +8,7 @@ import { storageSummary } from "./blobs";
 import { listComments } from "./comments";
 import { listFolders } from "./folders";
 import { listProjects } from "./projects";
+import { attachReactions, listReactions } from "./reactions";
 import { listReplies } from "./replies";
 import { listSnapshots } from "./snapshots";
 import { listPeople } from "./members/people";
@@ -94,8 +95,9 @@ async function ownerNameOf(db: Queryable, workspaceId: string): Promise<string |
 /**
  * Everything a signed-in browser shows for the workspace, in one read: its
  * folders, live projects (archived included, trash not), and their pages,
- * snapshots, comments and replies, and what clients have said on them (pulled or
- * still on their review links), and what the member may do there (their
+ * snapshots, comments and replies (each with its reactions), and what
+ * clients have said on them (pulled or still on their review links), and
+ * what the member may do there (their
  * role and switches, as of this read), and its active members by person key
  * (`people`). Review link secrets and user ids aren't in it.
  */
@@ -117,6 +119,7 @@ export async function loadWorkspace(
     brand,
     ownerName,
     people,
+    reactions,
   ] = await Promise.all([
     listFolders(db, workspaceId),
     listProjects(db, workspaceId),
@@ -129,6 +132,7 @@ export async function loadWorkspace(
     brandOf(db, workspaceId),
     ownerNameOf(db, workspaceId),
     listPeople(db, workspaceId, userId),
+    listReactions(db, workspaceId, userId),
   ]);
   return {
     workspace: {
@@ -144,8 +148,7 @@ export async function loadWorkspace(
     folders,
     projects,
     snapshots,
-    comments,
-    replies,
+    ...attachReactions(reactions, { comments, replies }),
     clientActivity: clients,
     storage,
     authorName: author.name,

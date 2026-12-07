@@ -20,6 +20,8 @@ import * as clientEdit from "@/app/api/w/[workspaceId]/projects/[projectId]/comm
 import * as comment from "@/app/api/w/[workspaceId]/projects/[projectId]/comments/[commentId]/route";
 import * as comments from "@/app/api/w/[workspaceId]/projects/[projectId]/comments/route";
 import * as reply from "@/app/api/w/[workspaceId]/projects/[projectId]/comments/[commentId]/replies/[replyId]/route";
+import * as replyReaction from "@/app/api/w/[workspaceId]/projects/[projectId]/comments/[commentId]/replies/[replyId]/reactions/[reaction]/route";
+import * as commentReaction from "@/app/api/w/[workspaceId]/projects/[projectId]/comments/[commentId]/reactions/[reaction]/route";
 import * as replies from "@/app/api/w/[workspaceId]/projects/[projectId]/comments/[commentId]/replies/route";
 import * as label from "@/app/api/w/[workspaceId]/projects/[projectId]/label/route";
 import * as pages from "@/app/api/w/[workspaceId]/projects/[projectId]/pages/route";
@@ -75,6 +77,8 @@ const ROUTES: Array<[string, Partial<Record<string, unknown>>]> = [
   ["/projects/:projectId/comments/:commentId/client-edit", clientEdit],
   ["/projects/:projectId/comments/:commentId/replies", replies],
   ["/projects/:projectId/comments/:commentId/replies/:replyId", reply],
+  ["/projects/:projectId/comments/:commentId/reactions/:reaction", commentReaction],
+  ["/projects/:projectId/comments/:commentId/replies/:replyId/reactions/:reaction", replyReaction],
   ["/projects/:projectId/share-link", shareLink],
   ["/projects/:projectId/share-link/settings", shareSettings],
   ["/projects/:projectId/share-link/password", sharePassword],

@@ -85,6 +85,13 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
     PATCH: WRITE,
     DELETE: WRITE,
   },
+  // Comment reactions (067): every member, on any comment or reply they see; their own only.
+  "/api/w/:workspaceId/projects/:projectId/comments/:commentId/reactions/:reaction": {
+    PUT: WRITE,
+    DELETE: WRITE,
+  },
+  "/api/w/:workspaceId/projects/:projectId/comments/:commentId/replies/:replyId/reactions/:reaction":
+    { PUT: WRITE, DELETE: WRITE },
   // Reading the link (every member's viewer syncs it) and the pull position are sync, not managing it.
   "/api/w/:workspaceId/projects/:projectId/share-link": {
     GET: READ,

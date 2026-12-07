@@ -3,6 +3,7 @@ import { shareServices } from "@/lib/share/server";
 import { revokeShare, sweepShareBlobs } from "@/lib/share/service";
 import { noContent, notFound, param, readBody, refusal } from "@/lib/workspace/http";
 import { isLiveProject } from "@/lib/workspace/projects";
+import { mirrorAfterSync } from "@/lib/workspace/reactions";
 import { idSchema, shareAttachSchema, shareSyncSchema } from "@/lib/workspace/schemas";
 import {
   attachShare,
@@ -55,13 +56,19 @@ export const PUT = withMember<Params>(
   { permission: "links.manage" },
 );
 
-/** `PATCH { cursor, lastSyncedAt }`: records the owner's pull position. */
+/**
+ * `PATCH { cursor, lastSyncedAt }`: records the owner's pull position, then copies the link's
+ * guest reactions into the workspace from the link itself (`mirrorAfterSync`): nothing in the
+ * body says which. A copy that fails is logged and retried by the next PATCH; the answer stays 204.
+ */
 export const PATCH = withMember<Params>(async (request, { db, workspaceId }, params) => {
   const projectId = param(idSchema, params.projectId);
   if (!projectId) return notFound();
   const body = await readBody(request, shareSyncSchema);
   if (!body.ok) return body.response;
-  return (await syncShareLink(db, workspaceId, projectId, body.value)) ? noContent() : notFound();
+  if (!(await syncShareLink(db, workspaceId, projectId, body.value))) return notFound();
+  await mirrorAfterSync(db, workspaceId, projectId);
+  return noContent();
 });
 
 /** `DELETE`: revokes the project's review link; the link stops working at once. */
