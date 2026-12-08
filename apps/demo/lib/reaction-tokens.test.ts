@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { BRAND } from "@/components/brand/mascot/paths";
-import { STICKERS } from "@/components/brand/mascot/SquiggySticker";
+import { STICKERS } from "@/components/brand/mascot/sticker-art";
 import { STICKER_WHITE, STICKER_YELLOW } from "@/components/brand/mascot/stickers-paths";
 import { CORAL_RED, MINT_GREEN } from "./brand-palette";
 import { contrast, mix } from "./color";

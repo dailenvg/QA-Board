@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type Ref } from "react";
+import { useEffect, useRef, useState, type ReactNode, type Ref } from "react";
 import {
   AnimatePresence,
   motion,
@@ -14,6 +14,7 @@ import {
   type Variants,
 } from "motion/react";
 import { duration, instant, spring, springValue } from "@/lib/motion";
+import type { ReactionId } from "@/lib/reactions/reaction-set";
 import { MagnifiedEye, Magnifier } from "./Accessory";
 import { WorriedBrows } from "./Brows";
 import { eyePose } from "./eye-pose";
@@ -36,6 +37,17 @@ import {
   GROUND_Y,
   STAGE_VIEWBOX,
 } from "./paths";
+import {
+  EmojiEyeShapes,
+  eyeShift,
+  isEmojiEyes,
+  StickerBrows,
+  StickerEdge,
+  StickerPropArt,
+  STICKERS,
+  type StickerSpec,
+} from "./sticker-art";
+import { STICKER_VIEWBOX } from "./stickers-paths";
 import "./Squiggy.css";
 
 export type SquiggyProps = {
@@ -61,6 +73,13 @@ export type SquiggyProps = {
   outline?: string;
   /** Something to hold. Moods can bring their own: Searching holds the magnifier. */
   accessory?: Accessory;
+  /**
+   * Wears a reaction's sticker art (SquiggySticker's), still alive in its mood: the die-cut
+   * edge, its body color, its eyes and its hand or cloud, framed as the sticker is, so the two
+   * swap in place. Emoji eyes (hearts, stars, checks) never close; Squiggy's own eyes still
+   * blink. The art stands in for the mood's extras, and for `color`, `eyeColor` and `outline`.
+   */
+  art?: ReactionId;
   /** Perks up as if hovered, for a parent that owns the hover or focus. */
   perked?: boolean;
   /**
@@ -118,6 +137,7 @@ export function Squiggy({
   ink = eyeColor,
   outline,
   accessory,
+  art,
   perked: perkedByParent = false,
   averted = false,
   still = false,
@@ -129,6 +149,7 @@ export function Squiggy({
 }: SquiggyProps) {
   const reduce = useReducedMotion() ?? false;
   const spec = MOOD_SPECS[mood];
+  const sticker = art ? STICKERS[art] : null;
   const rootRef = useRef<HTMLElement>(null);
   const interactive = Boolean(onPoke) || draggable;
   const magnifier = (accessory ?? spec.accessory) === "magnifier";
@@ -222,6 +243,7 @@ export function Squiggy({
       className={["squint-mascot", className].filter(Boolean).join(" ")}
       data-mood={mood}
       data-eyes={eyes.source}
+      data-art={art}
       data-interactive={interactive || undefined}
       data-draggable={draggable || undefined}
       {...(interactive
@@ -259,7 +281,7 @@ export function Squiggy({
           : undefined
       }
     >
-      <svg viewBox={STAGE_VIEWBOX} aria-hidden="true" focusable="false">
+      <svg viewBox={sticker ? STICKER_VIEWBOX : STAGE_VIEWBOX} aria-hidden="true" focusable="false">
         <motion.g variants={helloShadow} animate={hello} style={{ originX: 0.5, originY: 0.5 }}>
           <motion.ellipse
             cx={CENTER_X}
@@ -292,13 +314,17 @@ export function Squiggy({
                   style={ground}
                 >
                   <motion.g animate={poke} style={ground}>
-                    <motion.path
-                      d={BODY_PATH}
-                      fill={color}
-                      fillRule="evenodd"
-                      animate={{ fill: color }}
-                      {...bodyOutline}
-                    />
+                    {sticker ? (
+                      <StickerBody sticker={sticker} />
+                    ) : (
+                      <motion.path
+                        d={BODY_PATH}
+                        fill={color}
+                        fillRule="evenodd"
+                        animate={{ fill: color }}
+                        {...bodyOutline}
+                      />
+                    )}
 
                     <motion.g style={{ x: gaze.x, y: gaze.y }}>
                       <motion.g
@@ -310,44 +336,84 @@ export function Squiggy({
                           animate={{ scale: eyeBoost }}
                           transition={reduce ? instant : spring.ui}
                         >
-                          <Eye
-                            d={EYE_LEFT_PATH}
-                            color={eyeColor}
-                            shape={eyes.left}
-                            closed={blinking}
-                            facing={facing}
-                            reduce={reduce}
-                          />
-                          <MagnifiedEye active={magnifier} reduce={reduce}>
-                            <Eye
-                              d={EYE_RIGHT_PATH}
-                              color={eyeColor}
-                              shape={eyes.right}
-                              closed={blinking || winking}
-                              facing={facing}
-                              reduce={reduce}
-                            />
-                          </MagnifiedEye>
-                          <AnimatePresence>
-                            {spec.brows === "worried" && (
-                              <WorriedBrows key="brows" color={eyeColor} reduce={reduce} />
-                            )}
-                            {magnifier && <Magnifier key="magnifier" ink={ink} reduce={reduce} />}
-                          </AnimatePresence>
+                          {sticker && isEmojiEyes(sticker.eyes) ? (
+                            <EmojiEyeShapes eyes={sticker.eyes} />
+                          ) : (
+                            <ArtFace sticker={sticker}>
+                              <Eye
+                                d={EYE_LEFT_PATH}
+                                color={sticker ? "currentColor" : eyeColor}
+                                shape={eyes.left}
+                                closed={blinking}
+                                facing={facing}
+                                reduce={reduce}
+                              />
+                              <MagnifiedEye active={magnifier} reduce={reduce}>
+                                <Eye
+                                  d={EYE_RIGHT_PATH}
+                                  color={sticker ? "currentColor" : eyeColor}
+                                  shape={eyes.right}
+                                  closed={blinking || winking}
+                                  facing={facing}
+                                  reduce={reduce}
+                                />
+                              </MagnifiedEye>
+                              <AnimatePresence>
+                                {spec.brows === "worried" && !sticker && (
+                                  <WorriedBrows key="brows" color={eyeColor} reduce={reduce} />
+                                )}
+                                {magnifier && (
+                                  <Magnifier key="magnifier" ink={ink} reduce={reduce} />
+                                )}
+                              </AnimatePresence>
+                            </ArtFace>
+                          )}
                         </motion.g>
                       </motion.g>
                     </motion.g>
+                    {sticker?.prop && (
+                      <g style={{ color: sticker.body }}>
+                        <StickerPropArt prop={sticker.prop} mark={sticker.mark} detailed />
+                      </g>
+                    )}
                   </motion.g>
                 </motion.g>
 
                 {/* Drawn after the body so badges and props sit in front of it. */}
-                <MoodProps mood={mood} color={color} reduce={reduce || still} />
+                {!sticker && <MoodProps mood={mood} color={color} reduce={reduce || still} />}
               </motion.g>
             </motion.g>
           </motion.g>
         </motion.g>
       </svg>
     </Root>
+  );
+}
+
+/** A sticker's body: its die-cut edge round it (and its prop), in the reaction's color. */
+function StickerBody({ sticker }: { sticker: StickerSpec }) {
+  return (
+    <g style={{ color: sticker.body }}>
+      <StickerEdge prop={sticker.prop} detailed />
+      <path data-part="body" d={BODY_PATH} fill="currentColor" fillRule="evenodd" />
+    </g>
+  );
+}
+
+/**
+ * Squiggy's own eyes on a sticker: in its mark color, moved out of its hand's way, under its
+ * brows on Dislike. Without a sticker, the eyes as they are.
+ */
+function ArtFace({ sticker, children }: { sticker: StickerSpec | null; children: ReactNode }) {
+  if (!sticker) return children;
+  const shift = eyeShift(sticker.prop);
+  return (
+    <>
+      <g data-part="art-eyes" transform={shift} style={{ color: sticker.mark }}>
+        {children}
+      </g>
+      {sticker.eyes === "worried" && <StickerBrows mark={sticker.mark} shift={shift} />}
+    </>
   );
 }
 

@@ -6,7 +6,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { CORAL_RED, MINT_GREEN } from "@/lib/brand-palette";
 import { REACTION_IDS, type ReactionId } from "@/lib/reactions/reaction-set";
 import { BODY_PATH, BRAND } from "./paths";
-import { SquiggySticker, STICKERS, type SquiggyStickerProps } from "./SquiggySticker";
+import { STICKERS } from "./sticker-art";
+import { SquiggySticker, type SquiggyStickerProps } from "./SquiggySticker";
 import {
   CLOUD_CIRCLES,
   CLOUD_DOT,
