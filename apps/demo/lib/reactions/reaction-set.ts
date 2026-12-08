@@ -7,8 +7,11 @@ import type { Mood } from "@/components/brand/mascot/moods";
  * and the UI share these.
  */
 
-/** Every reaction, in the one order used everywhere: chips, the picker, export and the digest. */
-export const REACTION_IDS = ["love", "agree", "hmm", "wow", "watching", "later"] as const;
+/**
+ * Every reaction, in the one order used everywhere: chips, the picker, export and the digest.
+ * `good` and `dislike` were `watching` and `later` until 068 renamed them.
+ */
+export const REACTION_IDS = ["love", "agree", "hmm", "wow", "good", "dislike"] as const;
 
 export type ReactionId = (typeof REACTION_IDS)[number];
 
@@ -18,18 +21,21 @@ export const REACTION_LABEL: Record<ReactionId, string> = {
   agree: "Agree",
   hmm: "Hmm",
   wow: "Wow",
-  watching: "Watching",
-  later: "Later",
+  good: "Looks good",
+  dislike: "Dislike",
 };
 
-/** The Squiggy mood each reaction's sticker wears. */
+/**
+ * The Squiggy mood each reaction stands for, which the live mascot plays when one lands. The
+ * sticker has its own art per reaction (SquiggySticker), not this mood's pose.
+ */
 export const REACTION_MOODS: Record<ReactionId, Mood> = {
   love: "happy",
-  agree: "resolved",
+  agree: "listening",
   hmm: "thinking",
   wow: "surprised",
-  watching: "listening",
-  later: "sleeping",
+  good: "resolved",
+  dislike: "stressed",
 };
 
 /** Someone who reacted, as the viewer may see them. */
@@ -39,7 +45,7 @@ export interface ReactionActor {
   key?: string;
   /** The viewer themself. */
   you?: true;
-  /** A workspace member. Set by the server from where the reaction came from, never from a name. */
+  /** A workspace member. Set by the server from the reaction's origin, never from a name. */
   team?: true;
   /** Workspace only: when the reaction went live (epoch ms). */
   at?: number;

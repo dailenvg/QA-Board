@@ -10,15 +10,15 @@ const luis: ReactionActor = { name: "Luis", key: "l", team: true, at: 4 };
 describe("summarise", () => {
   it("counts each reaction's actors in the order given, in the set's order", () => {
     const reactions = summarise([
-      { reaction: "later", actor: ana },
+      { reaction: "dislike", actor: ana },
       { reaction: "love", actor: cleo },
       { reaction: "love", actor: ana },
       { reaction: "hmm", actor: luis },
     ]);
-    expect(Object.keys(reactions)).toEqual(["love", "hmm", "later"]);
+    expect(Object.keys(reactions)).toEqual(["love", "hmm", "dislike"]);
     expect(reactions.love).toEqual({ count: 2, actors: [cleo, ana], mine: false });
     expect(reactions.hmm).toEqual({ count: 1, actors: [luis], mine: false });
-    expect(reactions.later).toEqual({ count: 1, actors: [ana], mine: false });
+    expect(reactions.dislike).toEqual({ count: 1, actors: [ana], mine: false });
   });
 
   it("marks a reaction mine only where the viewer is one of its actors", () => {
