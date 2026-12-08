@@ -1,5 +1,5 @@
 import { PGlite } from "@electric-sql/pglite";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { readdirSync } from "node:fs";
 import {
   COMMENT,
@@ -13,10 +13,13 @@ import {
 } from "@/test/share-fixture";
 import { storeBefore035 } from "@/test/legacy-share-store";
 import { adaptPglite, migratedPglite } from "@/test/pglite";
+import { freshSchema, TEST_DATABASE_URL } from "@/test/postgres";
+import type { ReactionId } from "../reactions/reaction-set";
 import { toShareState } from "../share-client/share-state";
 import { parseData } from "../store/persist";
 import { SQUINT_BRAND } from "./brand";
 import { digest } from "./digest";
+import { linkTargetKey } from "./link-reaction-summaries";
 import { projectSchema } from "./schemas";
 import { createMemoryStore } from "./memory-store";
 import { MIGRATIONS, migrate, type Queryable } from "./migrate";
@@ -33,6 +36,7 @@ import {
   readBlob,
 } from "./service";
 import type { ShareStore } from "./store";
+import type { LinkReactionTarget } from "./types";
 
 const adapt = adaptPglite;
 
@@ -1373,5 +1377,256 @@ describe("postgres store: the share's lock", () => {
       const held = createPostgresStore(tx, true);
       expect(await held.withShareLock(RECORD.id, () => Promise.resolve(2))).toBe(2);
     });
+  });
+});
+
+const reactionClosers: Array<() => Promise<void>> = [];
+
+/** The memory store, and Postgres on PGlite and, with TEST_DATABASE_URL, on a real server. */
+const reactionStores: Array<[string, () => Promise<ShareStore>]> = [
+  ...stores,
+  ...(TEST_DATABASE_URL
+    ? [
+        [
+          "postgres (TEST_DATABASE_URL)",
+          async () => {
+            const fresh = await freshSchema(TEST_DATABASE_URL as string);
+            reactionClosers.push(() => fresh.close());
+            await migrate(fresh.db);
+            return createPostgresStore(fresh.db);
+          },
+        ] as [string, () => Promise<ShareStore>],
+      ]
+    : []),
+];
+
+describe.each(reactionStores)("%s store: guests' comment reactions", (_name, make) => {
+  /** Guests by their key on the link, unnamed unless given one. */
+  const ana = { key: "g-ana", name: null };
+  const ben = { key: "g-ben", name: null };
+  const cleo = { key: "g-cleo", name: null };
+  const ON_COMMENT: LinkReactionTarget = { commentId: COMMENT.id, replyId: null };
+  const ON_REPLY: LinkReactionTarget = { commentId: COMMENT.id, replyId: REPLY.id };
+  const CAP = 10_000;
+
+  let store: ShareStore;
+  /** Each write a millisecond after the last, as requests come. */
+  let clock = 0;
+
+  afterEach(async () => {
+    for (const close of reactionClosers.splice(0)) await close();
+  });
+
+  /** RECORD with COMMENT (active) and its REPLY, as the owner pushed them. */
+  beforeEach(async () => {
+    store = await make();
+    await store.create(RECORD);
+    await store.upsertComment(RECORD.id, COMMENT, "owner");
+    await store.upsertReply(RECORD.id, REPLY);
+  });
+
+  const react = (
+    actor: { key: string; name: string | null },
+    on = true,
+    reaction: ReactionId = "love",
+    target: LinkReactionTarget = ON_COMMENT,
+    cap = CAP,
+  ) => store.setClientReaction(RECORD.id, target, reaction, actor, on, cap, (clock += 1));
+
+  /** The target's reactions as the guest with `key` sees them. */
+  const seen = async (key: string | null, target: LinkReactionTarget = ON_COMMENT) =>
+    (await store.reactions(RECORD.id, key)).get(linkTargetKey(target));
+
+  /** Who has `reaction` on the target, oldest first. */
+  const names = async (reaction: ReactionId = "love", target = ON_COMMENT) =>
+    ((await seen(null, target))?.[reaction]?.actors ?? []).map((actor) => actor.name);
+
+  it("puts a reaction on and takes it off, saying whether anything changed", async () => {
+    expect(await react(ana)).toBe("set");
+    expect(await react(ana)).toBe("same");
+    expect(await seen(ana.key)).toEqual({
+      love: { count: 1, actors: [{ name: "Guest 1", you: true }], mine: true },
+    });
+    // Another guest, and a guest with no cookie, see it without `you`, and no key.
+    expect(await seen(ben.key)).toEqual({
+      love: { count: 1, actors: [{ name: "Guest 1" }], mine: false },
+    });
+    expect(await seen(null)).toEqual(await seen(ben.key));
+    expect(await react(ana, false)).toBe("set");
+    expect(await react(ana, false)).toBe("same");
+    expect(await react(ben, false)).toBe("same");
+    expect(await store.reactions(RECORD.id, ana.key)).toEqual(new Map());
+  });
+
+  it("keeps each guest's and each reaction's own row, on comments and replies apart", async () => {
+    await react(ana);
+    await react(ben);
+    await react(ana, true, "hmm");
+    await react(ben, true, "wow", ON_REPLY);
+    expect(await seen(ben.key)).toEqual({
+      love: {
+        count: 2,
+        actors: [{ name: "Guest 1" }, { name: "Guest 2", you: true }],
+        mine: true,
+      },
+      hmm: { count: 1, actors: [{ name: "Guest 1" }], mine: false },
+    });
+    expect(await seen(ben.key, ON_REPLY)).toEqual({
+      wow: { count: 1, actors: [{ name: "Guest 2", you: true }], mine: true },
+    });
+  });
+
+  it("lists who reacted oldest first, and one who came back last", async () => {
+    await react(ana);
+    await react(ben);
+    await react(cleo);
+    expect(await names()).toEqual(["Guest 1", "Guest 2", "Guest 3"]);
+    await react(ana, false);
+    await react(ana);
+    expect(await names()).toEqual(["Guest 2", "Guest 3", "Guest 1"]);
+  });
+
+  it("answers missing for an unknown or pending comment and a reply under another comment", async () => {
+    await store.upsertComment(RECORD.id, { ...COMMENT, id: "c-2", crop: undefined }, "owner");
+    await store.insertComment(RECORD.id, { ...COMMENT, id: "c-pending" }, "client", {
+      claim: "n-1",
+      cropKey: "crop:c-pending:n-1",
+    });
+    const targets: LinkReactionTarget[] = [
+      { commentId: "c-unknown", replyId: null },
+      { commentId: "c-pending", replyId: null },
+      { commentId: "c-2", replyId: REPLY.id },
+      { commentId: COMMENT.id, replyId: "r-unknown" },
+    ];
+    for (const target of targets) {
+      expect(await react(ana, true, "love", target)).toBe("missing");
+      expect(await react(ana, false, "love", target)).toBe("missing");
+    }
+    expect(await store.reactionsSince(RECORD.id, 0)).toEqual([]);
+  });
+
+  it("answers locked on a resolved comment and its replies, on and off", async () => {
+    await react(ana);
+    await store.upsertComment(RECORD.id, { ...COMMENT, status: "resolved" }, "owner");
+    expect(await react(ben)).toBe("locked");
+    expect(await react(ben, true, "love", ON_REPLY)).toBe("locked");
+    expect(await react(ana, false)).toBe("locked");
+    expect(await names()).toEqual(["Guest 1"]);
+  });
+
+  it("refuses a new row once the link holds `cap`, taken-back ones counted, but revives its own", async () => {
+    expect(await react(ana, true, "love", ON_COMMENT, 2)).toBe("set");
+    expect(await react(ana, false, "love", ON_COMMENT, 2)).toBe("set");
+    expect(await react(ben, true, "love", ON_COMMENT, 2)).toBe("set");
+    expect(await react(cleo, true, "love", ON_COMMENT, 2)).toBe("full");
+    expect(await react(ana, true, "hmm", ON_COMMENT, 2)).toBe("full");
+    expect(await react(ana, true, "love", ON_COMMENT, 2)).toBe("set");
+    expect(await names()).toEqual(["Guest 2", "Guest 1"]);
+  });
+
+  it("numbers unnamed guests per link, each keeping theirs, and never gives one twice", async () => {
+    await react(ana);
+    await react(ben);
+    await react(ana, true, "wow", ON_REPLY);
+    expect(await names("wow", ON_REPLY)).toEqual(["Guest 1"]);
+    // Every row goes with the comment, the highest number's included: the next is still new.
+    await store.deleteComments(RECORD.id, [COMMENT.id]);
+    expect(await store.reactionsSince(RECORD.id, 0)).toEqual([]);
+    await store.upsertComment(RECORD.id, COMMENT, "owner");
+    await react(cleo);
+    await react(ana);
+    expect(await names()).toEqual(["Guest 3", "Guest 4"]);
+  });
+
+  it("takes a name, renaming the guest's other live rows, and keeps it when they send none", async () => {
+    await react(ana);
+    await react(ana, true, "hmm");
+    await react(ana, true, "wow");
+    await react(ana, false, "wow");
+    expect(await react({ key: ana.key, name: "Ana" }, true, "agree")).toBe("set");
+    const shown = await seen(null);
+    expect([shown?.love, shown?.hmm, shown?.agree].map((entry) => entry?.actors)).toEqual([
+      [{ name: "Ana" }],
+      [{ name: "Ana" }],
+      [{ name: "Ana" }],
+    ]);
+    // Unnamed again: the name they last gave.
+    await react(ana, true, "good");
+    expect(await names("good")).toEqual(["Ana"]);
+    // The same name again changes nothing; a reaction already on, under a new name, is renamed.
+    expect(await react({ key: ana.key, name: "Ana" }, true, "agree")).toBe("same");
+    expect(await react({ key: ana.key, name: "Ana B" }, true, "agree")).toBe("set");
+    expect(await names("love")).toEqual(["Ana B"]);
+  });
+
+  it("renames with a fresh seq for the pull, never a new time, and leaves taken-back rows", async () => {
+    await react(ana);
+    await react(ana, true, "wow");
+    await react(ana, false, "wow");
+    const [love, wowOff] = await store.reactionsSince(RECORD.id, 0);
+    const before = Math.max(love?.seq ?? 0, wowOff?.seq ?? 0);
+    await react({ key: ana.key, name: "Ana" }, true, "hmm");
+    const after = await store.reactionsSince(RECORD.id, before);
+    expect(after.map((row) => [row.reaction, row.name])).toEqual([
+      ["hmm", "Ana"],
+      ["love", "Ana"],
+    ]);
+    const renamed = after.find((row) => row.reaction === "love");
+    expect(renamed?.at).toBe(love?.at);
+    expect(renamed?.seq).toBeGreaterThan(before);
+  });
+
+  it("pulls every row changed after `since`, taken-back ones included, in seq order", async () => {
+    await react(ana);
+    await react(ben, true, "hmm", ON_REPLY);
+    const [first] = await store.reactionsSince(RECORD.id, 0);
+    await react(ana, false);
+    const pulled = await store.reactionsSince(RECORD.id, first?.seq ?? 0);
+    expect(pulled).toEqual([
+      {
+        seq: expect.any(Number) as number,
+        commentId: COMMENT.id,
+        replyId: REPLY.id,
+        reaction: "hmm",
+        key: ben.key,
+        name: "Guest 2",
+        removed: false,
+        at: expect.any(Number) as number,
+      },
+      {
+        seq: expect.any(Number) as number,
+        commentId: COMMENT.id,
+        replyId: null,
+        reaction: "love",
+        key: ana.key,
+        name: "Guest 1",
+        removed: true,
+        at: first?.at,
+      },
+    ]);
+    expect(pulled[0]?.seq).toBeLessThan(pulled[1]?.seq ?? 0);
+    expect(await store.reactionsSince(RECORD.id, pulled[1]?.seq ?? 0)).toEqual([]);
+  });
+
+  it("goes with its reply, its comment, and its share", async () => {
+    await react(ana);
+    await react(ana, true, "love", ON_REPLY);
+    await store.deleteReplies(RECORD.id, [REPLY.id]);
+    expect((await store.reactionsSince(RECORD.id, 0)).map((row) => row.replyId)).toEqual([null]);
+    await store.deleteComments(RECORD.id, [COMMENT.id]);
+    expect(await store.reactionsSince(RECORD.id, 0)).toEqual([]);
+    await store.upsertComment(RECORD.id, COMMENT, "owner");
+    await react(ana);
+    await store.remove(RECORD.id);
+    expect(await store.reactionsSince(RECORD.id, 0)).toEqual([]);
+    expect(await store.reactions(RECORD.id, ana.key)).toEqual(new Map());
+  });
+
+  it("writes under the review lock the service takes", async () => {
+    const outcome = await store.withReviewLock(RECORD.id, (_current, locked) =>
+      locked.setClientReaction(RECORD.id, ON_COMMENT, "love", ana, true, CAP, 1),
+    );
+    expect(outcome).toBe("set");
+    expect(await names()).toEqual(["Guest 1"]);
   });
 });

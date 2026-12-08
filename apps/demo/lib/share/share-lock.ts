@@ -13,3 +13,15 @@ export async function lockShare(tx: Queryable, shareId: string): Promise<void> {
     shareId,
   ]);
 }
+
+/**
+ * Takes the link's reactions lock until the transaction ends: an advisory lock per link, so the
+ * mirror (`mirrorLinkReactions`) and the link's reaction writers take turns. Every writer of
+ * `squint_share_reactions` holds it from its first `nextval` until it commits, so link rows
+ * commit in `seq` order and the mirror's watermark never passes one still in flight.
+ */
+export async function lockLinkReactions(tx: Queryable, shareId: string): Promise<void> {
+  await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+    `squint:reactions:${shareId}`,
+  ]);
+}

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { sentClientInfoSchema } from "../client-info/schema";
+import { REACTION_IDS } from "../reactions/reaction-set";
 import { COMMENT_PRIORITIES } from "../store/priority";
 import { SHARE_LIMITS } from "./limits";
 
@@ -186,6 +187,17 @@ export const signOffSchema = z.object({
     .max(SHARE_LIMITS.signOffNote)
     .optional()
     .transform((note) => note || null),
+});
+
+/** One of the six comment reactions, as a guest's route names it (`…/reactions/love`). */
+export const reactionIdSchema = z.enum(REACTION_IDS);
+
+/**
+ * A guest's reaction (`PUT …/reactions/<id>`): the name they review under on the link, when
+ * their browser has one. Blank, once trimmed as names are, is none: they react as "Guest N".
+ */
+export const guestReactionSchema = z.object({
+  name: z.string().trim().max(SHARE_LIMITS.author).optional(),
 });
 
 /** A client's edit of their own comment (4.12): its new words, and nothing else. */

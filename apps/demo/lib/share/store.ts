@@ -1,14 +1,20 @@
 import type { ClientInfo } from "../client-info/schema";
+import type { ReactionId } from "../reactions/reaction-set";
 import type { ShareBrand } from "./brand";
+import type { LinkReactions } from "./link-reaction-summaries";
 import type {
   BlobLocation,
   ClientEditRefusal,
+  ClientReactionOutcome,
+  ClientReactor,
   ClientReplyOutcome,
   ClientStatusChange,
   FolderEntryRecord,
   FolderLinkRecord,
+  LinkReactionTarget,
   Origin,
   Sequenced,
+  SequencedReaction,
   SharedComment,
   SharedProject,
   SharedReply,
@@ -24,8 +30,9 @@ import type {
 /**
  * Persistence for shares. Implementations: in memory (local dev, e2e; one per
  * server instance) and Postgres (`DATABASE_URL`). Deleting a share removes its
- * snapshots, comments, replies and blob rows; callers clean up remote blob
- * files. Deleting a comment, by any means, removes its replies.
+ * snapshots, comments, replies, reactions and blob rows; callers clean up
+ * remote blob files. Deleting a comment, by any means, removes its replies, and
+ * deleting either removes the reactions on it.
  */
 export interface ShareStore {
   create(record: ShareRecord): Promise<void>;
@@ -247,6 +254,39 @@ export interface ShareStore {
     clientInfo?: ClientInfo,
   ): Promise<ClientReplyOutcome>;
   deleteReplies(id: string, ids: readonly string[]): Promise<void>;
+
+  /**
+   * Comment reactions (067) as a guest whose key is `reactorKey` sees them, by target: the
+   * link's guests' (the viewer's own marked `you`, and `mine`), and, in Postgres, the
+   * workspace's on what the link shows of it (`LINK_TARGET`): its members', marked `team`, and
+   * guests' from the project's earlier links. Names only, never a key, and nothing on a
+   * team-only comment or reply. Oldest first. The memory store, which has no workspaces, has
+   * only the link's own.
+   */
+  reactions(id: string, reactorKey: string | null): Promise<LinkReactions>;
+  /**
+   * A guest's `reaction` on a visible comment or reply of the link, on or off, in one step:
+   * only while the comment is active (`locked` once resolved, `missing` when it or the reply
+   * isn't there). On revives a taken-back row or adds one, while the link holds fewer than
+   * `cap` rows, taken-back ones counted (`full`); its name is `actor.name`, else the one the
+   * guest last reacted under here, else "Guest N" by the link's counter, which only goes up.
+   * A name renames the guest's other live rows too. Each change takes a fresh seq, and only
+   * going live sets its time (`now`, the app's clock, as members' reactions take it); off
+   * leaves a taken-back row for the pull. In Postgres it holds
+   * the link's reactions lock (`lockLinkReactions`) until its transaction ends, so the
+   * mirror's watermark never passes it.
+   */
+  setClientReaction(
+    id: string,
+    target: LinkReactionTarget,
+    reaction: ReactionId,
+    actor: ClientReactor,
+    on: boolean,
+    cap: number,
+    now: number,
+  ): Promise<ClientReactionOutcome>;
+  /** The link's reaction rows changed after `since`, taken back ones included, in seq order. */
+  reactionsSince(id: string, since: number): Promise<SequencedReaction[]>;
 
   /**
    * Runs `run` in one transaction holding the share's lock (`lockShare`), with

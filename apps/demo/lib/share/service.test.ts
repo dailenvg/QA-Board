@@ -126,6 +126,7 @@ describe("owner push and pull", () => {
       snapshots: [],
       comments: [],
       replies: [],
+      reactions: [],
       cursor: first.cursor,
       expiresAt: first.expiresAt,
     });

@@ -105,6 +105,22 @@ describe("client store", () => {
     expect(toViewerData(store.getSnapshot()).data.comments.map((c) => c.id)).toEqual(["k"]);
   });
 
+  it("keeps the view's reactions out of the guest's viewer, on comments and replies, until 4b", () => {
+    const reactions = {
+      love: { count: 1, actors: [{ name: "Ana", team: true as const }], mine: false },
+    };
+    const reply = { id: "r-1", commentId: COMMENT.id, body: "On it", author: "Ben", createdAt: 3 };
+    const store = createClientStore(
+      { ...VIEW, comments: [{ ...COMMENT, reactions }], replies: [{ ...reply, reactions }] },
+      anonymous(),
+    );
+    const { data } = toViewerData(store.getServerSnapshot());
+    expect(data.comments[0]).not.toHaveProperty("reactions");
+    expect(data.replies).toEqual([{ ...reply, projectId: SHARED_PROJECT_ID }]);
+    store.setView({ ...VIEW, comments: [{ ...COMMENT, reactions }] });
+    expect(toViewerData(store.getSnapshot()).data.comments[0]).not.toHaveProperty("reactions");
+  });
+
   it("adds an accepted reply once, even if a refresh brought it first", () => {
     const store = createClientStore(VIEW, anonymous());
     const accepted = { id: "k-r", commentId: "c-1", body: "Thanks!", author: "Cleo", createdAt: 9 };

@@ -1,10 +1,16 @@
+import { guestName } from "../reactions/reaction-set";
 import { SQUINT_BRAND } from "./brand";
+import { summariseByTarget } from "./link-reaction-summaries";
 import type { ShareStore } from "./store";
 import { hashesMatch } from "./tokens";
 import type {
   BlobLocation,
+  ClientReactionOutcome,
+  ClientReactor,
+  LinkReactionTarget,
   Origin,
   Sequenced,
+  SequencedReaction,
   SharedComment,
   SharedReply,
   SharedSnapshot,
@@ -25,7 +31,20 @@ interface Entry {
   pendingSnapshots: Set<string>;
   /** The edit key hash of each client comment posted with one (045). */
   editKeys: Map<string, string>;
+  /** Guests' comment reactions (067), taken-back ones included, by `reactionRowKey`. */
+  reactions: Map<string, StoredReaction>;
+  /** The next unnamed guest's number ("Guest N"); only goes up. */
+  nextGuestNumber: number;
 }
+
+/** A guest's reaction row, as `squint_share_reactions` keeps it. */
+interface StoredReaction extends SequencedReaction {
+  guestNumber: number | null;
+}
+
+/** One guest's reaction on one target: the row's key, as the unique index has it. */
+const reactionRowKey = (target: LinkReactionTarget, reaction: string, actorKey: string) =>
+  [target.commentId, target.replyId ?? "", reaction, actorKey].join("/");
 
 const bySeq = <T>(a: Sequenced<T>, b: Sequenced<T>) => a.seq - b.seq;
 const done = <T>(value: T): Promise<T> => Promise.resolve(value);
@@ -53,7 +72,17 @@ export function createMemoryStore(): ShareStore {
   const visibleComment = (entry: Entry | undefined, commentId: string) =>
     Boolean(entry?.comments.has(commentId) && !entry.pending.has(commentId));
 
-  /** Deletes a comment with everything under it: its replies, as the foreign key cascades. */
+  /** Deletes the reactions on whatever `gone` says, as the foreign keys cascade. */
+  const dropReactions = (entry: Entry | undefined, gone: (row: StoredReaction) => boolean) => {
+    for (const [key, row] of entry?.reactions ?? []) {
+      if (gone(row)) entry?.reactions.delete(key);
+    }
+  };
+
+  /**
+   * Deletes a comment with everything under it: its replies and reactions, as the foreign keys
+   * cascade.
+   */
   const dropComment = (entry: Entry | undefined, commentId: string) => {
     entry?.comments.delete(commentId);
     entry?.pending.delete(commentId);
@@ -61,6 +90,81 @@ export function createMemoryStore(): ShareStore {
     for (const [replyId, row] of entry?.replies ?? []) {
       if (row.item.commentId === commentId) entry?.replies.delete(replyId);
     }
+    dropReactions(entry, (row) => row.commentId === commentId);
+  };
+
+  /** Why a guest can't react on the target, as `setLinkReaction` says it; else null. */
+  const reactionRefusal = (entry: Entry, { commentId, replyId }: LinkReactionTarget) => {
+    if (!visibleComment(entry, commentId)) return "missing";
+    if (replyId !== null && entry.replies.get(replyId)?.item.commentId !== commentId) {
+      return "missing";
+    }
+    return entry.comments.get(commentId)?.item.status === "active" ? null : "locked";
+  };
+
+  /** The guest's rows on the link, newest first. */
+  const rowsOf = (entry: Entry, actorKey: string) =>
+    [...entry.reactions.values()]
+      .filter((row) => row.key === actorKey)
+      .sort((a, b) => b.seq - a.seq);
+
+  /** The name and number a guest's reaction goes in under, as `identity` picks them in Postgres. */
+  const identity = (entry: Entry, actor: ClientReactor) => {
+    const rows = rowsOf(entry, actor.key);
+    const numbers = rows.flatMap((row) => (row.guestNumber === null ? [] : [row.guestNumber]));
+    const held = numbers.length ? Math.max(...numbers) : null;
+    const name = actor.name ?? rows[0]?.name;
+    if (name !== undefined) return { name, number: held };
+    const number = held ?? entry.nextGuestNumber++;
+    return { name: guestName(number), number };
+  };
+
+  const reactOn = (
+    entry: Entry,
+    target: LinkReactionTarget,
+    reaction: StoredReaction["reaction"],
+    actor: ClientReactor,
+    cap: number,
+    now: number,
+  ): ClientReactionOutcome => {
+    const key = reactionRowKey(target, reaction, actor.key);
+    const existing = entry.reactions.get(key);
+    if (!existing && entry.reactions.size >= cap) return "full";
+    const { name, number } = identity(entry, actor);
+    let outcome: ClientReactionOutcome = "same";
+    if (!existing || existing.removed || existing.name !== name) {
+      entry.reactions.set(key, {
+        ...target,
+        reaction,
+        key: actor.key,
+        name,
+        removed: false,
+        at: existing && !existing.removed ? existing.at : now,
+        seq: (seq += 1),
+        guestNumber: existing?.guestNumber ?? number,
+      });
+      outcome = "set";
+    }
+    if (actor.name === null) return outcome;
+    for (const [rowKey, row] of entry.reactions) {
+      if (row.key === actor.key && !row.removed && row.name !== actor.name) {
+        entry.reactions.set(rowKey, { ...row, name: actor.name, seq: (seq += 1) });
+      }
+    }
+    return outcome;
+  };
+
+  const reactOff = (
+    entry: Entry,
+    target: LinkReactionTarget,
+    reaction: StoredReaction["reaction"],
+    actorKey: string,
+  ): ClientReactionOutcome => {
+    const key = reactionRowKey(target, reaction, actorKey);
+    const existing = entry.reactions.get(key);
+    if (!existing || existing.removed) return "same";
+    entry.reactions.set(key, { ...existing, removed: true, seq: (seq += 1) });
+    return "set";
   };
 
   /** A visible client comment's row, as `CLIENT_ROW` finds it in Postgres. */
@@ -88,6 +192,8 @@ export function createMemoryStore(): ShareStore {
         pending: new Map(),
         pendingSnapshots: new Set(),
         editKeys: new Map(),
+        reactions: new Map(),
+        nextGuestNumber: 1,
       });
       return done(undefined);
     },
@@ -312,8 +418,44 @@ export function createMemoryStore(): ShareStore {
       return done("added");
     },
     deleteReplies(id, ids) {
-      for (const replyId of ids) shares.get(id)?.replies.delete(replyId);
+      const entry = shares.get(id);
+      for (const replyId of ids) entry?.replies.delete(replyId);
+      const gone = new Set(ids);
+      dropReactions(entry, (row) => row.replyId !== null && gone.has(row.replyId));
       return done(undefined);
+    },
+    // No workspaces in memory: a guest sees the link's own reactions only.
+    reactions(id, reactorKey) {
+      const live = [...(shares.get(id)?.reactions.values() ?? [])]
+        .filter((row) => !row.removed)
+        .sort((a, b) => a.at - b.at || a.seq - b.seq);
+      return done(
+        summariseByTarget(
+          live.map((row) => ({
+            commentId: row.commentId,
+            replyId: row.replyId,
+            reaction: row.reaction,
+            actor: { name: row.name, ...(row.key === reactorKey ? { you: true as const } : {}) },
+          })),
+        ),
+      );
+    },
+    setClientReaction(id, target, reaction, actor, on, cap, now) {
+      const entry = shares.get(id);
+      if (!entry) return done("missing");
+      const refused = reactionRefusal(entry, target);
+      if (refused) return done(refused);
+      return done(
+        on
+          ? reactOn(entry, target, reaction, actor, cap, now)
+          : reactOff(entry, target, reaction, actor.key),
+      );
+    },
+    reactionsSince(id, since) {
+      const changed = [...(shares.get(id)?.reactions.values() ?? [])]
+        .filter((row) => row.seq > since)
+        .sort((a, b) => a.seq - b.seq);
+      return done(changed.map(({ guestNumber: _number, ...row }) => row));
     },
     // Shares in memory belong to no workspace, so nothing is team only: the lock has nothing to
     // guard. The store it's called on runs the callback, a wrapper (tests) included.

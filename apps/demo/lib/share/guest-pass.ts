@@ -65,7 +65,7 @@ export function issueGuestPass(
 }
 
 /** Every value of cookie `name` in a `Cookie` header. */
-function cookieValues(cookieHeader: string | null, name: string): string[] {
+export function cookieValues(cookieHeader: string | null, name: string): string[] {
   return (cookieHeader?.split(";") ?? []).flatMap((pair) => {
     const [key, ...value] = pair.trim().split("=");
     return key === name ? [value.join("=")] : [];

@@ -226,7 +226,8 @@ export function createClientStore(
 
 /** A shared comment in the viewer's shape: `mine` when this browser posted it (`ownComments`). */
 function toComment(comment: ClientComment, own: ReadonlySet<string>): Comment {
-  const { crop, ...rest } = comment;
+  // Reactions stay out of the guest's viewer until 4b builds their side of it.
+  const { crop, reactions: _reactions, ...rest } = comment;
   return {
     ...rest,
     projectId: SHARED_PROJECT_ID,
@@ -237,7 +238,9 @@ function toComment(comment: ClientComment, own: ReadonlySet<string>): Comment {
 
 /** A shared reply in the viewer's shape: guests read every reply, and change none (D2). */
 export function toReply(reply: ClientReply): Reply {
-  return { ...reply, projectId: SHARED_PROJECT_ID };
+  // Reactions stay out of the guest's viewer until 4b, as on comments.
+  const { reactions: _reactions, ...rest } = reply;
+  return { ...rest, projectId: SHARED_PROJECT_ID };
 }
 
 function toSnapshot(snapshot: SharedSnapshot): Snapshot {
