@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayActors, summarise } from "./aggregate";
+import { displayActors, markedActor, summarise, toggleIn } from "./aggregate";
 import type { ReactionActor } from "./reaction-set";
 
 const ana: ReactionActor = { name: "Ana", key: "a", team: true, at: 1 };
@@ -58,5 +58,44 @@ describe("displayActors", () => {
   it("keeps the order as it is when the viewer isn't there", () => {
     expect(displayActors({ actors: [cleo, ana, luis] })).toEqual([cleo, ana, luis]);
     expect(displayActors({ actors: [] })).toEqual([]);
+  });
+});
+
+describe("toggleIn", () => {
+  it("adds the viewer last, as the newest, and takes them back out", () => {
+    const reactions = { love: { count: 1, actors: [ana], mine: false } };
+    const on = toggleIn(reactions, "love", { name: "Ben", key: "b", team: true }, true);
+    expect(on.love).toEqual({
+      count: 2,
+      actors: [ana, { name: "Ben", key: "b", team: true, you: true }],
+      mine: true,
+    });
+    expect(reactions.love.count).toBe(1);
+    expect(toggleIn(on, "love", you, false)).toEqual(reactions);
+  });
+
+  it("keeps the set's order and drops a reaction nobody's left on", () => {
+    const on = toggleIn({ dislike: { count: 1, actors: [cleo], mine: false } }, "agree", you, true);
+    expect(Object.keys(on)).toEqual(["agree", "dislike"]);
+    expect(toggleIn(on, "agree", you, false)).toEqual({
+      dislike: { count: 1, actors: [cleo], mine: false },
+    });
+    expect(toggleIn(undefined, "wow", you, false)).toEqual({});
+  });
+
+  it("is the same object when nothing changes", () => {
+    const reactions = { hmm: { count: 1, actors: [you], mine: true } };
+    expect(toggleIn(reactions, "hmm", you, true)).toBe(reactions);
+  });
+});
+
+describe("markedActor", () => {
+  it("marks the side the viewer isn't on, never the viewer", () => {
+    expect(markedActor(cleo, "team")).toBe(true);
+    expect(markedActor(ana, "team")).toBe(false);
+    expect(markedActor(ana, "client")).toBe(true);
+    expect(markedActor(cleo, "client")).toBe(false);
+    expect(markedActor(you, "team")).toBe(false);
+    expect(markedActor({ name: "Guest 1", you: true }, "team")).toBe(false);
   });
 });

@@ -627,3 +627,64 @@ describe("the workspace store", () => {
     ]);
   });
 });
+
+describe("comment reactions in the workspace store", () => {
+  const comment = { id: "c1", x: 1, y: 1, body: "Hi", author: "Cleo", status: "active" as const };
+  const withComment = () =>
+    connected(async (db, workspaceId) => {
+      await createProject(db, workspaceId, URL_PROJECT("p1"), NOW);
+      await addComment(db, workspaceId, "p1", comment, null, NOW);
+    });
+  const loveOf = (data: () => { comments: readonly { reactions?: unknown }[] }) =>
+    (data().comments[0]?.reactions as { love?: { count: number; mine: boolean } } | undefined)
+      ?.love;
+
+  it("shows the member's reaction at once, keeps it on the next read, and takes it back", async () => {
+    const { store, actions, data } = await withComment();
+    const saving = actions.setReaction({ commentId: "c1" }, "love", true);
+    expect(loveOf(data)).toMatchObject({ count: 1, mine: true });
+    expect((await saving).ok).toBe(true);
+    await store.refreshWorkspace();
+    expect(loveOf(data)).toMatchObject({ count: 1, mine: true });
+
+    expect((await actions.setReaction({ commentId: "c1" }, "love", false)).ok).toBe(true);
+    expect(data().comments[0]).not.toHaveProperty("reactions");
+    await store.refreshWorkspace();
+    expect(data().comments[0]).not.toHaveProperty("reactions");
+  });
+
+  it("rolls a toggle the server never got back, quietly, with the network copy for its toast", async () => {
+    const { store, actions, notices, data } = await withComment();
+    intercept = () => Promise.reject(new TypeError("offline"));
+    const saving = actions.setReaction({ commentId: "c1" }, "hmm", true);
+    expect(data().comments[0]?.reactions?.hmm?.mine).toBe(true);
+    expect(await saving).toEqual({ ok: false, error: "Couldn't add your reaction." });
+    await store.whenSaved();
+    intercept = null;
+    expect(data().comments[0]).not.toHaveProperty("reactions");
+    // The caller toasts it (with Retry), so the store says nothing of its own.
+    expect(notices).toEqual([]);
+  });
+
+  it("words any other refusal as unavailable, and sends nothing for a repeat", async () => {
+    const { store, actions } = await withComment();
+    const sent: string[] = [];
+    intercept = (request) => {
+      if (request.method === "GET") return null;
+      sent.push(request.method);
+      return Promise.resolve(Response.json({ error: "forbidden" }, { status: 403 }));
+    };
+    expect(await actions.setReaction({ commentId: "c1" }, "wow", true)).toEqual({
+      ok: false,
+      error: "Your reaction didn't save. Reload the page and try again.",
+    });
+    await store.whenSaved();
+    intercept = (request) => {
+      if (request.method !== "GET") sent.push(request.method);
+      return null;
+    };
+    // Rolled back already: taking it off again is a repeat, so nothing goes out.
+    expect((await actions.setReaction({ commentId: "c1" }, "wow", false)).ok).toBe(true);
+    expect(sent).toEqual(["PUT"]);
+  });
+});

@@ -1,4 +1,4 @@
-import { useState, type Dispatch, type SetStateAction } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import { commentDeleteMode } from "@/lib/store/replies";
 import type { Comment, CommentPriority } from "@/lib/store/types";
 import type { DialogState } from "@/lib/use-dialog-state";
@@ -13,6 +13,7 @@ import { priorityChangeNote, showsPriority, type CommentView } from "./priority-
 import type { CommentFrom, CommentTab } from "./types";
 import { useCommentActions } from "./use-comment-actions";
 import { useCommentAssign } from "./use-comment-assign";
+import { useLiveNote } from "./use-live-note";
 import type { usePinMove } from "./use-pin-move";
 import type { useViewerThreads } from "./use-viewer-threads";
 
@@ -49,7 +50,7 @@ interface CommentHandlersOptions {
 /**
  * What a comment's actions do around the store's change: where focus and the open popover go
  * once a comment is resolved, deleted, re-prioritised or put into move mode, who must confirm a
- * delete, and what the live region says about a priority change.
+ * delete, and what the live region says about a priority change or a reaction picked.
  */
 export function useCommentHandlers({
   backend,
@@ -74,8 +75,12 @@ export function useCommentHandlers({
   focusPanelHeading,
   returnFocusToCanvas,
 }: CommentHandlersOptions) {
-  /** The live region's line after a priority is changed from More (`priorityChangeNote`). */
-  const [priorityNote, setPriorityNote] = useState("");
+  /**
+   * The live region's line after a priority is changed from More (`priorityChangeNote`), or a
+   * reaction is picked or its chip taken away (`reactionNote`): the newest change said, the same
+   * one twice included.
+   */
+  const [changeNote, announce] = useLiveNote();
   const copyLink = (comment: Comment) => copyCommentLink(commentHref(comment.id), toast);
 
   const commentActions = useCommentActions({
@@ -159,7 +164,7 @@ export function useCommentHandlers({
     const saved = commentActions.setPriority(comment.id, priority);
     if (!saved) return;
     if (priority !== (comment.priority ?? null)) {
-      setPriorityNote(priorityChangeNote(numberOf(comment.id), priority));
+      announce(priorityChangeNote(numberOf(comment.id), priority));
     }
     if (!showsPriority(priority ?? undefined, priorityFilter)) leaveList(comment, from);
   };
@@ -200,7 +205,8 @@ export function useCommentHandlers({
 
   return {
     commentActions,
-    priorityNote,
+    changeNote,
+    announce,
     copyLink,
     askToDelete,
     focusAfterRemoval,

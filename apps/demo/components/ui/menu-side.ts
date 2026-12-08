@@ -36,3 +36,43 @@ export function cappedHeight(
   if (room[side] >= needs) return null;
   return Math.max(MIN_CAPPED_HEIGHT, Math.floor(room[side] - margin));
 }
+
+/**
+ * How far (px, rightward) to slide a menu whose left edge is at `left` so it lies inside
+ * `bounds` with `edge` room each side: 0 when it already does; centred in them when it's wider
+ * than that room, so neither side is cut more than the other.
+ */
+export function slideInto(
+  left: number,
+  width: number,
+  bounds: { left: number; right: number },
+  edge: number,
+): number {
+  const low = bounds.left + edge;
+  const high = bounds.right - edge;
+  const target =
+    width > high - low
+      ? bounds.left + (bounds.right - bounds.left - width) / 2
+      : Math.min(Math.max(left, low), high - width);
+  return Math.round(target - left);
+}
+
+/**
+ * How far (px, downward) a scroller showing `bounds` scrolls so a menu from `top` to `bottom`
+ * shows whole: 0 when it does, else just enough, with up to `edge` room each side (less when
+ * that room isn't there, as for one row in a pin popover's short body), and its top first for
+ * one taller than the scroller.
+ */
+export function scrollToShow(
+  top: number,
+  bottom: number,
+  bounds: { top: number; bottom: number },
+  edge: number,
+): number {
+  const room = Math.max(0, Math.min(edge, (bounds.bottom - bounds.top - (bottom - top)) / 2));
+  if (top < bounds.top + room) return Math.floor(top - bounds.top - room);
+  if (bottom > bounds.bottom - room) {
+    return Math.ceil(Math.min(bottom - bounds.bottom + room, top - bounds.top - room));
+  }
+  return 0;
+}

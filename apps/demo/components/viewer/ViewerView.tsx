@@ -48,6 +48,7 @@ import { DEFAULT_VIEW, type CommentView } from "./priority-view";
 import { StageZoom } from "./StageZoom";
 import { commentSurfaceKey, surfaceKey } from "./surface";
 import { useCommentHandlers } from "./use-comment-handlers";
+import { useReactionActions } from "./use-reaction-actions";
 import { useCanvasFocus } from "./use-canvas-focus";
 import { useCommentScope } from "./use-comment-scope";
 import { useCommentSearch } from "./use-comment-search";
@@ -464,7 +465,8 @@ export function ViewerView({
 
   const {
     commentActions,
-    priorityNote,
+    changeNote,
+    announce,
     copyLink,
     askToDelete,
     focusAfterRemoval,
@@ -496,6 +498,8 @@ export function ViewerView({
     returnFocusToCanvas,
   });
 
+  const reactions = useReactionActions({ backend, toast, announce });
+
   const saveScreenshot: ScreenshotHandler = async (image) => {
     const referenceUrl = source.kind === "url" ? source.url : source.referenceUrl;
     const pageId = surface.kind === "page" ? surface.page.id : null;
@@ -506,7 +510,12 @@ export function ViewerView({
 
   // The threads reach the popover and the cards through context (U1); a review link's guest reads them.
   const popover = openComment ? (
-    <CommentContexts key={openComment.id} threads={replyThreads.value} matches={matches}>
+    <CommentContexts
+      key={openComment.id}
+      threads={replyThreads.value}
+      matches={matches}
+      reactions={reactions}
+    >
       <PinPopover
         id={popoverId}
         comment={openComment}
@@ -600,7 +609,7 @@ export function ViewerView({
   });
 
   const commentsBody = (
-    <CommentContexts threads={replyThreads.value} matches={matches}>
+    <CommentContexts threads={replyThreads.value} matches={matches} reactions={reactions}>
       <CommentsBody
         comments={ordered}
         numbers={numbers}
@@ -689,9 +698,12 @@ export function ViewerView({
           ? "This site can't be shown here, so it opened on a snapshot in Comment mode."
           : ""}
       </p>
-      {/* Always present and empty until a priority is changed from More, so each change is heard. */}
-      <p role="status" className="sr-only" data-testid="priority-status">
-        {priorityNote}
+      {/*
+       * Always present and empty until a priority is changed from More, a reaction is picked or
+       * a chip taken away, so each change is heard.
+       */}
+      <p role="status" className="sr-only" data-testid="change-status">
+        {changeNote}
       </p>
       {/* Says a cancelled move only: a save is the toast's to say (W6). */}
       <p role="status" className="sr-only" data-testid="pin-move-status">

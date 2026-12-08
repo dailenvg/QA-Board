@@ -1,3 +1,5 @@
+import { toggleIn } from "../reactions/aggregate";
+import type { ReactionActor, ReactionId } from "../reactions/reaction-set";
 import { effectiveDeadline, reviewDeadline } from "../share/review-window";
 import type { SignOff } from "../share/types";
 import { isArchived, withArchived, withLabel } from "./archive";
@@ -116,6 +118,18 @@ export type Action =
   | { type: "reply/delete"; id: string }
   /** Takes out a reply the server has already deleted (someone else's, after a confirm); sends nothing. */
   | { type: "reply/removed"; id: string }
+  /**
+   * Puts the viewer's (`actor`) reaction on a comment, or on its reply `replyId`, or takes it off.
+   * Neither an edit nor a change a review link hears of: no time moves.
+   */
+  | {
+      type: "reaction/set";
+      commentId: string;
+      replyId?: string;
+      reaction: ReactionId;
+      on: boolean;
+      actor: ReactionActor;
+    }
   | { type: "snapshot/add"; snapshot: Snapshot }
   /**
    * Drops snapshots that are neither a project's latest nor under any comment,
@@ -358,6 +372,48 @@ function addReplies(data: SquintData, replies: readonly Reply[]): SquintData | n
   return added.length > 0 ? { ...data, replies: [...data.replies, ...added] } : null;
 }
 
+/**
+ * A deleted comment or reply put back (Undo) without the reactions it had: deleting it deleted
+ * them on the server (the foreign key cascades), and a restore doesn't bring them back.
+ */
+function withoutReactions<T extends Comment | Reply>(item: T): T {
+  if (!item.reactions) return item;
+  const { reactions: _gone, ...rest } = item;
+  return rest as T;
+}
+
+/** `item` with its reactions toggled (`toggleIn`), without the field once none are left. */
+function withReaction<T extends Comment | Reply>(
+  item: T,
+  action: Extract<Action, { type: "reaction/set" }>,
+): T {
+  if (Boolean(item.reactions?.[action.reaction]?.mine) === action.on) return item;
+  const reactions = toggleIn(item.reactions, action.reaction, action.actor, action.on);
+  const { reactions: _previous, ...rest } = item;
+  return (Object.keys(reactions).length ? { ...rest, reactions } : rest) as T;
+}
+
+/** A reaction toggled on its comment, or its reply; unknown targets and repeats change nothing. */
+function setReaction(data: SquintData, action: Extract<Action, { type: "reaction/set" }>) {
+  if (action.replyId === undefined) {
+    const target = data.comments.find((comment) => comment.id === action.commentId);
+    if (!target) return data;
+    const next = withReaction(target, action);
+    if (next === target) return data;
+    return {
+      ...data,
+      comments: data.comments.map((comment) => (comment === target ? next : comment)),
+    };
+  }
+  const target = data.replies.find(
+    (reply) => reply.id === action.replyId && reply.commentId === action.commentId,
+  );
+  if (!target) return data;
+  const next = withReaction(target, action);
+  if (next === target) return data;
+  return { ...data, replies: data.replies.map((reply) => (reply === target ? next : reply)) };
+}
+
 /** Takes out a comment and its replies. */
 function removeComment(data: SquintData, id: string): SquintData {
   const target = data.comments.find((comment) => comment.id === id);
@@ -475,8 +531,9 @@ export function reduce(data: SquintData, action: Action): SquintData {
       };
     case "comment/restore": {
       if (data.comments.some((comment) => comment.id === action.comment.id)) return data;
-      const restored = addComment(data, action.comment);
-      return restored ? (addReplies(restored, action.replies ?? []) ?? restored) : data;
+      const restored = addComment(data, withoutReactions(action.comment));
+      const replies = (action.replies ?? []).map(withoutReactions);
+      return restored ? (addReplies(restored, replies) ?? restored) : data;
     }
     case "comment/add": {
       const added = addComment(data, action.comment);
@@ -556,7 +613,7 @@ export function reduce(data: SquintData, action: Action): SquintData {
     case "reply/add":
       return addReplies(data, [inheritTeamOnly(data, action.reply)]) ?? data;
     case "reply/restore":
-      return addReplies(data, [action.reply]) ?? data;
+      return addReplies(data, [withoutReactions(action.reply)]) ?? data;
     case "reply/set-team-only": {
       const target = data.replies.find((reply) => reply.id === action.id);
       if (!target || Boolean(target.teamOnly) === action.teamOnly || target.fromClient) return data;
@@ -588,6 +645,8 @@ export function reduce(data: SquintData, action: Action): SquintData {
     case "reply/removed":
       if (!data.replies.some((reply) => reply.id === action.id)) return data;
       return { ...data, replies: data.replies.filter((reply) => reply.id !== action.id) };
+    case "reaction/set":
+      return setReaction(data, action);
     case "snapshot/add":
       if (!data.projects.some((project) => project.id === action.snapshot.projectId)) return data;
       if (data.snapshots.some((snapshot) => snapshot.id === action.snapshot.id)) return data;

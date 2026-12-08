@@ -4,7 +4,7 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useId, useRef, useState } from "react";
 import { useRevealVariants, useSwapVariants } from "@/lib/motion";
 import { absoluteTime, relativeTime } from "@/lib/relative-time";
-import type { Reply } from "@/lib/store/types";
+import type { CommentStatus, Reply } from "@/lib/store/types";
 import { HighlightedText } from "../search/HighlightedText";
 import type { AvatarSurface } from "../ui/PersonAvatar";
 import { Menu, type MenuItem } from "../ui/Menu";
@@ -16,6 +16,7 @@ import { useReplyMatch } from "./comment-matches";
 import { teamOnlyItem } from "./CommentMoreMenu";
 import { CommentTeamNote } from "./CommentTeamNote";
 import { MentionText } from "./MentionText";
+import { ReactionBar } from "./ReactionBar";
 import type { ReplyRights } from "./reply-rights";
 import { TeamOnlyMark } from "./TeamOnlyMark";
 
@@ -29,6 +30,8 @@ interface ReplyItemProps {
   rights: ReplyRights;
   /** Its comment is team only: the comment's chip covers the thread, so the reply has no mark. */
   commentTeamOnly: boolean;
+  /** Its comment's status: whether the reply takes reactions follows it (`canReactOn`). */
+  commentStatus: CommentStatus;
   /** The workspace's viewer: marks a client's reply (`ClientMark`). */
   owner: boolean;
   /** What the thread sits on, for the avatar's badge ring. */
@@ -93,6 +96,7 @@ export function ReplyItem({
   reply,
   rights,
   commentTeamOnly,
+  commentStatus,
   owner,
   surface,
   now,
@@ -210,6 +214,13 @@ export function ReplyItem({
                 <MentionText text={reply.body} mentions={reply.mentions} ranges={match?.body} />
               </p>
               <CommentEdited id={editedId} editedAt={reply.editedAt} now={now} className="mt-1" />
+              <ReactionBar
+                target={{ commentId: reply.commentId, replyId: reply.id }}
+                reactions={reply.reactions}
+                comment={{ status: commentStatus }}
+                subject={{ kind: "reply", author: reply.author }}
+                className="mt-2"
+              />
             </div>
           </motion.div>
         )}

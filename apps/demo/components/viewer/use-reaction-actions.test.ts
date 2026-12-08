@@ -1,0 +1,165 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
+import { describe, expect, it, vi } from "vitest";
+import { REACTION_ERROR } from "@/lib/reactions/reaction-errors";
+import type { Result } from "@/lib/store/store";
+import type { ToastInput } from "../ui/ToastProvider";
+import type { ReactionActionsValue } from "./reaction-context";
+import {
+  chipVia,
+  newReactionMemory,
+  reactionActions,
+  useReactionActions,
+} from "./use-reaction-actions";
+
+const COMMENT = { kind: "comment", number: "3" } as const;
+const TARGET = { commentId: "c-1" };
+
+/** Actions over a backend whose answers the test settles, one per call, in order. */
+function setUp() {
+  const answers: Array<(result: Result) => void> = [];
+  const setReaction = vi.fn(
+    () =>
+      new Promise<Result>((resolve) => {
+        answers.push(resolve);
+      }),
+  );
+  const toasts: ToastInput[] = [];
+  const notes: string[] = [];
+  const memory = newReactionMemory();
+  const actions = reactionActions(
+    {
+      backend: { setReaction, role: "owner", canReact: true },
+      toast: (toast) => toasts.push(toast),
+      announce: (note) => notes.push(note),
+    },
+    memory,
+  );
+  const answer = async (index: number, result: Result) => {
+    answers[index]?.(result);
+    await Promise.resolve();
+    await Promise.resolve();
+  };
+  return { setReaction, toasts, notes, actions, answer, memory };
+}
+
+const failed = (error: string): Result => ({ ok: false, error });
+
+describe("reaction toggles (U12, U13)", () => {
+  it("says a pick in the live region, and a chip toggle not at all", () => {
+    const { actions, notes, setReaction } = setUp();
+    actions.set(TARGET, "love", true, COMMENT, "pick");
+    actions.set(TARGET, "love", false, COMMENT, "chip");
+    expect(notes).toEqual(["Love it added to comment 3."]);
+    expect(setReaction.mock.calls).toEqual([
+      [TARGET, "love", true],
+      [TARGET, "love", false],
+    ]);
+  });
+
+  it("says a chip toggle that takes the chip away (U12), on a comment and on a reply", () => {
+    const { actions, notes } = setUp();
+    actions.set(TARGET, "love", false, COMMENT, "last-chip");
+    actions.set(
+      { commentId: "c-1", replyId: "r-1" },
+      "dislike",
+      false,
+      { kind: "reply", author: "Ben" },
+      "last-chip",
+    );
+    expect(notes).toEqual([
+      "Love it removed from comment 3.",
+      "Dislike removed from the reply by Ben.",
+    ]);
+  });
+
+  it("calls a chip toggle the last when it takes back yours and no one else's is left", () => {
+    expect(chipVia({ mine: true, count: 1 })).toBe("last-chip");
+    expect(chipVia({ mine: true, count: 2 })).toBe("chip");
+    expect(chipVia({ mine: false, count: 1 })).toBe("chip");
+  });
+
+  it("forgets a failure's toast once it's gone or its Retry is used", async () => {
+    const { actions, toasts, answer, memory } = setUp();
+    actions.set(TARGET, "love", true, COMMENT, "chip");
+    await answer(0, failed(REACTION_ERROR.unavailable));
+    expect(memory.toasts.size).toBe(1);
+    toasts[0]?.onDismiss?.();
+    expect(memory.toasts.size).toBe(0);
+
+    actions.set(TARGET, "wow", true, COMMENT, "chip");
+    await answer(1, failed(REACTION_ERROR.network(true)));
+    expect(memory.toasts.size).toBe(1);
+    toasts[1]?.action?.onAction();
+    // The Retry's own toggle is in flight, with no toast of its own yet.
+    expect(memory.toasts.size).toBe(0);
+  });
+
+  it("offers Retry on a network failure, which sends the intended state again, not a flip", async () => {
+    const { actions, toasts, setReaction, answer } = setUp();
+    actions.set(TARGET, "hmm", false, COMMENT, "chip");
+    await answer(0, failed(REACTION_ERROR.network(false)));
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]).toMatchObject({
+      tone: "error",
+      message: "Couldn't remove your reaction.",
+      action: { label: "Retry" },
+    });
+    toasts[0]?.action?.onAction();
+    expect(setReaction).toHaveBeenLastCalledWith(TARGET, "hmm", false);
+    expect(setReaction).toHaveBeenCalledTimes(2);
+  });
+
+  it("toasts any other refusal as unavailable, without Retry", async () => {
+    const { actions, toasts, answer } = setUp();
+    actions.set(TARGET, "wow", true, COMMENT, "chip");
+    await answer(0, failed("That change didn't save. Reload the page and try again."));
+    expect(toasts).toEqual([
+      expect.objectContaining({ tone: "error", message: REACTION_ERROR.unavailable }),
+    ]);
+    expect(toasts[0]?.action).toBeUndefined();
+  });
+
+  it("sends nothing on a stale Retry, and a newer toggle takes the toast away", async () => {
+    const { actions, toasts, setReaction, answer } = setUp();
+    actions.set(TARGET, "love", true, COMMENT, "chip");
+    await answer(0, failed(REACTION_ERROR.network(true)));
+    const toast = toasts[0];
+    actions.set(TARGET, "love", true, COMMENT, "chip");
+    expect(toast?.signal?.aborted).toBe(true);
+    toast?.action?.onAction();
+    expect(setReaction).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays quiet about a failure a newer toggle of the same reaction overtook", async () => {
+    const { actions, toasts, answer } = setUp();
+    actions.set(TARGET, "agree", true, COMMENT, "chip");
+    actions.set(TARGET, "agree", false, COMMENT, "chip");
+    await answer(0, failed(REACTION_ERROR.network(true)));
+    expect(toasts).toEqual([]);
+    // A different reaction keeps its own toast.
+    actions.set(TARGET, "good", true, COMMENT, "chip");
+    await answer(2, failed(REACTION_ERROR.network(true)));
+    expect(toasts).toHaveLength(1);
+  });
+});
+
+describe("useReactionActions", () => {
+  it("keeps one value across renders while its backend, toast and announce stay", () => {
+    const backend = { setReaction: vi.fn(), role: "owner" as const, canReact: true };
+    const toast = () => {};
+    const announce = () => {};
+    const seen: ReactionActionsValue[] = [];
+    function Probe({ tick }: { tick: number }) {
+      seen.push(useReactionActions({ backend, toast, announce }));
+      return createElement("span", null, tick);
+    }
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(createElement(Probe, { tick: 1 })));
+    act(() => root.render(createElement(Probe, { tick: 2 })));
+    expect(seen).toHaveLength(2);
+    expect(seen[1]).toBe(seen[0]);
+    act(() => root.unmount());
+  });
+});

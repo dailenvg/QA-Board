@@ -25,6 +25,7 @@ import { replyVisibility, showsReplyBox, useCommentThreads } from "./comment-thr
 import { PlacementChip } from "./PlacementChip";
 import { popoverSide, visibleBounds, type PopoverSide } from "./popover-side";
 import { PriorityChip } from "./PriorityChip";
+import { ReactionBar } from "./ReactionBar";
 import { replyClosedNote } from "./reply-rights";
 import { ReplyComposer } from "./ReplyComposer";
 import { MentionText } from "./MentionText";
@@ -381,6 +382,12 @@ export function PinPopover({
           <PriorityChip id={priorityId} priority={comment.priority} className="self-start" />
           <AssigneeChip id={assigneeId} assignee={assignee.person} className="self-start" />
           {placement ? <PlacementChip id={placementId} placement={placement} now={now} /> : null}
+          <ReactionBar
+            target={{ commentId: comment.id }}
+            reactions={comment.reactions}
+            comment={comment}
+            subject={{ kind: "comment", number }}
+          />
           {canModerate || onGetInfo ? (
             <div className="flex items-center justify-end gap-1 pt-1">
               {!canModerate ? null : resolved ? (
@@ -418,6 +425,7 @@ export function PinPopover({
               replies={replies}
               number={number}
               commentTeamOnly={comment.teamOnly === true}
+              commentStatus={comment.status}
               threads={threads}
               surface="panel"
               now={now}

@@ -34,6 +34,7 @@ vi.mock("../store/actions", () => ({
   setCommentPriority: vi.fn(),
   setCommentStatus: vi.fn(),
   setCommentTeamOnly: vi.fn(),
+  setReaction: vi.fn(),
   setReplyTeamOnly: vi.fn(),
 }));
 vi.mock("../workspace-client/blob-upload", () => ({

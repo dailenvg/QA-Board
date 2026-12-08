@@ -405,6 +405,9 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
     setReplyTeamOnly: () => Promise.resolve(ownerOnly()),
     deleteReply: ownerOnly,
     restoreReply: ownerOnly,
+    // Guests react from 4b: until then their bars are read-only and nothing is sent.
+    canReact: false,
+    setReaction: () => Promise.resolve(ownerOnly()),
     replaceWithImage: () => Promise.resolve(ownerOnly()),
     async captureSnapshot(_projectId, _url, width, signal): Promise<CaptureOutcome | null> {
       const result = await api.capture(width, signal);
