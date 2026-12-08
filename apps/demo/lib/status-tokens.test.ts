@@ -24,7 +24,8 @@ function block(selector: string): Map<string, string> {
   return tokens;
 }
 
-const LIGHT = block(":root");
+/** Light is the default, and a `data-theme="light"` box inside a dark page wears it too. */
+const LIGHT = block(':root,\n[data-theme="light"]');
 /** The dark theme sets only what changes; the rest comes from :root. */
 const DARK = new Map([...LIGHT, ...block('[data-theme="dark"]')]);
 /** Light mock-ups inside dark illustrations, on their dimmer card and tile. */
