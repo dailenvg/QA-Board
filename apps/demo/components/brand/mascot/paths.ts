@@ -10,6 +10,15 @@ export const EYE_LEFT_PATH =
 export const EYE_RIGHT_PATH =
   "M347.08,568.41 C342.22,564.33 342.77,560.39 349.27,552.72 C354.66,546.35 359.21,539.24 360.44,535.25 C361.12,533.04 360.98,533.00 352.82,532.98 C323.98,532.91 307.31,522.27 304.06,501.88 C301.08,483.21 312.53,465.93 331.81,459.98 C337.42,458.25 341.08,458.00 361.36,458.02 C374.08,458.04 386.47,458.50 388.89,459.06 C400.95,461.84 412.36,470.79 417.50,481.50 C423.15,493.27 421.82,512.54 414.35,527.31 C409.19,537.50 398.20,549.69 387.67,556.90 C378.55,563.14 358.86,571.00 352.33,571.00 C351.13,571.00 348.77,569.83 347.08,568.41 Z";
 
+/**
+ * Each eye's middle, which its own shape and size change about (the app scales and tilts each
+ * eye about its middle). Both eyes share one height.
+ */
+export const EYE_CENTERS = {
+  left: { x: 215, y: 514 },
+  right: { x: 362, y: 514 },
+} as const;
+
 /** Tight square crop around the mark (use for static exports, favicons, avatars). */
 export const MARK_VIEWBOX = "77 295 420 420";
 

@@ -2,6 +2,7 @@ import {
   BODY_PATH,
   BRAND,
   CENTER_X,
+  EYE_CENTERS,
   EYE_LEFT_PATH,
   EYE_RIGHT_PATH,
   GROUND_Y,
@@ -26,11 +27,10 @@ const POSES: Record<PreviewPose, PoseSpec> = {
   welcome: { tilt: -5, gaze: { x: -16, y: -6 }, eyeScale: 1.08 },
 };
 
-/** Each eye's center: the app scales eyes about their own middle. */
-const EYE_CENTER_Y = 514;
+/** Each eye scales about its own middle, as the app's do. */
 const EYES = [
-  { d: EYE_LEFT_PATH, cx: 215 },
-  { d: EYE_RIGHT_PATH, cx: 362 },
+  { d: EYE_LEFT_PATH, center: EYE_CENTERS.left },
+  { d: EYE_RIGHT_PATH, center: EYE_CENTERS.right },
 ] as const;
 
 /** The mark plus its ground shadow, centered. */
@@ -50,11 +50,11 @@ export function PreviewSquiggy({ pose, size }: PreviewSquiggyProps) {
       <g transform={`rotate(${tilt} ${CENTER_X} ${GROUND_Y})`}>
         <path d={BODY_PATH} fill={BRAND.body} fillRule="evenodd" />
         <g fill={BRAND.eye} transform={`translate(${gaze.x} ${gaze.y})`}>
-          {EYES.map(({ d, cx }) => (
+          {EYES.map(({ d, center: { x, y } }) => (
             <path
-              key={cx}
+              key={x}
               d={d}
-              transform={`translate(${cx} ${EYE_CENTER_Y}) scale(${eyeScale}) translate(${-cx} ${-EYE_CENTER_Y})`}
+              transform={`translate(${x} ${y}) scale(${eyeScale}) translate(${-x} ${-y})`}
             />
           ))}
         </g>

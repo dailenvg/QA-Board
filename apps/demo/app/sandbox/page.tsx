@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ReactionStickerSheet } from "@/components/sandbox/ReactionStickerSheet";
 import { SandboxHeader } from "@/components/sandbox/SandboxHeader";
 import { SAMPLE_FAQ, SAMPLE_PLANS } from "@/components/sandbox/sample-content";
 
@@ -59,6 +60,20 @@ export default function SandboxPage() {
               </div>
             ))}
           </dl>
+        </section>
+
+        <section
+          id="reactions"
+          aria-labelledby="reactions-heading"
+          className="container-page py-16"
+        >
+          <h2 id="reactions-heading" className="text-title font-bold">
+            Reaction stickers
+          </h2>
+          <p className="mt-2 max-w-2xl text-body text-muted">
+            Every reaction at 20 and 32 px, on the surfaces it sits on, in light and dark.
+          </p>
+          <ReactionStickerSheet />
         </section>
       </main>
       <footer className="container-page py-10 text-meta text-muted">

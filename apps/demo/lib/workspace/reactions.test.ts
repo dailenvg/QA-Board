@@ -251,7 +251,7 @@ describe.each(databases)("comment reactions (%s)", (_name, make) => {
     it("shows each reaction's members oldest first, by key, with `team`, `at` and the viewer's `mine`", async () => {
       await put(commentPath("c-1"), ben);
       await put(commentPath("c-1"));
-      await put(commentPath("c-1", "later"), ben);
+      await put(commentPath("c-1", "dislike"), ben);
       await put(replyPath("c-1", "r-1", "hmm"));
       await db.query("UPDATE comment_reactions SET created_at = $1 WHERE actor_user_id = $2", [
         toDate(NOW),
@@ -273,9 +273,9 @@ describe.each(databases)("comment reactions (%s)", (_name, make) => {
           ],
           mine: true,
         },
-        later: { count: 1, actors: [{ ...benActor, at: NOW }], mine: false },
+        dislike: { count: 1, actors: [{ ...benActor, at: NOW }], mine: false },
       });
-      expect(Object.keys((await commentOf("c-1"))?.reactions ?? {})).toEqual(["love", "later"]);
+      expect(Object.keys((await commentOf("c-1"))?.reactions ?? {})).toEqual(["love", "dislike"]);
       expect((await replyOf("r-1"))?.reactions).toEqual({
         hmm: { count: 1, actors: [{ ...anaActor, you: true, at: NOW + 1000 }], mine: true },
       });

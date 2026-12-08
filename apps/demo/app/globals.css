@@ -13,8 +13,11 @@
  * accent and three status hues (ready cyan, and the brand's Coral Red for open
  * and Mint and Forest Green for resolved). Light is the default; `data-theme="dark"` on
  * <html> swaps every token. Components reference the Tailwind names below only.
+ * A `data-theme="light"` box inside a dark page gets these tokens back, but it doesn't undo
+ * `dark:` variants or `[data-theme="dark"] .mock-light` from its dark ancestor.
  */
-:root {
+:root,
+[data-theme="light"] {
   --bg: #e7e7ea;
   --panel: #f4f4f5;
   --card: #ffffff;
