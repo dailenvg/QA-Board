@@ -689,3 +689,91 @@ describe("replies in the reducer", () => {
     expect(ids(reduce(other, { type: "folder/delete", id: "default", at: 0 }))).toEqual([]);
   });
 });
+
+describe("reactions in the reducer", () => {
+  const you = { key: "k-ben", name: "Ben", team: true as const };
+  const ana = { name: "Ana", key: "k-ana", team: true as const };
+  const reply: Reply = {
+    id: "r1",
+    projectId: "site",
+    commentId: "c1",
+    body: "On it",
+    author: "Ana",
+    createdAt: 5,
+  };
+  const set = (on: boolean, reaction: "love" | "hmm" = "love", replyId?: string) =>
+    ({
+      type: "reaction/set",
+      commentId: "c1",
+      ...(replyId ? { replyId } : {}),
+      reaction,
+      on,
+      actor: you,
+    }) as const;
+  const c1 = (data: SquintData) => data.comments.find((entry) => entry.id === "c1");
+
+  it("adds the viewer's reaction after others', marked theirs, and touches no time", () => {
+    const base = legacy();
+    const others = {
+      ...base,
+      comments: base.comments.map((entry) =>
+        entry.id === "c1"
+          ? { ...entry, reactions: { love: { count: 1, actors: [ana], mine: false } } }
+          : entry,
+      ),
+    };
+    const on = reduce(others, set(true));
+    expect(c1(on)?.reactions?.love).toEqual({
+      count: 2,
+      actors: [ana, { ...you, you: true }],
+      mine: true,
+    });
+    expect(c1(on)?.updatedAt).toBe(c1(others)?.updatedAt);
+    expect(on.projects).toBe(others.projects);
+    // A repeat changes nothing, so nothing is sent.
+    expect(reduce(on, set(true))).toBe(on);
+    const off = reduce(on, set(false));
+    expect(c1(off)?.reactions).toEqual({ love: { count: 1, actors: [ana], mine: false } });
+  });
+
+  it("drops the field once the last reaction is taken back: a rollback is the data before", () => {
+    const before = legacy();
+    const on = reduce(before, set(true, "hmm"));
+    expect(Object.keys(c1(on)?.reactions ?? {})).toEqual(["hmm"]);
+    const off = reduce(on, set(false, "hmm"));
+    expect(c1(off)).toEqual(c1(before));
+    expect(c1(off)).not.toHaveProperty("reactions");
+    expect(reduce(before, set(false))).toBe(before);
+  });
+
+  it("reacts on a reply under its own comment only; unknown targets are no-ops", () => {
+    const data = reduce(legacy(), { type: "reply/add", reply });
+    const on = reduce(data, set(true, "love", "r1"));
+    expect(on.replies[0]?.reactions?.love?.mine).toBe(true);
+    expect(c1(on)).toBe(c1(data));
+    expect(reduce(data, { ...set(true, "love", "r1"), commentId: "c2" })).toBe(data);
+    expect(reduce(data, { ...set(true), commentId: "nope" })).toBe(data);
+  });
+
+  it("puts a deleted comment and its replies back without their reactions, which went with them", () => {
+    const withReply = reduce(legacy(), { type: "reply/add", reply });
+    const reacted = reduce(reduce(withReply, set(true)), set(true, "hmm", "r1"));
+    const comment = c1(reacted);
+    const replies = reacted.replies;
+    if (!comment) throw new Error("no c1");
+    const deleted = reduce(reacted, { type: "comment/delete", id: "c1" });
+    const restored = reduce(deleted, { type: "comment/restore", comment, replies });
+    expect(c1(restored)).not.toHaveProperty("reactions");
+    expect(restored.replies.find((entry) => entry.id === "r1")).not.toHaveProperty("reactions");
+    expect(c1(restored)?.body).toBe(comment.body);
+  });
+
+  it("puts a deleted reply back without its reactions", () => {
+    const reacted = reduce(reduce(legacy(), { type: "reply/add", reply }), set(true, "love", "r1"));
+    const before = reacted.replies.find((entry) => entry.id === "r1");
+    if (!before) throw new Error("no r1");
+    const deleted = reduce(reacted, { type: "reply/delete", id: "r1" });
+    const restored = reduce(deleted, { type: "reply/restore", reply: before });
+    expect(restored.replies.find((entry) => entry.id === "r1")).toEqual(reply);
+  });
+});

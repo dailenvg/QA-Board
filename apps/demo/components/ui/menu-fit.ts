@@ -1,4 +1,4 @@
-import { cappedHeight, chooseSide, type MenuPlacement } from "./menu-side";
+import { cappedHeight, chooseSide, scrollToShow, slideInto, type MenuPlacement } from "./menu-side";
 
 /**
  * Where a popup floating by its trigger fits: the side it opens on, its cap there, and the edge
@@ -128,4 +128,43 @@ export function fittingAlign(anchor: HTMLElement | null, menu: HTMLElement | nul
   const fitsEnd = box.right - width >= bounds.left + EDGE;
   const fitsStart = box.left + width <= bounds.right - EDGE;
   return !fitsEnd && fitsStart ? "start" : "end";
+}
+
+/**
+ * How far (px, rightward) the menu slides from its `align`ed edge to stay inside the screen (or
+ * its `menuBounds`) when it fits lined up with neither of the trigger's edges: a wide menu from a
+ * trigger mid-row, such as the reaction picker from Add on a phone.
+ */
+export function fittingShift(
+  anchor: HTMLElement | null,
+  menu: HTMLElement | null,
+  align: MenuAlign,
+): number {
+  if (!anchor || !menu) return 0;
+  const box = anchor.getBoundingClientRect();
+  if (!box.width) return 0;
+  const bounds = menuBounds(anchor) ?? { left: 0, right: window.innerWidth };
+  const width = menu.offsetWidth;
+  return slideInto(align === "end" ? box.right - width : box.left, width, bounds, EDGE);
+}
+
+/**
+ * Scrolls the clipping `data-menu-bounds` scroller around `anchor` (a pin popover's body, the
+ * comment list) just enough that the menu, open on `side`, shows whole: for a menu that fits on
+ * neither side and doesn't scroll inside itself. Measured from the trigger, as the menu may
+ * still be scaled for its pop-in.
+ */
+export function revealMenu(
+  anchor: HTMLElement | null,
+  menu: HTMLElement | null,
+  side: MenuPlacement,
+): void {
+  const scroller = anchor?.closest<HTMLElement>("[data-menu-bounds]");
+  if (!anchor || !menu || !scroller) return;
+  const bounds = clippingBounds(anchor);
+  if (!bounds) return;
+  const box = anchor.getBoundingClientRect();
+  const height = menu.scrollHeight;
+  const top = side === "below" ? box.bottom + GAP : box.top - GAP - height;
+  scroller.scrollTop += scrollToShow(top, top + height, bounds, GAP);
 }

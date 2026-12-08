@@ -630,7 +630,7 @@ test("a comment's priority is picked when posting, changed from More, and sorts 
   );
   await menu.getByRole("menuitemradio", { name: "Nit" }).click();
   expect((await saved).status()).toBe(200);
-  await expect(page.getByTestId("priority-status")).toHaveText("Comment 1 marked Nit.");
+  await expect(page.getByTestId("change-status")).toHaveText("Comment 1 marked Nit.");
   await expect(cards).toHaveCount(0);
   const empty = page.getByTestId("comments-empty");
   await expect(empty).toContainText("No comments without a priority here");
@@ -675,7 +675,7 @@ test("a comment's priority is picked when posting, changed from More, and sorts 
   await popover.getByRole("menuitemradio", { name: "Should fix" }).click();
   await expect(popover).toHaveCount(0);
   await expect(mustPin).toHaveCount(0);
-  await expect(page.getByTestId("priority-status")).toHaveText("Comment 2 marked Should fix.");
+  await expect(page.getByTestId("change-status")).toHaveText("Comment 2 marked Should fix.");
   await expect(page.getByRole("heading", { name: "Comments", exact: true })).toBeFocused();
 });
 

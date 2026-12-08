@@ -20,6 +20,8 @@ export interface ToastInput {
   onDismiss?: () => void;
   /** How long it stays (ms) when it's not hovered or focused; its tone's `DISMISS_MS` by default. */
   duration?: number;
+  /** Takes it away early once aborted, such as when what it offers to retry was changed again. */
+  signal?: AbortSignal;
 }
 
 interface Toast extends ToastInput {
@@ -71,6 +73,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     );
     return () => window.clearTimeout(timer);
   }, [toast, paused, replace]);
+
+  useEffect(() => {
+    const signal = toast?.signal;
+    if (!toast || !signal) return;
+    const dismiss = () => {
+      if (current.current === toast) replace(null, true);
+    };
+    if (signal.aborted) dismiss();
+    signal.addEventListener("abort", dismiss);
+    return () => signal.removeEventListener("abort", dismiss);
+  }, [toast, replace]);
 
   const pause = () => {
     if (toast) setPausedId(toast.id);

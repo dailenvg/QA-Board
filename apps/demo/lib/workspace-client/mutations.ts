@@ -1,4 +1,5 @@
 import { sentPart } from "../client-info/schema";
+import { reactionRefusal } from "../reactions/reaction-errors";
 import { windowChoice } from "../share/review-window";
 import type { Action } from "../store/reducer";
 import type { Comment, Reply, Snapshot, SquintData } from "../store/types";
@@ -75,6 +76,7 @@ function commentBody(comment: Comment) {
     authorAvatar: _avatar,
     team: _team,
     assignee: _assignee,
+    reactions: _reactions,
     ...body
   } = comment;
   return body;
@@ -111,6 +113,7 @@ function replyBody(reply: Reply) {
     mine: _mine,
     authorAvatar: _avatar,
     team: _team,
+    reactions: _reactions,
     ...body
   } = reply;
   return body;
@@ -253,6 +256,24 @@ function mergeWrites(before: SquintData, after: SquintData, projectId: string): 
 }
 
 /**
+ * A member's reaction on a comment or one of its replies: PUT puts it on, DELETE takes it off,
+ * both idempotent. A 404 means the target went meanwhile: nothing to keep.
+ */
+function reactionWrites(
+  data: SquintData,
+  action: Extract<Action, { type: "reaction/set" }>,
+): ServerWrite[] {
+  const projectId = commentProject(data, action.commentId);
+  if (!projectId) return [];
+  const target =
+    action.replyId === undefined
+      ? commentPath(projectId, action.commentId)
+      : replyPath({ projectId, commentId: action.commentId, id: action.replyId });
+  const path = `${target}/reactions/${segment(action.reaction)}`;
+  return [write(action.on ? "PUT" : "DELETE", path, {}, [404])];
+}
+
+/**
  * The requests that make the server match `after`. A folder delete trashes
  * the projects inside first (the server only deletes empty folders), so they
  * stay restorable for the trash's grace period.
@@ -362,6 +383,8 @@ export function writesFor(action: Action, before: SquintData, after: SquintData)
       return replyWrite(before, action.id, (reply) => write("DELETE", replyPath(reply), {}, [404]));
     case "reply/removed":
       return [];
+    case "reaction/set":
+      return reactionWrites(before, action);
     case "snapshot/add":
       return [
         write("POST", snapshotsPath(action.snapshot.projectId), snapshotBody(action.snapshot)),
@@ -469,6 +492,7 @@ export function refusalMessage(
   context: AskContext,
 ): string {
   const permission = notAllowedPermission(status, body);
+  if (action.type === "reaction/set") return reactionRefusal(status, action.on);
   if (permission === "projects.trash" && action.type === "project/restore") {
     return restoreRefusedMessage(action.project.name);
   }

@@ -361,6 +361,13 @@ interface MenuPanelProps {
   side: MenuPlacement;
   align: MenuAlign;
   maxHeight: number | null;
+  /** A menu of one row of options (the reaction picker); a column by default. */
+  orientation?: "horizontal";
+  /** Replaces the panel's default width (`w-max max-w-72 min-w-52`). */
+  widthClass?: string;
+  /** Px rightward from its `align`ed edge (`fittingShift`), for a menu lined up with neither. */
+  shift?: number;
+  onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
   children: ReactNode;
 }
 
@@ -368,20 +375,40 @@ interface MenuPanelProps {
  * The open menu. While it fades out it takes no pointer events, so a quick tap just after a
  * pick lands on what's under it rather than picking again from the leaving items.
  */
-function MenuPanel({ ref, id, label, variants, side, align, maxHeight, children }: MenuPanelProps) {
+export function MenuPanel({
+  ref,
+  id,
+  label,
+  variants,
+  side,
+  align,
+  maxHeight,
+  orientation,
+  widthClass = "w-max max-w-72 min-w-52",
+  shift = 0,
+  onKeyDown,
+  children,
+}: MenuPanelProps) {
   const present = useIsPresent();
+  const offset = shift === 0 ? {} : align === "end" ? { right: -shift } : { left: shift };
   return (
     <motion.div
       ref={ref}
       id={id}
       role="menu"
       aria-label={label}
+      aria-orientation={orientation}
+      onKeyDown={onKeyDown}
       variants={variants}
       initial="hidden"
       animate="visible"
       exit="exit"
-      style={{ transformOrigin: menuOrigin(side, align), maxHeight: maxHeight ?? undefined }}
-      className={`absolute ${ALIGN_CLASS[align]} z-30 ${PLACEMENT_CLASS[side]} flex w-max max-w-72 min-w-52 flex-col rounded-tile bg-card p-2 shadow-pop ring-1 ring-line ${
+      style={{
+        transformOrigin: menuOrigin(side, align),
+        maxHeight: maxHeight ?? undefined,
+        ...offset,
+      }}
+      className={`absolute ${ALIGN_CLASS[align]} z-30 ${PLACEMENT_CLASS[side]} flex ${widthClass} flex-col rounded-tile bg-card p-2 shadow-pop ring-1 ring-line ${
         maxHeight === null ? "" : "overflow-y-auto overscroll-contain"
       } ${present ? "" : "pointer-events-none"}`}
     >

@@ -26,6 +26,7 @@ import {
   setCommentPriority,
   setCommentStatus,
   setCommentTeamOnly,
+  setReaction,
   setReplyTeamOnly,
 } from "../store/actions";
 import { newId } from "../store/id";
@@ -150,6 +151,8 @@ export const serverBackend: ViewerBackend = {
   setReplyTeamOnly,
   deleteReply,
   restoreReply,
+  canReact: true,
+  setReaction,
   replaceWithImage,
   // Joins a new project's first snapshot if it's still being taken; leaving stops only the wait.
   captureSnapshot(projectId, url, width, signal) {

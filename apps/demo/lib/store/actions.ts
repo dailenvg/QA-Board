@@ -18,7 +18,8 @@ import {
 import { notAllowedMessage, notAllowedPermission } from "../workspace-client/permission-copy";
 import type { Extension } from "../share/review-window";
 import { call } from "../share-client/api";
-import { connectedWorkspaceId } from "../workspace-client/workspace-store";
+import { connectedWorkspaceId, getWorkspacePeople } from "../workspace-client/workspace-store";
+import type { ReactionActor, ReactionId } from "../reactions/reaction-set";
 import type {
   LinkReviewState,
   ReopenedState,
@@ -501,6 +502,35 @@ export const deleteComment = (id: string) =>
 
 export const attachCrop = (id: string, crop: CommentCrop) =>
   commit({ type: "comment/set-crop", id, crop });
+
+/** The comment, or one of its replies (`replyId`), a reaction goes on. */
+export interface ReactionTarget {
+  commentId: string;
+  replyId?: string;
+}
+
+/** The signed-in member as their own reaction shows them, until the server's read names them. */
+function ownReactor(): ReactionActor {
+  const me = getWorkspacePeople()?.find((person) => person.you);
+  const state = getSnapshot();
+  const name = me?.name ?? (state.status === "ready" ? state.data.authorName : null) ?? "";
+  return { ...(me ? { key: me.key } : {}), name, you: true, team: true };
+}
+
+/**
+ * Puts the member's `reaction` on the target (`on`), or takes it off, at once, and resolves once
+ * the server has it. A refusal rolls it back, and its `error` is the toast to show
+ * (`REACTION_ERROR`); the caller shows it, as nobody else does.
+ */
+export const setReaction = (target: ReactionTarget, reaction: ReactionId, on: boolean) =>
+  dispatchConfirmed({
+    type: "reaction/set",
+    commentId: target.commentId,
+    ...(target.replyId === undefined ? {} : { replyId: target.replyId }),
+    reaction,
+    on,
+    actor: ownReactor(),
+  });
 
 /** Records a capture whose image is already uploaded under `blobKey`. */
 export function addSnapshot(snapshot: Omit<Snapshot, "createdAt">): Result<Snapshot> {

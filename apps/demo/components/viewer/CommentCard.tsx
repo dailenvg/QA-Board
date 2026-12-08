@@ -28,6 +28,7 @@ import { CommentThread } from "./CommentThread";
 import { replyVisibility, showsReplyBox, useCommentThreads } from "./comment-threads";
 import { PlacementChip } from "./PlacementChip";
 import { PriorityChip } from "./PriorityChip";
+import { ReactionBar } from "./ReactionBar";
 import { replyClosedNote } from "./reply-rights";
 import { ReplySlot } from "./ReplySlot";
 import { CardReplyBox } from "./CardReplyBox";
@@ -411,6 +412,14 @@ export function CommentCard({
               </p>
             ) : null}
             {placement ? <PlacementChip id={placementId} placement={placement} now={now} /> : null}
+            {/* `relative` lifts the bar above the select button's card-wide ::after. */}
+            <ReactionBar
+              target={{ commentId: comment.id }}
+              reactions={comment.reactions}
+              comment={comment}
+              subject={{ kind: "comment", number }}
+              className="relative mt-2"
+            />
           </motion.div>
         )}
       </AnimatePresence>
@@ -503,6 +512,7 @@ export function CommentCard({
               replies={replies}
               number={number}
               commentTeamOnly={comment.teamOnly === true}
+              commentStatus={comment.status}
               threads={threads}
               surface="card"
               now={now}

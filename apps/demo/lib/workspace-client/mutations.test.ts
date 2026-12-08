@@ -680,3 +680,61 @@ describe("refusals from a switch turned off since the page loaded", () => {
     ).toMatch(/Ask the workspace's owner if you need to\.$/);
   });
 });
+
+describe("reaction writes", () => {
+  const ben = { key: "k-ben", name: "Ben", team: true as const };
+  const reply: Reply = {
+    id: "r1",
+    projectId: "p1",
+    commentId: "c1",
+    body: "Hi",
+    author: "A",
+    createdAt: 6,
+  };
+  const withReply = { ...DATA, replies: [reply] };
+  const set = (on: boolean, replyId?: string): Action => ({
+    type: "reaction/set",
+    commentId: "c1",
+    ...(replyId ? { replyId } : {}),
+    reaction: "good",
+    on,
+    actor: ben,
+  });
+
+  it("puts a reaction on a comment or a reply with PUT and takes it off with DELETE, a 404 meaning gone", () => {
+    expect(writes(set(true))).toEqual([
+      { method: "PUT", path: "/projects/p1/comments/c1/reactions/good", body: {}, tolerate: [404] },
+    ]);
+    const on = reduce(withReply, set(true, "r1"));
+    expect(writesFor(set(true, "r1"), withReply, on)).toEqual([
+      {
+        method: "PUT",
+        path: "/projects/p1/comments/c1/replies/r1/reactions/good",
+        body: {},
+        tolerate: [404],
+      },
+    ]);
+    expect(writesFor(set(false, "r1"), on, reduce(on, set(false, "r1")))[0]).toMatchObject({
+      method: "DELETE",
+      path: "/projects/p1/comments/c1/replies/r1/reactions/good",
+    });
+  });
+
+  it("never sends reactions in a comment's or a reply's body: the server keeps them", () => {
+    const reacted = reduce(withReply, set(true));
+    const comment = reacted.comments.find((entry) => entry.id === "c1");
+    if (!comment) throw new Error("no comment");
+    const restore: Action = { type: "comment/restore", comment, replies: [] };
+    const without = { ...reacted, comments: reacted.comments.filter((entry) => entry !== comment) };
+    const [post] = writesFor(restore, without, reduce(without, restore));
+    expect(post?.body).not.toHaveProperty("reactions");
+  });
+
+  it("words a refusal as the toast to show: no answer or a 5xx by direction, else unavailable", () => {
+    expect(refusalMessage(set(true), 0, null, CONTEXT)).toBe("Couldn't add your reaction.");
+    expect(refusalMessage(set(false), 503, null, CONTEXT)).toBe("Couldn't remove your reaction.");
+    expect(refusalMessage(set(true), 403, null, CONTEXT)).toBe(
+      "Your reaction didn't save. Reload the page and try again.",
+    );
+  });
+});

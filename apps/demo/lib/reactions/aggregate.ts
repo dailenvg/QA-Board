@@ -35,3 +35,40 @@ export function displayActors(summary: { actors: readonly ReactionActor[] }): Re
   const you = summary.actors.filter((actor) => actor.you);
   return [...you, ...summary.actors.filter((actor) => !actor.you)];
 }
+
+/**
+ * `reactions` with the viewer's (`actor`, marked `you`) `id` on or off: on adds them last (the
+ * newest), off takes the viewer out and drops a reaction nobody's left on. The same object when
+ * nothing changes, so a repeat is a no-op; never changes `reactions` itself.
+ */
+export function toggleIn(
+  reactions: Reactions | undefined,
+  id: ReactionId,
+  actor: ReactionActor,
+  on: boolean,
+): Reactions {
+  const current = reactions ?? {};
+  const summary = current[id];
+  if (Boolean(summary?.mine) === on) return current;
+  const others = (summary?.actors ?? []).filter((entry) => !entry.you);
+  const actors = on ? [...others, { ...actor, you: true as const }] : others;
+  const changed = actors.length ? { count: actors.length, actors, mine: on } : undefined;
+  const next: Reactions = {};
+  for (const key of REACTION_IDS) {
+    const entry = key === id ? changed : current[key];
+    if (entry) next[key] = entry;
+  }
+  return next;
+}
+
+/** Who's looking: the workspace's team, or a guest on a review link. */
+export type ReactionAudience = "team" | "client";
+
+/**
+ * Whether `actor`'s name carries the marker (U22, P11): the side the viewer isn't on, as
+ * comments do. The team sees clients marked; guests see the team marked. Never the viewer.
+ */
+export function markedActor(actor: ReactionActor, audience: ReactionAudience): boolean {
+  if (actor.you) return false;
+  return audience === "team" ? !actor.team : actor.team === true;
+}

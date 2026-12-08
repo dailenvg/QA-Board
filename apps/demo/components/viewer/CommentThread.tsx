@@ -3,7 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef } from "react";
 import { duration, staggerGroup } from "@/lib/motion";
-import type { Reply } from "@/lib/store/types";
+import type { CommentStatus, Reply } from "@/lib/store/types";
 import type { AvatarSurface } from "../ui/PersonAvatar";
 import type { CommentThreads } from "./comment-threads";
 import { replyRights } from "./reply-rights";
@@ -29,6 +29,8 @@ interface CommentThreadProps {
   number: string;
   /** The comment is team only (057): its whole thread is, so no reply is marked or changed. */
   commentTeamOnly: boolean;
+  /** The comment's status, which decides whether its replies take reactions (`canReactOn`). */
+  commentStatus: CommentStatus;
   threads: CommentThreads;
   /** What the thread sits on, for the avatars' badge ring. */
   surface: AvatarSurface;
@@ -69,6 +71,7 @@ export function CommentThread({
   replies,
   number,
   commentTeamOnly,
+  commentStatus,
   threads,
   surface,
   now,
@@ -125,6 +128,7 @@ export function CommentThread({
                 reply={reply}
                 rights={replyRights(reply, threads.viewer, commentTeamOnly)}
                 commentTeamOnly={commentTeamOnly}
+                commentStatus={commentStatus}
                 owner={threads.viewer.team}
                 surface={surface}
                 now={now}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cappedHeight, chooseSide, MIN_CAPPED_HEIGHT } from "./menu-side";
+import { cappedHeight, chooseSide, MIN_CAPPED_HEIGHT, scrollToShow, slideInto } from "./menu-side";
 
 describe("chooseSide", () => {
   it("keeps the preferred side when the menu fits there", () => {
@@ -34,5 +34,43 @@ describe("cappedHeight", () => {
   it("never caps below about three items, so it still reads as a menu", () => {
     expect(cappedHeight("below", { above: 40, below: 90 }, 400, 12)).toBe(MIN_CAPPED_HEIGHT);
     expect(cappedHeight("below", { above: 0, below: 0 }, 400, 12)).toBe(MIN_CAPPED_HEIGHT);
+  });
+});
+
+describe("slideInto", () => {
+  const bounds = { left: 12, right: 400 };
+
+  it("leaves a menu inside its bounds where it is", () => {
+    expect(slideInto(50, 300, bounds, 8)).toBe(0);
+  });
+
+  it("slides one past either edge back inside, keeping the edge room", () => {
+    expect(slideInto(-61, 300, bounds, 8)).toBe(81);
+    expect(slideInto(150, 300, bounds, 8)).toBe(-58);
+  });
+
+  it("centres one wider than the room", () => {
+    expect(slideInto(10, 300, { left: 330, right: 634 }, 8)).toBe(322);
+  });
+});
+
+describe("scrollToShow", () => {
+  const bounds = { top: 382, bottom: 463 };
+
+  it("doesn't scroll for a menu already in view", () => {
+    expect(scrollToShow(400, 440, bounds, 4)).toBe(0);
+  });
+
+  it("scrolls down just enough for one below, up for one above", () => {
+    expect(scrollToShow(430, 470, bounds, 4)).toBe(11);
+    expect(scrollToShow(350, 420, bounds, 4)).toBe(-36);
+  });
+
+  it("gives up edge room to show one barely shorter than the scroller whole", () => {
+    expect(scrollToShow(420, 500, bounds, 4)).toBe(38);
+  });
+
+  it("keeps the top in view for one taller than the scroller", () => {
+    expect(scrollToShow(420, 600, bounds, 4)).toBe(38);
   });
 });

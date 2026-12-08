@@ -1,7 +1,8 @@
 import { createContext, useContext } from "react";
 import type { ClientInfo } from "../client-info/schema";
 import type { CaptureFailure } from "../capture/messages";
-import type { ImageUpload } from "../store/actions";
+import type { ReactionId } from "../reactions/reaction-set";
+import type { ImageUpload, ReactionTarget } from "../store/actions";
 import type { Result } from "../store/store";
 import type {
   Comment,
@@ -146,6 +147,16 @@ export interface ViewerBackend {
   /** Deletes the member's own reply; `restoreReply` is its Undo. */
   deleteReply(id: string): Result;
   restoreReply(reply: Reply): Result;
+  /**
+   * Whether this viewer changes reactions at all: the team always; a guest while the review takes
+   * them. Per comment, ask `canReactOn` (lib/reactions/can-react.ts) instead.
+   */
+  canReact: boolean;
+  /**
+   * Puts the viewer's reaction on a comment or a reply (`on`), or takes it off, at once, and
+   * resolves once the server has it; a refusal is rolled back, and its `error` is the toast.
+   */
+  setReaction(target: ReactionTarget, reaction: ReactionId, on: boolean): Promise<Result>;
   /** See `replaceWithImage` in `lib/store/actions`. */
   replaceWithImage(
     projectId: string,
