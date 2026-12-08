@@ -10,7 +10,8 @@ import type { Failure } from "./service";
 
 export { EDIT_KEY_HEADER, OWNER_KEY_HEADER } from "./http-headers";
 
-const NO_STORE = { "cache-control": "no-store" };
+/** The header that keeps an answer out of every cache. */
+export const NO_STORE = { "cache-control": "no-store" };
 
 /** Per-IP brakes, per server instance. */
 export const SHARE_RATE_LIMITS = {
@@ -22,6 +23,11 @@ export const SHARE_RATE_LIMITS = {
   clientEdit: { limit: 20, windowMs: 60_000 },
   /** A client's reply in a comment's thread (D22): as many as new comments. */
   clientReply: { limit: 20, windowMs: 60_000 },
+  /**
+   * A guest's comment reaction on or off (D13): many more than comments, as a reviewer working
+   * through a thread toggles, undoes and picks again, and an office may share one address.
+   */
+  clientReact: { limit: 120, windowMs: 60_000 },
   clientCapture: { limit: 6, windowMs: 60_000 },
   /** A guest finishing the review: once a review, plus a few retries. */
   clientSignOff: { limit: 5, windowMs: 60_000 },

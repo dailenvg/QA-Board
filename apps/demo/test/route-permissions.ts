@@ -177,6 +177,12 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   "/api/s/:token/comments/:commentId": { PATCH: GUEST },
   // A client's reply in a comment's thread, while the comment is active and the window open.
   "/api/s/:token/comments/:commentId/replies": { POST: GUEST },
+  // A guest's comment reaction, on or off, while the comment is active and the link open (4a).
+  "/api/s/:token/comments/:commentId/reactions/:reaction": { PUT: GUEST, DELETE: GUEST },
+  "/api/s/:token/comments/:commentId/replies/:replyId/reactions/:reaction": {
+    PUT: GUEST,
+    DELETE: GUEST,
+  },
   "/api/s/:token/capture": { POST: GUEST },
   "/api/s/:token/sign-off": { POST: GUEST },
   "/api/s/:token/blobs/:key": { GET: GUEST },

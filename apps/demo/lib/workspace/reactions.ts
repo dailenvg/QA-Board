@@ -3,13 +3,15 @@ import type { Database } from "../db/database";
 import { summarise, type ReactionEntry } from "../reactions/aggregate";
 import {
   isReactionId,
+  UNNAMED_MEMBER,
   type ReactionActor,
   type ReactionId,
   type Reactions,
 } from "../reactions/reaction-set";
 import { SHARE_LIMITS } from "../share/limits";
+import { LINK_TARGET } from "../share/link-target";
 import type { Queryable } from "../share/migrate";
-import { LINK_TARGET } from "../share/postgres-store";
+import { lockLinkReactions } from "../share/share-lock";
 import type { Comment, Reply } from "../store/types";
 import { personKeys } from "./mentions";
 import { linkedShareId } from "./share-links";
@@ -29,9 +31,6 @@ export interface ReactionTarget {
   /** Null: the comment itself. */
   replyId: string | null;
 }
-
-/** The name a member's reaction keeps when their account has none (W22). */
-const UNNAMED_MEMBER = "Team member";
 
 /** A comment of the workspace's projects, read with its project. */
 const TARGET_JOIN =
@@ -361,16 +360,6 @@ function logRun(shareId: string, plan: MirrorPlan): void {
   if (plan.held !== null) {
     console.warn(`squint reactions: share ${shareId} held below seq ${plan.held}`);
   }
-}
-
-/**
- * Takes the link's reactions lock until the transaction ends: an advisory lock per link, so the
- * mirror and the link's reaction writers take turns.
- */
-export async function lockLinkReactions(tx: Queryable, shareId: string): Promise<void> {
-  await tx.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
-    `squint:reactions:${shareId}`,
-  ]);
 }
 
 /**

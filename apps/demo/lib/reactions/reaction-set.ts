@@ -38,6 +38,14 @@ export const REACTION_MOODS: Record<ReactionId, Mood> = {
   dislike: "stressed",
 };
 
+/** The name a member's reaction keeps when their account has none (W22). */
+export const UNNAMED_MEMBER = "Team member";
+
+/** An unnamed guest's name on a review link, by their number there (W22). */
+export function guestName(number: number): string {
+  return `Guest ${number}`;
+}
+
 /** Someone who reacted, as the viewer may see them. */
 export interface ReactionActor {
   name: string;

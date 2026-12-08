@@ -1,8 +1,12 @@
 import { randomUUID } from "node:crypto";
 import type { CapturedImage } from "../capture/capture-page";
 import type { ClientInfo } from "../client-info/schema";
+import { retryOnceOnDeadlock } from "../db/deadlock";
+import type { ReactionId, Reactions } from "../reactions/reaction-set";
 import { sharePersonAvatarSrc } from "../routes";
+import { capName } from "../share-client/reviewer-name";
 import { toClientBrand } from "./brand";
+import { linkTargetKey, withLinkReactions } from "./link-reaction-summaries";
 import type { ShareServices } from "./server";
 import { blobKind, SHARE_LIMITS, type BlobKind } from "./schemas";
 import { sniffImageType } from "./sniff";
@@ -16,12 +20,14 @@ import { DEFAULT_REVIEW_WINDOW_HOURS, effectiveDeadline } from "./review-window"
 import type {
   CapturedSnapshot,
   ClientComment,
+  ClientReactionOutcome,
   ClientReply,
   ClientReplyOutcome,
   ClientSignOff,
   ClientView,
   CreatedShare,
   FolderLinkRecord,
+  LinkReactionTarget,
   PostedComment,
   PulledComment,
   ShareChange,
@@ -419,20 +425,23 @@ const withClientInfo = <T>(row: Sequenced<T>): T | (T & { clientInfo: ClientInfo
 
 /**
  * Client additions after `since`, in order (with their browser details), then
- * client edits after it to comments pulled before (`edited`, 4.12), with the
- * cursor to ask from next time: past every addition and edit sent, so each
+ * client edits after it to comments pulled before (`edited`, 4.12), and guests'
+ * comment reactions changed after it, taken-back ones included, with the cursor
+ * to ask from next time: past every addition, edit and reaction sent, so each
  * comes once. A client's reply comes after its comment's insert (its comment
- * was visible first), so the same pull or an earlier one brings that comment.
+ * was visible first), so the same pull or an earlier one brings that comment;
+ * a reaction comes after its comment or reply the same way.
  */
 export async function pullChanges(
   store: ShareStore,
   share: ShareRecord,
   since: number,
 ): Promise<ShareChanges> {
-  const [snapshots, comments, replies] = await Promise.all([
+  const [snapshots, comments, replies, reactions] = await Promise.all([
     store.snapshots(share.id),
     store.comments(share.id),
     store.replies(share.id),
+    store.reactionsSince(share.id, since),
   ]);
   const fresh = <T>(rows: readonly Sequenced<T>[]) =>
     rows.filter((row) => row.origin === "client" && row.seq > since);
@@ -451,7 +460,8 @@ export async function pullChanges(
     snapshots: items(newSnapshots),
     comments: pulled,
     replies: newReplies.map(withClientInfo),
-    cursor: Math.max(since, ...sent.map(lastSeq)),
+    reactions: reactions.map(({ seq: _seq, ...reaction }) => reaction),
+    cursor: Math.max(since, ...sent.map(lastSeq), ...reactions.map((reaction) => reaction.seq)),
     expiresAt: share.expiresAt,
   };
 }
@@ -607,29 +617,44 @@ function guestReply(
 /**
  * The share as a guest with its `token` sees it. Through a folder link (`folder`), the folder
  * link's client name stands in for the share's, never the share's own (D9), and the view says
- * which folder it came from, for the way back.
+ * which folder it came from, for the way back. Each comment and reply carries its reactions
+ * (`ShareStore.reactions`), the guest's own (`reactorKey`, from their reactor cookie) marked.
  */
 export async function clientView(
   store: ShareStore,
   share: ShareRecord,
   token: string,
   folder: FolderLinkRecord | null = null,
+  reactorKey: string | null = null,
 ): Promise<ClientView> {
-  const [snapshots, comments, replies, brand, team, teamReplies] = await Promise.all([
+  const [snapshots, comments, replies, brand, team, teamReplies, reactions] = await Promise.all([
     store.snapshots(share.id),
     store.comments(share.id),
     store.replies(share.id),
     store.brandOf(share.id),
     store.teamAuthors(share.id),
     store.teamReplyAuthors(share.id),
+    store.reactions(share.id, reactorKey),
   ]);
   return {
     project: share.project,
     brand: toClientBrand(brand),
     clientName: folder ? folder.clientName : share.clientName,
     snapshots: items(snapshots),
-    comments: comments.map((row) => guestComment(row, team, token)),
-    replies: replies.map((row) => guestReply(row, teamReplies, token)),
+    comments: comments.map((row) =>
+      withLinkReactions(
+        guestComment(row, team, token),
+        { commentId: row.item.id, replyId: null },
+        reactions,
+      ),
+    ),
+    replies: replies.map((row) =>
+      withLinkReactions(
+        guestReply(row, teamReplies, token),
+        { commentId: row.item.commentId, replyId: row.item.id },
+        reactions,
+      ),
+    ),
     reviewEndsAt: shareReviewEndsAt(share),
     reviewWindowHours: share.reviewWindowHours,
     reviewExtended: share.extendedUntil !== undefined,
@@ -916,6 +941,56 @@ export async function addClientReply(
   );
   if (!added.ok) return added;
   return added.value === "added" ? ok(reply) : REPLY_REFUSALS[added.value];
+}
+
+/** Each refusal of `ShareStore.setClientReaction`, as the route says it. */
+const REACTION_REFUSALS: Partial<Record<ClientReactionOutcome, Failure>> = {
+  missing: fail(404, "not-found"),
+  locked: fail(409, "locked"),
+  full: fail(413, "share-full"),
+};
+
+/**
+ * A guest puts their `reaction` on a comment of the link or one of its replies (`on`), or takes
+ * it back, as `actor`: their key on the link, and the name they give (trimmed as names are; blank
+ * is none). Only while the link takes comments (403 `review-closed`, `comments-paused` or
+ * `signed-off`), on a visible comment or a reply under it (404), whose comment the team hasn't
+ * resolved (409 `locked`), while the link holds fewer than 10,000 reactions (413 `share-full`).
+ * Answers the target's reactions as the guest sees them now, `{}` for none. Never emails anyone.
+ * Its transaction runs once more when Postgres aborts it to break a deadlock with an owner push
+ * deleting the target's comment with its replies (it locks the comment, the push the reply);
+ * the write is the same either way.
+ */
+export async function setClientReaction(
+  { store }: ShareServices,
+  share: ShareRecord,
+  target: LinkReactionTarget,
+  reaction: ReactionId,
+  on: boolean,
+  actor: { key: string; name?: string },
+  now: number,
+): Promise<Outcome<Reactions>> {
+  const closed = closedTo(share, now);
+  if (closed) return closed;
+  const reactor = { key: actor.key, name: capName(actor.name ?? "") || null };
+  const written = await retryOnceOnDeadlock(() =>
+    whileOpen(store, share, now, (locked) =>
+      locked.setClientReaction(
+        share.id,
+        target,
+        reaction,
+        reactor,
+        on,
+        SHARE_LIMITS.reactions,
+        now,
+      ),
+    ),
+  );
+  if (!written.ok) return written;
+  const refused = REACTION_REFUSALS[written.value];
+  if (refused) return refused;
+  const reactions = await store.reactions(share.id, actor.key);
+  return ok(reactions.get(linkTargetKey(target)) ?? {});
 }
 
 /**

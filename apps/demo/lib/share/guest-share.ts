@@ -14,6 +14,7 @@ import {
   type BrandOwner,
 } from "./folder-access";
 import { folderClientView } from "./folder-listing";
+import { reactorKeyOf } from "./reactor-cookie";
 import { shareServices } from "./server";
 import { clientView } from "./service";
 import type { ShareStore } from "./store";
@@ -51,7 +52,9 @@ export const openGuestShare = cache(
     if (!access) return null;
     const lock = standingLock(cookieHeader, access, now);
     if (lock) return { locked: true, ...(await lockedAnswer(store, access, lock)) };
-    return { locked: false, view: await clientView(store, access.share, token, access.folder) };
+    const { share, folder } = access;
+    const reactor = reactorKeyOf(cookieHeader, share.id);
+    return { locked: false, view: await clientView(store, share, token, folder, reactor) };
   },
 );
 

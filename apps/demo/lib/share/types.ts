@@ -1,4 +1,5 @@
 import type { ClientInfo } from "../client-info/schema";
+import type { ReactionId, Reactions } from "../reactions/reaction-set";
 import type { CommentPriority, CommentStatus, PageOrigin, Rect } from "../store/types";
 import type { Closure } from "./review-state";
 
@@ -101,6 +102,8 @@ export interface ClientComment extends SharedComment {
    * there's no way to add one later.
    */
   screenshotPending?: true;
+  /** Its comment reactions as the guest sees them (`clientView`); missing while it has none. */
+  reactions?: Reactions;
 }
 
 /**
@@ -128,6 +131,48 @@ export interface ClientReply extends SharedReply {
   authorAvatar?: string;
   /** Written by someone on the company's team; missing on a client's. */
   team?: true;
+  /** Its comment reactions as the guest sees them, as on `ClientComment`. */
+  reactions?: Reactions;
+}
+
+/** A comment of a link, or one of its replies (`replyId`), that a comment reaction is on. */
+export interface LinkReactionTarget {
+  commentId: string;
+  /** Null: the comment itself. */
+  replyId: string | null;
+}
+
+/**
+ * A guest reacting on a link: their key there (the hash of their reactor cookie,
+ * `reactor-cookie.ts`) and the name they give, null for none. Server-side only.
+ */
+export interface ClientReactor {
+  key: string;
+  name: string | null;
+}
+
+/**
+ * What became of a guest's reaction (`ShareStore.setClientReaction`): `set`, it changed (on, off
+ * or renamed); `same`, it already was as asked; `missing`, its comment or reply isn't visible on
+ * the link; `locked`, its comment is resolved; `full`, the link holds as many reactions as it may.
+ */
+export type ClientReactionOutcome = "set" | "same" | "missing" | "locked" | "full";
+
+/**
+ * A guest's comment reaction as the owner pulls it: live, or taken back (`removed`), with the
+ * guest's key on the link, the name they reacted under and when it last went live (epoch ms).
+ */
+export interface PulledReaction extends LinkReactionTarget {
+  reaction: ReactionId;
+  key: string;
+  name: string;
+  removed: boolean;
+  at: number;
+}
+
+/** A link's reaction row with its place in the share's sequence (`Sequenced.seq`). */
+export interface SequencedReaction extends PulledReaction {
+  seq: number;
 }
 
 /** A team member's avatar on one link: their key and its version there (`share-people.ts`). */
@@ -469,6 +514,8 @@ export interface ShareChanges {
   comments: PulledComment[];
   /** Clients' new replies, in order, each under a comment of the link. */
   replies: PulledReply[];
+  /** Guests' comment reactions changed after `since`, taken back ones included, in order. */
+  reactions?: PulledReaction[];
   cursor: number;
   /** When the share is deleted for good (epoch ms); null when it never expires on its own. */
   expiresAt: number | null;
