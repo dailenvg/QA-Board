@@ -387,6 +387,7 @@ export function PinPopover({
             reactions={comment.reactions}
             comment={comment}
             subject={{ kind: "comment", number }}
+            inPopover
           />
           {canModerate || onGetInfo ? (
             <div className="flex items-center justify-end gap-1 pt-1">

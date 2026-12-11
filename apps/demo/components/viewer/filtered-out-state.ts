@@ -7,6 +7,7 @@ import {
   type PeopleFilter,
 } from "./people-view";
 import { FILTERED_OUT_BODY, filteredOutTitle, type CommentView } from "./priority-view";
+import { REACTION_FILTERED_OUT, type ReactionFilter } from "./reaction-view";
 import type { CommentTab } from "./types";
 
 /** Whether the tab had comments the filters hid: `before` holds more of them than `after`. */
@@ -18,8 +19,8 @@ function hid(tab: CommentTab, before: readonly Comment[], after: readonly Commen
 
 /**
  * Why a tab with no search is empty, when the filters hid its comments (U22, §8.2): the People
- * filter's title, the priority filter's, or one for both; null when nothing was hidden, for the
- * usual empty state.
+ * filter's title, the priority filter's, the Reactions filter's, or one for two or more together;
+ * null when nothing was hidden, for the usual empty state.
  */
 export function filteredOutState(
   tab: CommentTab,
@@ -27,11 +28,16 @@ export function filteredOutState(
   listed: readonly Comment[],
   priorityFilter: CommentView["filter"],
   peopleFilter: PeopleFilter,
+  reactionFilter: ReactionFilter,
 ): NarrowedEmpty | null {
   if (!hid(tab, scoped, listed)) return null;
   const actions = [SHOW_ALL_ACTION];
-  if (peopleFilter !== "everyone" && priorityFilter !== "all") {
+  const on = [peopleFilter !== "everyone", priorityFilter !== "all", reactionFilter !== "any"];
+  if (on.filter(Boolean).length > 1) {
     return { kind: "filters", title: FILTERS_HIDE_ALL, body: FILTERS_HIDE_ALL_BODY, actions };
+  }
+  if (reactionFilter !== "any") {
+    return { kind: "reaction", title: REACTION_FILTERED_OUT, body: FILTERED_OUT_BODY, actions };
   }
   if (peopleFilter !== "everyone") {
     return {

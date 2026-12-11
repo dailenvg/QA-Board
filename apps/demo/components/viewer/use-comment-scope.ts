@@ -47,7 +47,7 @@ interface CommentScopeOptions {
 
 /**
  * Which comments show, and where: the scope the page or breakpoint filter leaves, what the
- * search, the People filter and the priority filter then hide, the list in its sort order, the
+ * search, the People, priority and Reactions filters then hide, the list in its sort order, the
  * pins on the stage, and the counts that go with them. Derived only: it changes no state, so the
  * search reset (an empty project has nothing to search) stays with the state's owner.
  */
@@ -71,6 +71,7 @@ export function useCommentScope({
 }: CommentScopeOptions) {
   const { source } = project;
   const priorityFilter = commentView.filter;
+  const reactionFilter = commentView.reaction;
   /** The viewer's person key, for "Mentions me"; null outside the team's viewer (no People filter). */
   const you = useMentionPeople()?.find((person) => person.you)?.key ?? null;
   /** The People filter as it narrows the list: Everyone where there's nobody to filter by. */
@@ -113,10 +114,10 @@ export function useCommentScope({
   );
   /** `scoped`, less those search and the filters hide: the list, its counts and the pins. */
   const listed = useMemo(
-    () => narrowComments(scoped, matches, shows, priorityFilter),
-    [scoped, matches, shows, priorityFilter],
+    () => narrowComments(scoped, matches, shows, priorityFilter, reactionFilter),
+    [scoped, matches, shows, priorityFilter, reactionFilter],
   );
-  /** The list in the order picked: pin number, or priority (D11). */
+  /** The list in the order picked: pin number, priority (D11) or most loved (D22). */
   const ordered = useMemo(
     () => sortComments(listed, commentView.sort, order),
     [listed, commentView.sort, order],
@@ -139,7 +140,7 @@ export function useCommentScope({
   );
   // Not `listed`: with "All breakpoints", Desktop's frame-anchored pins would land on a narrower frame.
   const onStage = (
-    website ? narrowComments(onBreakpoint, matches, shows, priorityFilter) : listed
+    website ? narrowComments(onBreakpoint, matches, shows, priorityFilter, reactionFilter) : listed
   ).filter((comment) => commentSurfaceKey(comment) === stageKey);
   // Resolved pins only show on the Resolved tab.
   const pins =
@@ -177,6 +178,7 @@ export function useCommentScope({
     matches,
     searched,
     peopleFilter,
+    reactionFilter,
     peopleFiltering: you !== null,
     shows,
     listed,

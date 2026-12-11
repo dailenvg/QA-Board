@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Reactions } from "@/lib/reactions/reaction-set";
 import type { CommentPriority } from "@/lib/store/types";
 import {
   DEFAULT_VIEW,
@@ -7,12 +8,21 @@ import {
   isDefaultView,
   priorityChangeNote,
   showsPriority,
+  SORT_LABEL,
   sortComments,
 } from "./priority-view";
 
-const comment = (id: string, priority?: CommentPriority) => ({
+const comment = (id: string, priority?: CommentPriority, reactions?: Reactions) => ({
   id,
   ...(priority ? { priority } : {}),
+  ...(reactions ? { reactions } : {}),
+});
+const loves = (count: number): Reactions => ({
+  love: {
+    count,
+    actors: Array.from({ length: count }, (_, i) => ({ name: `P${i}` })),
+    mine: false,
+  },
 });
 
 /** Pins 1 to 6, in pin order. */
@@ -74,12 +84,47 @@ describe("sortComments", () => {
   });
 });
 
+describe("sortComments by Most loved (D22)", () => {
+  const LOVED = [
+    comment("c1", undefined, loves(1)),
+    comment("c2"),
+    comment("c3", "must", loves(3)),
+    comment("c4", undefined, loves(3)),
+    comment("c5", undefined, loves(2)),
+    comment("c6"),
+  ];
+
+  it("puts the most loved first, ties and the unloved after them in pin order", () => {
+    expect(ids(sortComments(LOVED, "loved", NUMBERS))).toEqual([
+      "c3",
+      "c4",
+      "c5",
+      "c1",
+      "c2",
+      "c6",
+    ]);
+  });
+
+  it("counts only love, never another reaction, and never changes the list", () => {
+    const hmm: Reactions = { hmm: { count: 5, actors: [{ name: "Ana" }], mine: false } };
+    const list = [comment("c1"), comment("c2", undefined, hmm), comment("c3", undefined, loves(1))];
+    expect(ids(sortComments(list, "loved", NUMBERS))).toEqual(["c3", "c1", "c2"]);
+    expect(ids(list)).toEqual(["c1", "c2", "c3"]);
+  });
+
+  it("is third under Sort by", () => {
+    expect(SORT_LABEL.loved).toBe("Most loved");
+  });
+});
+
 describe("the view", () => {
-  it("is default only with pin order, every priority and everyone's comments", () => {
+  it("is default only with pin order, every priority, everyone's comments and every reaction", () => {
     expect(isDefaultView(DEFAULT_VIEW)).toBe(true);
     expect(isDefaultView({ ...DEFAULT_VIEW, sort: "priority" })).toBe(false);
     expect(isDefaultView({ ...DEFAULT_VIEW, filter: "nit" })).toBe(false);
     expect(isDefaultView({ ...DEFAULT_VIEW, people: "mentions" })).toBe(false);
+    expect(isDefaultView({ ...DEFAULT_VIEW, sort: "loved" })).toBe(false);
+    expect(isDefaultView({ ...DEFAULT_VIEW, reaction: "hmm" })).toBe(false);
   });
 
   it("names what a filter hid", () => {

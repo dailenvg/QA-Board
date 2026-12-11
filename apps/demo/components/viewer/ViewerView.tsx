@@ -45,6 +45,7 @@ import type { PeopleFilter } from "./people-view";
 import { PinMoveBar } from "./PinMoveBar";
 import { PinPopover } from "./PinPopover";
 import { DEFAULT_VIEW, type CommentView } from "./priority-view";
+import type { ReactionFilter } from "./reaction-view";
 import { StageZoom } from "./StageZoom";
 import { commentSurfaceKey, surfaceKey } from "./surface";
 import { useCommentHandlers } from "./use-comment-handlers";
@@ -246,6 +247,7 @@ export function ViewerView({
     matches,
     searched,
     peopleFilter,
+    reactionFilter,
     peopleFiltering,
     shows,
     listed,
@@ -365,9 +367,16 @@ export function ViewerView({
   const setFilter = (filter: CommentView["filter"]) =>
     setCommentView((current) => ({ ...current, filter }));
   const setPeople = (people: PeopleFilter) => setCommentView((current) => ({ ...current, people }));
-  /** Every priority and everyone's comments again; the sort stays. */
+  const setReaction = (reaction: ReactionFilter) =>
+    setCommentView((current) => ({ ...current, reaction }));
+  /** Every priority, everyone's comments and every reaction again; the sort stays. */
   const clearFilters = () =>
-    setCommentView((current) => ({ ...current, filter: "all", people: "everyone" }));
+    setCommentView((current) => ({
+      ...current,
+      filter: "all",
+      people: "everyone",
+      reaction: "any",
+    }));
 
   const layer = useDraftComposer({
     data,
@@ -392,6 +401,8 @@ export function ViewerView({
     priorityFilter,
     peopleFilter,
     setPeople,
+    reactionFilter,
+    setReaction,
     search,
     returnFocusToCanvas,
   });
@@ -441,6 +452,7 @@ export function ViewerView({
     view: {
       tab,
       filter: priorityFilter,
+      reaction: reactionFilter,
       draftSurfaceKey: draft?.surfaceKey ?? null,
       scoped,
       searched: matches ? bySearch(comments, matches) : null,
@@ -449,9 +461,17 @@ export function ViewerView({
     selectedId,
     missing: owner ? LINK_MISSING.team : LINK_MISSING.guest,
     toast,
-    widen: ({ tab: linkedTab, showAllPriorities, clearSearch, showEveryone, showAllScope }) => {
+    widen: ({
+      tab: linkedTab,
+      showAllPriorities,
+      showAllReactions,
+      clearSearch,
+      showEveryone,
+      showAllScope,
+    }) => {
       if (linkedTab) setTab(linkedTab);
       if (showAllPriorities) setFilter("all");
+      if (showAllReactions) setReaction("any");
       if (showEveryone) setPeople("everyone");
       if (clearSearch) search.setQuery("");
       if (!showAllScope) return;
@@ -471,6 +491,7 @@ export function ViewerView({
     askToDelete,
     focusAfterRemoval,
     setPriority,
+    reactionToggled,
     resolveFromPopover,
     startMove,
     assigning,
@@ -481,6 +502,7 @@ export function ViewerView({
     tab,
     priorityFilter,
     peopleFilter,
+    reactionFilter,
     people,
     commentOf,
     viewer,
@@ -498,7 +520,32 @@ export function ViewerView({
     returnFocusToCanvas,
   });
 
-  const reactions = useReactionActions({ backend, toast, announce });
+  /**
+   * Tapping a read-only reaction chip on a card or reply (R13): the comment's pin popover opens,
+   * where Who reacted lists the names, with a phone's sheet collapsed so it shows. A comment
+   * whose pin is on another surface is selected like any card first, which brings that surface:
+   * its next tap opens the popover.
+   */
+  const showNames = (id: string) => {
+    const comment = comments.find((entry) => entry.id === id);
+    if (!comment) return;
+    if (commentSurfaceKey(comment) !== stageKey) {
+      select(id, "card");
+      return;
+    }
+    setSelectedId(id);
+    setOpenId(id);
+    if (docked) setSheetOpen(false);
+    setScrollRequest({ id, target: "pin", nonce: Date.now() });
+  };
+
+  const reactions = useReactionActions({
+    backend,
+    toast,
+    announce,
+    onToggle: reactionToggled,
+    openNames: showNames,
+  });
 
   const saveScreenshot: ScreenshotHandler = async (image) => {
     const referenceUrl = source.kind === "url" ? source.url : source.referenceUrl;
@@ -593,6 +640,7 @@ export function ViewerView({
     clearFilters,
     priorityFilter,
     peopleFilter,
+    reactionFilter,
     matches,
     scoped,
     searched,

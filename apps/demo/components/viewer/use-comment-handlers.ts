@@ -1,5 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import { commentDeleteMode } from "@/lib/store/replies";
+import type { ReactionId } from "@/lib/reactions/reaction-set";
+import type { ReactionTarget } from "@/lib/store/actions";
 import type { Comment, CommentPriority } from "@/lib/store/types";
 import type { DialogState } from "@/lib/use-dialog-state";
 import type { ViewerBackend } from "@/lib/viewer-backend/backend";
@@ -10,6 +12,7 @@ import { copyCommentLink } from "./copy-comment-link";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
 import type { PeopleFilter } from "./people-view";
 import { priorityChangeNote, showsPriority, type CommentView } from "./priority-view";
+import { hidesOnToggle, type ReactionFilter } from "./reaction-view";
 import type { CommentFrom, CommentTab } from "./types";
 import { useCommentActions } from "./use-comment-actions";
 import { useCommentAssign } from "./use-comment-assign";
@@ -26,6 +29,8 @@ interface CommentHandlersOptions {
   priorityFilter: CommentView["filter"];
   /** The People filter as it narrows the list: "Assigned to me" hides others' assignments. */
   peopleFilter: PeopleFilter;
+  /** The Reactions filter: Needs thought hides a comment once its last "Hmm" is taken back. */
+  reactionFilter: ReactionFilter;
   /** The workspace's people in the team's viewer (`useMentionPeople`); null elsewhere. */
   people: readonly Person[] | null;
   /** The comment as the store has it now, for an Undo or a Retry. */
@@ -59,6 +64,7 @@ export function useCommentHandlers({
   tab,
   priorityFilter,
   peopleFilter,
+  reactionFilter,
   people,
   commentOf,
   viewer,
@@ -170,6 +176,23 @@ export function useCommentHandlers({
   };
 
   /**
+   * A reaction about to be toggled (D22): taking back the last "Hmm" on a comment while Needs
+   * thought is on hides it, so it leaves the list (`leaveList`), as a priority change does. Only
+   * the comment's own reactions count, not its replies'.
+   */
+  const reactionToggled = (
+    target: ReactionTarget,
+    reaction: ReactionId,
+    on: boolean,
+    from: CommentFrom,
+  ) => {
+    const comment = ordered.find((entry) => entry.id === target.commentId);
+    if (comment && hidesOnToggle(comment, target, reaction, on, reactionFilter)) {
+      leaveList(comment, from);
+    }
+  };
+
+  /**
    * Assigning (U18): "Assign to me" at once, or AssignDialog. An assignment "Assigned to me" now
    * hides (someone else's) leaves the list (`leaveList`).
    */
@@ -211,6 +234,7 @@ export function useCommentHandlers({
     askToDelete,
     focusAfterRemoval,
     setPriority,
+    reactionToggled,
     resolveFromPopover,
     startMove,
     assigning,

@@ -1054,3 +1054,66 @@ test("a paused link shows reactions as plain text: no buttons, no Add, W3 read f
   await expect(chip.locator('[aria-hidden="true"]').first()).toContainText("1");
   await context.close();
 });
+
+test("Who reacted opens by keyboard in the pin's popover, and on a paused link it's the read-only bar's one Tab stop", async ({
+  page,
+  browser,
+}) => {
+  const { link, projectId, commentId, token } = await sharedWithComment(page, "who-reacted.png");
+  const api = `/api/w/${await e2eWorkspaceId()}/projects/${projectId}`;
+  const reacted = await page.request.put(`${api}/comments/${commentId}/reactions/love`, {
+    data: {},
+  });
+  expect(reacted.status()).toBe(204);
+  await page.reload();
+  await showComments(page);
+
+  // The team: the bar's last item, reached by keyboard; Escape shuts the names before the popover.
+  await hideComments(page);
+  await page.getByRole("button", { name: /^Comment 1 by Ana, reactions: Love it 1$/ }).click();
+  const popover = page.getByTestId("pin-popover");
+  const bar = popover.getByRole("toolbar", { name: "Reactions" });
+  const who = bar.getByRole("button", { name: "Who reacted", exact: true });
+  await bar.getByRole("button", { name: /^Love it, / }).focus();
+  await page.keyboard.press("End");
+  await expect(who).toBeFocused();
+  await expect(who).toHaveAttribute("aria-expanded", "false");
+  await page.keyboard.press("Enter");
+  await expect(who).toHaveAttribute("aria-expanded", "true");
+  const names = popover.getByRole("list", { name: "Who reacted" });
+  await expect(names.getByRole("listitem")).toHaveText(["Love it: You"]);
+  await page.keyboard.press("Escape");
+  await expect(names).toHaveCount(0);
+  await expect(popover).toBeVisible();
+  await expect(who).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(popover).toHaveCount(0);
+
+  // A paused link: the guest's bar is plain text, and tapping a chip opens the pin's popover.
+  const paused = await page.request.put(`${api}/share-link/pause`, { data: { paused: true } });
+  expect(paused.status()).toBe(200);
+  const { client, context, reacted: guestCard } = await guestOnComment(browser, link);
+  await expect(client.getByTestId("review-countdown")).toHaveAttribute("data-state", "paused");
+  await guestCard.getByTestId("reaction-chip-read-only").click();
+  const guestPopover = client.getByTestId("pin-popover");
+  await expect(guestPopover).toBeVisible();
+  const group = guestPopover.getByRole("group", { name: "Reactions" });
+  const guestWho = group.getByRole("button", { name: "Who reacted", exact: true });
+  await expect(group.getByRole("button")).toHaveCount(1);
+  await expect(guestWho).toHaveCSS("min-height", "44px");
+  // Tab reaches it, as the bar's one stop, and Enter lists the team's reactor with the marker.
+  for (let step = 0; step < 6; step++) {
+    if (await guestWho.evaluate((el) => el === document.activeElement)) break;
+    await client.keyboard.press("Tab");
+  }
+  await expect(guestWho).toBeFocused();
+  await client.keyboard.press("Enter");
+  const view = (await (await client.request.get(`/api/s/${token}`)).json()) as ClientView;
+  const actor = view.comments.find((entry) => entry.id === commentId)?.reactions?.love?.actors[0];
+  const words = view.brand.custom ? `${view.brand.name} team` : "Team";
+  const chipWord = view.brand.custom ? view.brand.name : "Team";
+  await expect(
+    guestPopover.getByRole("list", { name: "Who reacted" }).getByRole("listitem"),
+  ).toHaveText(`Love it: ${actor?.name} (${words})${chipWord}`);
+  await context.close();
+});

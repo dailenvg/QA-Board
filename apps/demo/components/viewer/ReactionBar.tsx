@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence } from "motion/react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 import { REACTION_IDS, type ReactionId, type Reactions } from "@/lib/reactions/reaction-set";
 import type { ReactionTarget } from "@/lib/store/actions";
 import type { Comment } from "@/lib/store/types";
@@ -16,12 +16,15 @@ import {
 } from "./reaction-copy";
 import { ReactionChip } from "./ReactionChip";
 import { ReadOnlyReactionChip } from "./ReadOnlyReactionChip";
+import { WhoReacted } from "./WhoReacted";
+import { WhoReactedList } from "./WhoReactedList";
 import { chipVia, type ReactionVia } from "./use-reaction-actions";
 import { useRovingToolbar } from "./use-roving-toolbar";
 
-/** Add's key among the toolbar's items, after the chips'. */
+/** Add's and Who reacted's keys among the toolbar's items, after the chips'. */
 const ADD = "add";
-const TRAILING = [ADD] as const;
+const WHO = "who";
+const TRAILING = [ADD, WHO] as const;
 
 interface ReactionBarProps {
   target: ReactionTarget;
@@ -30,15 +33,22 @@ interface ReactionBarProps {
   comment: Pick<Comment, "status">;
   /** What the reactions are on, for the picker's name and the live-region note. */
   subject: ReactionSubject;
+  /**
+   * The bar is in a pin's popover (U14): it ends with Who reacted while there are reactions, and
+   * toggles come from the popover (`leaveList` moves focus on to the canvas, not a card).
+   */
+  inPopover?: boolean;
   /** On the outer box, such as its margin; the row inside pulls its 44px targets in. */
   className?: string;
 }
 
 /**
- * Where focus goes once the bar has nothing left to take it (U6, U12): the pin's popover it sits
- * in, else its card's select button. Never the page.
+ * Where focus goes once the bar has nothing left to take it (U6, U12): Who reacted, in a pin's
+ * popover, else the popover itself, else the card's select button. Never the page.
  */
 function fallbackOf(bar: HTMLElement | null): HTMLElement | null {
+  const who = bar?.querySelector<HTMLElement>('[data-testid="who-reacted"]');
+  if (who) return who;
   const popover = bar?.closest<HTMLElement>('[data-testid="pin-popover"]');
   if (popover) return popover;
   return (
@@ -50,13 +60,16 @@ function fallbackOf(bar: HTMLElement | null): HTMLElement | null {
  * A comment's or a reply's reactions (U1): its chips in set order, then Add, in one toolbar with
  * one Tab stop. Read-only (`canReactOn` false: a guest's closed link, or a resolved comment), it's
  * a group of plain chips with no Tab stop and no Add, and nothing at all without reactions. Turning
- * read-only, its chips swap in place and Add (an open picker with it) pops out.
+ * read-only, its chips swap in place and Add (an open picker with it) pops out. In a pin's popover
+ * it ends with Who reacted, which stays a Tab stop when the bar is read-only (B4), and whose list
+ * opens under the bar; Escape in the bar shuts that list before the popover takes it.
  */
 export function ReactionBar({
   target,
   reactions,
   comment,
   subject,
+  inPopover = false,
   className = "",
 }: ReactionBarProps) {
   const { teamCompany } = useCommentPeople();
@@ -64,7 +77,8 @@ export function ReactionBar({
   const interactive = actions?.canReactOn(comment) ?? false;
   const marker: ReactionMarker = { audience: actions?.audience ?? "team", teamCompany };
   const ids = REACTION_IDS.filter((id) => (reactions?.[id]?.count ?? 0) > 0);
-  const keys = interactive ? [...ids, ADD] : [];
+  const named = inPopover && ids.length > 0;
+  const keys = interactive ? [...ids, ADD, ...(named ? [WHO] : [])] : [];
   const bar = useRef<HTMLDivElement>(null);
   const roving = useRovingToolbar(keys, {
     trailing: TRAILING,
@@ -75,6 +89,10 @@ export function ReactionBar({
   /** Add is on screen, leaving included: a bar without reactions stays until it's gone. */
   const [addShown, setAddShown] = useState(interactive);
   if (interactive && !addShown) setAddShown(true);
+  const namesId = useId();
+  const [namesOpen, setNamesOpen] = useState(false);
+  // The last reaction goes: so does its list, which shuts as it leaves.
+  if (namesOpen && !named) setNamesOpen(false);
 
   // Its chips are gone and Add is on its way out: focus there moves on before it's left on the page.
   useLayoutEffect(() => {
@@ -87,12 +105,21 @@ export function ReactionBar({
   }, [interactive]);
 
   const toggle = (reaction: ReactionId, on: boolean, via: ReactionVia) =>
-    actions?.set(target, reaction, on, subject, via);
+    actions?.set(target, reaction, on, subject, via, inPopover ? "popover" : "card");
+
+  /** Escape in the bar or its names shuts the list and keeps focus on its button, not the popover. */
+  const onEscape = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "Escape" || !namesOpen || event.defaultPrevented) return;
+    if (event.target instanceof Element && event.target.closest('[role="menu"]')) return;
+    event.preventDefault();
+    setNamesOpen(false);
+    bar.current?.querySelector<HTMLElement>('[data-testid="who-reacted"]')?.focus();
+  };
 
   if (!addShown && ids.length === 0) return null;
 
   return (
-    <div ref={bar} className={className}>
+    <div ref={bar} onKeyDown={onEscape} className={className}>
       <div
         role={interactive ? "toolbar" : "group"}
         aria-label={REACTIONS_LABEL}
@@ -124,7 +151,13 @@ export function ReactionBar({
                 onToggle={() => toggle(id, !summary.mine, chipVia(summary))}
               />
             ) : (
-              <ReadOnlyReactionChip key={id} reaction={id} summary={summary} marker={marker} />
+              <ReadOnlyReactionChip
+                key={id}
+                reaction={id}
+                summary={summary}
+                marker={marker}
+                onOpen={inPopover ? undefined : () => actions?.openNames?.(target.commentId)}
+              />
             );
           })}
         </AnimatePresence>
@@ -139,7 +172,20 @@ export function ReactionBar({
             />
           ) : null}
         </AnimatePresence>
+        {named ? (
+          <WhoReacted
+            expanded={namesOpen}
+            listId={namesId}
+            onToggle={() => setNamesOpen((open) => !open)}
+            item={interactive ? roving.itemProps(WHO) : undefined}
+          />
+        ) : null}
       </div>
+      <AnimatePresence initial={false}>
+        {namesOpen && reactions ? (
+          <WhoReactedList key="names" id={namesId} reactions={reactions} marker={marker} />
+        ) : null}
+      </AnimatePresence>
     </div>
   );
 }

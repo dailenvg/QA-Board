@@ -80,6 +80,7 @@ function setup(address: string) {
     view: {
       tab: "active",
       filter: "all",
+      reaction: "any",
       draftSurfaceKey: null,
       scoped: comments,
       searched,

@@ -62,14 +62,43 @@ const WORLD: SquintData = {
   authorName: "Ana",
 };
 
+/** Three comments on the page, for sorting and filtering: 1 is `c-1`, then `c-2` and `c-3`. */
+const THREE: SquintData = {
+  ...WORLD,
+  comments: [
+    ...WORLD.comments,
+    ...(
+      [
+        ["c-2", 50, "Swap the photo."],
+        ["c-3", 70, "Bigger button."],
+      ] as const
+    ).map(([id, x, body], index) => ({
+      id,
+      projectId: PROJECT,
+      pageId: PAGE,
+      x,
+      y: 30,
+      body,
+      author: "Ana",
+      status: "active" as const,
+      createdAt: NOW + index + 1,
+      updatedAt: NOW + index + 1,
+    })),
+  ],
+};
+
 const api = async (path: string) => `/api/w/${await e2eWorkspaceId()}/projects/${PROJECT}${path}`;
 
 /**
  * The project with comment 1 and a reply under it, its page's picture stored; `reactions` are
  * put on comment 1 first, as the member. Opens the viewer with the comments showing.
  */
-async function openWorld(page: Page, reactions: readonly string[] = []): Promise<void> {
-  await seedWorkspace(page, WORLD);
+async function openWorld(
+  page: Page,
+  reactions: readonly string[] = [],
+  world: SquintData = WORLD,
+): Promise<void> {
+  await seedWorkspace(page, world);
   await seedFile(page, PROJECT, `page:${PAGE}`, await samplePng(page));
   const reply = { id: "r-1", body: "On it.", author: "Ana", createdAt: NOW + 1 };
   const posted = await page.request.post(await api("/comments/c-1/replies"), { data: reply });
@@ -133,6 +162,15 @@ function pickerOverflow(container: Locator): Promise<number> {
     );
     return Math.round(outside);
   });
+}
+
+/** Chooses `choice` in Sort and filter's `group`. */
+async function chooseView(page: Page, group: string, choice: string): Promise<void> {
+  await page.getByRole("button", { name: "Sort and filter" }).click();
+  await page
+    .getByRole("group", { name: group })
+    .getByRole("menuitemradio", { name: choice, exact: true })
+    .click();
 }
 
 /** Selects comment 1's card, which shows its thread. */
@@ -227,11 +265,15 @@ test("a bar is one Tab stop the keyboard works through, picker included (U21)", 
 
   // In the pin's popover, Escape closes the picker, not the popover.
   await hideComments(page);
-  await page.getByRole("button", { name: "Comment 1 by Ana", exact: true }).click();
+  // Its name now ends with the reactions (W27).
+  await page.getByRole("button", { name: /^Comment 1 by Ana, reactions: / }).click();
   const popover = page.getByTestId("pin-popover");
   const popoverBar = popover.getByRole("toolbar", { name: "Reactions" }).first();
   await chip(popoverBar, "Agree").focus();
+  // The popover's bar ends with Who reacted, one item after Add.
   await page.keyboard.press("End");
+  await expect(popoverBar.getByRole("button", { name: "Who reacted", exact: true })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
   await expect(addButton(popoverBar)).toBeFocused();
   await page.keyboard.press("Enter");
   const popoverOptions = picker(page).getByRole("menuitemcheckbox");
@@ -297,4 +339,58 @@ test("on a phone, chips and Add are 44px targets that fit, and dark mode passes 
     contentType: "image/png",
   });
   expect(scan.violations).toEqual([]);
+});
+
+test("Needs thought narrows the list and the pins, and taking back its last Hmm leaves an empty state with Show all", async ({
+  page,
+}) => {
+  await openWorld(page, [], THREE);
+  for (const [id, reaction] of [
+    ["c-2", "hmm"],
+    ["c-3", "love"],
+  ] as const) {
+    const put = await page.request.put(await api(`/comments/${id}/reactions/${reaction}`), {
+      data: {},
+    });
+    expect(put.status()).toBe(204);
+  }
+  await page.reload();
+  await showComments(page);
+  const cards = card(page);
+  const pins = page.locator("[data-pin-id]");
+  await expect(cards).toHaveCount(3);
+  await expect(pins).toHaveCount(3);
+  // W27: the pin's name ends with the comment's reactions.
+  await expect(
+    page.getByRole("button", { name: "Comment 2 by Ana, reactions: Hmm 1", exact: true }),
+  ).toBeVisible();
+
+  // Most loved puts the loved one first; pin numbers stay as they were.
+  await chooseView(page, "Sort by", "Most loved");
+  await expect(cards.first()).toContainText("Bigger button.");
+  await expect(cards.first().getByTestId("comment-badge")).toContainText("3");
+  await chooseView(page, "Sort by", "Pin number");
+  await expect(cards.first()).toContainText("Tighten the hero.");
+
+  // Needs thought: the list, its count and the pins agree.
+  await chooseView(page, "Reactions", "Needs thought");
+  await expect(cards).toHaveCount(1);
+  await expect(cards).toContainText("Swap the photo.");
+  await expect(pins).toHaveCount(1);
+  await expect(page.getByTestId("comments-summary")).toContainText("1 of 3 comments");
+  await expect(page.getByTestId("comment-view-indicator")).toBeVisible();
+
+  // Taking back the only Hmm hides the card: the empty state says why, and Show all clears it.
+  const answer = saved(page, "DELETE");
+  await chip(cardBar(page), "Hmm").click();
+  await answer;
+  await expect(page.getByTestId("change-status")).toHaveText("Hmm removed from comment 2.");
+  const empty = page.getByTestId("comments-empty");
+  await expect(empty).toContainText("No comments need thought here");
+  await expect(empty).toContainText("Change the filter to see the rest.");
+  await expect(pins).toHaveCount(0);
+  await empty.getByRole("button", { name: "Show all" }).click();
+  await expect(cards).toHaveCount(3);
+  await expect(pins).toHaveCount(3);
+  await expect(page.getByTestId("comment-view-indicator")).toHaveCount(0);
 });

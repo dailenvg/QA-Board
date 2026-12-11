@@ -10,14 +10,26 @@ interface ReadOnlyReactionChipProps {
   reaction: ReactionId;
   summary: ReactionSummary;
   marker: ReactionMarker;
+  /**
+   * A tap or click on it (R13): opens the comment's pin popover, where Who reacted lists the names.
+   * Pointer-only on purpose: the bar has no Tab stop here, and a keyboard user opens the pin.
+   * Undefined in the popover itself, where the names are already one button away.
+   */
+  onOpen?: () => void;
 }
 
 /**
  * A reaction that can't be changed here (U6, B4): plain text, never a button and never dimmed.
  * Its W3 words are sr-only text, read in place (no aria-label: a span without a role isn't
- * reliably read by one); the face and count beside them are hidden from reading.
+ * reliably read by one); the face and count beside them are hidden from reading. On a card or
+ * reply a tap opens the pin popover's names (`onOpen`), with no change to its look.
  */
-export function ReadOnlyReactionChip({ reaction, summary, marker }: ReadOnlyReactionChipProps) {
+export function ReadOnlyReactionChip({
+  reaction,
+  summary,
+  marker,
+  onOpen,
+}: ReadOnlyReactionChipProps) {
   const reduce = useReducedMotion();
   const variants = usePopVariants();
   return (
@@ -30,6 +42,7 @@ export function ReadOnlyReactionChip({ reaction, summary, marker }: ReadOnlyReac
       title={chipTitle(reaction, summary, marker)}
       data-testid="reaction-chip-read-only"
       data-reaction={reaction}
+      onClick={onOpen}
       className="grid min-h-11 min-w-11 place-items-center"
     >
       <span className="sr-only">{chipName(reaction, summary, marker)}</span>

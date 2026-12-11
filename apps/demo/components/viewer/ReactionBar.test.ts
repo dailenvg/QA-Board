@@ -270,6 +270,7 @@ describe("the reaction picker (U8-U11)", () => {
       true,
       { kind: "comment", number: "3" },
       "pick",
+      "card",
     );
     expect(document.activeElement).toBe(add());
     expect(add()?.getAttribute("aria-expanded")).toBe("false");

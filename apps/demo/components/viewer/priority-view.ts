@@ -1,9 +1,13 @@
 import { PRIORITY_LABEL } from "@/lib/store/priority";
 import type { Comment, CommentPriority } from "@/lib/store/types";
 import type { PeopleFilter } from "./people-view";
+import { loveCount, type ReactionFilter } from "./reaction-view";
 
-/** How the panel orders its comments: by pin number (the default), or by priority (D11). */
-export type CommentSort = "pin" | "priority";
+/**
+ * How the panel orders its comments: by pin number (the default), by priority (D11), or by how
+ * many people love them (D22).
+ */
+export type CommentSort = "pin" | "priority" | "loved";
 
 /** Which comments the panel and the stage show: all, one priority's, or those without one. */
 export type PriorityFilter = "all" | CommentPriority | "none";
@@ -17,13 +21,21 @@ export interface CommentView {
    * the viewer.
    */
   people: PeopleFilter;
+  /** The Reactions group: every comment, or those that need thought (a "Hmm" on them). */
+  reaction: ReactionFilter;
 }
 
-export const DEFAULT_VIEW: CommentView = { sort: "pin", filter: "all", people: "everyone" };
+export const DEFAULT_VIEW: CommentView = {
+  sort: "pin",
+  filter: "all",
+  people: "everyone",
+  reaction: "any",
+};
 
 export const SORT_LABEL: Record<CommentSort, string> = {
   pin: "Pin number",
   priority: "Priority",
+  loved: "Most loved",
 };
 
 export const FILTER_LABEL: Record<PriorityFilter, string> = {
@@ -35,9 +47,12 @@ export const FILTER_LABEL: Record<PriorityFilter, string> = {
 };
 
 /** Whether the view is changed from the default, so its button says so. */
-export function isDefaultView({ sort, filter, people }: CommentView): boolean {
+export function isDefaultView({ sort, filter, people, reaction }: CommentView): boolean {
   return (
-    sort === DEFAULT_VIEW.sort && filter === DEFAULT_VIEW.filter && people === DEFAULT_VIEW.people
+    sort === DEFAULT_VIEW.sort &&
+    filter === DEFAULT_VIEW.filter &&
+    people === DEFAULT_VIEW.people &&
+    reaction === DEFAULT_VIEW.reaction
   );
 }
 
@@ -68,18 +83,23 @@ const rank = (priority: CommentPriority | undefined) =>
 
 /**
  * The comments in `sort` order: as given for pin number (they come in pin
- * order), or Must fix, Should fix, Nit, none, each in pin order (D11): when
+ * order), or Must fix, Should fix, Nit, none, each in pin order (D11), or the most loved
+ * first (D22), those with the same count, and those nobody loved, in pin order: when
  * each was made (`order`, `pinOrder`), across clients' numbers and the team's
  * T numbers alike. Pin numbers never change.
  */
-export function sortComments<T extends Pick<Comment, "id" | "priority">>(
+export function sortComments<T extends Pick<Comment, "id" | "priority" | "reactions">>(
   comments: readonly T[],
   sort: CommentSort,
   order: ReadonlyMap<string, number>,
 ): readonly T[] {
   if (sort === "pin") return comments;
   const number = (comment: T) => order.get(comment.id) ?? 0;
-  return [...comments].sort((a, b) => rank(a.priority) - rank(b.priority) || number(a) - number(b));
+  const by =
+    sort === "loved"
+      ? (a: T, b: T) => loveCount(b) - loveCount(a)
+      : (a: T, b: T) => rank(a.priority) - rank(b.priority);
+  return [...comments].sort((a, b) => by(a, b) || number(a) - number(b));
 }
 
 /**
