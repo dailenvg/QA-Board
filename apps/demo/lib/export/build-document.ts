@@ -1,3 +1,4 @@
+import { REACTION_IDS, UNNAMED_MEMBER, type Reactions } from "../reactions/reaction-set";
 import { pagesOf } from "../store/pages";
 import { pinNumbers, pinOrder } from "../store/pin-numbers";
 import type { Comment, Project, Reply, Snapshot } from "../store/types";
@@ -9,6 +10,7 @@ import type {
   ExportDocument,
   ExportLocation,
   ExportPage,
+  ExportReactions,
   ExportReply,
   ExportSnapshot,
   ExportSource,
@@ -120,6 +122,26 @@ function exportSnapshot(snapshot: Snapshot, asset: SnapshotAsset | undefined): E
   };
 }
 
+/**
+ * A comment's or reply's reactions as exported (W30): counts and who, oldest first as stored,
+ * with the `team` flag and no keys, times or "you". A name that's missing is "Team member".
+ */
+function exportReactions(reactions: Reactions | undefined): ExportReactions {
+  const exported: ExportReactions = {};
+  for (const id of REACTION_IDS) {
+    const summary = reactions?.[id];
+    if (!summary || summary.count === 0) continue;
+    exported[id] = {
+      count: summary.count,
+      actors: summary.actors.map((actor) => ({
+        name: actor.name.trim() || UNNAMED_MEMBER,
+        team: actor.team === true,
+      })),
+    };
+  }
+  return exported;
+}
+
 /** A reply as exported: under a team-only comment it's the team's too, whatever its own flag. */
 function exportReply(reply: Reply, underTeamOnly: boolean): ExportReply {
   return {
@@ -131,6 +153,7 @@ function exportReply(reply: Reply, underTeamOnly: boolean): ExportReply {
     fromClient: reply.fromClient === true,
     teamOnly: underTeamOnly || reply.teamOnly === true,
     clientInfo: reply.clientInfo ?? null,
+    reactions: exportReactions(reply.reactions),
   };
 }
 
@@ -240,6 +263,7 @@ export function buildExportDocument({
             }
           : null,
       clientInfo: comment.clientInfo ?? null,
+      reactions: exportReactions(comment.reactions),
       replies: repliesOf.get(comment.id) ?? [],
     };
   });

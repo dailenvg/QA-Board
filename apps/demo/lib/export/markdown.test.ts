@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { ASSIGNED_EXPORT, IMAGE_EXPORT, PAGES_EXPORT, URL_EXPORT } from "@/test/export-fixture";
+import {
+  ASSIGNED_EXPORT,
+  IMAGE_EXPORT,
+  PAGES_EXPORT,
+  REACTIONS_EXPORT,
+  URL_EXPORT,
+} from "@/test/export-fixture";
 import { buildExportDocument } from "./build-document";
 import { toMarkdown } from "./markdown";
 
@@ -134,5 +140,54 @@ describe("toMarkdown", () => {
     expect(deck).toContain("- **Page:** 3 of 3; image [pages/03.webp](pages/03.webp)");
     expect(deck).toContain("![Screenshot for comment 2](screenshots/02-p02-ffff6666.jpg)");
     expect(deck).toContain("Page images, when included, are in `pages/`.");
+  });
+});
+
+describe("toMarkdown's reactions (W29, W33)", () => {
+  const team = toMarkdown(buildExportDocument(REACTIONS_EXPORT), { withFiles: true });
+  const client = toMarkdown(buildExportDocument({ ...REACTIONS_EXPORT, audience: "client" }), {
+    withFiles: true,
+  });
+
+  it("matches the reviewed team export", async () => {
+    await expect(team).toMatchFileSnapshot("__snapshots__/comments.reactions.team.md.snap");
+  });
+
+  it("matches the reviewed client export", async () => {
+    await expect(client).toMatchFileSnapshot("__snapshots__/comments.reactions.client.md.snap");
+  });
+
+  it("puts one line after the request, in set order, every name oldest first, clients marked in a team's", () => {
+    expect(team).toContain(
+      "````\n\nReactions: Love it ×3 (Ana, Luis \\*L\\*, Guest 2 [Client]) · Hmm ×1 (Dana [Client])\n\n**Replies:**",
+    );
+  });
+
+  it("marks the team in a client's, by [Team] without a company name", () => {
+    expect(client).toContain(
+      "Reactions: Love it ×3 (Ana [Team], Luis \\*L\\* [Team], Guest 2) · Hmm ×1 (Dana)",
+    );
+  });
+
+  it("names the company in a client's when the export is given one", () => {
+    const named = toMarkdown(buildExportDocument({ ...REACTIONS_EXPORT, audience: "client" }), {
+      withFiles: true,
+      marker: { audience: "client", teamCompany: "Acme *Studio*" },
+    });
+    expect(named).toContain(
+      "Love it ×3 (Ana [Acme \\*Studio\\* team], Luis \\*L\\* [Acme \\*Studio\\* team], Guest 2)",
+    );
+  });
+
+  it("indents a reply's line under its words, and leaves replies without reactions alone", () => {
+    expect(team).toContain(
+      "  ````text\n  Still broken on mobile.\n\n  ```\n  ## Not a heading either\n  ```\n  ````\n\n  Reactions: Agree ×1 (Ana)\n",
+    );
+    expect(team.match(/Reactions:/g)).toHaveLength(3);
+  });
+
+  it("writes no line for a comment nobody reacted to", () => {
+    const bare = toMarkdown(buildExportDocument(URL_EXPORT), { withFiles: true });
+    expect(bare).not.toContain("Reactions:");
   });
 });

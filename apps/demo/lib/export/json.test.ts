@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ASSIGNED_EXPORT, PAGES_EXPORT, URL_EXPORT } from "@/test/export-fixture";
+import { ASSIGNED_EXPORT, PAGES_EXPORT, REACTIONS_EXPORT, URL_EXPORT } from "@/test/export-fixture";
 import { buildExportDocument } from "./build-document";
 import { JSON_SCHEMA, toJson } from "./json";
 
@@ -86,6 +88,7 @@ describe("toJson", () => {
       "pageUrl",
       "screenshot",
       "clientInfo",
+      "reactions",
       "replies",
       "edited",
     ]);
@@ -110,6 +113,7 @@ describe("toJson", () => {
         fromClient: false,
         teamOnly: false,
         clientInfo,
+        reactions: {},
       },
       {
         id: "r-client",
@@ -120,6 +124,7 @@ describe("toJson", () => {
         fromClient: true,
         teamOnly: false,
         clientInfo: null,
+        reactions: {},
       },
     ]);
     expect(parsed.comments[0]?.replies).toEqual([]);
@@ -172,5 +177,62 @@ describe("toJson", () => {
       surfaceWidth: 1600,
       surfaceHeight: 900,
     });
+  });
+});
+
+describe("toJson's reactions (W30)", () => {
+  type Row = { id: string; reactions: unknown; replies: Array<{ id: string; reactions: unknown }> };
+  const rowsOf = (audience: "team" | "client") =>
+    (
+      JSON.parse(
+        toJson(buildExportDocument({ ...REACTIONS_EXPORT, audience }), { withFiles: false }),
+      ) as { comments: Row[] }
+    ).comments;
+
+  it("carries counts and { name, team } actors oldest first, {} for none, on comments and replies", () => {
+    const rows = rowsOf("team");
+    const latest = rows.find((row) => row.id === "cccc3333-new");
+    expect(latest?.reactions).toEqual({
+      love: {
+        count: 3,
+        actors: [
+          { name: "Ana", team: true },
+          { name: "Luis *L*", team: true },
+          { name: "Guest 2", team: false },
+        ],
+      },
+      hmm: { count: 1, actors: [{ name: "Dana", team: false }] },
+    });
+    expect(latest?.replies.map((reply) => reply.reactions)).toEqual([
+      {},
+      { agree: { count: 1, actors: [{ name: "Ana", team: true }] } },
+    ]);
+    expect(rows.find((row) => row.id === "bbbb2222-old")?.reactions).toEqual({});
+  });
+
+  it("is the same in a client's export, team flag included (no marker words in JSON)", () => {
+    const team = rowsOf("team").find((row) => row.id === "cccc3333-new");
+    const client = rowsOf("client").find((row) => row.id === "cccc3333-new");
+    expect(client?.reactions).toEqual(team?.reactions);
+    expect(JSON.stringify(client?.reactions)).not.toMatch(/Client|Team/);
+  });
+
+  it("is listed in squint.comments/2's added-since changelog, not under a new version", async () => {
+    const source = await readFile(join(__dirname, "json.ts"), "utf8");
+    const changelog = source
+      .slice(0, source.indexOf("export const JSON_SCHEMA"))
+      .replace(/\n \*\s*/g, " ");
+    const at = (needle: string) => changelog.indexOf(needle);
+    const added = changelog.slice(
+      at("Added since, without a new version"),
+      at("`squint.comments/1`"),
+    );
+    expect(added).toContain(
+      'and its `reactions`, by reaction id ("love", "agree", "hmm", "wow", "good", "dislike": Love it, Agree, Hmm, Wow, Looks good, Dislike), each `{ count, actors }`, its actors oldest first as `{ name, team }` (`team` true for someone on the team), in both audiences (empty for none); each reply has its own.',
+    );
+    // Under /2, after the version's own line, and nowhere in /3's notes.
+    expect(at("Added since, without a new version")).toBeGreaterThan(at("`squint.comments/2`"));
+    expect(changelog.slice(0, at("`squint.comments/2`"))).not.toContain("reactions");
+    expect(JSON_SCHEMA).toBe("squint.comments/3");
   });
 });

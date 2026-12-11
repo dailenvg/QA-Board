@@ -149,6 +149,47 @@ export const ASSIGNED_EXPORT: ExportInput = {
   ],
 };
 
+/**
+ * `URL_EXPORT` with reactions on its newest comment (Love it by two members, then a guest, and a
+ * Hmm by another guest, stored out of set order, with the viewer's keys, "you" and times the
+ * export must drop) and on one of its replies, and an unnamed member's on its oldest comment.
+ */
+export const REACTIONS_EXPORT: ExportInput = {
+  ...URL_EXPORT,
+  comments: URL_COMMENTS.map((comment) => {
+    if (comment.id === "aaaa1111-legacy") {
+      const member = { name: "", key: "k-x", team: true as const, at: 1 };
+      return { ...comment, reactions: { wow: { count: 1, actors: [member], mine: false } } };
+    }
+    if (comment.id !== "cccc3333-new") return comment;
+    const ana = { name: "Ana", key: "k-ana", team: true as const, at: 1 };
+    const luis = { name: "Luis *L*", key: "k-luis", team: true as const, at: 2 };
+    const guest = { name: "Guest 2", key: "g-2", at: 3 };
+    const dana = { name: "Dana", key: "g-3", you: true as const, at: 4 };
+    return {
+      ...comment,
+      reactions: {
+        love: { count: 3, actors: [ana, luis, guest], mine: false },
+        hmm: { count: 1, actors: [dana], mine: true },
+      },
+    };
+  }),
+  replies: URL_REPLIES.map((reply) =>
+    reply.id === "r-client"
+      ? {
+          ...reply,
+          reactions: {
+            agree: {
+              count: 1,
+              actors: [{ name: "Ana", key: "k-ana", team: true as const }],
+              mine: false,
+            },
+          },
+        }
+      : reply,
+  ),
+};
+
 /** An image project migrated from version 2: one page, its size read from the image. */
 export const IMAGE_EXPORT: ExportInput = {
   project: {

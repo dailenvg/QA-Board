@@ -179,3 +179,24 @@ test("an export for the client leaves team-only comments out; the team's marks t
   expect(clientText).not.toContain("Internal note");
   expect(clientText).not.toContain("Team only");
 });
+
+test("the Markdown lists who reacted under a comment's words", async ({ page }) => {
+  await openFolder(page);
+  await createImageProject(page, "reactions.png");
+  await postComment(page, "Warmer colours.", { x: 100, y: 80 }, "Leo");
+  await showComments(page);
+  const bar = onlyCommentCard(page).getByRole("toolbar", { name: "Reactions" });
+  await bar.getByRole("button", { name: "Add reaction" }).click();
+  await page
+    .getByRole("menu", { name: /^React to comment / })
+    .getByRole("menuitemcheckbox", { name: "Love it", exact: true })
+    .click();
+  await expect(bar.getByRole("button", { name: /^Love it, 1, from you/ })).toBeVisible();
+
+  const markdown = (await exportAs(page, "Markdown")).bytes.toString("utf8");
+  expect(markdown).toMatch(/```\n\nReactions: Love it ×1 \([^)\n]+\)\n/);
+  const client = (await exportAs(page, { testId: "export-client-markdown" })).bytes.toString(
+    "utf8",
+  );
+  expect(client).toMatch(/\nReactions: Love it ×1 \([^)\n]+\)\n/);
+});
