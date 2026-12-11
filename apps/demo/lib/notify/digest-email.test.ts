@@ -1,5 +1,10 @@
-import { describe, expect, it } from "vitest";
-import { renderDigestEmail, type DigestMessage, type DigestProject } from "./digest-email";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import {
+  renderDigestEmail,
+  type DigestMessage,
+  type DigestProject,
+  type DigestReactions,
+} from "./digest-email";
 import type { NotifyItem } from "./email";
 import { digestPreheader, digestProjectCounts } from "./email-copy";
 
@@ -37,6 +42,7 @@ function project(index: number, fields: Partial<DigestProject> = {}): DigestProj
     name: `Project ${index}`,
     href: `${SITE}/p/p${index}`,
     items: [item()],
+    reactions: [],
     signedOffBy: null,
     signOffs: 0,
     ...fields,
@@ -154,30 +160,148 @@ describe("the daily digest email", () => {
   });
 });
 
+const reacted = (
+  comment: string,
+  counts: DigestReactions["counts"],
+  onReply = false,
+): DigestReactions => ({ comment, onReply, counts });
+
+describe("the daily digest email's reactions", () => {
+  it("a mixed day: the line follows the items, in the same block, with a count and a preview", async () => {
+    const home = project(1, {
+      name: "Home page",
+      items: [item(), reply()],
+      reactions: [
+        reacted("Hero copy needs another pass", [
+          ["love", 3],
+          ["hmm", 1],
+        ]),
+      ],
+      signedOffBy: "Cleo Park",
+      signOffs: 1,
+    });
+    const email = render(message([home]));
+    expect(email.text).toContain(
+      "Home page: https://squint.test/p/p1\n1 new comment · 1 reply · 4 reactions · Cleo Park finished the review",
+    );
+    expect(email.text).toContain("Love it ×3 · Hmm ×1 on “Hero copy needs another pass”");
+    expect(email.html).toContain("1 comment, 1 reply, 4 reactions and 1 sign-off in the last day.");
+    expect(email.text.indexOf("Same on tablet.")).toBeLessThan(email.text.indexOf("Love it ×3"));
+    // The line sits in its project's block, which is the link: it has none of its own.
+    expectTypeOf<DigestReactions>().not.toHaveProperty("href");
+    expect(email.html).not.toMatch(/<a [^>]*>[^<]*Love it/);
+    await expect(email.text).toMatchFileSnapshot("__snapshots__/digest-reactions-mixed.txt");
+    await expect(email.html).toMatchFileSnapshot("__snapshots__/digest-reactions-mixed.html");
+  });
+
+  it("a project with only reactions forms its own block, and the preview says so", async () => {
+    const email = render(
+      message([
+        project(1, {
+          items: [],
+          reactions: [
+            reacted("Footer links", [
+              ["agree", 2],
+              ["wow", 3],
+            ]),
+          ],
+        }),
+      ]),
+    );
+    expect(email.text).toContain("Project 1: https://squint.test/p/p1\n5 reactions\n\n");
+    expect(email.text).toContain("Agree ×2 · Wow ×3 on “Footer links”");
+    expect(email.html).toContain("5 reactions in the last day.");
+    expect(email.html).not.toContain("Open comment");
+    await expect(email.text).toMatchFileSnapshot("__snapshots__/digest-reactions-only.txt");
+    await expect(email.html).toMatchFileSnapshot("__snapshots__/digest-reactions-only.html");
+  });
+
+  it("lists 3 comments, most reactions first, then And reactions on {n} more comments, linked", async () => {
+    const lines = ["a", "b", "c", "d", "e"].map((name, index) =>
+      reacted(`Comment ${name}`, [["love", index + 1]]),
+    );
+    const email = render(message([project(1, { items: [], reactions: lines })]));
+    expect(email.text).toContain("\n15 reactions\n");
+    expect(email.text).toContain(
+      "Love it ×5 on “Comment e”\nLove it ×4 on “Comment d”\nLove it ×3 on “Comment c”",
+    );
+    expect(email.text).not.toContain("Comment b");
+    expect(email.text).toContain("And reactions on 2 more comments: https://squint.test/p/p1");
+    expect(email.html).toContain(">And reactions on 2 more comments</a>");
+    await expect(email.text).toMatchFileSnapshot("__snapshots__/digest-reactions-more.txt");
+  });
+
+  it("one more comment is singular, and a reply names the comment it's under", () => {
+    const email = render(
+      message([
+        project(1, {
+          items: [],
+          reactions: [
+            reacted("Hero copy needs another pass", [["agree", 1]], true),
+            reacted("B", [["love", 1]]),
+            reacted("C", [["love", 1]]),
+            reacted("D", [["love", 1]]),
+          ],
+        }),
+      ]),
+    );
+    expect(email.text).toContain("Agree ×1 on a reply to “Hero copy needs another pass”");
+    expect(email.text).toContain("And reactions on 1 more comment: https://squint.test/p/p1");
+    expect(email.text).toContain("\n4 reactions\n");
+  });
+
+  it("cuts the first line at 60 characters, and keeps client words escaped and on one line", () => {
+    const long = "x".repeat(70);
+    const email = render(
+      message([
+        project(1, {
+          items: [],
+          reactions: [reacted(long, [["love", 1]]), reacted("<b>hi</b>\r\nBcc: x", [["hmm", 1]])],
+        }),
+      ]),
+    );
+    expect(email.text).toContain(`on “${"x".repeat(60)}…”`);
+    expect(email.html).toContain("&lt;b&gt;hi&lt;/b&gt; Bcc: x");
+    expect(email.html).not.toContain("<b>hi");
+  });
+});
+
 describe("digest copy", () => {
   it("the preview leaves out what's zero", () => {
-    expect(digestPreheader({ comments: 3, replies: 1, signOffs: 1 })).toBe(
+    expect(digestPreheader({ comments: 3, replies: 1, reactions: 0, signOffs: 1 })).toBe(
       "3 comments, 1 reply and 1 sign-off in the last day.",
     );
-    expect(digestPreheader({ comments: 1, replies: 0, signOffs: 0 })).toBe(
+    expect(digestPreheader({ comments: 1, replies: 0, reactions: 0, signOffs: 0 })).toBe(
       "1 comment in the last day.",
     );
-    expect(digestPreheader({ comments: 0, replies: 2, signOffs: 2 })).toBe(
+    expect(digestPreheader({ comments: 0, replies: 2, reactions: 0, signOffs: 2 })).toBe(
       "2 replies and 2 sign-offs in the last day.",
     );
-    expect(digestPreheader({ comments: 0, replies: 0, signOffs: 1 })).toBe(
+    expect(digestPreheader({ comments: 0, replies: 0, reactions: 0, signOffs: 1 })).toBe(
       "1 sign-off in the last day.",
     );
-    expect(digestPreheader({ comments: 0, replies: 0, signOffs: 0 })).toBe("");
+    expect(digestPreheader({ comments: 0, replies: 0, reactions: 0, signOffs: 0 })).toBe("");
+    expect(digestPreheader({ comments: 3, replies: 1, reactions: 5, signOffs: 0 })).toBe(
+      "3 comments, 1 reply and 5 reactions in the last day.",
+    );
+    expect(digestPreheader({ comments: 0, replies: 0, reactions: 1, signOffs: 0 })).toBe(
+      "1 reaction in the last day.",
+    );
   });
 
   it("a project's counts join what happened with a middle dot", () => {
-    expect(digestProjectCounts({ comments: 1, replies: 0 }, null)).toBe("1 new comment");
-    expect(digestProjectCounts({ comments: 0, replies: 1 }, "Ana")).toBe(
+    expect(digestProjectCounts({ comments: 1, replies: 0, reactions: 0 }, null)).toBe(
+      "1 new comment",
+    );
+    expect(digestProjectCounts({ comments: 0, replies: 1, reactions: 0 }, "Ana")).toBe(
       "1 reply · Ana finished the review",
     );
-    expect(digestProjectCounts({ comments: 4, replies: 2 }, null)).toBe(
+    expect(digestProjectCounts({ comments: 4, replies: 2, reactions: 0 }, null)).toBe(
       "4 new comments · 2 replies",
     );
+    expect(digestProjectCounts({ comments: 3, replies: 1, reactions: 5 }, "Cleo")).toBe(
+      "3 new comments · 1 reply · 5 reactions · Cleo finished the review",
+    );
+    expect(digestProjectCounts({ comments: 0, replies: 0, reactions: 1 }, null)).toBe("1 reaction");
   });
 });

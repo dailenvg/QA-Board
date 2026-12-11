@@ -16,6 +16,7 @@ import {
   outbox,
   type NotifyWorld,
 } from "@/test/notify-fixture";
+import { guestReacts } from "@/test/guest-reactions-fixture";
 import { migratedPglite } from "@/test/pglite";
 import { PNG, TEST_AUTH_SECRET } from "@/test/workspace-fixture";
 import type { Database } from "../db/database";
@@ -222,6 +223,25 @@ describe("in production", () => {
     expect(sent?.emails[0]?.text).toContain("Reply r1");
     const claimed = await outbox(w.db, w.workspaceId);
     expect(claimed.every((row) => row.claimed && row.send_id === sent?.key)).toBe(true);
+  });
+
+  it("a guest's reaction is no outbox row and no send: the digest is the only place it's told", async () => {
+    const w = await world();
+    expect((await postComment(w, "c1")).status).toBe(201);
+    for (const task of holder.tasks.splice(0)) await task();
+    const queued = await outbox(w.db, w.workspaceId);
+    const sent = holder.sender?.sent.length;
+    const reacted = await guestReacts(
+      "PUT",
+      w.token,
+      { commentId: "c1" },
+      { body: { name: "Ana" } },
+    );
+    expect(reacted.status).toBe(200);
+    expect(holder.tasks).toEqual([]);
+    expect(await outbox(w.db, w.workspaceId)).toEqual(queued);
+    expect(await (await cron()).json()).toMatchObject({ flushed: 0, sends: 0 });
+    expect(holder.sender?.sent).toHaveLength(sent ?? -1);
   });
 
   it("doesn't flush after a refused write, nor after a retried Finish", async () => {

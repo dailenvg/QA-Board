@@ -10,11 +10,13 @@ import {
   linkHeading,
   metaLine,
   oneLine,
+  paragraph,
   preheader,
   textLink,
   type CommentItemContent,
   type EmailBrand,
 } from "../email/branded-html";
+import type { ReactionId } from "../reactions/reaction-set";
 import { itemText, type NotifyEmail, type NotifyItem, type RecipientLinks } from "./email";
 import {
   BODY_MAX,
@@ -26,6 +28,7 @@ import {
   DIGEST_MAX_PROJECTS,
   digestPreheader,
   digestProjectCounts,
+  digestReactionLine,
   digestSubject,
   replyMeta,
   type DigestCounts,
@@ -35,17 +38,30 @@ import {
  * A member's daily digest (plan §5.5, U14, W6): a day of client activity in
  * one workspace, project by project, as text and HTML that say the same. Up
  * to `DIGEST_MAX_PROJECTS` projects, each with its counts and up to
- * `DIGEST_MAX_ITEMS` items, words only (no screenshots, no item links).
+ * `DIGEST_MAX_ITEMS` items and as many comments with guests' reactions, words
+ * only (no screenshots, no item links).
  * Client words are cut and escaped, never linked, as in every client
  * activity email.
  */
 
-/** One project's day: its items in the order they became visible, and its sign-offs. */
+/**
+ * Guests' reactions on one comment, or on one of its replies (`onReply`), in the span: `comment`
+ * is the comment's first line, raw. No link: the line sits in its project's block.
+ */
+export interface DigestReactions {
+  comment: string;
+  onReply: boolean;
+  /** Each reaction with someone on it, in set order. */
+  counts: ReadonlyArray<readonly [ReactionId, number]>;
+}
+
+/** One project's day: its items in the order they became visible, its reactions and sign-offs. */
 export interface DigestProject {
   name: string;
   /** The project in Squint, absolute. */
   href: string;
   items: readonly NotifyItem[];
+  reactions: readonly DigestReactions[];
   /** The latest sign-off's guest name (raw), or null with none. */
   signedOffBy: string | null;
   /** Sign-offs in the span, for the preview's count. */
@@ -64,15 +80,24 @@ export interface DigestMessage {
   projects: readonly DigestProject[];
 }
 
-function counts(items: readonly NotifyItem[], signOffs = 0): DigestCounts {
+const reactionTotal = (reactions: readonly DigestReactions[]) =>
+  reactions.reduce(
+    (sum, { counts: each }) => sum + each.reduce((inner, [, count]) => inner + count, 0),
+    0,
+  );
+
+function counts(items: readonly NotifyItem[], { reactions = 0, signOffs = 0 } = {}): DigestCounts {
   const replies = items.filter((item) => item.kind === "reply").length;
-  return { comments: items.length - replies, replies, signOffs };
+  return { comments: items.length - replies, replies, reactions, signOffs };
 }
 
 function totals(projects: readonly DigestProject[]): DigestCounts {
   return counts(
     projects.flatMap((project) => project.items),
-    projects.reduce((sum, project) => sum + project.signOffs, 0),
+    {
+      reactions: projects.reduce((sum, project) => sum + reactionTotal(project.reactions), 0),
+      signOffs: projects.reduce((sum, project) => sum + project.signOffs, 0),
+    },
   );
 }
 
@@ -91,15 +116,32 @@ function itemContent(item: NotifyItem): CommentItemContent {
   };
 }
 
-/** A project as listed: its counts line, the items shown, and what the rest are, if any. */
+/** The comments with reactions, the most reactions first (those with as many keep their order). */
+const mostReacted = (reactions: readonly DigestReactions[]) =>
+  [...reactions].sort((a, b) => reactionTotal([b]) - reactionTotal([a]));
+
+/**
+ * A project as listed: its counts line, the items shown and what the rest are, if any, then the
+ * reaction lines shown and what the rest are, if any.
+ */
 function section(project: DigestProject) {
   const signedOffBy = project.signedOffBy === null ? null : cleanName(project.signedOffBy);
   const hidden = project.items.slice(DIGEST_MAX_ITEMS);
   const rest = counts(hidden);
+  const reacted = mostReacted(project.reactions);
+  const reactionsHidden = reacted.length - DIGEST_MAX_ITEMS;
+  const countsLine = digestProjectCounts(
+    counts(project.items, { reactions: reactionTotal(project.reactions) }),
+    signedOffBy,
+  );
   return {
-    countsLine: digestProjectCounts(counts(project.items), signedOffBy),
+    countsLine,
     shown: project.items.slice(0, DIGEST_MAX_ITEMS).map(itemContent),
     more: hidden.length ? COPY.more(rest.comments, rest.replies) : null,
+    reactionLines: reacted
+      .slice(0, DIGEST_MAX_ITEMS)
+      .map(({ counts: each, comment, onReply }) => digestReactionLine(each, comment, onReply)),
+    moreReactions: reactionsHidden > 0 ? COPY.moreReactions(reactionsHidden) : null,
   };
 }
 
@@ -113,11 +155,13 @@ function listed(message: DigestMessage) {
 }
 
 function projectText(project: DigestProject): string {
-  const { countsLine, shown, more } = section(project);
+  const { countsLine, shown, more, reactionLines, moreReactions } = section(project);
   return [
     `${oneLine(project.name)}: ${project.href}\n${countsLine}`,
     ...shown.map(itemText),
     ...(more ? [`${more}: ${project.href}`] : []),
+    ...(reactionLines.length ? [reactionLines.join("\n")] : []),
+    ...(moreReactions ? [`${moreReactions}: ${project.href}`] : []),
   ].join("\n\n");
 }
 
@@ -138,12 +182,14 @@ function renderText(message: DigestMessage, links: RecipientLinks, title: string
 }
 
 function projectHtml(project: DigestProject, accent: string, divided: boolean): string {
-  const { countsLine, shown, more } = section(project);
+  const { countsLine, shown, more, reactionLines, moreReactions } = section(project);
   return [
     linkHeading(project.href, project.name, accent, divided),
     metaLine(countsLine),
     ...shown.map((content, index) => commentItem(content, accent, index > 0)),
     ...(more ? [textLink(project.href, more, accent)] : []),
+    ...reactionLines.map((line) => paragraph(line)),
+    ...(moreReactions ? [textLink(project.href, moreReactions, accent)] : []),
   ].join("\n");
 }
 

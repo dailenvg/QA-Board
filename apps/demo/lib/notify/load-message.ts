@@ -186,6 +186,47 @@ interface ContextRow {
   project: string;
 }
 
+/** What every email about a project shares: names, links and brand; the From it goes from. */
+export interface ProjectContext {
+  message: Omit<NotifyMessage, "items" | "signOff">;
+  from: string | null;
+}
+
+/** `projectId`'s context in the workspace; null when the project is gone. */
+export async function projectContext(
+  tx: Queryable,
+  workspaceId: string,
+  projectId: string,
+  deps: NotifyDeps,
+): Promise<ProjectContext | null> {
+  const { rows } = await tx.query<ContextRow>(
+    `SELECT workspace.name AS workspace, workspace.from_email_name, workspace.brand_color,
+       project.name AS project
+     FROM workspaces AS workspace
+     JOIN projects AS project ON project.workspace_id = workspace.id AND project.id = $2
+     WHERE workspace.id = $1`,
+    [workspaceId, projectId],
+  );
+  const found = rows[0];
+  if (!found) return null;
+  const origin = authOrigin(deps.env);
+  const absolute = (path: string) => new URL(path, origin).toString();
+  const names = { fromEmailName: found.from_email_name, workspaceName: found.workspace };
+  return {
+    message: {
+      workspace: found.workspace,
+      project: found.project,
+      projectHref: absolute(projectHref(projectId)),
+      settingsHref: absolute(ACCOUNT_NOTIFICATIONS_HREF),
+      brand: {
+        iconUrl: await workspaceIconUrl(tx, workspaceId, deps.env),
+        color: brandColor(found.brand_color),
+      },
+    },
+    from: workspaceFromHeader(names, deps.env.EMAIL_FROM),
+  };
+}
+
 /**
  * The email for a project's claimed `items`, and the From it goes from (the
  * workspace's sender, `from-header.ts`); null when nothing in it is left to
@@ -198,42 +239,20 @@ export async function loadMessage(
   items: readonly OutboxItem[],
   deps: NotifyDeps,
 ): Promise<{ message: NotifyMessage; from: string | null } | null> {
-  const { rows } = await tx.query<ContextRow>(
-    `SELECT workspace.name AS workspace, workspace.from_email_name, workspace.brand_color,
-       project.name AS project
-     FROM workspaces AS workspace
-     JOIN projects AS project ON project.workspace_id = workspace.id AND project.id = $2
-     WHERE workspace.id = $1`,
-    [workspaceId, projectId],
-  );
-  const found = rows[0];
-  if (!found) return null;
+  const context = await projectContext(tx, workspaceId, projectId, deps);
+  if (!context) return null;
   const origin = authOrigin(deps.env);
   const shown: NotifyItem[] = [];
   for (const shareId of new Set(items.map((item) => item.share_id))) {
     const ofShare = items.filter((item) => item.share_id === shareId);
     const link = await linkRows(tx, shareId, ofShare);
-    const context = { shareId, projectId, origin, deps };
+    const itemContext = { shareId, projectId, origin, deps };
     for (const item of ofShare) {
-      const rendered = item.kind === "sign-off" ? null : toItem(item, link, context);
+      const rendered = item.kind === "sign-off" ? null : toItem(item, link, itemContext);
       if (rendered) shown.push(rendered);
     }
   }
   const signOff = await signOffOf(tx, items);
   if (shown.length === 0 && !signOff) return null;
-  const absolute = (path: string) => new URL(path, origin).toString();
-  const message: NotifyMessage = {
-    workspace: found.workspace,
-    project: found.project,
-    projectHref: absolute(projectHref(projectId)),
-    settingsHref: absolute(ACCOUNT_NOTIFICATIONS_HREF),
-    brand: {
-      iconUrl: await workspaceIconUrl(tx, workspaceId, deps.env),
-      color: brandColor(found.brand_color),
-    },
-    items: shown,
-    signOff,
-  };
-  const names = { fromEmailName: found.from_email_name, workspaceName: found.workspace };
-  return { message, from: workspaceFromHeader(names, deps.env.EMAIL_FROM) };
+  return { message: { ...context.message, items: shown, signOff }, from: context.from };
 }

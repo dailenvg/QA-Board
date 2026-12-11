@@ -1,4 +1,5 @@
 import { oneLine } from "../email/branded-html";
+import { REACTION_LABEL, type ReactionId } from "../reactions/reaction-set";
 import { cleanClientName } from "../share/client-name";
 import { PRIORITY_LABEL } from "../store/priority";
 import type { CommentPriority } from "../store/types";
@@ -17,6 +18,9 @@ export const DIGEST_MAX_PROJECTS = 10;
 
 /** Most comments and replies a daily digest lists under each project. */
 export const DIGEST_MAX_ITEMS = 3;
+
+/** A comment's first line is cut here in a daily digest's reaction line. */
+export const REACTION_QUOTE_MAX = 60;
 
 /** Longest client name kept, in characters, before it reaches a subject or preview. */
 export const NAME_MAX = 80;
@@ -173,35 +177,49 @@ export function digestSubject(projects: readonly string[]): string {
 export interface DigestCounts {
   comments: number;
   replies: number;
+  reactions: number;
   signOffs: number;
 }
 
-/** A daily digest's preview line: "3 comments, 1 reply and 1 sign-off in the last day.", zeros left out. */
-export function digestPreheader({ comments, replies, signOffs }: DigestCounts): string {
+/** A daily digest's preview line: "3 comments, 1 reply and 5 reactions in the last day.", zeros left out. */
+export function digestPreheader({ comments, replies, reactions, signOffs }: DigestCounts): string {
   const parts = [
     comments ? plural(comments, "comment", "comments") : null,
     replies ? plural(replies, "reply", "replies") : null,
+    reactions ? plural(reactions, "reaction", "reactions") : null,
     signOffs ? plural(signOffs, "sign-off", "sign-offs") : null,
   ].filter((part): part is string => part !== null);
   return parts.length ? `${listJoin(parts)} in the last day.` : "";
 }
 
 /**
- * A project's line in a daily digest: "3 new comments · 1 reply · Cleo
- * finished the review", leaving out what didn't happen. `signedOffBy` is the
- * latest sign-off's name, cleaned.
+ * A project's line in a daily digest: "3 new comments · 1 reply · 5
+ * reactions · Cleo finished the review", leaving out what didn't happen.
+ * `signedOffBy` is the latest sign-off's name, cleaned.
  */
 export function digestProjectCounts(
-  { comments, replies }: Omit<DigestCounts, "signOffs">,
+  { comments, replies, reactions }: Omit<DigestCounts, "signOffs">,
   signedOffBy: string | null,
 ): string {
   return [
     comments ? plural(comments, "new comment", "new comments") : null,
     replies ? plural(replies, "reply", "replies") : null,
+    reactions ? plural(reactions, "reaction", "reactions") : null,
     signedOffBy === null ? null : `${signedOffBy} finished the review`,
   ]
     .filter((part): part is string => part !== null)
     .join(" · ");
+}
+
+/** One comment's (or reply's) guest reactions in a daily digest: "Love it ×3 · Hmm ×1 on “Hero copy…”". */
+export function digestReactionLine(
+  counts: ReadonlyArray<readonly [ReactionId, number]>,
+  comment: string,
+  onReply: boolean,
+): string {
+  const what = counts.map(([id, count]) => `${REACTION_LABEL[id]} ×${count}`).join(" · ");
+  const quoted = curly(cut(oneLine(comment), REACTION_QUOTE_MAX));
+  return `${what} on ${onReply ? "a reply to " : ""}${quoted}`;
 }
 
 export const COPY = {
@@ -219,6 +237,9 @@ export const COPY = {
   digestHeadline: (workspace: string) => `Client activity in ${workspace} since yesterday`,
   /** The projects past `DIGEST_MAX_PROJECTS`. */
   moreProjects: (count: number) => `And ${plural(count, "more project", "more projects")}`,
+  /** The comments with reactions past `DIGEST_MAX_ITEMS`. */
+  moreReactions: (count: number) =>
+    `And reactions on ${plural(count, "more comment", "more comments")}`,
   openSquint: "Open Squint",
   digestFooter: (workspace: string) =>
     `You got this email because you get client activity emails for ${workspace} as a daily digest.`,
