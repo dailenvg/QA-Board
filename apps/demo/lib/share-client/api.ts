@@ -1,4 +1,5 @@
 import type { SentClientInfo } from "../client-info/schema";
+import type { ReactionId, Reactions } from "../reactions/reaction-set";
 import { EDIT_KEY_HEADER, OWNER_KEY_HEADER } from "../share/http-headers";
 import type {
   CapturedSnapshot,
@@ -15,6 +16,7 @@ import type {
   ShareManifest,
   ShareState,
 } from "../share/types";
+import type { ReactionTarget } from "../store/actions";
 import type { ProjectShare } from "../store/types";
 import { fetchInRanges, uploadParts } from "./transfer";
 
@@ -132,6 +134,24 @@ export function clientApi(token: string) {
         `${base}/comments/${encodeURIComponent(commentId)}/replies`,
         jsonInit("POST", reply),
       ),
+    /**
+     * A guest's reaction on a comment or a reply (`on`, under `name` when they gave one), or off.
+     * The target's reactions as the guest now sees them; null for a DELETE answered 204 (this
+     * browser has no reactor cookie for the link, so nothing of theirs was there).
+     */
+    setReaction: (
+      target: ReactionTarget,
+      reaction: ReactionId,
+      on: boolean,
+      name: string | null,
+    ) => {
+      const reply = target.replyId ? `/replies/${encodeURIComponent(target.replyId)}` : "";
+      const path = `${base}/comments/${encodeURIComponent(target.commentId)}${reply}/reactions/${reaction}`;
+      return call<{ reactions: Reactions } | null>(
+        path,
+        on ? jsonInit("PUT", name ? { name } : {}) : jsonInit("DELETE", {}),
+      );
+    },
     capture: (width: number, signal: AbortSignal) =>
       call<CapturedSnapshot>(`${base}/capture`, { ...jsonInit("POST", { width }), signal }),
     /** Finishes the review (client sign-off), with the id this press of Finish made. */

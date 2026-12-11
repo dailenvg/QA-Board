@@ -13,8 +13,10 @@ export function useClientRefresh(token: string, store: ClientStore): void {
     const api = clientApi(token);
     const refresh = async () => {
       if (document.visibilityState !== "visible") return;
+      // Ticketed when it begins: a view read before a reaction settled can't undo it (R6).
+      const read = store.beginViewRead();
       const result = await api.view();
-      if (result.ok) store.setView(result.value);
+      if (result.ok) store.setView(result.value, read);
       else if (result.status === 404) store.markGone(isPaused(result));
       else if (isPasswordRequired(result)) store.markLocked();
     };

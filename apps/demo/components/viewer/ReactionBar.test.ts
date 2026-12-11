@@ -175,6 +175,55 @@ describe("a read-only bar (U6, B4)", () => {
   });
 });
 
+describe("turning read-only under the viewer (U6)", () => {
+  const menu = () => container.querySelector('[role="menu"]');
+  const card = () => container.querySelector("[data-card-select]");
+
+  it("swaps its chips at once, while Add and its open picker pop out, focus on the card", async () => {
+    render({ love: one(you) });
+    act(() => add()?.click());
+    await act(async () => {});
+    expect(document.activeElement?.getAttribute("role")).toBe("menuitemcheckbox");
+    render({ love: one(you) }, false);
+    expect(container.querySelector('[role="toolbar"]')).toBeNull();
+    expect(container.querySelector('[data-testid="reaction-chip-read-only"]')).not.toBeNull();
+    expect(chip("love")).toBeNull();
+    // Still leaving, taking no taps, and focus already moved on.
+    expect(menu()).not.toBeNull();
+    expect(add()?.parentElement?.className).toContain("pointer-events-none");
+    // Inert, so Tab can't land on it, whatever tabIndex the toolbar left it.
+    expect(add()?.closest("[inert]")).not.toBeNull();
+    expect(document.activeElement).toBe(card());
+    await vi.waitFor(() => expect(add()).toBeNull());
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(card());
+  });
+
+  it("hands focus on Add to the card as Add leaves, and Add is inert till it's gone", () => {
+    render({ love: one(ana) });
+    expect(add()?.closest("[inert]")).toBeNull();
+    act(() => add()?.focus());
+    render({ love: one(ana) }, false);
+    expect(document.activeElement).toBe(card());
+    expect(add()?.closest("[inert]")).not.toBeNull();
+  });
+
+  it("stays without reactions until Add is gone, then shows nothing", async () => {
+    render(undefined);
+    render(undefined, false);
+    expect(container.querySelector('[role="group"]')).not.toBeNull();
+    await vi.waitFor(() => expect(container.querySelector('[role="group"]')).toBeNull());
+  });
+
+  it("fades Add out under reduced motion, and leaves no trace", async () => {
+    motion.reduce = true;
+    render({ love: one(ana) });
+    render({ love: one(ana) }, false);
+    await vi.waitFor(() => expect(add()).toBeNull());
+    expect(container.querySelector('[role="group"]')).not.toBeNull();
+  });
+});
+
 describe("the reaction picker (U8-U11)", () => {
   const open = () => act(() => add()?.click());
   const options = () =>

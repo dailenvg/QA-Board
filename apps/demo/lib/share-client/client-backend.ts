@@ -3,7 +3,9 @@ import { sentPart } from "../client-info/schema";
 import { isCaptureErrorCode } from "../capture/types";
 import { CROP_ATTEMPTS, cropBackoff, wait } from "../crop/crop-retry";
 import { extensionFor } from "../export/paths";
-import { cleanName } from "../store/actions";
+import { REACTION_ERROR, REACTION_UNSAID } from "../reactions/reaction-errors";
+import type { ReactionId } from "../reactions/reaction-set";
+import { cleanName, type ReactionTarget } from "../store/actions";
 import type { Result } from "../store/store";
 import type { Comment, Reply } from "../store/types";
 import type { ClientComment, PostedComment, SharedReply } from "../share/types";
@@ -19,7 +21,8 @@ import {
   type ViewerBackend,
 } from "../viewer-backend/backend";
 import { clientApi, type ApiResult } from "./api";
-import { SHARED_PROJECT_ID, toReply, type ClientStore } from "./client-store";
+import { SHARED_PROJECT_ID, takesReactions, toReply, type ClientStore } from "./client-store";
+import { createReactionQueue, type ReactionSent } from "./reaction-queue";
 import type { ServerBlobs } from "./server-blobs";
 import { isPasswordRequired, isPaused } from "./unlock";
 
@@ -180,6 +183,14 @@ function shownAs(store: ClientStore, comment: Comment): Comment {
 }
 
 /**
+ * `backend` as the link stands: reacting while it takes comments (`open`), read-only bars once
+ * its window closed, its comments were paused or its review finished (U6).
+ */
+export function reactingWhile(backend: ViewerBackend, open: boolean): ViewerBackend {
+  return backend.canReact === open ? backend : { ...backend, canReact: open };
+}
+
+/**
  * A shared link's viewer: comments and snapshots go to the server. A comment
  * counts as posted only once the server has it; until then the composer keeps
  * the text, and sending again reuses the same id, so it can't post twice.
@@ -189,8 +200,9 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
 
   /** Reads the link again, so a comment resolved or deleted by the team shows so. */
   const refresh = async () => {
+    const read = store.beginViewRead();
     const view = await api.view();
-    if (view.ok) store.setView(view.value);
+    if (view.ok) store.setView(view.value, read);
     else if (view.status === 404) store.markGone(isPaused(view));
   };
 
@@ -252,6 +264,73 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
     return toReply(shown ?? { id, commentId, body, author, createdAt: Date.now() });
   };
 
+  /**
+   * Why a guest's reaction wasn't taken (§4.4, U13), closing the link here when the answer says
+   * it's closed, as comments do. A 401 says nothing: the password screen takes over (W20).
+   */
+  const guestRefusal = (
+    result: Refused<unknown>,
+    target: ReactionTarget,
+    on: boolean,
+  ): ReactionSent => {
+    const stop = (error: string): ReactionSent => ({ ok: false, error, closesLink: true });
+    const fail = (error: string): ReactionSent => ({ ok: false, error, closesLink: false });
+    if (isPasswordRequired(result)) {
+      store.markLocked();
+      return stop(REACTION_UNSAID);
+    }
+    if (isPaused(result)) {
+      store.markGone(true);
+      return stop(REACTION_UNSAID);
+    }
+    if (result.error === "review-closed") {
+      store.markReviewClosed();
+      return stop(REACTION_ERROR.closed);
+    }
+    if (result.error === "comments-paused") {
+      pausedHere();
+      return stop(REACTION_ERROR.paused);
+    }
+    if (result.error === "signed-off") {
+      signedOffHere();
+      return stop(REACTION_ERROR.signedOff);
+    }
+    // Resolved meanwhile, or gone: the link read again shows it so.
+    if (result.status === 409 && result.error === "locked") {
+      void refresh();
+      return fail(REACTION_ERROR.locked);
+    }
+    if (result.status === 404) {
+      void refresh();
+      return fail(REACTION_ERROR.missing(target.replyId !== undefined));
+    }
+    if (result.status === 413) return fail(REACTION_ERROR.full);
+    if (result.status === 429) return fail(REACTION_ERROR.rateLimited);
+    if (result.status === 0 || result.status >= 500) return fail(REACTION_ERROR.network(on));
+    return fail(REACTION_ERROR.unavailable);
+  };
+
+  /** One request for the guest's reaction, under the name they review by, if they gave one. */
+  const sendReaction = async (
+    target: ReactionTarget,
+    reaction: ReactionId,
+    on: boolean,
+  ): Promise<ReactionSent> => {
+    const result = await api.setReaction(target, reaction, on, store.getSnapshot().authorName);
+    if (!result.ok) return guestRefusal(result, target, on);
+    if (result.value) store.setReactions(target, result.value.reactions);
+    else store.dropOwnReaction(target, reaction);
+    return { ok: true };
+  };
+
+  const reactionQueue = createReactionQueue({
+    held: store.reactionHeld,
+    intend: store.intendReaction,
+    settle: store.settleReaction,
+    open: () => takesReactions(store.getSnapshot()),
+    send: sendReaction,
+  });
+
   const backend: ViewerBackend = {
     role: "client",
     async addComment(input: NewComment, crop): Promise<Result<Comment>> {
@@ -293,8 +372,9 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
       if (result.status === 409) {
         // Whichever try got through may or may not have carried the picture: the link's own
         // copy says (nothing, if it couldn't be read), and its thumbnail comes from there.
+        const read = store.beginViewRead();
         const view = await api.view();
-        if (view.ok) store.setView(view.value);
+        if (view.ok) store.setView(view.value, read);
         return { ok: true, value: shownAs(store, comment) };
       }
       if (result.status === 404) {
@@ -405,9 +485,9 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
     setReplyTeamOnly: () => Promise.resolve(ownerOnly()),
     deleteReply: ownerOnly,
     restoreReply: ownerOnly,
-    // Guests react from 4b: until then their bars are read-only and nothing is sent.
-    canReact: false,
-    setReaction: () => Promise.resolve(ownerOnly()),
+    // While the link takes comments; `reactingWhile` turns it off once it doesn't (U6).
+    canReact: true,
+    setReaction: reactionQueue.toggle,
     replaceWithImage: () => Promise.resolve(ownerOnly()),
     async captureSnapshot(_projectId, _url, width, signal): Promise<CaptureOutcome | null> {
       const result = await api.capture(width, signal);

@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { LEGACY_V1 } from "@/test/legacy-v1";
 import { parseData } from "./persist";
-import { reduce } from "./reducer";
+import { reduce, type Action } from "./reducer";
 import {
   previewSnapshot,
   prunableSnapshotIds,
   referencedBlobKeys,
   snapshotsFor,
 } from "./snapshots";
+import type { PulledReaction } from "../share/types";
 import type { Comment, Reply, Snapshot, SquintData } from "./types";
 
 function legacy(): SquintData {
@@ -766,6 +767,123 @@ describe("reactions in the reducer", () => {
     expect(c1(restored)).not.toHaveProperty("reactions");
     expect(restored.replies.find((entry) => entry.id === "r1")).not.toHaveProperty("reactions");
     expect(c1(restored)?.body).toBe(comment.body);
+  });
+
+  describe("pulled from the link (share/merge)", () => {
+    const share = {
+      id: "s",
+      token: "t",
+      ownerKey: "k",
+      createdAt: 1,
+      cursor: 0,
+      reviewWindowHours: 72,
+      reviewEndsAt: null,
+    };
+    const shared = () =>
+      reduce(reduce(legacy(), { type: "project/share", id: "site", share }), {
+        type: "reply/add",
+        reply,
+      });
+    const pulled = (
+      change: Partial<PulledReaction> & Pick<PulledReaction, "commentId">,
+    ): PulledReaction => ({
+      replyId: null,
+      reaction: "love",
+      key: "g-1",
+      name: "Guest 1",
+      removed: false,
+      at: 10,
+      ...change,
+    });
+    const merge = (reactions: PulledReaction[], comments: Comment[] = []): Action => ({
+      type: "share/merge",
+      id: "site",
+      comments,
+      snapshots: [],
+      reactions,
+      cursor: 9,
+      at: 50,
+    });
+    const guest = { name: "Guest 1", key: "g-1", at: 10 };
+
+    it("puts guests' reactions on by their key, after others', on comments and replies", () => {
+      const before = reduce(shared(), set(true));
+      const merged = reduce(
+        before,
+        merge([
+          pulled({ commentId: "c1" }),
+          pulled({ commentId: "c1", replyId: "r1", reaction: "hmm" }),
+        ]),
+      );
+      expect(c1(merged)?.reactions?.love).toEqual({
+        count: 2,
+        actors: [{ ...you, you: true }, guest],
+        mine: true,
+      });
+      expect(merged.replies[0]?.reactions).toEqual({
+        hmm: { count: 1, actors: [guest], mine: false },
+      });
+      expect(merged.projects.find((p) => p.id === "site")?.share?.cursor).toBe(9);
+    });
+
+    it("takes them off by key and renames in place, in the link's order", () => {
+      const on = reduce(shared(), merge([pulled({ commentId: "c1" })]));
+      const renamed = reduce(on, merge([pulled({ commentId: "c1", name: "Cleo", at: 12 })]));
+      expect(c1(renamed)?.reactions?.love?.actors).toEqual([{ ...guest, name: "Cleo", at: 12 }]);
+      const off = reduce(
+        renamed,
+        merge([
+          pulled({ commentId: "c1", key: "g-2", name: "Guest 2" }),
+          pulled({ commentId: "c1", removed: true }),
+        ]),
+      );
+      expect(c1(off)?.reactions?.love?.actors).toEqual([{ name: "Guest 2", key: "g-2", at: 10 }]);
+      const none = reduce(off, merge([pulled({ commentId: "c1", key: "g-2", removed: true })]));
+      expect(c1(none)).not.toHaveProperty("reactions");
+    });
+
+    it("puts them on a guest's comment merged in the same pull", () => {
+      const merged = reduce(
+        shared(),
+        merge([pulled({ commentId: "k-1" })], [comment("k-1", "snap-1")]),
+      );
+      expect(merged.comments.find((entry) => entry.id === "k-1")?.reactions?.love?.count).toBe(1);
+    });
+
+    it("leaves the project's updatedAt alone for reactions alone, as a member's own do", () => {
+      const updatedAt = (data: SquintData) =>
+        data.projects.find((entry) => entry.id === "site")?.updatedAt;
+      const before = shared();
+      const reacted = reduce(before, merge([pulled({ commentId: "c1" })]));
+      expect(c1(reacted)?.reactions?.love?.count).toBe(1);
+      expect(updatedAt(reacted)).toBe(updatedAt(before));
+      // A pull that also brings a comment still touches it.
+      const mixed = reduce(
+        before,
+        merge([pulled({ commentId: "c1" })], [comment("k-1", "snap-1")]),
+      );
+      expect(updatedAt(mixed)).toBe(50);
+    });
+
+    it("skips targets that aren't here: unknown comments, a reply under another, other projects", () => {
+      const before = shared();
+      const elsewhere = before.comments.find((entry) => entry.projectId !== "site");
+      if (!elsewhere) throw new Error("the fixture has no other project's comment");
+      const merged = reduce(
+        before,
+        merge([
+          pulled({ commentId: "nope" }),
+          pulled({ commentId: "c2", replyId: "r1" }),
+          pulled({ commentId: elsewhere.id }),
+          pulled({ commentId: "c1", replyId: "r-gone" }),
+        ]),
+      );
+      expect(merged.comments).toEqual(before.comments);
+      expect(merged.replies).toEqual(before.replies);
+      // Taking back what was never here changes nothing either.
+      const off = reduce(before, merge([pulled({ commentId: "c1", removed: true })]));
+      expect(off.comments).toEqual(before.comments);
+    });
   });
 
   it("puts a deleted reply back without its reactions", () => {

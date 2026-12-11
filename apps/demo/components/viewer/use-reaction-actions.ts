@@ -1,6 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { canReactOn } from "@/lib/reactions/can-react";
-import { REACTION_ERROR, REACTION_RETRY } from "@/lib/reactions/reaction-errors";
+import { REACTION_RETRY, reactionToast } from "@/lib/reactions/reaction-errors";
+import { reactionKey } from "@/lib/reactions/reaction-key";
 import type { ReactionId, ReactionSummary } from "@/lib/reactions/reaction-set";
 import type { ReactionTarget } from "@/lib/store/actions";
 import type { ViewerBackend } from "@/lib/viewer-backend/backend";
@@ -15,19 +16,22 @@ interface ReactionActionsOptions {
   announce: (note: string) => void;
 }
 
-/** Per (target, reaction): how many toggles so far, and the open failure toast's dismissal. */
+/** An open failure toast: how to take it away, and whether it offers Retry. */
+interface OpenToast {
+  dismissal: AbortController;
+  retry: boolean;
+}
+
+/** Per (target, reaction): how many toggles so far, and the open failure toast. */
 interface ReactionMemory {
   generations: Map<string, number>;
-  toasts: Map<string, AbortController>;
+  toasts: Map<string, OpenToast>;
 }
 
 export const newReactionMemory = (): ReactionMemory => ({
   generations: new Map(),
   toasts: new Map(),
 });
-
-const memoryKey = (target: ReactionTarget, reaction: ReactionId) =>
-  `${target.commentId}/${target.replyId ?? ""}/${reaction}`;
 
 /**
  * How a toggle is asked for: a pick; a chip, whose `aria-pressed` says it; the chip that goes
@@ -45,7 +49,8 @@ const saysToggle = (via: ReactionVia) => via === "pick" || via === "last-chip";
 
 /**
  * Toggling a reaction (U12, U13): at once, never waiting, then the server's answer. A toggle
- * that didn't stick is rolled back with one error toast; only a network failure offers Retry,
+ * that didn't stick is rolled back with one error toast (none for a guest's link asking for its
+ * password again, W20), worded by the refusal; only a network failure offers Retry,
  * which sends what was intended (not a flip) and does nothing once that reaction was toggled
  * again. A newer toggle of the same reaction also takes its toast away, and a failure it
  * overtook says nothing: the newer one owns the outcome.
@@ -61,28 +66,29 @@ export function reactionActions(
     subject: ReactionSubject,
     via: ReactionVia,
   ): void {
-    const key = memoryKey(target, reaction);
+    const key = reactionKey(target, reaction);
     const generation = (memory.generations.get(key) ?? 0) + 1;
     memory.generations.set(key, generation);
-    memory.toasts.get(key)?.abort();
+    memory.toasts.get(key)?.dismissal.abort();
     memory.toasts.delete(key);
     if (saysToggle(via)) announce(reactionNote(reaction, on, subject));
     void backend.setReaction(target, reaction, on).then((result) => {
       if (result.ok || memory.generations.get(key) !== generation) return;
-      const network = result.error === REACTION_ERROR.network(on);
-      const dismissal = new AbortController();
-      memory.toasts.set(key, dismissal);
+      const said = reactionToast(result.error, on);
+      if (!said) return;
+      const open: OpenToast = { dismissal: new AbortController(), retry: said.retry };
+      memory.toasts.set(key, open);
       // Once it's gone (timed out, replaced, taken away, or its Retry used), unless a newer one
       // for the same reaction already took its place.
       const forget = () => {
-        if (memory.toasts.get(key) === dismissal) memory.toasts.delete(key);
+        if (memory.toasts.get(key) === open) memory.toasts.delete(key);
       };
       toast({
         tone: "error",
-        message: network ? REACTION_ERROR.network(on) : REACTION_ERROR.unavailable,
-        signal: dismissal.signal,
+        message: said.message,
+        signal: open.dismissal.signal,
         onDismiss: forget,
-        ...(network
+        ...(said.retry
           ? {
               action: {
                 label: REACTION_RETRY,
@@ -101,6 +107,18 @@ export function reactionActions(
 }
 
 /**
+ * Takes away every toast that offers Retry, once the viewer can't react here any more (the link
+ * closed): a Retry then has nothing to send. The others, the closure's own words among them, stay.
+ */
+export function dismissRetries(memory: ReactionMemory): void {
+  for (const [key, open] of memory.toasts) {
+    if (!open.retry) continue;
+    open.dismissal.abort();
+    memory.toasts.delete(key);
+  }
+}
+
+/**
  * What the viewer's reaction bars read (`ReactionContext`): who's looking, `canReactOn`, and
  * `reactionActions`, its memory kept for the viewer's lifetime. The same value until the backend,
  * toast or announce changes, so the bars don't all render again with every viewer render.
@@ -111,6 +129,9 @@ export function useReactionActions({
   announce,
 }: ReactionActionsOptions): ReactionActionsValue {
   const [memory] = useState(newReactionMemory);
+  useEffect(() => {
+    if (!backend.canReact) dismissRetries(memory);
+  }, [backend.canReact, memory]);
   return useMemo(
     () => ({
       audience: backend.role === "owner" ? "team" : "client",

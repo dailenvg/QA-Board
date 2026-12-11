@@ -271,6 +271,8 @@ async function copyBlob(share: ProjectShare, projectId: string, key: string): Pr
  * or arriving with it; otherwise (its comment held back, or deleted here and
  * not yet on the link) it's held, so the cursor stays and the next pull
  * brings it again, once its comment has come or the push has taken it away.
+ * Guests' reactions pass as they came, and never hold the cursor: the
+ * reducer skips one whose target isn't here, and the server's mirror keeps it.
  */
 async function collect(share: ProjectShare, projectId: string, changes: ShareChanges) {
   let held = false;
@@ -304,12 +306,12 @@ async function collect(share: ProjectShare, projectId: string, changes: ShareCha
     if (placed.has(reply.commentId)) replies.push(fromSharedReply(reply, projectId));
     else held = true;
   }
-  return { snapshots, comments, replies, edits, held };
+  return { snapshots, comments, replies, edits, reactions: changes.reactions ?? [], held };
 }
 
 /**
  * Pulls client comments, replies and snapshots added since the last pull (and
- * clients' edits since), copies their images into the workspace, then merges them
+ * clients' edits and reactions since), copies their images into the workspace, then merges them
  * (idempotent by id; an edit only reaches a comment still here), which saves
  * them and the new pull position to the workspace too. Only a temporary failure,
  * or a reply whose comment isn't here, holds the cursor back, so the next pull
@@ -325,14 +327,15 @@ export async function pullNow(projectId: string): Promise<void> {
     update(projectId, result.status === 404 ? { phase: "gone" } : { pullHeld: true });
     return;
   }
-  const { snapshots, comments, replies, edits, held } = await collect(
+  const { snapshots, comments, replies, edits, reactions, held } = await collect(
     share,
     projectId,
     result.value,
   );
   const cursor = held ? share.cursor : result.value.cursor;
   const at = Date.now();
-  const arrived = comments.length + replies.length + snapshots.length + edits.length;
+  const arrived =
+    comments.length + replies.length + snapshots.length + edits.length + reactions.length;
   if (arrived > 0 || cursor !== share.cursor) {
     dispatch({
       type: "share/merge",
@@ -341,6 +344,7 @@ export async function pullNow(projectId: string): Promise<void> {
       replies,
       snapshots,
       edits,
+      reactions,
       cursor,
       at,
     });

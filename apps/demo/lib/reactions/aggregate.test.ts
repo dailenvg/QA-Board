@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { displayActors, markedActor, summarise, toggleIn } from "./aggregate";
+import { displayActors, markedActor, setByKey, summarise, toggleIn } from "./aggregate";
 import type { ReactionActor } from "./reaction-set";
 
 const ana: ReactionActor = { name: "Ana", key: "a", team: true, at: 1 };
@@ -86,6 +86,37 @@ describe("toggleIn", () => {
   it("is the same object when nothing changes", () => {
     const reactions = { hmm: { count: 1, actors: [you], mine: true } };
     expect(toggleIn(reactions, "hmm", you, true)).toBe(reactions);
+  });
+});
+
+describe("setByKey", () => {
+  const guest = { name: "Guest 2", key: "g-2", at: 5 };
+  const loved = { love: { count: 2, actors: [ana, you], mine: true } };
+
+  it("adds someone last, as the newest, keeping the viewer's own mine", () => {
+    expect(setByKey(loved, "love", guest, true)).toEqual({
+      love: { count: 3, actors: [ana, you, guest], mine: true },
+    });
+  });
+
+  it("renames them in place, their time only moving forward", () => {
+    const on = setByKey(loved, "love", guest, true);
+    const renamed = setByKey(on, "love", { ...guest, name: "Cleo", at: 4 }, true);
+    expect(renamed.love?.actors).toEqual([ana, you, { ...guest, name: "Cleo", at: 5 }]);
+    const later = setByKey(renamed, "love", { ...guest, name: "Cleo", at: 9 }, true);
+    expect(later.love?.actors.at(-1)).toEqual({ ...guest, name: "Cleo", at: 9 });
+  });
+
+  it("takes them out by key, dropping a reaction nobody's left on", () => {
+    const on = setByKey(undefined, "hmm", guest, true);
+    expect(on).toEqual({ hmm: { count: 1, actors: [guest], mine: false } });
+    expect(setByKey(on, "hmm", { ...guest, name: "Someone else" }, false)).toEqual({});
+  });
+
+  it("is the same object when nothing changes", () => {
+    const on = setByKey(loved, "love", guest, true);
+    expect(setByKey(on, "love", guest, true)).toBe(on);
+    expect(setByKey(loved, "wow", guest, false)).toBe(loved);
   });
 });
 

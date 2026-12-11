@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence } from "motion/react";
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { REACTION_IDS, type ReactionId, type Reactions } from "@/lib/reactions/reaction-set";
 import type { ReactionTarget } from "@/lib/store/actions";
 import type { Comment } from "@/lib/store/types";
@@ -49,7 +49,8 @@ function fallbackOf(bar: HTMLElement | null): HTMLElement | null {
 /**
  * A comment's or a reply's reactions (U1): its chips in set order, then Add, in one toolbar with
  * one Tab stop. Read-only (`canReactOn` false: a guest's closed link, or a resolved comment), it's
- * a group of plain chips with no Tab stop and no Add, and nothing at all without reactions.
+ * a group of plain chips with no Tab stop and no Add, and nothing at all without reactions. Turning
+ * read-only, its chips swap in place and Add (an open picker with it) pops out.
  */
 export function ReactionBar({
   target,
@@ -71,77 +72,74 @@ export function ReactionBar({
   });
   /** Focus was in the toolbar: it moves on if the bar turns read-only under it (U6). */
   const focusInside = useRef(false);
+  /** Add is on screen, leaving included: a bar without reactions stays until it's gone. */
+  const [addShown, setAddShown] = useState(interactive);
+  if (interactive && !addShown) setAddShown(true);
 
+  // Its chips are gone and Add is on its way out: focus there moves on before it's left on the page.
   useLayoutEffect(() => {
     if (interactive || !focusInside.current) return;
     focusInside.current = false;
     const owner = document.activeElement;
-    if (owner === null || owner === document.body) fallbackOf(bar.current)?.focus();
+    if (owner === null || owner === document.body || bar.current?.contains(owner)) {
+      fallbackOf(bar.current)?.focus();
+    }
   }, [interactive]);
 
   const toggle = (reaction: ReactionId, on: boolean, via: ReactionVia) =>
     actions?.set(target, reaction, on, subject, via);
 
-  if (!interactive && ids.length === 0) return null;
+  if (!addShown && ids.length === 0) return null;
 
   return (
     <div ref={bar} className={className}>
-      {interactive ? (
-        <div
-          role="toolbar"
-          aria-label={REACTIONS_LABEL}
-          data-testid="reaction-bar"
-          onKeyDown={roving.onKeyDown}
-          onFocus={() => {
-            focusInside.current = true;
-          }}
-          onBlur={(event) => {
-            roving.onBlur(event);
-            if (!event.currentTarget.contains(event.relatedTarget)) {
-              focusInside.current = false;
-            }
-          }}
-          className="-my-1.5 flex flex-wrap items-center gap-x-2"
-        >
-          <AnimatePresence initial={false}>
-            {ids.map((id) => {
-              const summary = reactions?.[id];
-              return summary ? (
-                <ReactionChip
-                  key={id}
-                  reaction={id}
-                  summary={summary}
-                  marker={marker}
-                  item={roving.itemProps(id)}
-                  onToggle={() => toggle(id, !summary.mine, chipVia(summary))}
-                />
-              ) : null;
-            })}
-          </AnimatePresence>
-          <AddReactionButton
-            item={roving.itemProps(ADD)}
-            pickerLabel={pickerName(subject)}
-            reactions={reactions}
-            onPick={(reaction, on) => toggle(reaction, on, "pick")}
-          />
-        </div>
-      ) : (
-        <div
-          role="group"
-          aria-label={REACTIONS_LABEL}
-          data-testid="reaction-bar-read-only"
-          className="-my-1.5 flex flex-wrap items-center gap-x-2"
-        >
-          <AnimatePresence initial={false}>
-            {ids.map((id) => {
-              const summary = reactions?.[id];
-              return summary ? (
-                <ReadOnlyReactionChip key={id} reaction={id} summary={summary} marker={marker} />
-              ) : null;
-            })}
-          </AnimatePresence>
-        </div>
-      )}
+      <div
+        role={interactive ? "toolbar" : "group"}
+        aria-label={REACTIONS_LABEL}
+        data-testid={interactive ? "reaction-bar" : "reaction-bar-read-only"}
+        onKeyDown={interactive ? roving.onKeyDown : undefined}
+        onFocus={() => {
+          focusInside.current = true;
+        }}
+        onBlur={(event) => {
+          roving.onBlur(event);
+          if (!event.currentTarget.contains(event.relatedTarget)) {
+            focusInside.current = false;
+          }
+        }}
+        className="-my-1.5 flex flex-wrap items-center gap-x-2"
+      >
+        {/* Keyed by mode: the chips swap at once, never popping in again. */}
+        <AnimatePresence key={interactive ? "toggles" : "read-only"} initial={false}>
+          {ids.map((id) => {
+            const summary = reactions?.[id];
+            if (!summary) return null;
+            return interactive ? (
+              <ReactionChip
+                key={id}
+                reaction={id}
+                summary={summary}
+                marker={marker}
+                item={roving.itemProps(id)}
+                onToggle={() => toggle(id, !summary.mine, chipVia(summary))}
+              />
+            ) : (
+              <ReadOnlyReactionChip key={id} reaction={id} summary={summary} marker={marker} />
+            );
+          })}
+        </AnimatePresence>
+        <AnimatePresence initial={false} onExitComplete={() => setAddShown(false)}>
+          {interactive ? (
+            <AddReactionButton
+              key={ADD}
+              item={roving.itemProps(ADD)}
+              pickerLabel={pickerName(subject)}
+              reactions={reactions}
+              onPick={(reaction, on) => toggle(reaction, on, "pick")}
+            />
+          ) : null}
+        </AnimatePresence>
+      </div>
     </div>
   );
 }
