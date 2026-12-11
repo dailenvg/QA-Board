@@ -291,6 +291,28 @@ export async function addWaitingClientComment(
   });
 }
 
+/**
+ * Guests' `reaction` on a comment of the e2e workspace, one per key, as the owner's sync copies
+ * them in from a review link: someone other than the viewer, live from now.
+ */
+export async function addClientReactions(
+  projectId: string,
+  commentId: string,
+  reaction: string,
+  keys: readonly string[],
+): Promise<void> {
+  await withClient(async (client) => {
+    for (const key of keys) {
+      await client.query(
+        `INSERT INTO comment_reactions
+           (project_id, comment_id, reaction, origin, actor_key, actor_name, source_share_id)
+         VALUES ($1, $2, $3, 'client', $4, $5, 'e2e-link')`,
+        [projectId, commentId, reaction, key, `Guest ${key}`],
+      );
+    }
+  });
+}
+
 /** Makes a project's review link `hours` older, as if it had been created that long before. */
 export async function ageShareLink(projectId: string, hours: number): Promise<void> {
   await withClient(async (client) => {

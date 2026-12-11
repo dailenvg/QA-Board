@@ -82,6 +82,32 @@ describe("reactionSpeech", () => {
     });
   });
 
+  it("links others' new reactions to the comment they're on (U19)", () => {
+    expect(
+      reactionSpeech({
+        type: "reactions-arrived",
+        reaction: "love",
+        count: 3,
+        people: 3,
+        subject: "Make the hero bigger",
+        projectId: "p1",
+        commentId: "c-7",
+      }),
+    ).toEqual({
+      kind: "reactions-arrived",
+      reaction: "love",
+      count: 3,
+      people: 3,
+      subject: "Make the hero bigger",
+      href: "/p/p1?comment=c-7",
+    });
+  });
+
+  it("has no line for the viewer's own reactions", () => {
+    expect(reactionSpeech({ type: "reaction-added", reaction: "wow" })).toBeNull();
+    expect(reactionSpeech({ type: "reaction-removed" })).toBeNull();
+  });
+
   it("mentions Undo only for deletes that have one", () => {
     expect(reactionSpeech({ type: "item-deleted", item: "project" })).toEqual({
       kind: "just-deleted",
@@ -104,6 +130,14 @@ describe("currentSpeech", () => {
   it("says the reaction's line while it lasts, over the workspace's", () => {
     expect(currentSpeech({ type: "comment-resolved" }, waiting)).toEqual({ kind: "just-resolved" });
     expect(currentSpeech({ type: "save-failed" }, null)).toEqual({ kind: "save-failed" });
+  });
+
+  it("keeps the workspace's line while the viewer's own reaction plays", () => {
+    expect(currentSpeech({ type: "reaction-added", reaction: "love" }, waiting)?.kind).toBe(
+      "waiting",
+    );
+    expect(currentSpeech({ type: "reaction-removed" }, summary({}))).toBeNull();
+    expect(currentSpeech({ type: "reaction-added", reaction: "love" }, null)).toBeNull();
   });
 
   it("falls back to the workspace's line, or nothing", () => {

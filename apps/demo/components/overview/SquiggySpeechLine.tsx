@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRevealVariants } from "@/lib/motion";
 import { ACCOUNT_STORAGE_HREF, folderHref } from "@/lib/routes";
 import { shortProjectName, type ReactionSpeech, type SquiggySpeech } from "@/lib/squiggy/speech";
+import { reactionsArrivedLine } from "./reactions-arrived-line";
 
 interface SquiggySpeechLineProps {
   /** What Squiggy has to say, or null to show `fallback`. */
@@ -66,6 +67,8 @@ function reactionLine(speech: ReactionSpeech): string {
         : "All moved in.";
     case "just-shared-folder":
       return `${shortProjectName(speech.folderName)} is ready for your client.`;
+    case "reactions-arrived":
+      return reactionsArrivedLine(speech);
   }
 }
 
@@ -87,6 +90,8 @@ function speechKey(speech: SquiggySpeech | null): string {
       return `just-deleted:${speech.undoable}`;
     case "just-imported":
       return `just-imported:${speech.partial}`;
+    case "reactions-arrived":
+      return `reactions-arrived:${speech.href}:${speech.reaction}:${speech.count}`;
     default:
       return speech.kind;
   }
@@ -100,8 +105,8 @@ function speechKey(speech: SquiggySpeech | null): string {
  * counts change as people work elsewhere.
  *
  * The usual subline also sits, invisible, in the same grid cell, so swapping
- * between it and Squiggy's line never moves the button below. A waiting or
- * storage line is a link, and the whole bubble (at least 44px tall) is its tap target.
+ * between it and Squiggy's line never moves the button below. A waiting, storage or
+ * reactions line is a link, and the whole bubble (at least 44px tall) is its tap target.
  */
 export function SquiggySpeechLine({ speech, fallback }: SquiggySpeechLineProps) {
   const variants = useRevealVariants();
@@ -132,6 +137,10 @@ export function SquiggySpeechLine({ speech, fallback }: SquiggySpeechLineProps) 
           ) : speech?.kind === "storage" ? (
             <Link href={ACCOUNT_STORAGE_HREF} className={`${BUBBLE} ${LINK_BUBBLE}`}>
               {storageLabel(speech.level, speech.percent)}
+            </Link>
+          ) : speech?.kind === "reactions-arrived" ? (
+            <Link href={speech.href} className={`${BUBBLE} ${LINK_BUBBLE}`}>
+              {reactionsArrivedLine(speech)}
             </Link>
           ) : speech?.kind === "resolved" ? (
             <p className={`${BUBBLE} py-2 text-ink-2`}>All caught up. Every comment is resolved.</p>

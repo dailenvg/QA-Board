@@ -1,5 +1,6 @@
 import type { Mood } from "@/components/brand/mascot/moods";
 import { storageLevel, usedPercent } from "../account/storage-level";
+import { REACTION_MOODS } from "../reactions/reaction-set";
 import { activeData } from "../store/archive";
 import type { SquintData } from "../store/types";
 import { NO_WAITING, type WaitingCounts } from "../store/waiting-comments";
@@ -33,6 +34,10 @@ export const ATTENTION_RELEASE_MS = 400;
 /** This many active comments or more, and Squiggy is surprised rather than thinking. */
 export const BUSY_COMMENTS = 10;
 
+/**
+ * Each event's mood. A comment reaction going on or arriving plays that reaction's own mood
+ * (`reactionMood`), so their entries here only satisfy the type and are never read.
+ */
 export const REACTION_MOOD: Record<SquiggyEventType, Mood> = {
   "signed-in": "happy",
   joined: "happy",
@@ -45,6 +50,9 @@ export const REACTION_MOOD: Record<SquiggyEventType, Mood> = {
   "save-failed": "surprised",
   imported: "happy",
   "folder-shared": "talking",
+  "reaction-added": "happy",
+  "reaction-removed": "idle",
+  "reactions-arrived": "happy",
 };
 
 /** The folder holding the most active comments (directly, not in its subfolders). */
@@ -70,6 +78,14 @@ export interface WorkspaceSummary {
   busiestFolder: BusiestFolder | null;
   /** Null while there's room, or before the storage is known. */
   storage: StorageStrain | null;
+}
+
+/**
+ * Whether the storage is full (`over`): new uploads are paused, and that warning outranks
+ * Squiggy's line about others' reactions (D1).
+ */
+export function storageFull(strain: StorageStrain | null): boolean {
+  return strain?.level === "over";
 }
 
 /** How strained the workspace's storage is, or null while there's room (or it isn't known). */
@@ -164,8 +180,21 @@ export function activeReaction(
   return remaining > 0 ? { event: latest.event, remaining } : null;
 }
 
+/** The event's mood: for a comment reaction going on or arriving, that reaction's (`REACTION_MOODS`). */
 export function reactionMood(event: SquiggyEvent): Mood {
+  if (event.type === "reaction-added" || event.type === "reactions-arrived") {
+    return REACTION_MOODS[event.reaction];
+  }
   return REACTION_MOOD[event.type];
+}
+
+/** Whether the event is about comment reactions, which the comments tab's Squiggy plays too. */
+export function isCommentReactionEvent(event: SquiggyEvent): boolean {
+  return (
+    event.type === "reaction-added" ||
+    event.type === "reaction-removed" ||
+    event.type === "reactions-arrived"
+  );
 }
 
 export interface MoodLayers {

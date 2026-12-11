@@ -10,7 +10,7 @@ import {
   seedWorkspace,
   showComments,
 } from "./squint-fixtures";
-import { setStorageQuota, storeProjects } from "./workspace-db";
+import { addClientReactions, setStorageQuota, storeProjects } from "./workspace-db";
 import { WORKSPACE_SEED } from "./workspace-seed";
 
 /** The Overview's Squiggy: the wrapper carries the mood as `data-mood`. */
@@ -238,4 +238,72 @@ test("Squiggy is stressed while storage is 80% full or more, and says where to f
   await setStorageQuota(10_000);
   await page.reload();
   await expect(squiggy(page)).toHaveAttribute("data-mood", "idle");
+});
+
+/** The comments tab's Active mascot, in the viewer: it carries its mood as `data-mood`. */
+function activeTabMascot(page: Page): Locator {
+  return page.getByTestId("tab-active").locator("[data-mood]");
+}
+
+/**
+ * Opens the project `single` with one active comment, its comments showing, after a first look
+ * at the Overview (which marks the reactions there as seen).
+ */
+async function openCommentedProject(page: Page): Promise<void> {
+  await seedWorkspace(page, withComments([comment("c1", "single", "single-1", "active")]));
+  await expect(squiggy(page)).toHaveAttribute("data-mood", "thinking");
+  await page.goto("/p/single");
+  await showComments(page);
+}
+
+/** Opens the comment's reaction picker from its card. */
+async function openPicker(page: Page): Promise<Locator> {
+  const bar = page.getByTestId("comment-card").getByRole("toolbar", { name: "Reactions" }).first();
+  await bar.getByRole("button", { name: "Add reaction" }).click();
+  return page.getByRole("menu", { name: /^React to / });
+}
+
+test("a reaction plays its mood on the Active tab's Squiggy; others' new ones get a line on the Overview that stays", async ({
+  page,
+}) => {
+  await openCommentedProject(page);
+  await expect(activeTabMascot(page)).toHaveAttribute("data-mood", "listening");
+
+  const picker = await openPicker(page);
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" &&
+      /\/reactions\/wow$/.test(new URL(response.url()).pathname),
+  );
+  await picker.getByRole("menuitemcheckbox", { name: "Wow", exact: true }).click();
+  await saved;
+  await expect(activeTabMascot(page)).toHaveAttribute("data-mood", "surprised");
+  await expect(activeTabMascot(page)).toHaveAttribute("data-mood", "listening");
+
+  // Two guests love it meanwhile: back on the Overview, Squiggy says so once, as a link to it
+  // (your own Wow never does), and the line stays after its moment while the mood settles (U19).
+  await addClientReactions("single", "c1", "love", ["g1", "g2"]);
+  await page.goto("/");
+  const line = page
+    .getByTestId("squiggy-speech")
+    .getByRole("link", { name: "2 people love “Comment c1”." });
+  await expect(line).toHaveAttribute("href", "/p/single?comment=c1");
+  await expect(squiggy(page)).toHaveAttribute("data-mood", "happy");
+  await expect(squiggy(page)).toHaveAttribute("data-mood", "thinking");
+  await expect(line).toBeVisible();
+});
+
+test("with reduced motion, the open picker keeps its stickers: no live Squiggy (U21)", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openCommentedProject(page);
+  const picker = await openPicker(page);
+  const last = picker.getByRole("menuitemcheckbox", { name: "Dislike", exact: true });
+  await last.hover();
+  await last.focus();
+  // The caption names it, so the option is the one shown, yet it stays a sticker.
+  await expect(picker.getByText("Dislike", { exact: true })).toBeVisible();
+  await expect(picker.getByTestId("picker-live-squiggy")).toHaveCount(0);
+  await expect(picker.locator("[data-mood]")).toHaveCount(0);
 });

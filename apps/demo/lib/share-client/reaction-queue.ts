@@ -23,6 +23,8 @@ interface ReactionQueueOptions {
   /** Whether the link still takes reactions, as far as this browser knows. */
   open: () => boolean;
   send: (target: ReactionTarget, reaction: ReactionId, on: boolean) => Promise<ReactionSent>;
+  /** A run left the server holding other than it did before (`held` now): Squiggy plays it. */
+  changed: (reaction: ReactionId, held: boolean) => void;
 }
 
 /** The toggles of one reaction on one target while a request for it is out. */
@@ -45,6 +47,8 @@ const OK: Result = { ok: true, value: undefined };
  * rolling back to the server's state. Once the link stops taking reactions nothing more is sent
  * for any reaction: a waiting intent, or a toggle (a Retry included), is dropped with the words of
  * the refusal that closed it (`closesLink`), or none when a read of the link closed it.
+ * A run that changed what the server holds says so once (`changed`), however many toggles and
+ * requests it took: a tap on and off again before the first answer says nothing.
  */
 export function createReactionQueue(options: ReactionQueueOptions) {
   const runs = new Map<string, Run>();
@@ -52,7 +56,8 @@ export function createReactionQueue(options: ReactionQueueOptions) {
   let stoppedWith: string | null = null;
 
   async function drive(target: ReactionTarget, reaction: ReactionId, run: Run): Promise<Result> {
-    let held = options.held(target, reaction);
+    const before = options.held(target, reaction);
+    let held = before;
     let outcome = OK;
     let sent = 0;
     try {
@@ -76,6 +81,7 @@ export function createReactionQueue(options: ReactionQueueOptions) {
       runs.delete(reactionKey(target, reaction));
       options.settle(target, reaction, held);
     }
+    if (held !== before) options.changed(reaction, held);
     return outcome;
   }
 

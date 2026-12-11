@@ -24,6 +24,7 @@ import {
 import { pickFolder, sortedFolders } from "@/lib/store/selectors";
 import type { Folder, Project, SquintData } from "@/lib/store/types";
 import { useSquint } from "@/lib/store/use-squint";
+import { useReactionSighting } from "@/lib/squiggy/use-reaction-sighting";
 import { useSignOffSighting } from "@/lib/squiggy/use-sign-off-sighting";
 import { NO_WAITING, waitingCounts } from "@/lib/store/waiting-comments";
 import { useDialogState } from "@/lib/use-dialog-state";
@@ -104,6 +105,8 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
   const active = useMemo(() => (data ? activeData(data) : null), [data]);
   // Squiggy greets a client's sign-off on the Overview, where it lives, the first time it's seen.
   useSignOffSighting(onOverview && active ? active.projects : []);
+  // Then others' new comment reactions, once, unless a sign-off is being greeted (U19).
+  useReactionSighting(onOverview ? active : null);
   const activity = useClientActivity();
   const waiting = useMemo(
     () => (data ? waitingCounts(data, activity) : NO_WAITING),
