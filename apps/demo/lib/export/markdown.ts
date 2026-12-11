@@ -1,3 +1,4 @@
+import { REACTION_IDS, REACTION_LABEL } from "../reactions/reaction-set";
 import { distinctPageName } from "../store/pages";
 import { PRIORITY_LABEL } from "../store/priority";
 import { fencedText, inlineCode, inlineText } from "./escape";
@@ -5,7 +6,10 @@ import type {
   ExportComment,
   ExportDocument,
   ExportLocation,
+  ExportMarker,
   ExportPage,
+  ExportReactions,
+  ExportReactor,
   ExportSnapshot,
   ExportSource,
   OmittedReason,
@@ -14,6 +18,11 @@ import type {
 export interface MarkdownOptions {
   /** True inside the ZIP, where screenshots sit next to the file; false for the bare download. */
   withFiles: boolean;
+  /**
+   * Who's marked among those who reacted (W33): the other side from the one reading. Follows
+   * the document's audience, with no company name, unless given.
+   */
+  marker?: ExportMarker;
 }
 
 const iso = (time: number) => new Date(time).toISOString();
@@ -179,6 +188,43 @@ function snapshotLine(snapshot: ExportSnapshot | undefined, options: MarkdownOpt
   return [`- **Full page:** not included (${omittedText(snapshot.omitted)})`];
 }
 
+/** W33: the words after a marked name in Markdown: "[Client]", "[Acme Studio team]" or "[Team]". */
+function markerText({ audience, teamCompany }: ExportMarker): string {
+  if (audience === "team") return " [Client]";
+  return ` [${teamCompany ? `${inlineText(teamCompany)} team` : "Team"}]`;
+}
+
+/** The marker `options` asks for: the document's own audience unless the export says otherwise. */
+function markerOf(document: ExportDocument, options: MarkdownOptions): ExportMarker {
+  return options.marker ?? { audience: document.audience, teamCompany: null };
+}
+
+/** Whether `actor` is on the side the export marks: clients in a team's, the team in a client's. */
+const isMarked = (actor: ExportReactor, { audience }: ExportMarker) =>
+  audience === "team" ? !actor.team : actor.team;
+
+/**
+ * W29: "Reactions: Love it ×3 (Ana, Luis, Guest 2) · Hmm ×1 (Dana)" in set order, every name
+ * oldest first, the side the export isn't for marked (W33); none when nobody reacted.
+ */
+function reactionsText(reactions: ExportReactions, marker: ExportMarker): string | null {
+  const said = REACTION_IDS.flatMap((id) => {
+    const summary = reactions[id];
+    if (!summary) return [];
+    const names = summary.actors.map(
+      (actor) => inlineText(actor.name) + (isMarked(actor, marker) ? markerText(marker) : ""),
+    );
+    return [`${REACTION_LABEL[id]} ×${summary.count} (${names.join(", ")})`];
+  });
+  return said.length ? `Reactions: ${said.join(" · ")}` : null;
+}
+
+/** The reactions line under a comment's or reply's words (blank line above), or none. */
+function reactionsLines(reactions: ExportReactions, marker: ExportMarker): string[] {
+  const text = reactionsText(reactions, marker);
+  return text ? ["", text] : [];
+}
+
 /** `text` as lines inside a list item: indented under its bullet, blank lines left empty. */
 const indented = (text: string) => text.split("\n").map((line) => (line ? `  ${line}` : line));
 
@@ -186,7 +232,7 @@ const indented = (text: string) => text.split("\n").map((line) => (line ? `  ${l
  * A comment's thread, oldest first: a list with each reply's author and time,
  * its words fenced and indented under it, so they stay verbatim.
  */
-function repliesLines(comment: ExportComment): string[] {
+function repliesLines(comment: ExportComment, marker: ExportMarker): string[] {
   if (comment.replies.length === 0) return [];
   const items = comment.replies.map((reply) => {
     const edited = reply.editedAt === null ? "" : ` (edited ${iso(reply.editedAt)})`;
@@ -196,6 +242,7 @@ function repliesLines(comment: ExportComment): string[] {
       `- ${team}${inlineText(reply.author)}, ${iso(reply.createdAt)}${edited}:`,
       "",
       ...indented(fencedText(reply.body)),
+      ...reactionsLines(reply.reactions, marker).flatMap(indented),
     ];
   });
   return [
@@ -225,6 +272,7 @@ function commentSection(
   snapshots: ReadonlyMap<string, ExportSnapshot>,
   source: ExportSource,
   options: MarkdownOptions,
+  marker: ExportMarker,
 ): string[] {
   const snapshot = comment.location.snapshotId
     ? snapshots.get(comment.location.snapshotId)
@@ -249,7 +297,8 @@ function commentSection(
     "**Request:**",
     "",
     fencedText(comment.body),
-    ...repliesLines(comment),
+    ...reactionsLines(comment.reactions, marker),
+    ...repliesLines(comment, marker),
   ];
 }
 
@@ -260,10 +309,11 @@ function group(
   snapshots: ReadonlyMap<string, ExportSnapshot>,
   source: ExportSource,
   options: MarkdownOptions,
+  marker: ExportMarker,
 ): string[] {
   const sections = comments.flatMap((comment) => [
     "",
-    ...commentSection(comment, snapshots, source, options),
+    ...commentSection(comment, snapshots, source, options, marker),
   ]);
   return ["", `## ${heading}`, ...(sections.length ? sections : ["", empty])];
 }
@@ -274,6 +324,7 @@ export function toMarkdown(document: ExportDocument, options: MarkdownOptions): 
   const active = document.comments.filter((comment) => comment.status === "active");
   const resolved = document.comments.filter((comment) => comment.status === "resolved");
   const { source } = document.project;
+  const marker = markerOf(document, options);
   return [
     ...header(document, options),
     ...group(
@@ -283,6 +334,7 @@ export function toMarkdown(document: ExportDocument, options: MarkdownOptions): 
       snapshots,
       source,
       options,
+      marker,
     ),
     ...group(
       `Resolved comments (${resolved.length}, for context only)`,
@@ -291,6 +343,7 @@ export function toMarkdown(document: ExportDocument, options: MarkdownOptions): 
       snapshots,
       source,
       options,
+      marker,
     ),
     "",
   ].join("\n");

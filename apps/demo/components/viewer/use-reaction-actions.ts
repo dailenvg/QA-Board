@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { canReactOn } from "@/lib/reactions/can-react";
 import { REACTION_RETRY, reactionToast } from "@/lib/reactions/reaction-errors";
 import { reactionKey } from "@/lib/reactions/reaction-key";
@@ -8,6 +8,7 @@ import type { ViewerBackend } from "@/lib/viewer-backend/backend";
 import type { ToastInput } from "../ui/ToastProvider";
 import type { ReactionActionsValue } from "./reaction-context";
 import { reactionNote, type ReactionSubject } from "./reaction-copy";
+import type { CommentFrom } from "./types";
 
 interface ReactionActionsOptions {
   backend: Pick<ViewerBackend, "setReaction" | "canReact" | "role">;
@@ -15,6 +16,17 @@ interface ReactionActionsOptions {
   /** Says a pick, or a chip's removal, in the viewer's live region (W9). */
   announce: (note: string) => void;
 }
+
+/**
+ * Called as a toggle starts, before the store changes, with where it came from: so a filter the
+ * toggle is about to make hide the comment can move focus on (`leaveList`, D22).
+ */
+export type OnToggle = (
+  target: ReactionTarget,
+  reaction: ReactionId,
+  on: boolean,
+  from: CommentFrom,
+) => void;
 
 /** An open failure toast: how to take it away, and whether it offers Retry. */
 interface OpenToast {
@@ -120,24 +132,43 @@ export function dismissRetries(memory: ReactionMemory): void {
 
 /**
  * What the viewer's reaction bars read (`ReactionContext`): who's looking, `canReactOn`, and
- * `reactionActions`, its memory kept for the viewer's lifetime. The same value until the backend,
- * toast or announce changes, so the bars don't all render again with every viewer render.
+ * `reactionActions`, its memory kept for the viewer's lifetime, and `openNames`. The same value
+ * until the backend, toast or announce changes, so the bars don't all render again with every viewer render.
  */
 export function useReactionActions({
   backend,
   toast,
   announce,
-}: ReactionActionsOptions): ReactionActionsValue {
+  onToggle,
+  openNames,
+}: ReactionActionsOptions &
+  Pick<ReactionActionsValue, "openNames"> & { onToggle?: OnToggle }): ReactionActionsValue {
   const [memory] = useState(newReactionMemory);
+  // The latest callbacks, so ones new every render don't make every bar render again.
+  const onToggleRef = useRef(onToggle);
+  const openNamesRef = useRef(openNames);
+  useEffect(() => {
+    onToggleRef.current = onToggle;
+    openNamesRef.current = openNames;
+  });
   useEffect(() => {
     if (!backend.canReact) dismissRetries(memory);
   }, [backend.canReact, memory]);
+  const namesOpenable = openNames !== undefined;
+  const actions = useMemo(
+    () => reactionActions({ backend, toast, announce }, memory),
+    [backend, toast, announce, memory],
+  );
   return useMemo(
     () => ({
       audience: backend.role === "owner" ? "team" : "client",
       canReactOn: (comment) => canReactOn(backend, comment),
-      ...reactionActions({ backend, toast, announce }, memory),
+      openNames: namesOpenable ? (commentId) => openNamesRef.current?.(commentId) : undefined,
+      set: (target, reaction, on, subject, via, from = "card") => {
+        onToggleRef.current?.(target, reaction, on, from);
+        actions.set(target, reaction, on, subject, via);
+      },
     }),
-    [backend, toast, announce, memory],
+    [backend, actions, namesOpenable],
   );
 }

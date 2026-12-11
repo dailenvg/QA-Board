@@ -1,7 +1,9 @@
 import { displayActors, markedActor, type ReactionAudience } from "@/lib/reactions/aggregate";
 import {
+  REACTION_IDS,
   REACTION_LABEL,
   type ReactionId,
+  type Reactions,
   type ReactionSummary,
 } from "@/lib/reactions/reaction-set";
 
@@ -15,6 +17,9 @@ export const REACTIONS_LABEL = "Reactions";
 
 /** W6: the Add button's name and title. */
 export const ADD_REACTION = "Add reaction";
+
+/** W21: the disclosure button's name, and its list's. The same collapsed and expanded. */
+export const WHO_REACTED = "Who reacted";
 
 /** How many names a chip's name and title list before "and N others" / "+N" (U14). */
 const NAMED = 5;
@@ -35,9 +40,15 @@ export function countText(count: number): string {
 }
 
 /** W33: the words after a marked name: "Client", "{Company} team" or "Team". */
-function markerWords({ audience, teamCompany }: ReactionMarker): string {
+export function markerWords({ audience, teamCompany }: ReactionMarker): string {
   if (audience === "team") return "Client";
   return teamCompany ? `${teamCompany} team` : "Team";
+}
+
+/** W33: the marker chip's word in Who reacted: "Client", the company, or "Team". */
+export function markerChipWord({ audience, teamCompany }: ReactionMarker): string {
+  if (audience === "team") return "Client";
+  return teamCompany ?? "Team";
 }
 
 /** Up to five names, the viewer first as "you" (or "You"), each marked actor with its suffix. */
@@ -92,4 +103,17 @@ export function reactionNote(id: ReactionId, on: boolean, subject: ReactionSubje
   const where =
     subject.kind === "comment" ? `comment ${subject.number}` : `the reply by ${subject.author}`;
   return `${REACTION_LABEL[id]} ${on ? "added to" : "removed from"} ${where}.`;
+}
+
+/**
+ * W27: what a pin's accessible name gains while its comment has reactions, in set order with
+ * exact counts and no "×" (screen readers say "times"): ", reactions: Love it 3, Hmm 1".
+ * Empty for none.
+ */
+export function pinReactionsNote(reactions: Reactions | undefined): string {
+  const said = REACTION_IDS.flatMap((id) => {
+    const count = reactions?.[id]?.count ?? 0;
+    return count > 0 ? [`${REACTION_LABEL[id]} ${count}`] : [];
+  });
+  return said.length ? `, reactions: ${said.join(", ")}` : "";
 }

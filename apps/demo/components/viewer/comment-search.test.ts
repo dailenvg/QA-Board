@@ -139,35 +139,81 @@ describe("narrowComments: search, then priority, after the scope (A18, D38)", ()
   const ids = (list: readonly Comment[]) => list.map((entry) => entry.id);
 
   it("keeps only what both the search and the priority filter show", () => {
-    expect(ids(narrowComments(PAGE_ONE, matches, null, "must"))).toEqual(["logo-must"]);
-    expect(ids(narrowComments(PAGE_ONE, matches, null, "none"))).toEqual([
+    expect(ids(narrowComments(PAGE_ONE, matches, null, "must", "any"))).toEqual(["logo-must"]);
+    expect(ids(narrowComments(PAGE_ONE, matches, null, "none", "any"))).toEqual([
       "logo-none",
       "logo-resolved",
     ]);
-    expect(ids(narrowComments(PAGE_ONE, null, null, "must"))).toEqual(["logo-must", "footer-must"]);
-    expect(narrowComments(PAGE_ONE, null, null, "all")).toBe(PAGE_ONE);
+    expect(ids(narrowComments(PAGE_ONE, null, null, "must", "any"))).toEqual([
+      "logo-must",
+      "footer-must",
+    ]);
+    expect(narrowComments(PAGE_ONE, null, null, "all", "any")).toBe(PAGE_ONE);
   });
 
   it("narrows by People between the search and the priority filter (D30, D38)", () => {
     const mine = (comment: Comment) => comment.id !== "logo-none";
-    expect(ids(narrowComments(PAGE_ONE, matches, mine, "all"))).toEqual([
+    expect(ids(narrowComments(PAGE_ONE, matches, mine, "all", "any"))).toEqual([
       "logo-must",
       "logo-resolved",
     ]);
-    expect(ids(narrowComments(PAGE_ONE, matches, mine, "must"))).toEqual(["logo-must"]);
-    expect(ids(narrowComments(PAGE_ONE, null, mine, "none"))).toEqual(["logo-resolved"]);
+    expect(ids(narrowComments(PAGE_ONE, matches, mine, "must", "any"))).toEqual(["logo-must"]);
+    expect(ids(narrowComments(PAGE_ONE, null, mine, "none", "any"))).toEqual(["logo-resolved"]);
+  });
+
+  it("narrows by Needs thought with the search, People and priority together (D22)", () => {
+    const hmm: Comment["reactions"] = {
+      hmm: { count: 1, actors: [{ name: "Cleo" }], mine: false },
+    };
+    const reacted = [
+      comment("logo-must", { body: "Logo", priority: "must", reactions: hmm }),
+      comment("logo-none", { body: "Logo again", reactions: hmm }),
+      comment("logo-bare", { body: "Logo bare", priority: "must" }),
+      comment("footer-hmm", { body: "Footer", reactions: hmm }),
+    ];
+    const found = searchComments(reacted, () => [], needle("logo"));
+    expect(ids(narrowComments(reacted, null, null, "all", "hmm"))).toEqual([
+      "logo-must",
+      "logo-none",
+      "footer-hmm",
+    ]);
+    expect(ids(narrowComments(reacted, found, null, "all", "hmm"))).toEqual([
+      "logo-must",
+      "logo-none",
+    ]);
+    expect(ids(narrowComments(reacted, found, null, "must", "hmm"))).toEqual(["logo-must"]);
+    const notNone = (entry: Comment) => entry.id !== "logo-must";
+    expect(ids(narrowComments(reacted, found, notNone, "all", "hmm"))).toEqual(["logo-none"]);
+    expect(narrowComments(reacted, null, null, "all", "any")).toBe(reacted);
+  });
+
+  it("counts tabs under Needs thought as the list does, so pins and counts agree", () => {
+    const hmm: Comment["reactions"] = {
+      hmm: { count: 1, actors: [{ name: "Cleo" }], mine: false },
+    };
+    const list = [
+      comment("a", { reactions: hmm }),
+      comment("b"),
+      comment("c", { status: "resolved", reactions: hmm }),
+    ];
+    expect(countComments(narrowComments(list, null, null, "all", "hmm"))).toEqual({
+      active: 1,
+      resolved: 1,
+    });
   });
 
   it("never brings back what the scope left out", () => {
-    expect(ids(narrowComments(PAGE_ONE, matches, null, "all"))).not.toContain("logo-page-two");
+    expect(ids(narrowComments(PAGE_ONE, matches, null, "all", "any"))).not.toContain(
+      "logo-page-two",
+    );
   });
 
   it("gives tab counts that agree with the list", () => {
-    expect(countComments(narrowComments(PAGE_ONE, matches, null, "all"))).toEqual({
+    expect(countComments(narrowComments(PAGE_ONE, matches, null, "all", "any"))).toEqual({
       active: 2,
       resolved: 1,
     });
-    expect(countComments(narrowComments(PAGE_ONE, matches, null, "must"))).toEqual({
+    expect(countComments(narrowComments(PAGE_ONE, matches, null, "must", "any"))).toEqual({
       active: 1,
       resolved: 0,
     });

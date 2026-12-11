@@ -24,7 +24,11 @@ import type { ExportDocument } from "./types";
  *   posted from as recorded (`userAgent`, `viewport`, `dpr`, `platform`), or null;
  *   and its `replies`, oldest first, each with `id`, `author`, `body`,
  *   `createdAt`, `editedAt` (null if never), `fromClient` and `clientInfo`;
- *   and its `priority`, "must", "should" or "nit" (Must fix, Should fix, Nit), or null.
+ *   and its `priority`, "must", "should" or "nit" (Must fix, Should fix, Nit), or null;
+ *   and its `reactions`, by reaction id ("love", "agree", "hmm", "wow", "good", "dislike":
+ *   Love it, Agree, Hmm, Wow, Looks good, Dislike), each `{ count, actors }`, its actors
+ *   oldest first as `{ name, team }` (`team` true for someone on the team), in both
+ *   audiences (empty for none); each reply has its own.
  *   In team exports only (`audience` "team"; a client's has neither key): each
  *   comment's `assignee`, the current name of the member it's assigned to, or
  *   null; and its `mentions`, the current names of the members its words

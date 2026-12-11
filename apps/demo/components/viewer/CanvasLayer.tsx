@@ -3,13 +3,13 @@
 import { AnimatePresence } from "motion/react";
 import type { ReactNode, Ref, RefObject } from "react";
 import type { PinNumber } from "@/lib/store/pin-numbers";
-import { PRIORITY_LABEL } from "@/lib/store/priority";
 import type { Comment, CommentPriority } from "@/lib/store/types";
 import { CommentOverlay } from "./CommentOverlay";
 import { Composer } from "./Composer";
 import { Pin } from "./Pin";
 import type { MentionPick } from "./mention-picks";
 import { PinGhost } from "./PinGhost";
+import { pinLabel } from "./pin-label";
 import { PinMoveOverlay } from "./PinMoveOverlay";
 import type { Draft, PinPoint, ViewerMode } from "./types";
 import type { PinDragHandlers } from "./use-pin-drag";
@@ -51,18 +51,6 @@ interface CanvasLayerProps {
   onMoveSave: () => void;
   onMoveCancel: () => void;
 }
-
-/**
- * "Comment 3 by Ana", or "Comment T1 by Ana, team only", then ", resolved" and ", must fix" as
- * they apply.
- */
-function pinLabel(number: string, { author, status, priority, teamOnly }: Comment): string {
-  const team = teamOnly ? ", team only" : "";
-  const resolved = status === "resolved" ? ", resolved" : "";
-  return `Comment ${number} by ${author}${team}${resolved}${priority ? `, ${spoken(priority)}` : ""}`;
-}
-
-const spoken = (priority: CommentPriority) => PRIORITY_LABEL[priority].toLowerCase();
 
 /**
  * Everything drawn over the preview. Pins never block the page in Browse mode;

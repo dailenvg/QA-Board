@@ -12,6 +12,7 @@ import { matchComment } from "./comment-search";
 import { mentionsToSend, type MentionPick } from "./mention-picks";
 import type { PeopleFilter } from "./people-view";
 import { showsPriority, type CommentView } from "./priority-view";
+import type { ReactionFilter } from "./reaction-view";
 import { sendDraft } from "./send-draft";
 import type { CommentTab, Draft, PinPoint } from "./types";
 import type { useCommentSearch } from "./use-comment-search";
@@ -47,6 +48,9 @@ interface DraftComposerOptions {
   /** "Mentions me" hides the viewer's own new comment (it never mentions its author). */
   peopleFilter: PeopleFilter;
   setPeople: (people: PeopleFilter) => void;
+  /** Needs thought hides a new comment (it has no reactions yet). */
+  reactionFilter: ReactionFilter;
+  setReaction: (reaction: ReactionFilter) => void;
   search: ReturnType<typeof useCommentSearch>;
   returnFocusToCanvas: () => void;
 }
@@ -79,6 +83,8 @@ export function useDraftComposer({
   priorityFilter,
   peopleFilter,
   setPeople,
+  reactionFilter,
+  setReaction,
   search,
   returnFocusToCanvas,
 }: DraftComposerOptions) {
@@ -180,9 +186,10 @@ export function useDraftComposer({
     setDraft((current) => (current?.commentId === commentId ? null : current));
     setTab("active");
     // The new comment is selected, so a filter that would hide it shows every priority (and
-    // everyone's comments) again, and a search that wouldn't find it is cleared.
+    // everyone's comments, and every reaction) again, and a search that wouldn't find it is cleared.
     if (!showsPriority(priority, priorityFilter)) setFilter("all");
     if (peopleFilter !== "everyone") setPeople("everyone");
+    if (reactionFilter !== "any") setReaction("any");
     if (search.needle && !matchComment({ body, author }, [], search.needle)) search.setQuery("");
     setSelectedId(result.value.id);
     returnFocusToCanvas();

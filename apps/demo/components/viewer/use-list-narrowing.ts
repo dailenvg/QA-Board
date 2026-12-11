@@ -14,6 +14,7 @@ import type { PageScope } from "./PageFilter";
 import { filteredOutState } from "./filtered-out-state";
 import type { PeopleFilter } from "./people-view";
 import type { CommentView } from "./priority-view";
+import type { ReactionFilter } from "./reaction-view";
 import type { CommentTab } from "./types";
 import { useSettledAnnouncement, type useCommentSearch } from "./use-comment-search";
 import type { ViewerPage } from "./use-viewer-page";
@@ -22,11 +23,12 @@ interface ListNarrowingOptions {
   tab: CommentTab;
   changeTab: (tab: CommentTab) => void;
   search: ReturnType<typeof useCommentSearch>;
-  /** Every priority and everyone's comments again; the sort stays. */
+  /** Every priority, everyone's comments and every reaction again; the sort stays. */
   clearFilters: () => void;
   priorityFilter: CommentView["filter"];
   /** The People filter as it narrows the list: Everyone when there's nobody to filter by. */
   peopleFilter: PeopleFilter;
+  reactionFilter: ReactionFilter;
   /** Null without a search. */
   matches: CommentMatches | null;
   scoped: readonly Comment[];
@@ -44,7 +46,7 @@ interface ListNarrowingOptions {
 }
 
 /**
- * When the search, the People filter or the priority filter narrows the list: "Show all" and the
+ * When the search, the People, priority or Reactions filter narrows the list: "Show all" and the
  * empty list's button, which step back out of it with focus kept in view, and the words that say
  * how far it is narrowed (the live region's line, and why an empty tab is empty). The live region's
  * line is settled here, in a hook the viewer calls, so a phone's sheet unmounting its children
@@ -57,6 +59,7 @@ export function useListNarrowing({
   clearFilters,
   priorityFilter,
   peopleFilter,
+  reactionFilter,
   matches,
   scoped,
   searched,
@@ -80,7 +83,8 @@ export function useListNarrowing({
     );
 
   /**
-   * "Show all" (W3): no search, every priority and everyone's comments again; the sort stays.
+   * "Show all" (W3): no search, every priority, everyone's comments and every reaction again; the
+   * sort stays.
    * From an empty list, focus goes to its first card; from the summary line, which leaves with
    * it, to the field.
    */
@@ -118,8 +122,9 @@ export function useListNarrowing({
         : null;
   const prioritized = priorityFilter !== "all";
   const peopleOn = peopleFilter !== "everyone";
-  /** A filter beside the search narrows the list (People or priority). */
-  const filtered = prioritized || peopleOn;
+  const reactionOn = reactionFilter !== "any";
+  /** A filter beside the search narrows the list (People, priority or Reactions). */
+  const filtered = prioritized || peopleOn || reactionOn;
   /**
    * The live region's line: "{n} comments match" while a search is on (U9), else "{n} comments
    * shown" while the People or priority filter is on.
@@ -142,7 +147,7 @@ export function useListNarrowing({
         tab,
         search.applied,
       )
-    : filteredOutState(tab, scoped, listed, priorityFilter, peopleFilter);
+    : filteredOutState(tab, scoped, listed, priorityFilter, peopleFilter, reactionFilter);
 
   return { showAll, onEmptyAction, spokenListed, narrowed, filteredOut };
 }

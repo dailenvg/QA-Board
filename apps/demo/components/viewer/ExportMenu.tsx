@@ -3,14 +3,16 @@
 import { useState, type Ref } from "react";
 import { useBlobSource, type BlobSource } from "@/lib/blob-store/blob-source";
 import { exportProject, type ExportFormat } from "@/lib/export/export-project";
-import type { ExportAudience } from "@/lib/export/types";
+import type { ExportAudience, ExportMarker } from "@/lib/export/types";
 import type { Project, SquintData } from "@/lib/store/types";
+import { useWorkspaceAccess } from "@/lib/workspace-client/use-workspace-access";
 import { useWorkspacePeople } from "@/lib/workspace-client/use-workspace-people";
 import type { Person } from "@/lib/workspace/types";
 import { buttonClass } from "../ui/button-styles";
 import { Menu, type MenuHandle } from "../ui/Menu";
 import type { MenuItem } from "../ui/menu-item";
 import { useToast, type ToastInput } from "../ui/ToastProvider";
+import { useCommentPeople } from "./comment-people";
 
 interface ExportMenuProps {
   data: SquintData;
@@ -35,6 +37,8 @@ interface ExportRun {
   audience: ExportAudience;
   /** The workspace's people, naming a team export's assignees and mentions. */
   people: readonly Person[];
+  /** Who a Markdown export marks among those who reacted (W33). */
+  marker: ExportMarker;
   blobs: BlobSource;
   toast: (toast: ToastInput) => void;
   setBusy: (busy: boolean) => void;
@@ -45,9 +49,9 @@ interface ExportRun {
  * toast's Retry can call it again without a component closure referring to itself.
  */
 function runExport(job: ExportRun): void {
-  const { data, project, format, audience, people, blobs, toast, setBusy } = job;
+  const { data, project, format, audience, people, marker, blobs, toast, setBusy } = job;
   setBusy(true);
-  exportProject(data, project, format, blobs, audience, people)
+  exportProject(data, project, format, blobs, audience, people, marker)
     .then((fileName) => toast({ message: `Downloaded ${fileName}` }))
     .catch(() =>
       toast({
@@ -110,13 +114,30 @@ export function ExportMenu({ data, project, commentCount, team = false, handle }
   const toast = useToast();
   const blobs = useBlobSource();
   const people = useWorkspacePeople() ?? [];
+  const workspaceName = useWorkspaceAccess()?.name ?? null;
+  const { teamCompany } = useCommentPeople();
   const [busy, setBusy] = useState(false);
   const forClient = data.comments.some(
     (comment) => comment.projectId === project.id && !comment.teamOnly,
   );
 
+  // The file reads like the screen it came from: the team's marks clients, a client's file (and
+  // a guest's own) marks the team, by the company's name (W33).
+  const markerFor = (audience: ExportAudience): ExportMarker =>
+    team ? { audience, teamCompany: workspaceName } : { audience: "client", teamCompany };
+
   const run = (format: ExportFormat, audience: ExportAudience) =>
-    runExport({ data, project, format, audience, people, blobs, toast, setBusy });
+    runExport({
+      data,
+      project,
+      format,
+      audience,
+      people,
+      marker: markerFor(audience),
+      blobs,
+      toast,
+      setBusy,
+    });
 
   return (
     <>

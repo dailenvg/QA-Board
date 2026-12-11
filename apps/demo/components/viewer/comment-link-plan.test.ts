@@ -28,6 +28,7 @@ const COMMENTS = [ACTIVE, RESOLVED, MUST, PAGE_TWO];
 const VIEW: LinkedView = {
   tab: "active",
   filter: "all",
+  reaction: "any",
   draftSurfaceKey: null,
   scoped: COMMENTS,
   searched: null,
@@ -38,6 +39,7 @@ const NOTHING_TO_WIDEN = {
   found: true,
   tab: null,
   showAllPriorities: false,
+  showAllReactions: false,
   clearSearch: false,
   showEveryone: false,
   showAllScope: false,
@@ -74,6 +76,19 @@ describe("planCommentLink", () => {
     expect(planCommentLink("active", COMMENTS, { ...VIEW, tab: "resolved" })).toMatchObject({
       tab: "active",
     });
+  });
+
+  it("shows every comment only when Needs thought hides the linked one", () => {
+    expect(planCommentLink("active", COMMENTS, { ...VIEW, reaction: "hmm" })).toMatchObject({
+      showAllReactions: true,
+    });
+    const reacted = comment("reacted", {
+      reactions: { hmm: { count: 1, actors: [{ name: "Ana" }], mine: false } },
+    });
+    expect(planCommentLink("reacted", [reacted], { ...VIEW, reaction: "hmm" })).toMatchObject({
+      showAllReactions: false,
+    });
+    expect(planCommentLink("active", COMMENTS, VIEW)).toMatchObject({ showAllReactions: false });
   });
 
   it("shows every priority only when the filter hides the comment", () => {
@@ -134,6 +149,7 @@ describe("planCommentLink", () => {
       id: "both",
       tab: "resolved",
       showAllPriorities: true,
+      showAllReactions: false,
       clearSearch: false,
       showEveryone: true,
       showAllScope: false,

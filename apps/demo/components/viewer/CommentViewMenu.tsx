@@ -10,8 +10,9 @@ import {
   type CommentView,
   type PriorityFilter,
 } from "./priority-view";
+import { REACTION_FILTER_LABEL, REACTION_FILTERS } from "./reaction-view";
 
-const SORTS: readonly CommentSort[] = ["pin", "priority"];
+const SORTS: readonly CommentSort[] = ["pin", "priority", "loved"];
 const FILTERS: readonly PriorityFilter[] = ["all", "must", "should", "nit", "none"];
 
 interface CommentViewMenuProps {
@@ -50,13 +51,21 @@ function viewItems({
       onSelect: () => onChange({ ...view, filter }),
       testId: `comment-filter-${filter}`,
     })),
+    ...REACTION_FILTERS.map((reaction) => ({
+      label: REACTION_FILTER_LABEL[reaction],
+      group: "Reactions",
+      checked: view.reaction === reaction,
+      onSelect: () => onChange({ ...view, reaction }),
+      testId: `comment-reaction-${reaction}`,
+    })),
   ];
 }
 
 /**
- * The comments panel's "Sort and filter" button (U5, U21): one menu to sort by pin number or
- * priority, to show everyone's comments or those assigned to or mentioning the viewer (team view
- * only), and to show every priority or one. A dot marks it while any is changed or a search is on
+ * The comments panel's "Sort and filter" button (U5, U21): one menu to sort by pin number,
+ * priority or most loved, to show everyone's comments or those assigned to or mentioning the
+ * viewer (team view only), to show every priority or one, and every comment or those that need
+ * thought. A dot marks it while any is changed or a search is on
  * (the sheet may be collapsed over the field); the viewer says how many comments show.
  */
 export function CommentViewMenu({ searching, ...props }: CommentViewMenuProps) {

@@ -95,6 +95,26 @@ export const fadeOnly: Variants = {
 };
 
 /**
+ * A disclosure's content opening and shutting in place: height and opacity, clipped only while it
+ * moves so a focus ring or a menu inside can reach past it once it's open.
+ */
+export const expand: Variants = {
+  hidden: { height: 0, opacity: 0, overflow: "hidden" },
+  visible: {
+    height: "auto",
+    opacity: 1,
+    transition: { duration: duration.component, ease: ease.out },
+    transitionEnd: { overflow: "visible" },
+  },
+  exit: {
+    height: 0,
+    opacity: 0,
+    overflow: "hidden",
+    transition: { duration: duration.micro, ease: ease.out },
+  },
+};
+
+/**
  * One whole screen giving way to another in place, such as a guest's password
  * screen and the review it opens: a quick fade out, then a page-length fade in.
  * Opacity only, no rise: a transformed ancestor becomes the containing block of
@@ -179,6 +199,11 @@ const fadeReset: Variants = {
 /** `fadeUp`, collapsed to a plain fade when the user prefers reduced motion. */
 export function useRevealVariants(): Variants {
   return useReducedMotion() ? fadeReset : fadeUp;
+}
+
+/** `expand`, collapsed to a plain fade when the user prefers reduced motion. */
+export function useExpandVariants(): Variants {
+  return useReducedMotion() ? fadeOnly : expand;
 }
 
 /** `screenSwap`, collapsed to a plain fade when the user prefers reduced motion. */

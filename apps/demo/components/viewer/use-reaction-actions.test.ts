@@ -254,4 +254,83 @@ describe("useReactionActions", () => {
     expect(seen[1]).toBe(seen[0]);
     act(() => root.unmount());
   });
+
+  it("tells the latest onToggle where a toggle came from, before the store changes, and keeps its value", () => {
+    const setReaction = vi.fn(() => new Promise<Result>(() => {}));
+    const backend = { setReaction, role: "owner" as const, canReact: true };
+    const toast = () => {};
+    const announce = () => {};
+    const first = vi.fn();
+    const callsBefore: number[] = [];
+    const second = vi.fn(() => callsBefore.push(setReaction.mock.calls.length));
+    const seen: ReactionActionsValue[] = [];
+    function Probe({ onToggle }: { onToggle: typeof first }) {
+      seen.push(useReactionActions({ backend, toast, announce, onToggle }));
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(createElement(Probe, { onToggle: first })));
+    act(() => root.render(createElement(Probe, { onToggle: second })));
+    expect(seen[1]).toBe(seen[0]);
+    seen[1]?.set(TARGET, "hmm", false, COMMENT, "chip");
+    seen[1]?.set(TARGET, "hmm", false, COMMENT, "chip", "popover");
+    expect(first).not.toHaveBeenCalled();
+    expect(second.mock.calls).toEqual([
+      [TARGET, "hmm", false, "card"],
+      [TARGET, "hmm", false, "popover"],
+    ]);
+    // Each time it ran, the store hadn't heard of that toggle yet.
+    expect(callsBefore).toEqual([0, 1]);
+    act(() => root.unmount());
+  });
+
+  it("offers openNames only when given, calling the latest", () => {
+    const backend = { setReaction: vi.fn(), role: "owner" as const, canReact: true };
+    const toast = () => {};
+    const announce = () => {};
+    const opened = vi.fn();
+    const seen: ReactionActionsValue[] = [];
+    function Probe({ open }: { open: boolean }) {
+      seen.push(
+        useReactionActions({ backend, toast, announce, openNames: open ? opened : undefined }),
+      );
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(createElement(Probe, { open: false })));
+    expect(seen[0]?.openNames).toBeUndefined();
+    act(() => root.render(createElement(Probe, { open: true })));
+    seen[1]?.openNames?.("c-1");
+    expect(opened).toHaveBeenCalledWith("c-1");
+    act(() => root.unmount());
+  });
+
+  it("says the last Hmm's removal in the live region from a card and from the popover, alongside the filter's leaveList", () => {
+    const setReaction = vi.fn(() => new Promise<Result>(() => {}));
+    const backend = { setReaction, role: "owner" as const, canReact: true };
+    const events: string[] = [];
+    let value: ReactionActionsValue | undefined;
+    function Probe() {
+      value = useReactionActions({
+        backend,
+        toast: () => {},
+        announce: (note) => events.push(`note: ${note}`),
+        onToggle: (_target, _reaction, _on, from) => events.push(`leave from ${from}`),
+      });
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(createElement(Probe)));
+    value?.set(TARGET, "hmm", false, COMMENT, "last-chip", "card");
+    value?.set(TARGET, "hmm", false, COMMENT, "last-chip", "popover");
+    expect(events.filter((event) => event.startsWith("note"))).toEqual([
+      "note: Hmm removed from comment 3.",
+      "note: Hmm removed from comment 3.",
+    ]);
+    expect(events.filter((event) => event.startsWith("leave"))).toEqual([
+      "leave from card",
+      "leave from popover",
+    ]);
+    act(() => root.unmount());
+  });
 });

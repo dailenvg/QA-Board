@@ -1,5 +1,6 @@
 import type { Comment } from "@/lib/store/types";
 import { showsPriority, type PriorityFilter } from "./priority-view";
+import { showsReaction, type ReactionFilter } from "./reaction-view";
 import { commentSurfaceKey } from "./surface";
 import type { CommentTab } from "./types";
 
@@ -7,6 +8,7 @@ import type { CommentTab } from "./types";
 export interface LinkedView {
   tab: CommentTab;
   filter: PriorityFilter;
+  reaction: ReactionFilter;
   /**
    * A restored draft's surface (`Draft.surfaceKey`), or null. The stage stays there, so the
    * unsent comment isn't left out of sight.
@@ -27,6 +29,8 @@ export interface CommentLinkWidening {
   tab: CommentTab | null;
   /** The priority filter hides it: show every priority. */
   showAllPriorities: boolean;
+  /** The Reactions filter hides it: show every comment. */
+  showAllReactions: boolean;
   /** The panel's search hides it: clear the search, so the link never opens into an empty list. */
   clearSearch: boolean;
   /** The People filter hides it: show everyone's comments. */
@@ -46,7 +50,7 @@ export type CommentLinkPlan = ({ found: true } & CommentLinkWidening) | { found:
  * How to show the comment a link names, among the `comments` this viewer can
  * see (a guest's are the review link's), or not found. Brings it onto the stage
  * (its page, snapshot or breakpoint) unless a restored draft is there, and
- * widens only the tab, priority filter, People filter, search or scope that would hide it.
+ * widens only the tab, priority filter, Reactions filter, People filter, search or scope that would hide it.
  */
 export function planCommentLink(
   id: string,
@@ -62,6 +66,7 @@ export function planCommentLink(
     id,
     tab: comment.status === view.tab ? null : comment.status,
     showAllPriorities: !showsPriority(comment.priority, view.filter),
+    showAllReactions: !showsReaction(comment, view.reaction),
     clearSearch: view.searched !== null && !view.searched.some((entry) => entry.id === id),
     showEveryone: view.peopleShown !== null && !view.peopleShown.some((entry) => entry.id === id),
     showAllScope: keepStage && !view.scoped.some((entry) => entry.id === id),

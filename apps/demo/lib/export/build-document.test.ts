@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { IMAGE_EXPORT, PAGES_EXPORT, URL_EXPORT } from "@/test/export-fixture";
+import { IMAGE_EXPORT, PAGES_EXPORT, REACTIONS_EXPORT, URL_EXPORT } from "@/test/export-fixture";
 import { buildExportDocument } from "./build-document";
 
 describe("buildExportDocument", () => {
@@ -57,6 +57,7 @@ describe("buildExportDocument", () => {
       fromClient: true,
       teamOnly: false,
       clientInfo: null,
+      reactions: {},
     });
   });
 
@@ -172,5 +173,60 @@ describe("buildExportDocument", () => {
       [2, "pages/02.webp", null],
       [3, "pages/03.webp", null],
     ]);
+  });
+});
+
+describe("buildExportDocument's reactions (W30)", () => {
+  const comment = (id: string, input = REACTIONS_EXPORT, audience?: "team" | "client") =>
+    buildExportDocument({ ...input, ...(audience ? { audience } : {}) }).comments.find(
+      (entry) => entry.id === id,
+    );
+
+  it("gives counts and names oldest first with the team flag, and nothing else about who", () => {
+    expect(comment("cccc3333-new")?.reactions).toEqual({
+      love: {
+        count: 3,
+        actors: [
+          { name: "Ana", team: true },
+          { name: "Luis *L*", team: true },
+          { name: "Guest 2", team: false },
+        ],
+      },
+      hmm: { count: 1, actors: [{ name: "Dana", team: false }] },
+    });
+    expect(JSON.stringify(comment("cccc3333-new")?.reactions)).not.toMatch(/k-ana|you|"at"|mine/);
+  });
+
+  it("lists reaction ids in set order, whatever order they were stored in", () => {
+    expect(Object.keys(comment("cccc3333-new")?.reactions ?? {})).toEqual(["love", "hmm"]);
+  });
+
+  it("is {} for none, on every comment and reply, so the key is stable", () => {
+    expect(comment("bbbb2222-old")?.reactions).toEqual({});
+    const replies = buildExportDocument(REACTIONS_EXPORT).comments.flatMap(
+      (entry) => entry.replies,
+    );
+    expect(replies.find((reply) => reply.id === "r-team")?.reactions).toEqual({});
+    expect(replies.find((reply) => reply.id === "r-resolved")?.reactions).toEqual({});
+  });
+
+  it("puts a reply's reactions on the reply, not its comment's", () => {
+    const [team, client] = comment("cccc3333-new")?.replies ?? [];
+    expect(team?.reactions).toEqual({});
+    expect(client?.reactions).toEqual({
+      agree: { count: 1, actors: [{ name: "Ana", team: true }] },
+    });
+  });
+
+  it("names a member who has no name Team member", () => {
+    expect(comment("aaaa1111-legacy")?.reactions).toEqual({
+      wow: { count: 1, actors: [{ name: "Team member", team: true }] },
+    });
+  });
+
+  it("keeps reactions in a client's export too (D25)", () => {
+    const client = comment("cccc3333-new", REACTIONS_EXPORT, "client");
+    expect(client?.reactions).toEqual(comment("cccc3333-new")?.reactions);
+    expect(client?.replies[1]?.reactions.agree?.count).toBe(1);
   });
 });

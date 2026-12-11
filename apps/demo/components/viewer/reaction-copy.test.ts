@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { ReactionActor, ReactionSummary } from "@/lib/reactions/reaction-set";
-import { chipName, chipTitle, countText, pickerName, reactionNote } from "./reaction-copy";
+import {
+  chipName,
+  chipTitle,
+  countText,
+  markerChipWord,
+  markerWords,
+  pickerName,
+  pinReactionsNote,
+  reactionNote,
+} from "./reaction-copy";
 
 const actor = (name: string, team = true, you = false): ReactionActor => ({
   name,
@@ -84,5 +93,34 @@ describe("the picker's name (W7) and the live note (W9)", () => {
     expect(reactionNote("dislike", false, { kind: "reply", author: "Ben" })).toBe(
       "Dislike removed from the reply by Ben.",
     );
+  });
+});
+
+describe("the pin's reactions note (W27)", () => {
+  const some = (count: number): ReactionSummary => ({
+    count,
+    actors: Array.from({ length: count }, (_, index) => ({ name: `P${index}` })),
+    mine: false,
+  });
+
+  it("lists each reaction with its count in set order, after a comma, with no multiplication sign", () => {
+    expect(pinReactionsNote({ hmm: some(1), love: some(3) })).toBe(", reactions: Love it 3, Hmm 1");
+    expect(pinReactionsNote({ good: some(1) })).toBe(", reactions: Looks good 1");
+  });
+
+  it("is empty for none", () => {
+    expect(pinReactionsNote(undefined)).toBe("");
+    expect(pinReactionsNote({})).toBe("");
+  });
+});
+
+describe("the marker's words (W33)", () => {
+  it("is Client in the workspace, the company on a link, else Team", () => {
+    const team = { audience: "team", teamCompany: null } as const;
+    const link = { audience: "client", teamCompany: "Acme Studio" } as const;
+    const anonymous = { audience: "client", teamCompany: null } as const;
+    expect([markerWords(team), markerChipWord(team)]).toEqual(["Client", "Client"]);
+    expect([markerWords(link), markerChipWord(link)]).toEqual(["Acme Studio team", "Acme Studio"]);
+    expect([markerWords(anonymous), markerChipWord(anonymous)]).toEqual(["Team", "Team"]);
   });
 });

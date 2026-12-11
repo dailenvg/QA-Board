@@ -1,4 +1,5 @@
 import type { ClientInfo } from "../client-info/schema";
+import type { ReactionId } from "../reactions/reaction-set";
 import type { CommentPriority, CommentStatus, PageOrigin, Rect } from "../store/types";
 
 /** What a pin's percentages are relative to. */
@@ -28,6 +29,21 @@ export interface ExportLocation {
   surfaceHeight: number | null;
 }
 
+/** Someone who reacted, as an export names them: no keys, no "you", whoever the export is for. */
+export interface ExportReactor {
+  name: string;
+  /** Someone on the team (a workspace member); false for a guest on the review link. */
+  team: boolean;
+}
+
+/**
+ * A comment's or a reply's reactions as exported: those anyone gave, by reaction id in set order,
+ * each with its count and its actors oldest first. `{}` for none, so the key is always there.
+ */
+export type ExportReactions = Partial<
+  Record<ReactionId, { count: number; actors: ExportReactor[] }>
+>;
+
 /** A reply in a comment's thread, as exported: oldest first under its comment. */
 export interface ExportReply {
   id: string;
@@ -42,6 +58,8 @@ export interface ExportReply {
   teamOnly: boolean;
   /** The browser it was posted from, as recorded; null when not. In the JSON only, as a comment's. */
   clientInfo: ClientInfo | null;
+  /** Who reacted to it (W30); `{}` for none. */
+  reactions: ExportReactions;
 }
 
 export interface ExportComment {
@@ -79,6 +97,8 @@ export interface ExportComment {
    * before. In the JSON only: the Markdown is for reading, not debugging.
    */
   clientInfo: ClientInfo | null;
+  /** Who reacted to it (W30); `{}` for none. */
+  reactions: ExportReactions;
   /** Its thread, oldest first; empty without replies. */
   replies: ExportReply[];
 }
@@ -118,6 +138,16 @@ export type ExportSource =
  * client gets only what the review link shows, without anyone's browser details.
  */
 export type ExportAudience = "team" | "client";
+
+/**
+ * Which side a Markdown export marks among those who reacted (P11, W33): a team export marks
+ * clients, a client export marks the team, by `teamCompany` (null: "Team"), as the screen it
+ * came from does.
+ */
+export interface ExportMarker {
+  audience: ExportAudience;
+  teamCompany: string | null;
+}
 
 export interface ExportDocument {
   audience: ExportAudience;

@@ -2,6 +2,7 @@ import { matchAll, type MatchRange } from "@/lib/store/search";
 import type { CommentCounts } from "@/lib/store/status";
 import type { Comment, Reply } from "@/lib/store/types";
 import { filterByPriority, type PriorityFilter } from "./priority-view";
+import { filterByReaction, type ReactionFilter } from "./reaction-view";
 import type { CommentTab } from "./types";
 
 /** Where a search matched one reply: every range in its words and in its author's name. */
@@ -81,16 +82,20 @@ export function byPeople<T>(comments: readonly T[], shows: ((comment: T) => bool
 
 /**
  * The panel's narrowing after the page or breakpoint scope (A18, D38): search, then People
- * (`shows`, null for everyone), then priority. The list, its tab counts and the pins all come
- * from this.
+ * (`shows`, null for everyone), then priority, then reactions. The list, its tab counts and the
+ * pins all come from this.
  */
-export function narrowComments<T extends Pick<Comment, "id" | "priority">>(
+export function narrowComments<T extends Pick<Comment, "id" | "priority" | "reactions">>(
   scoped: readonly T[],
   matches: CommentMatches | null,
   shows: ((comment: T) => boolean) | null,
   filter: PriorityFilter,
+  reaction: ReactionFilter,
 ): readonly T[] {
-  return filterByPriority(byPeople(bySearch(scoped, matches), shows), filter);
+  return filterByReaction(
+    filterByPriority(byPeople(bySearch(scoped, matches), shows), filter),
+    reaction,
+  );
 }
 
 /**
