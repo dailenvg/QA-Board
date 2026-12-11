@@ -1,17 +1,25 @@
+import { firstLine } from "@/components/viewer/first-line";
 import { openWorkspace } from "../auth/memberships";
 import { authOrigin } from "../auth/auth-url";
 import { describeError } from "../auth/http";
 import type { Database } from "../db/database";
+import { isReactionId, REACTION_IDS, type ReactionId } from "../reactions/reaction-set";
 import { OVERVIEW_HREF } from "../routes";
 import type { Queryable } from "../share/migrate";
+import { SHARE_ANSWERS } from "../share/share-sql";
 import { lockMembersShared } from "../workspace/members/locks";
 import { emailsToday } from "./daily-cap";
 import { deliver, type Delivery } from "./deliver";
 import { digestCutoff } from "./digest-cutoff";
-import { renderDigestEmail, type DigestMessage, type DigestProject } from "./digest-email";
+import {
+  renderDigestEmail,
+  type DigestMessage,
+  type DigestProject,
+  type DigestReactions,
+} from "./digest-email";
 import type { RecipientLinks } from "./email";
 import { insertSend } from "./insert-send";
-import { loadMessage, type OutboxItem } from "./load-message";
+import { loadMessage, projectContext, type OutboxItem } from "./load-message";
 import type { NotifyDeps } from "./notify-deps";
 import { recipientEmail } from "./recipient-email";
 import { CLIENT_KINDS } from "./send-kinds";
@@ -125,6 +133,71 @@ async function spanRows(tx: Queryable, workspaceId: string, spanFrom: string) {
   return rows;
 }
 
+/** One reaction on one comment or reply of a link, counted over the span's guests. */
+interface SpanReaction {
+  project_id: string;
+  share_id: string;
+  comment_id: string;
+  reply_id: string | null;
+  /** The comment's words (a reply's target is its comment). */
+  body: string;
+  reaction: string;
+  count: number;
+}
+
+/**
+ * Guests' reactions that went live in the span, counted per reaction on each comment or reply
+ * and read by `reacted_at`, which only a reaction going live changes: a guest's rename or a
+ * tombstone bumps `seq` alone, so a reaction is in one digest. Only workspace links that still
+ * answer (`SHARE_ANSWERS`: a revoked link's rows are gone with it) and the link's visible
+ * comments. Members' reactions (`comment_reactions`) are never read (D30). Oldest first.
+ */
+export async function spanReactions(tx: Queryable, workspaceId: string, spanFrom: string) {
+  const { rows } = await tx.query<SpanReaction>(
+    `SELECT squint_shares.project_id, reaction.share_id, reaction.comment_id, reaction.reply_id,
+       comment.data->>'body' AS body, reaction.reaction, count(*)::int AS count
+     FROM squint_shares
+     JOIN squint_share_reactions AS reaction ON reaction.share_id = squint_shares.id
+     JOIN squint_share_comments AS comment
+       ON comment.share_id = reaction.share_id AND comment.id = reaction.comment_id
+       AND NOT comment.pending
+     WHERE squint_shares.workspace_id = $1 AND squint_shares.project_id IS NOT NULL
+       AND ${SHARE_ANSWERS} AND NOT reaction.removed
+       AND reaction.reacted_at > $2::timestamptz AND reaction.reacted_at <= ${SPAN_END}
+     GROUP BY squint_shares.project_id, reaction.share_id, reaction.comment_id, reaction.reply_id,
+       comment.data->>'body', reaction.reaction
+     ORDER BY min(reaction.reacted_at), reaction.share_id, reaction.comment_id,
+       reaction.reply_id NULLS FIRST, reaction.reaction`,
+    [workspaceId, spanFrom],
+  );
+  return rows;
+}
+
+/** `rows` as one line per comment or reply, by project; each line's counts in set order. */
+function reactionsByProject(rows: readonly SpanReaction[]): Map<string, DigestReactions[]> {
+  const targets = new Map<
+    string,
+    { project: string; line: Omit<DigestReactions, "counts">; counts: Array<[ReactionId, number]> }
+  >();
+  for (const row of rows) {
+    if (!isReactionId(row.reaction)) continue;
+    const key = [row.share_id, row.comment_id, row.reply_id ?? ""].join("\u0000");
+    const target = targets.get(key) ?? {
+      project: row.project_id,
+      line: { comment: firstLine(row.body), onReply: row.reply_id !== null },
+      counts: [],
+    };
+    target.counts.push([row.reaction, row.count]);
+    targets.set(key, target);
+  }
+  const byProject = new Map<string, DigestReactions[]>();
+  for (const { project, line, counts } of targets.values()) {
+    counts.sort(([a], [b]) => REACTION_IDS.indexOf(a) - REACTION_IDS.indexOf(b));
+    byProject.set(project, [...(byProject.get(project) ?? []), { ...line, counts }]);
+  }
+  return byProject;
+}
+
 /** Sign-offs among `ids` that are still on record. */
 async function signOffCount(tx: Queryable, ids: readonly string[]): Promise<number> {
   if (ids.length === 0) return 0;
@@ -149,28 +222,41 @@ function byProject(rows: readonly SpanRow[]): SpanRow[][] {
 
 /**
  * The digest for the workspace's `rows`, read as the batch email reads them
- * (`loadMessage`: items deleted or no longer visible are left out), and the
- * From it goes from; null when nothing in it is left to say.
+ * (`loadMessage`: items deleted or no longer visible are left out), and
+ * `reactions`, the span's guest reactions, and the From it goes from; null when
+ * nothing in it is left to say. A project with only reactions has its own block, after
+ * the projects with items.
  */
 async function loadDigest(
   tx: Queryable,
   workspaceId: string,
   rows: readonly SpanRow[],
+  reactions: readonly SpanReaction[],
   deps: NotifyDeps,
 ): Promise<{ message: DigestMessage; from: string | null } | null> {
+  const lines = reactionsByProject(reactions);
+  const groups = new Map(byProject(rows).map((group) => [group[0]?.project_id ?? "", group]));
   const projects: DigestProject[] = [];
-  let first: Awaited<ReturnType<typeof loadMessage>> = null;
-  for (const group of byProject(rows)) {
-    const loaded = await loadMessage(tx, workspaceId, group[0]?.project_id ?? "", group, deps);
-    if (!loaded) continue;
-    first ??= loaded;
-    const signOffIds = group.filter((row) => row.kind === "sign-off").map((row) => row.item_id);
+  let first: Awaited<ReturnType<typeof projectContext>> = null;
+  for (const projectId of new Set([...groups.keys(), ...lines.keys()])) {
+    const group = groups.get(projectId);
+    const loaded = group ? await loadMessage(tx, workspaceId, projectId, group, deps) : null;
+    const reacted = lines.get(projectId) ?? [];
+    const context =
+      loaded ?? (reacted.length ? await projectContext(tx, workspaceId, projectId, deps) : null);
+    if (!context) continue;
+    first ??= context;
+    const message = loaded?.message;
+    const signOffIds = (group ?? [])
+      .filter((row) => row.kind === "sign-off")
+      .map((row) => row.item_id);
     projects.push({
-      name: loaded.message.project,
-      href: loaded.message.projectHref,
-      items: loaded.message.items,
-      signedOffBy: loaded.message.signOff?.name ?? null,
-      signOffs: loaded.message.signOff ? await signOffCount(tx, signOffIds) : 0,
+      name: context.message.project,
+      href: context.message.projectHref,
+      items: message?.items ?? [],
+      reactions: reacted,
+      signedOffBy: message?.signOff?.name ?? null,
+      signOffs: message?.signOff ? await signOffCount(tx, signOffIds) : 0,
     });
   }
   if (!first) return null;
@@ -214,7 +300,11 @@ export function claimDigest(
     const spanFrom = await claimSpan(tx, member, cutoff);
     if (spanFrom === null) return { kind: "skipped" };
     const rows = await spanRows(tx, workspaceId, spanFrom);
-    const digest = rows.length ? await loadDigest(tx, workspaceId, rows, deps) : null;
+    const reactions = await spanReactions(tx, workspaceId, spanFrom);
+    const digest =
+      rows.length || reactions.length
+        ? await loadDigest(tx, workspaceId, rows, reactions, deps)
+        : null;
     if (!digest) return { kind: "empty" };
     const render = (links: RecipientLinks) => renderDigestEmail(digest.message, links);
     const email = recipientEmail(render, { workspaceId, from: digest.from }, recipient, deps.env);

@@ -1,0 +1,17 @@
+Client activity in Acme Studio since yesterday
+
+Project 1: https://squint.test/p/p1
+15 reactions
+
+Love it ×5 on “Comment e”
+Love it ×4 on “Comment d”
+Love it ×3 on “Comment c”
+
+And reactions on 2 more comments: https://squint.test/p/p1
+
+Open Squint: https://squint.test/
+
+-- 
+You got this email because you get client activity emails for Acme Studio as a daily digest.
+Change email settings: https://squint.test/account/notifications
+Unsubscribe: https://squint.test/notifications/unsubscribe?t=payload.signature

@@ -3,6 +3,7 @@ import {
   anotherProject,
   fakeSender,
   guestComment,
+  guestReaction,
   guestReply,
   guestSignOff,
   letTimePass,
@@ -19,6 +20,7 @@ import type { Queryable } from "../share/migrate";
 import { emailsToday } from "./daily-cap";
 import { CLIENT_KINDS } from "./send-kinds";
 import { deliver } from "./deliver";
+import { revokeShare } from "../share/service";
 import { claimDigest, dueDigests, runDigest } from "./digest";
 import { digestCutoff } from "./digest-cutoff";
 import { flushProject } from "./flush";
@@ -412,5 +414,159 @@ describe.each(notifyDatabases)("the daily digest (%s)", (_name, open) => {
     expect(await dueDigests(w.db, TOMORROW(), 10)).toEqual([]);
     expect(await claim(w, bo)).toEqual({ kind: "skipped" });
     expect(await sentThrough(w.db, bo.userId)).toBeNull();
+  });
+
+  describe("guests' reactions (D29, D30)", () => {
+    it("a span with only reactions sends one digest, once", async () => {
+      const w = await world();
+      const bo = await dailyNoClaim(w, "bo");
+      await guestComment(w, "c1", { body: "Make the hero bigger\nand bolder" });
+      await w.db.query("DELETE FROM guest_notifications");
+      await guestReaction(w, "c1", "love", { key: "a" });
+      await guestReaction(w, "c1", "love", { key: "b" });
+      await guestReaction(w, "c1", "hmm", { key: "c" });
+      const report = await runDigest(w.db, notifyTestDeps());
+      expect(report).toMatchObject({ due: 1, digests: 1, empty: 0, failed: 0 });
+      expect(await runDigest(w.db, notifyTestDeps())).toMatchObject({ due: 0, digests: 0 });
+      const [digest] = await digestEmails(w.db, w.workspaceId);
+      const email = digest?.emails[0];
+      expect(digest?.emails.map((each) => each.userId)).toEqual([bo.userId]);
+      expect(email?.subject).toBe(`Daily digest: client activity on Project ${w.projectId}`);
+      expect(email?.text).toContain(`\n3 reactions\n`);
+      expect(email?.text).toContain("Love it ×2 · Hmm ×1 on “Make the hero bigger”");
+      expect(email?.html).toContain("3 reactions in the last day.");
+    });
+
+    it("one line per comment and per reply, beside the day's items in the project's block", async () => {
+      const w = await world();
+      const bo = await dailyNoClaim(w, "bo");
+      await guestComment(w, "c1", { body: "Hero copy" });
+      await guestReply(w, "r1", "c1");
+      await guestReaction(w, "c1", "agree", { key: "a" });
+      await guestReaction(w, "c1", "agree", { key: "a", replyId: "r1" });
+      await claim(w, bo);
+      const text = (await digestEmails(w.db, w.workspaceId))[0]?.emails[0]?.text ?? "";
+      expect(text).toContain("1 new comment · 1 reply · 2 reactions\n");
+      expect(text).toContain("Agree ×1 on “Hero copy”\nAgree ×1 on a reply to “Hero copy”");
+      expect(text.match(/^Project .*: https:/gm)).toHaveLength(1);
+    });
+
+    it("another project with only reactions is its own block, after the projects with items", async () => {
+      const w = await world();
+      const p2 = await anotherProject(w, 2);
+      const bo = await dailyNoClaim(w, "bo");
+      await guestComment(p2, "a1", { body: "Quiet one" });
+      await w.db.query("DELETE FROM guest_notifications");
+      await guestReaction(p2, "a1");
+      await guestComment(w, "c1", { body: "Busy one" });
+      await claim(w, bo);
+      const text = (await digestEmails(w.db, w.workspaceId))[0]?.emails[0]?.text ?? "";
+      expect(text).toContain(
+        `Project ${p2.projectId}: https://squint.test/p/${p2.projectId}\n1 reaction\n`,
+      );
+      expect(text.indexOf(w.projectId)).toBeLessThan(text.indexOf(p2.projectId));
+    });
+
+    it("leaves out a reaction taken back, and sends nothing when that was all", async () => {
+      const w = await world();
+      const bo = await dailyNoClaim(w, "bo");
+      await guestComment(w, "c1", { body: "Hero copy" });
+      await w.db.query("DELETE FROM guest_notifications");
+      await guestReaction(w, "c1", "love", { key: "a" });
+      await guestReaction(w, "c1", "wow", { key: "a" });
+      await guestReaction(w, "c1", "love", { key: "a", on: false });
+      await claim(w, bo);
+      const text = (await digestEmails(w.db, w.workspaceId))[0]?.emails[0]?.text ?? "";
+      expect(text).toContain("Wow ×1 on “Hero copy”");
+      expect(text).not.toContain("Love it");
+      await guestReaction(w, "c1", "wow", { key: "a", on: false });
+      expect(await claim(w, bo)).toEqual({ kind: "empty" });
+    });
+
+    it("leaves out a revoked link's reactions, and those of a project in the trash", async () => {
+      const w = await world();
+      const p2 = await anotherProject(w, 2);
+      const bo = await dailyNoClaim(w, "bo");
+      await guestComment(w, "c1");
+      await guestComment(p2, "a1");
+      await w.db.query("DELETE FROM guest_notifications");
+      await guestReaction(w, "c1");
+      await guestReaction(p2, "a1");
+      await revokeShare(w.services, w.share);
+      await w.db.query("UPDATE projects SET deleted_at = now() WHERE id = $1", [p2.projectId]);
+      expect(await claim(w, bo)).toEqual({ kind: "empty" });
+      expect(await sends(w.db, w.workspaceId)).toEqual([]);
+    });
+
+    it("gives nothing to members who get client activity as it comes, nor to those with it off", async () => {
+      const w = await world();
+      const immediate = await memberWith(
+        w.db,
+        w.workspaceId,
+        `im-${w.workspaceId}@acme.test`,
+        "immediate",
+      );
+      await memberWith(w.db, w.workspaceId, `off-${w.workspaceId}@acme.test`, "off");
+      await guestComment(w, "c1");
+      await w.db.query("DELETE FROM guest_notifications");
+      await guestReaction(w, "c1");
+      expect(await dueDigests(w.db, TOMORROW(), 10)).toEqual([]);
+      expect(await runDigest(w.db, notifyTestDeps())).toMatchObject({ due: 0, digests: 0 });
+      expect(
+        await claimDigest(
+          w.db,
+          { userId: immediate, workspaceId: w.workspaceId },
+          TOMORROW(),
+          notifyTestDeps(),
+        ),
+      ).toEqual({ kind: "skipped" });
+      const send = fakeSender();
+      await runNotify(w.db, notifyTestDeps(send));
+      expect(send.sent).toEqual([]);
+      expect(await sends(w.db, w.workspaceId)).toEqual([]);
+    });
+
+    it("a guest's rename the next day doesn't put yesterday's reaction in today's digest", async () => {
+      const w = await world();
+      const bo = await dailyNoClaim(w, "bo");
+      await guestComment(w, "c1", { body: "Hero copy" });
+      await w.db.query("DELETE FROM guest_notifications");
+      await guestReaction(w, "c1", "love", { key: "a", name: "Cleo" });
+      const row = () =>
+        w.db.query<{ at: string; seq: string }>(
+          "SELECT reacted_at::text AS at, seq::text AS seq FROM squint_share_reactions WHERE share_id = $1",
+          [w.shareId],
+        );
+      const before = (await row()).rows[0];
+      expect(await claim(w, bo)).toMatchObject({ kind: "send" });
+      await guestReaction(w, "c1", "love", { key: "a", name: "Cleo Park" });
+      const after = (await row()).rows[0];
+      expect(after?.at).toBe(before?.at);
+      expect(Number(after?.seq)).toBeGreaterThan(Number(before?.seq));
+      expect(await claim(w, bo)).toEqual({ kind: "empty" });
+    });
+
+    it("never says anything of members' reactions (D30)", async () => {
+      const w = await world();
+      const bo = await dailyNoClaim(w, "bo");
+      await guestComment(w, "c1", { body: "Hero copy" });
+      await w.db.query("DELETE FROM guest_notifications");
+      await w.db.query(
+        `INSERT INTO comments (project_id, id, x, y, body, author_name, origin)
+         VALUES ($1, 'c1', 1, 1, 'Hero copy', 'Cleo', 'client')`,
+        [w.projectId],
+      );
+      await w.db.query(
+        `INSERT INTO comment_reactions (project_id, comment_id, reaction, origin, actor_key,
+           actor_user_id, actor_name, created_at)
+         VALUES ($1, 'c1', 'love', 'team', $2::uuid::text, $2::uuid, 'Ana', now() - interval '5 minutes')`,
+        [w.projectId, w.owner.userId],
+      );
+      const { rows } = await w.db.query("SELECT 1 FROM comment_reactions WHERE project_id = $1", [
+        w.projectId,
+      ]);
+      expect(rows).toHaveLength(1);
+      expect(await claim(w, bo)).toEqual({ kind: "empty" });
+    });
   });
 });

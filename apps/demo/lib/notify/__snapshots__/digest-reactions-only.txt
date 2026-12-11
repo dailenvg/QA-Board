@@ -1,0 +1,13 @@
+Client activity in Acme Studio since yesterday
+
+Project 1: https://squint.test/p/p1
+5 reactions
+
+Agree ×2 · Wow ×3 on “Footer links”
+
+Open Squint: https://squint.test/
+
+-- 
+You got this email because you get client activity emails for Acme Studio as a daily digest.
+Change email settings: https://squint.test/account/notifications
+Unsubscribe: https://squint.test/notifications/unsubscribe?t=payload.signature

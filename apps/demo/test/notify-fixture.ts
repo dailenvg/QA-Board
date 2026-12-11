@@ -12,9 +12,11 @@ import {
   addClientReply,
   clientShare,
   createShare,
+  setClientReaction,
   signOffReview,
   type ClientCommentInput,
 } from "@/lib/share/service";
+import type { ReactionId } from "@/lib/reactions/reaction-set";
 import type { ShareRecord } from "@/lib/share/types";
 import { attachShare } from "@/lib/workspace/share-links";
 import { createProject } from "@/lib/workspace/projects";
@@ -191,6 +193,48 @@ export async function guestReply(
   const reply = { id, commentId, body: `Reply ${id}`, author };
   const added = await addClientReply(world.services, world.share, reply, NOW + 2000);
   expect(added.ok).toBe(true);
+}
+
+/**
+ * A guest's reaction through the service (or `on: false`, taking it back) on `commentId`, or on
+ * its reply `replyId`. The service dates it at the link's own clock, inside its review window; a
+ * reaction that went live here is then moved to `minutesAgo` before the database's now, where a
+ * digest's span can find it. Reacting again under another name changes only the name.
+ */
+export async function guestReaction(
+  world: NotifyWorld,
+  commentId: string,
+  reaction: ReactionId = "love",
+  {
+    key = "guest-a",
+    name,
+    replyId = null,
+    on = true,
+    minutesAgo = 5,
+  }: {
+    key?: string;
+    name?: string;
+    replyId?: string | null;
+    on?: boolean;
+    minutesAgo?: number;
+  } = {},
+) {
+  const at = NOW + 1000;
+  const set = await setClientReaction(
+    world.services,
+    world.share,
+    { commentId, replyId },
+    reaction,
+    on,
+    { key, name },
+    at,
+  );
+  expect(set.ok).toBe(true);
+  await world.db.query(
+    `UPDATE squint_share_reactions SET reacted_at = now() - make_interval(mins => $3)
+     WHERE share_id = $1 AND reacted_at = $2`,
+    [world.shareId, new Date(at), minutesAgo],
+  );
 }
 
 export async function guestSignOff(world: NotifyWorld, note: string | null = "Looks good.") {
