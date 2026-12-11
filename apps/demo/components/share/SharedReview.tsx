@@ -4,8 +4,12 @@ import { AnimatePresence } from "motion/react";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { BlobSourceContext } from "@/lib/blob-store/blob-source";
 import { reviewCommentHref } from "@/lib/comment-link";
-import { createClientBackend } from "@/lib/share-client/client-backend";
-import { createClientStore, toViewerData } from "@/lib/share-client/client-store";
+import { createClientBackend, reactingWhile } from "@/lib/share-client/client-backend";
+import {
+  createClientStore,
+  linkTakesReactions,
+  toViewerData,
+} from "@/lib/share-client/client-store";
 import type { DraftStorage } from "@/lib/share-client/draft-storage";
 import { linkEditKeys } from "@/lib/share-client/edit-keys";
 import { finishReview } from "@/lib/share-client/finish-review";
@@ -148,7 +152,7 @@ export function SharedReview({
     }),
   );
   const [blobs] = useState(() => createServerBlobs(token));
-  const backend = useMemo(
+  const linkBackend = useMemo(
     () => createClientBackend({ token, store, blobs }),
     [token, store, blobs],
   );
@@ -190,6 +194,12 @@ export function SharedReview({
   const extendedUntil = reviewExtended ? reviewEndsAt : null;
   const reviewState = finished ? "finished" : paused ? "paused" : review.closed ? "closed" : "open";
   const counts = clientCounts(state.view.comments);
+  // Reactions follow comments: read-only bars once the link stops taking them (U6).
+  const reactionsOpen = linkTakesReactions(state, review.closed);
+  const backend = useMemo(
+    () => reactingWhile(linkBackend, reactionsOpen),
+    [linkBackend, reactionsOpen],
+  );
 
   if (state.gone) return <ShareUnavailable paused={state.paused} />;
   if (!isClient) return <ViewerSkeleton />;

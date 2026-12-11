@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { namesInMemory, VIEW } from "@/test/share-fixture";
+import { COMMENT, namesInMemory, REPLY, VIEW } from "@/test/share-fixture";
 import { captureFailed } from "../capture/messages";
+import { REACTION_ERROR, REACTION_UNSAID } from "../reactions/reaction-errors";
 import { CROP_ATTEMPTS, CROP_BACKOFF_MS } from "../crop/crop-retry";
 import { OWNER_ONLY } from "../viewer-backend/backend";
-import { createClientBackend } from "./client-backend";
+import { createClientBackend, reactingWhile } from "./client-backend";
 import { createClientStore } from "./client-store";
 import { linkEditKeys } from "./edit-keys";
 import { createServerBlobs } from "./server-blobs";
@@ -634,5 +635,136 @@ describe("a client's edit of their own comment (4.12)", () => {
     const closed = await posted([() => Response.json({ error: "review-closed" }, { status: 403 })]);
     await closed.backend.editOwnComment?.("draft-1", "Bigger logo");
     expect(closed.store.getSnapshot().reviewClosed).toBe(true);
+  });
+});
+
+describe("a guest's reaction (§4.4)", () => {
+  const guest1 = { name: "Guest 1", you: true as const };
+  const loved = { love: { count: 1, actors: [guest1], mine: true } };
+  const reactingOn = (answers: Array<() => Response>) => {
+    const reacting = setup(answers, [COMMENT]);
+    reacting.store.setView({ ...VIEW, comments: [COMMENT], replies: [REPLY] });
+    return reacting;
+  };
+  const refusal =
+    (status: number, error = "failed") =>
+    () =>
+      Response.json({ error }, { status });
+
+  it("reacts while the link takes comments, and puts it on under the guest's name", async () => {
+    const { backend, store, calls, sent } = reactingOn([() => Response.json({ reactions: loved })]);
+    expect(backend.canReact).toBe(true);
+    store.setAuthorName("Cleo");
+    expect(await backend.setReaction({ commentId: "c-1" }, "love", true)).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(calls).toEqual([`/api/s/${TOKEN}/comments/c-1/reactions/love`]);
+    expect(sent[0]).toMatchObject({ method: "PUT", body: JSON.stringify({ name: "Cleo" }) });
+    expect(store.getSnapshot().view.comments[0]?.reactions).toEqual(loved);
+    expect(store.getSnapshot().reactionIntents.size).toBe(0);
+  });
+
+  it("takes it off a reply, unnamed, and counts a 204 (no cookie, nothing of theirs) as off", async () => {
+    const { backend, store, calls, sent } = reactingOn([
+      () =>
+        Response.json({
+          reactions: { hmm: { count: 1, actors: [guest1], mine: true } },
+        }),
+      () => new Response(null, { status: 204 }),
+    ]);
+    const reply = { commentId: "c-1", replyId: "r-1" };
+    expect((await backend.setReaction(reply, "hmm", true)).ok).toBe(true);
+    expect(sent[0]?.body).toBe("{}");
+    expect((await backend.setReaction(reply, "hmm", false)).ok).toBe(true);
+    expect(calls[1]).toBe(`/api/s/${TOKEN}/comments/c-1/replies/r-1/reactions/hmm`);
+    expect(sent[1]).toMatchObject({ method: "DELETE", body: "{}" });
+    expect(store.getSnapshot().view.replies[0]).not.toHaveProperty("reactions");
+  });
+
+  it.each([
+    [refusal(403, "review-closed"), REACTION_ERROR.closed, { reviewClosed: true }],
+    [refusal(403, "comments-paused"), REACTION_ERROR.paused, { commentsPaused: true }],
+    [refusal(403, "signed-off"), REACTION_ERROR.signedOff, { signedOff: true }],
+  ])(
+    "rolls back a closure with its words and closes the link here (%#)",
+    async (answer, error, mark) => {
+      const { backend, store } = reactingOn([answer]);
+      expect(await backend.setReaction({ commentId: "c-1" }, "love", true)).toEqual({
+        ok: false,
+        error,
+      });
+      expect(store.getSnapshot()).toMatchObject(mark);
+      expect(store.getSnapshot().view.comments[0]).not.toHaveProperty("reactions");
+    },
+  );
+
+  it.each([
+    [refusal(409, "locked"), "love", REACTION_ERROR.locked],
+    [refusal(404, "not-found"), "love", REACTION_ERROR.missing(false)],
+    [refusal(413, "share-full"), "love", REACTION_ERROR.full],
+    [refusal(429, "too-many-requests"), "love", REACTION_ERROR.rateLimited],
+    [refusal(500), "love", REACTION_ERROR.network(true)],
+    [refusal(403, "cross-site"), "love", REACTION_ERROR.unavailable],
+  ] as const)("says why a refused toggle didn't stick (%#)", async (answer, reaction, error) => {
+    const { backend } = reactingOn([answer, () => Response.json(VIEW)]);
+    expect(await backend.setReaction({ commentId: "c-1" }, reaction, true)).toEqual({
+      ok: false,
+      error,
+    });
+  });
+
+  it("says a reply is gone in its own words, and reads the link again", async () => {
+    const { backend, calls } = reactingOn([refusal(404, "not-found"), () => Response.json(VIEW)]);
+    const reply = { commentId: "c-1", replyId: "r-1" };
+    expect(await backend.setReaction(reply, "agree", true)).toEqual({
+      ok: false,
+      error: REACTION_ERROR.missing(true),
+    });
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1]).toBe(`/api/s/${TOKEN}`);
+  });
+
+  it("reads the link again after a resolve, so the bar turns read-only (U6)", async () => {
+    const resolved = { ...VIEW, comments: [{ ...COMMENT, status: "resolved" as const }] };
+    const { backend, store } = reactingOn([refusal(409, "locked"), () => Response.json(resolved)]);
+    await backend.setReaction({ commentId: "c-1" }, "love", true);
+    await vi.waitFor(() => expect(store.getSnapshot().view.comments[0]?.status).toBe("resolved"));
+  });
+
+  it("words a failure with no answer by what the toggle tried (W10)", async () => {
+    const { backend, store } = reactingOn([]);
+    store.setReactions({ commentId: "c-1" }, loved);
+    expect(await backend.setReaction({ commentId: "c-1" }, "love", false)).toEqual({
+      ok: false,
+      error: REACTION_ERROR.network(false),
+    });
+    expect(store.getSnapshot().view.comments[0]?.reactions).toEqual(loved);
+  });
+
+  it("says nothing when the link asks for its password again, and locks it (W20)", async () => {
+    const { backend, store } = reactingOn([refusal(401, "password-required")]);
+    expect(await backend.setReaction({ commentId: "c-1" }, "love", true)).toEqual({
+      ok: false,
+      error: REACTION_UNSAID,
+    });
+    expect(store.getSnapshot().locked).toBe(true);
+  });
+
+  it("says nothing when the link was paused with its workspace, which shows the paused page", async () => {
+    const { backend, store } = reactingOn([refusal(404, "paused")]);
+    expect(await backend.setReaction({ commentId: "c-1" }, "love", true)).toEqual({
+      ok: false,
+      error: REACTION_UNSAID,
+    });
+    expect(store.getSnapshot()).toMatchObject({ gone: true, paused: true });
+  });
+
+  it("is read-only once the link stops taking comments (reactingWhile)", () => {
+    const { backend } = reactingOn([]);
+    const closed = reactingWhile(backend, false);
+    expect(closed.canReact).toBe(false);
+    expect(reactingWhile(closed, false)).toBe(closed);
+    expect(reactingWhile(backend, true)).toBe(backend);
   });
 });

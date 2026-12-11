@@ -1,7 +1,7 @@
-import { toggleIn } from "../reactions/aggregate";
-import type { ReactionActor, ReactionId } from "../reactions/reaction-set";
+import { setByKey, toggleIn } from "../reactions/aggregate";
+import type { ReactionActor, ReactionId, Reactions } from "../reactions/reaction-set";
 import { effectiveDeadline, reviewDeadline } from "../share/review-window";
-import type { SignOff } from "../share/types";
+import type { PulledReaction, SignOff } from "../share/types";
 import { isArchived, withArchived, withLabel } from "./archive";
 import { folderMoveProblem, subtreeIds } from "./folders";
 import { placeComment } from "./pages";
@@ -183,6 +183,9 @@ export type Action =
    * `edits` change only the words (and when) of client comments still here;
    * one deleted here is never brought back by its edit (4.12). A reply only
    * lands under a comment of the project that's here (or merged with it).
+   * `reactions`, guests' comment reactions in the link's order, go on or off by
+   * the guest's key on comments and replies of the project that are here;
+   * those on any other target are skipped.
    */
   | {
       type: "share/merge";
@@ -191,6 +194,7 @@ export type Action =
       replies?: Reply[];
       snapshots: Snapshot[];
       edits?: ClientEdit[];
+      reactions?: PulledReaction[];
       cursor: number;
       at: number;
     };
@@ -250,11 +254,68 @@ function mergeShared(data: SquintData, action: Extract<Action, { type: "share/me
   const withComments = { ...merged, comments: [...(edited ?? merged.comments), ...comments] };
   const replies = (action.replies ?? []).filter((reply) => reply.projectId === action.id);
   const withReplies = addReplies(withComments, replies);
-  if (comments.length === 0 && snapshots.length === 0 && !edited && !withReplies) return merged;
+  const withReactions = applyPulledReactions(
+    withReplies ?? withComments,
+    action.id,
+    action.reactions ?? [],
+  );
+  const touched =
+    comments.length > 0 || snapshots.length > 0 || edited !== null || withReplies !== null;
+  if (!touched && !withReactions) return merged;
+  // Reactions alone never touch the project, as a member's own don't (`reaction/set`).
   return {
-    ...(withReplies ?? withComments),
+    ...(withReactions ?? withReplies ?? withComments),
     snapshots: [...merged.snapshots, ...snapshots],
-    projects: touchProject(merged.projects, action.id, action.at),
+    projects: touched ? touchProject(merged.projects, action.id, action.at) : merged.projects,
+  };
+}
+
+/**
+ * Guests' reactions pulled from the project's link, applied in order (§3.3): each goes on or off
+ * by the guest's key, under the name they reacted with, on a comment or reply of the project
+ * that's here. One on anything else (a comment not merged yet, or deleted here) is skipped: the
+ * server's mirror keeps it. Null when nothing changed.
+ */
+function applyPulledReactions(
+  data: SquintData,
+  projectId: string,
+  pulled: readonly PulledReaction[],
+): SquintData | null {
+  const comments = new Map(
+    data.comments
+      .filter((entry) => entry.projectId === projectId)
+      .map((entry) => [entry.id, entry]),
+  );
+  const replies = new Map(
+    data.replies.filter((entry) => entry.projectId === projectId).map((entry) => [entry.id, entry]),
+  );
+  const changedComments = new Map<string, Comment>();
+  const changedReplies = new Map<string, Reply>();
+  for (const { commentId, replyId, reaction, key, name, removed, at } of pulled) {
+    const actor = { name, key, at };
+    if (replyId === null) {
+      const target = changedComments.get(commentId) ?? comments.get(commentId);
+      if (!target) continue;
+      const reactions = setByKey(target.reactions, reaction, actor, !removed);
+      if (reactions !== target.reactions)
+        changedComments.set(commentId, withReactions(target, reactions));
+      continue;
+    }
+    const target = changedReplies.get(replyId) ?? replies.get(replyId);
+    if (target?.commentId !== commentId) continue;
+    const reactions = setByKey(target.reactions, reaction, actor, !removed);
+    if (reactions !== target.reactions)
+      changedReplies.set(replyId, withReactions(target, reactions));
+  }
+  if (changedComments.size === 0 && changedReplies.size === 0) return null;
+  return {
+    ...data,
+    comments: data.comments.map((entry) =>
+      entry.projectId === projectId ? (changedComments.get(entry.id) ?? entry) : entry,
+    ),
+    replies: data.replies.map((entry) =>
+      entry.projectId === projectId ? (changedReplies.get(entry.id) ?? entry) : entry,
+    ),
   };
 }
 
@@ -382,15 +443,19 @@ function withoutReactions<T extends Comment | Reply>(item: T): T {
   return rest as T;
 }
 
+/** `item` with `reactions`, without the field once none are left. */
+function withReactions<T extends Comment | Reply>(item: T, reactions: Reactions): T {
+  const { reactions: _previous, ...rest } = item;
+  return (Object.keys(reactions).length ? { ...rest, reactions } : rest) as T;
+}
+
 /** `item` with its reactions toggled (`toggleIn`), without the field once none are left. */
 function withReaction<T extends Comment | Reply>(
   item: T,
   action: Extract<Action, { type: "reaction/set" }>,
 ): T {
   if (Boolean(item.reactions?.[action.reaction]?.mine) === action.on) return item;
-  const reactions = toggleIn(item.reactions, action.reaction, action.actor, action.on);
-  const { reactions: _previous, ...rest } = item;
-  return (Object.keys(reactions).length ? { ...rest, reactions } : rest) as T;
+  return withReactions(item, toggleIn(item.reactions, action.reaction, action.actor, action.on));
 }
 
 /** A reaction toggled on its comment, or its reply; unknown targets and repeats change nothing. */

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { COMMENT, namesInMemory, STATE, VIEW } from "@/test/share-fixture";
-import { createClientStore, SHARED_PROJECT_ID, toViewerData } from "./client-store";
+import { COMMENT, namesInMemory, REPLY, STATE, VIEW } from "@/test/share-fixture";
+import { createClientStore, SHARED_PROJECT_ID, takesReactions, toViewerData } from "./client-store";
 import { linkSignOffs } from "./own-sign-off";
 
 const anonymous = () => ({ authorName: null, names: namesInMemory() });
@@ -105,7 +105,7 @@ describe("client store", () => {
     expect(toViewerData(store.getSnapshot()).data.comments.map((c) => c.id)).toEqual(["k"]);
   });
 
-  it("keeps the view's reactions out of the guest's viewer, on comments and replies, until 4b", () => {
+  it("carries the view's reactions to the guest's viewer, on comments and replies", () => {
     const reactions = {
       love: { count: 1, actors: [{ name: "Ana", team: true as const }], mine: false },
     };
@@ -115,9 +115,9 @@ describe("client store", () => {
       anonymous(),
     );
     const { data } = toViewerData(store.getServerSnapshot());
-    expect(data.comments[0]).not.toHaveProperty("reactions");
-    expect(data.replies).toEqual([{ ...reply, projectId: SHARED_PROJECT_ID }]);
-    store.setView({ ...VIEW, comments: [{ ...COMMENT, reactions }] });
+    expect(data.comments[0]?.reactions).toEqual(reactions);
+    expect(data.replies).toEqual([{ ...reply, reactions, projectId: SHARED_PROJECT_ID }]);
+    store.setView({ ...VIEW, comments: [COMMENT] });
     expect(toViewerData(store.getSnapshot()).data.comments[0]).not.toHaveProperty("reactions");
   });
 
@@ -326,5 +326,119 @@ describe("this browser's own comments (4.12)", () => {
     expect(store.getSnapshot().view.comments).toEqual([
       { ...COMMENT, body: "New words", editedAt: 9 },
     ]);
+  });
+});
+
+describe("a guest's reactions in the client store", () => {
+  const ana = { name: "Ana", team: true as const };
+  const reacted = {
+    ...VIEW,
+    comments: [{ ...COMMENT, reactions: { love: { count: 1, actors: [ana], mine: false } } }],
+    replies: [REPLY],
+  };
+  const shown = (store: ReturnType<typeof createClientStore>) =>
+    toViewerData(store.getSnapshot()).data;
+
+  it("shows a pending toggle over the view at once, and over a stale refresh until settled (R6)", () => {
+    const store = createClientStore(reacted, anonymous());
+    store.intendReaction({ target: { commentId: "c-1" }, reaction: "love", on: true });
+    store.intendReaction({
+      target: { commentId: "c-1", replyId: "r-1" },
+      reaction: "hmm",
+      on: true,
+    });
+    const love = { count: 2, actors: [ana, { name: "", you: true }], mine: true };
+    expect(shown(store).comments[0]?.reactions?.love).toEqual(love);
+    expect(shown(store).replies[0]?.reactions?.hmm).toMatchObject({ count: 1, mine: true });
+    // A refresh read before the request landed still says "not yours": the chip stays on.
+    store.setView(reacted);
+    expect(shown(store).comments[0]?.reactions?.love).toEqual(love);
+    // What the server held stays the view's alone: the queue compares intents with it.
+    expect(store.reactionHeld({ commentId: "c-1" }, "love")).toBe(false);
+    // Refused: rolled back to what the server holds, so the chip goes back.
+    store.settleReaction({ commentId: "c-1" }, "love", false);
+    expect(store.getSnapshot().reactionIntents.size).toBe(1);
+    expect(shown(store).comments[0]?.reactions?.love).toEqual({
+      count: 1,
+      actors: [ana],
+      mine: false,
+    });
+  });
+
+  it("keeps a settled reaction over a view read before it settled, until a newer read (R6)", () => {
+    const store = createClientStore(reacted, anonymous());
+    const target = { commentId: "c-1" };
+    const loved = () => shown(store).comments[0]?.reactions?.love;
+    // A refresh begins while the tap is on its way: its view won't know about the tap.
+    const stale = store.beginViewRead();
+    store.intendReaction({ target, reaction: "love", on: true });
+    const answer = { count: 2, actors: [ana, { name: "Guest 1", you: true as const }], mine: true };
+    store.setReactions(target, { love: answer });
+    store.settleReaction(target, "love", true);
+    expect(store.getSnapshot().reactionIntents.size).toBe(0);
+
+    // The stale view lands after the answer, without the guest's reaction: the chip stays on.
+    store.setView(reacted, stale);
+    expect(loved()).toMatchObject({ count: 2, mine: true });
+    expect(store.reactionHeld(target, "love")).toBe(true);
+    expect(store.getSnapshot().settledReactions.size).toBe(1);
+
+    // A read begun after the settle says it itself: the entry goes, and the server's view is used.
+    const fresh = store.beginViewRead();
+    const withMine = {
+      ...reacted,
+      comments: [
+        {
+          ...COMMENT,
+          reactions: { love: { ...answer, actors: [ana, { name: "Cleo", you: true as const }] } },
+        },
+      ],
+    };
+    store.setView(withMine, fresh);
+    expect(store.getSnapshot().settledReactions.size).toBe(0);
+    expect(loved()?.actors.at(-1)).toEqual({ name: "Cleo", you: true });
+    // And a later view without it (taken back in another tab) is believed.
+    store.setView(reacted);
+    expect(loved()).toEqual({ count: 1, actors: [ana], mine: false });
+  });
+
+  it("takes the server's answer for a target, and a take-back with nothing to answer", () => {
+    const store = createClientStore(reacted, anonymous());
+    const mine = { count: 2, actors: [ana, { name: "Guest 1", you: true as const }], mine: true };
+    store.setReactions({ commentId: "c-1" }, { love: mine });
+    expect(store.reactionHeld({ commentId: "c-1" }, "love")).toBe(true);
+    expect(shown(store).comments[0]?.reactions).toEqual({ love: mine });
+    store.dropOwnReaction({ commentId: "c-1" }, "love");
+    expect(shown(store).comments[0]?.reactions).toEqual({
+      love: { count: 1, actors: [ana], mine: false },
+    });
+    // A reply's answer goes on that reply only, and none at all drops the field.
+    store.setReactions({ commentId: "c-1", replyId: "r-1" }, { wow: mine });
+    expect(shown(store).replies[0]?.reactions).toEqual({ wow: mine });
+    store.setReactions({ commentId: "c-1", replyId: "r-1" }, {});
+    expect(shown(store).replies[0]).not.toHaveProperty("reactions");
+    // A target the view doesn't have is left be.
+    const before = store.getSnapshot();
+    store.setReactions({ commentId: "gone" }, { love: mine });
+    store.setReactions({ commentId: "other", replyId: "r-1" }, { love: mine });
+    expect(store.getSnapshot()).toBe(before);
+  });
+
+  it("takes reactions until a refusal, a pause, a sign-off or the password screen says otherwise", () => {
+    const open = createClientStore(VIEW, anonymous());
+    expect(takesReactions(open.getSnapshot())).toBe(true);
+    const marks = [
+      "markReviewClosed",
+      "markCommentsPaused",
+      "markSignedOff",
+      "markLocked",
+    ] as const;
+    for (const mark of marks) {
+      const store = createClientStore(VIEW, anonymous());
+      store[mark]();
+      expect({ mark, open: takesReactions(store.getSnapshot()) }).toEqual({ mark, open: false });
+    }
+    const paused = createClientStore({ ...VIEW, commentsPaused: true }, anonymous());
+    expect(takesReactions(paused.getSnapshot())).toBe(false);
   });
 });

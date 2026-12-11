@@ -37,6 +37,22 @@ export function displayActors(summary: { actors: readonly ReactionActor[] }): Re
 }
 
 /**
+ * `reactions` with `id`'s actors replaced by `actors` (oldest first), in `REACTION_IDS` order,
+ * the reaction left out once nobody's on it.
+ */
+function withActors(current: Reactions, id: ReactionId, actors: ReactionActor[]): Reactions {
+  const changed = actors.length
+    ? { count: actors.length, actors, mine: actors.some((actor) => actor.you) }
+    : undefined;
+  const next: Reactions = {};
+  for (const key of REACTION_IDS) {
+    const entry = key === id ? changed : current[key];
+    if (entry) next[key] = entry;
+  }
+  return next;
+}
+
+/**
  * `reactions` with the viewer's (`actor`, marked `you`) `id` on or off: on adds them last (the
  * newest), off takes the viewer out and drops a reaction nobody's left on. The same object when
  * nothing changes, so a repeat is a no-op; never changes `reactions` itself.
@@ -51,14 +67,41 @@ export function toggleIn(
   const summary = current[id];
   if (Boolean(summary?.mine) === on) return current;
   const others = (summary?.actors ?? []).filter((entry) => !entry.you);
-  const actors = on ? [...others, { ...actor, you: true as const }] : others;
-  const changed = actors.length ? { count: actors.length, actors, mine: on } : undefined;
-  const next: Reactions = {};
-  for (const key of REACTION_IDS) {
-    const entry = key === id ? changed : current[key];
-    if (entry) next[key] = entry;
-  }
-  return next;
+  return withActors(current, id, on ? [...others, { ...actor, you: true as const }] : others);
+}
+
+/**
+ * `reactions` with someone's `id` on or off, found by their `key` (a guest's reaction pulled from
+ * a link, §3.3): on adds them last (the newest), or renames them in place with their `at` moved
+ * forward; off takes them out and drops a reaction nobody's left on. The same object when nothing
+ * changes; never changes `reactions` itself.
+ */
+export function setByKey(
+  reactions: Reactions | undefined,
+  id: ReactionId,
+  actor: ReactionActor & { key: string },
+  on: boolean,
+): Reactions {
+  const current = reactions ?? {};
+  const actors = current[id]?.actors ?? [];
+  const was = actors.find((entry) => entry.key === actor.key);
+  if (!on)
+    return was
+      ? withActors(
+          current,
+          id,
+          actors.filter((entry) => entry !== was),
+        )
+      : current;
+  if (!was) return withActors(current, id, [...actors, actor]);
+  const at = Math.max(was.at ?? 0, actor.at ?? 0);
+  if (was.name === actor.name && (was.at ?? 0) === at) return current;
+  const renamed = { ...was, name: actor.name, at };
+  return withActors(
+    current,
+    id,
+    actors.map((entry) => (entry === was ? renamed : entry)),
+  );
 }
 
 /** Who's looking: the workspace's team, or a guest on a review link. */

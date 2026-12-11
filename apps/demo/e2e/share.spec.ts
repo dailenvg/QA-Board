@@ -1,4 +1,5 @@
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
+import type { ClientView } from "../lib/share/types";
 import { expect, test } from "./test";
 import { SIGNED_OUT } from "./auth-fixtures";
 import {
@@ -15,6 +16,7 @@ import {
   showShareTab,
   skipReviewGuide,
 } from "./squint-fixtures";
+import { e2eWorkspaceId } from "./workspace-db";
 
 function card(page: Page, text: string): Locator {
   return page.getByTestId("comment-card").filter({ hasText: text });
@@ -948,4 +950,107 @@ test("once the review window has closed, the link is read-only", async ({
   await client.keyboard.press("c");
   await expect(client.getByTestId("canvas-area")).toHaveAttribute("data-mode", "browse");
   await clientContext.close();
+});
+
+/*
+ * Guests' comment reactions on a review link (Squiggy reactions PR 4b): a guest reacts and the
+ * team's pull brings it in; a paused link shows reactions as plain text (U6, B4).
+ */
+
+const REACTED = "Tighten the hero.";
+
+/** The image project with a review link, and the owner's comment on it, pushed to the link. */
+async function sharedWithComment(page: Page, fileName: string) {
+  const link = await shareImageProject(page, fileName);
+  const projectId = new URL(page.url()).pathname.split("/").at(-1) ?? "";
+  await postComment(page, REACTED, { x: 160, y: 120 }, "Ana");
+  await showComments(page);
+  const commentId = (await card(page, REACTED).getAttribute("data-comment-id")) ?? "";
+  const token = new URL(link).pathname.split("/").at(-1) ?? "";
+  return { link, projectId, commentId, token };
+}
+
+/** A guest's browser on `link`, once the owner's comment has reached it; and that comment's card. */
+async function guestOnComment(browser: Browser, link: string) {
+  const { client, context } = await guestBrowser(browser);
+  const reacted = card(client, REACTED);
+  // The owner's push lands a moment after the comment is posted.
+  await expect(async () => {
+    await client.goto(link);
+    await showComments(client);
+    await expect(reacted).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
+  return { client, context, reacted };
+}
+
+const reactionBar = (within: Locator) => within.getByRole("toolbar", { name: "Reactions" });
+
+test("a guest reacts on the link, and the team sees their chip once it's pulled", async ({
+  page,
+  browser,
+}) => {
+  const { link } = await sharedWithComment(page, "react-review.png");
+  const { client, context, reacted } = await guestOnComment(browser, link);
+
+  await reactionBar(reacted).getByRole("button", { name: "Add reaction" }).click();
+  const saved = client.waitForResponse(
+    (response) =>
+      response.request().method() === "PUT" && /\/reactions\/love$/.test(response.url()),
+  );
+  await client
+    .getByRole("menu", { name: /^React to comment / })
+    .getByRole("menuitemcheckbox", { name: "Love it", exact: true })
+    .click();
+  expect((await saved).status()).toBe(200);
+  const guestChip = reactionBar(reacted).getByRole("button", { name: "Love it, 1, from you" });
+  await expect(guestChip).toHaveAttribute("aria-pressed", "true");
+
+  // The team's pull brings it in, the guest marked as a client (U22).
+  const teamChip = reactionBar(card(page, REACTED)).getByRole("button", {
+    name: "Love it, 1, from Guest 1 (Client)",
+  });
+  await pullUntil(page, teamChip);
+  await expect(teamChip).toHaveAttribute("aria-pressed", "false");
+  // The pull's cursor PATCH ran the server's mirror: a reload reads it from the workspace.
+  await page.reload();
+  await showComments(page);
+  await expect(teamChip).toBeVisible();
+  await context.close();
+});
+
+test("a paused link shows reactions as plain text: no buttons, no Add, W3 read from sr-only text", async ({
+  page,
+  browser,
+}) => {
+  const { link, projectId, commentId, token } = await sharedWithComment(page, "paused-react.png");
+  const api = `/api/w/${await e2eWorkspaceId()}/projects/${projectId}`;
+  const reacted = await page.request.put(`${api}/comments/${commentId}/reactions/love`, {
+    data: {},
+  });
+  expect(reacted.status()).toBe(204);
+  const paused = await page.request.put(`${api}/share-link/pause`, { data: { paused: true } });
+  expect(paused.status()).toBe(200);
+
+  const { client, context, reacted: guestCard } = await guestOnComment(browser, link);
+  await expect(client.getByTestId("review-countdown")).toHaveAttribute("data-state", "paused");
+
+  // The words W3 says, from what the link tells the guest: the team's reactor, marked (U22).
+  const view = (await (await client.request.get(`/api/s/${token}`)).json()) as ClientView;
+  const actor = view.comments.find((entry) => entry.id === commentId)?.reactions?.love?.actors[0];
+  expect(actor?.team).toBe(true);
+  const marker = view.brand.custom ? `${view.brand.name} team` : "Team";
+  const words = `Love it, 1, from ${actor?.name} (${marker})`;
+
+  const group = guestCard.getByRole("group", { name: "Reactions" });
+  await expect(group).toBeVisible();
+  await expect(reactionBar(guestCard)).toHaveCount(0);
+  await expect(group.getByRole("button")).toHaveCount(0);
+  await expect(guestCard.getByRole("button", { name: "Add reaction" })).toHaveCount(0);
+  const chip = group.getByTestId("reaction-chip-read-only");
+  await expect(chip).toHaveCount(1);
+  await expect(chip).not.toHaveAttribute("aria-label");
+  await expect(chip).not.toHaveAttribute("role");
+  await expect(chip.locator(".sr-only")).toHaveText(words);
+  await expect(chip.locator('[aria-hidden="true"]').first()).toContainText("1");
+  await context.close();
 });

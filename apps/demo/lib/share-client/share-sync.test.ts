@@ -220,6 +220,35 @@ describe("Qanto's scenario: a full share and a client crop", () => {
   }, 60_000);
 });
 
+describe("guests' reactions in the owner's pull (§3.3)", () => {
+  it("land on the comment pulled with them, under the guest's name, and the mirror saves them", async () => {
+    const { share, sync, data, db, owner, store } = await sharedWorkspace(SITE_PROJECT, {
+      ...STATE,
+      snapshots: [],
+    });
+    const { clientApi } = await import("./api");
+    const client = clientApi(share.token);
+    expect((await client.addComment(commentForm("k-1", false))).ok).toBe(true);
+    const put = await client.setReaction({ commentId: "k-1" }, "love", true, "Cleo");
+    expect(put.ok && put.value?.reactions.love).toMatchObject({ count: 1, mine: true });
+
+    await sync.pullNow("p1");
+    const love = data().comments.find((comment) => comment.id === "k-1")?.reactions?.love;
+    expect(love).toMatchObject({ count: 1, mine: false, actors: [{ name: "Cleo" }] });
+    expect(love?.actors[0]).not.toHaveProperty("team");
+
+    // The cursor PATCH that ends the merge runs the server's mirror: the workspace has it.
+    await store.whenSaved();
+    const { rows } = await db.query<{ reaction: string; actor_name: string; origin: string }>(
+      `SELECT reaction.reaction, reaction.actor_name, reaction.origin
+       FROM comment_reactions AS reaction JOIN projects ON projects.id = reaction.project_id
+       WHERE projects.workspace_id = $1`,
+      [owner.workspaceId],
+    );
+    expect(rows).toEqual([{ reaction: "love", actor_name: "Cleo", origin: "client" }]);
+  }, 60_000);
+});
+
 describe("what a push and a pull each record", () => {
   it("a push sets checkedAt and leaves pulledAt unset; a pull sets both", async () => {
     const { sync } = await sharedWorkspace(SITE_PROJECT, { ...STATE, snapshots: [] });

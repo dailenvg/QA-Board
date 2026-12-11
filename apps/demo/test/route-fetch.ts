@@ -5,6 +5,8 @@ import * as clientFolderRoute from "@/app/api/s/[token]/folder/route";
 import * as clientCommentRoute from "@/app/api/s/[token]/comments/[commentId]/route";
 import * as clientRepliesRoute from "@/app/api/s/[token]/comments/[commentId]/replies/route";
 import * as clientCommentsRoute from "@/app/api/s/[token]/comments/route";
+import * as clientReactionRoute from "@/app/api/s/[token]/comments/[commentId]/reactions/[reaction]/route";
+import * as clientReplyReactionRoute from "@/app/api/s/[token]/comments/[commentId]/replies/[replyId]/reactions/[reaction]/route";
 import * as shareRoute from "@/app/api/shares/[shareId]/route";
 import * as ownerBlobRoute from "@/app/api/shares/[shareId]/blobs/[key]/route";
 import * as changesRoute from "@/app/api/shares/[shareId]/changes/route";
@@ -62,6 +64,16 @@ const ROUTES: Route[] = [
     /^\/api\/s\/(?<token>[^/]+)\/comments\/(?<commentId>[^/]+)\/replies$/,
     ["token", "commentId"],
     { POST: clientRepliesRoute.POST },
+  ),
+  route(
+    /^\/api\/s\/(?<token>[^/]+)\/comments\/(?<commentId>[^/]+)\/reactions\/(?<reaction>[^/]+)$/,
+    ["token", "commentId", "reaction"],
+    { PUT: clientReactionRoute.PUT, DELETE: clientReactionRoute.DELETE },
+  ),
+  route(
+    /^\/api\/s\/(?<token>[^/]+)\/comments\/(?<commentId>[^/]+)\/replies\/(?<replyId>[^/]+)\/reactions\/(?<reaction>[^/]+)$/,
+    ["token", "commentId", "replyId", "reaction"],
+    { PUT: clientReplyReactionRoute.PUT, DELETE: clientReplyReactionRoute.DELETE },
   ),
   route(/^\/api\/s\/(?<token>[^/]+)\/blobs\/(?<key>[^/]+)$/, ["token", "key"], {
     GET: clientBlobRoute.GET,

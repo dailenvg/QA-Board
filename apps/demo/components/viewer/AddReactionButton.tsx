@@ -1,8 +1,8 @@
 "use client";
 
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { useEffect, useId, useRef, useState, type RefCallback } from "react";
-import { press } from "@/lib/motion";
+import { press, usePopVariants } from "@/lib/motion";
 import type { ReactionId, Reactions } from "@/lib/reactions/reaction-set";
 import { SquiggyAddIcon } from "../brand/mascot/SquiggyAddIcon";
 import { ADD_REACTION } from "./reaction-copy";
@@ -25,7 +25,7 @@ interface AddReactionButtonProps {
 /**
  * Add reaction (U7): the bar's last item, always shown, a 32px ghost circle in a 44px target.
  * It opens the picker; a pick or Escape hands focus back here, a click elsewhere or Tab just
- * closes it.
+ * closes it. Once the bar turns read-only it pops out, an open picker with it, inert meanwhile.
  */
 export function AddReactionButton({
   item,
@@ -35,9 +35,13 @@ export function AddReactionButton({
 }: AddReactionButtonProps) {
   const [open, setOpen] = useState(false);
   const reduce = useReducedMotion();
+  const variants = usePopVariants();
+  const present = useIsPresent();
   const pickerId = useId();
   const root = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement | null>(null);
+  // Leaving (the bar turned read-only): an open picker pops out with it.
+  if (!present && open) setOpen(false);
 
   useEffect(() => {
     if (!open) return;
@@ -59,7 +63,16 @@ export function AddReactionButton({
   };
 
   return (
-    <div ref={root} className="relative">
+    <motion.div
+      ref={root}
+      variants={variants}
+      initial={false}
+      animate="visible"
+      exit="exit"
+      // Leaving, it takes no taps, and Tab can't land on it while the toolbar's roving holds it.
+      inert={!present}
+      className={`relative ${present ? "" : "pointer-events-none"}`}
+    >
       <motion.button
         ref={setButton}
         type="button"
@@ -95,6 +108,6 @@ export function AddReactionButton({
           />
         ) : null}
       </AnimatePresence>
-    </div>
+    </motion.div>
   );
 }

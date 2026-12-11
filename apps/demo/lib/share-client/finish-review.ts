@@ -67,8 +67,9 @@ export async function finishReview(
     if (current) store.showSignOff(current);
     else {
       // The id was refused, not the review (a reopened sign-off's): read who finished, if anyone.
+      const read = store.beginViewRead();
       const view = await clientApi(token).view();
-      if (view.ok) store.setView(view.value);
+      if (view.ok) store.setView(view.value, read);
     }
     return { kind: "taken", name: store.getSnapshot().view.signOff?.name ?? null };
   }

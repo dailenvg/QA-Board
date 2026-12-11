@@ -2,12 +2,13 @@
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import { REACTION_ERROR } from "@/lib/reactions/reaction-errors";
+import { REACTION_ERROR, REACTION_UNSAID } from "@/lib/reactions/reaction-errors";
 import type { Result } from "@/lib/store/store";
 import type { ToastInput } from "../ui/ToastProvider";
 import type { ReactionActionsValue } from "./reaction-context";
 import {
   chipVia,
+  dismissRetries,
   newReactionMemory,
   reactionActions,
   useReactionActions,
@@ -142,6 +143,97 @@ describe("reaction toggles (U12, U13)", () => {
     actions.set(TARGET, "good", true, COMMENT, "chip");
     await answer(2, failed(REACTION_ERROR.network(true)));
     expect(toasts).toHaveLength(1);
+  });
+});
+
+describe("a guest's refused toggle (§4.4, U13)", () => {
+  it("says it was rate limited (W18), without Retry", async () => {
+    const { actions, toasts, answer } = setUp();
+    actions.set(TARGET, "love", true, COMMENT, "chip");
+    await answer(0, failed(REACTION_ERROR.rateLimited));
+    expect(toasts).toEqual([
+      expect.objectContaining({
+        tone: "error",
+        message: "You've reacted a lot in a short time. Try again in a minute.",
+      }),
+    ]);
+    expect(toasts[0]?.action).toBeUndefined();
+  });
+
+  it("says nothing when the link asks for its password again (W20)", async () => {
+    const { actions, toasts, answer, memory } = setUp();
+    actions.set(TARGET, "love", true, COMMENT, "chip");
+    await answer(0, failed(REACTION_UNSAID));
+    expect(toasts).toEqual([]);
+    expect(memory.toasts.size).toBe(0);
+  });
+
+  it.each([
+    REACTION_ERROR.closed,
+    REACTION_ERROR.paused,
+    REACTION_ERROR.signedOff,
+    REACTION_ERROR.locked,
+    REACTION_ERROR.missing(false),
+    REACTION_ERROR.missing(true),
+    REACTION_ERROR.full,
+  ])("says the link's own refusal as it is, without Retry: %s", async (error) => {
+    const { actions, toasts, answer } = setUp();
+    actions.set(TARGET, "love", true, COMMENT, "chip");
+    await answer(0, failed(error));
+    expect(toasts).toEqual([expect.objectContaining({ tone: "error", message: error })]);
+    expect(toasts[0]?.action).toBeUndefined();
+  });
+
+  it("sends nothing on a Retry pressed after a newer toggle of the same reaction", async () => {
+    const { actions, toasts, setReaction, answer } = setUp();
+    actions.set(TARGET, "wow", false, COMMENT, "chip");
+    await answer(0, failed(REACTION_ERROR.network(false)));
+    expect(toasts[0]?.action?.label).toBe("Retry");
+    actions.set(TARGET, "wow", false, COMMENT, "chip");
+    toasts[0]?.action?.onAction();
+    expect(setReaction).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("once the link closes (U6)", () => {
+  it("takes away the toasts that offer Retry, and keeps the closure's own", async () => {
+    const { actions, toasts, answer, memory } = setUp();
+    actions.set(TARGET, "love", true, COMMENT, "chip");
+    actions.set(TARGET, "wow", true, COMMENT, "chip");
+    await answer(0, failed(REACTION_ERROR.network(true)));
+    await answer(1, failed(REACTION_ERROR.paused));
+    dismissRetries(memory);
+    expect(toasts.map(({ message, signal }) => [message, signal?.aborted])).toEqual([
+      [REACTION_ERROR.network(true), true],
+      [REACTION_ERROR.paused, false],
+    ]);
+    expect(memory.toasts.size).toBe(1);
+  });
+
+  it("does so when the backend stops taking reactions", async () => {
+    const backend = {
+      setReaction: vi.fn(() => Promise.resolve(failed(REACTION_ERROR.network(true)))),
+      role: "client" as const,
+      canReact: true,
+    };
+    const toasts: ToastInput[] = [];
+    const toast = (input: ToastInput) => toasts.push(input);
+    const announce = () => {};
+    let value: ReactionActionsValue | undefined;
+    function Probe({ canReact }: { canReact: boolean }) {
+      value = useReactionActions({ backend: { ...backend, canReact }, toast, announce });
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    act(() => root.render(createElement(Probe, { canReact: true })));
+    await act(async () => {
+      value?.set(TARGET, "love", true, COMMENT, "chip");
+      await Promise.resolve();
+    });
+    expect(toasts[0]?.signal?.aborted).toBe(false);
+    act(() => root.render(createElement(Probe, { canReact: false })));
+    expect(toasts[0]?.signal?.aborted).toBe(true);
+    act(() => root.unmount());
   });
 });
 
