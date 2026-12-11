@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { displayActors, markedActor, setByKey, summarise, toggleIn } from "./aggregate";
+import {
+  displayActors,
+  markedActor,
+  mostCommonReaction,
+  setByKey,
+  summarise,
+  toggleIn,
+} from "./aggregate";
 import type { ReactionActor } from "./reaction-set";
 
 const ana: ReactionActor = { name: "Ana", key: "a", team: true, at: 1 };
@@ -128,5 +135,14 @@ describe("markedActor", () => {
     expect(markedActor(cleo, "client")).toBe(false);
     expect(markedActor(you, "team")).toBe(false);
     expect(markedActor({ name: "Guest 1", you: true }, "team")).toBe(false);
+  });
+});
+
+describe("mostCommonReaction", () => {
+  it("picks the most common, a tie going to the first in the set's order", () => {
+    expect(mostCommonReaction(["hmm", "love", "hmm"])).toBe("hmm");
+    expect(mostCommonReaction(["dislike", "wow", "wow", "dislike"])).toBe("wow");
+    expect(mostCommonReaction(["good"])).toBe("good");
+    expect(mostCommonReaction([])).toBeNull();
   });
 });

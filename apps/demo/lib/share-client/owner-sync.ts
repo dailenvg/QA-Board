@@ -1,7 +1,9 @@
 import { snapshotBlobKey } from "../blob-store/keys";
+import { emitSquiggy } from "../squiggy/events";
+import { pulledReactionEvent } from "../squiggy/pulled-reactions";
 import { commentsFor } from "../store/selectors";
 import { snapshotsFor } from "../store/snapshots";
-import { dispatch, getSnapshot } from "../store/store";
+import { dispatch, getSnapshot, type StoreState } from "../store/store";
 import type { ClientEdit, Comment, Project, ProjectShare, Reply, Snapshot } from "../store/types";
 import { storeWorkspaceBlob } from "../workspace-client/blob-upload";
 import { whenSaved, workspaceBlobs } from "../workspace-client/workspace-store";
@@ -309,6 +311,14 @@ async function collect(share: ProjectShare, projectId: string, changes: ShareCha
   return { snapshots, comments, replies, edits, reactions: changes.reactions ?? [], held };
 }
 
+/** Tells Squiggy about guests' reactions a merge just put on, compared with `before` it. */
+function reactionsMerged(before: StoreState, projectId: string): void {
+  const after = getSnapshot();
+  if (before.status !== "ready" || after.status !== "ready") return;
+  const event = pulledReactionEvent(before.data, after.data, projectId);
+  if (event) emitSquiggy(event);
+}
+
 /**
  * Pulls client comments, replies and snapshots added since the last pull (and
  * clients' edits and reactions since), copies their images into the workspace, then merges them
@@ -316,7 +326,8 @@ async function collect(share: ProjectShare, projectId: string, changes: ShareCha
  * them and the new pull position to the workspace too. Only a temporary failure,
  * or a reply whose comment isn't here, holds the cursor back, so the next pull
  * asks again; an image that can never arrive doesn't stall anything. While
- * anything is held, sync isn't shown as done.
+ * anything is held, sync isn't shown as done. A merge that puts guests' reactions on
+ * makes Squiggy play the most common of them, once (D27); one that only takes some off doesn't.
  */
 export async function pullNow(projectId: string): Promise<void> {
   const found = current(projectId);
@@ -337,6 +348,7 @@ export async function pullNow(projectId: string): Promise<void> {
   const arrived =
     comments.length + replies.length + snapshots.length + edits.length + reactions.length;
   if (arrived > 0 || cursor !== share.cursor) {
+    const before = getSnapshot();
     dispatch({
       type: "share/merge",
       id: projectId,
@@ -348,6 +360,7 @@ export async function pullNow(projectId: string): Promise<void> {
       cursor,
       at,
     });
+    if (reactions.length > 0) reactionsMerged(before, projectId);
   }
   update(projectId, held ? { pullHeld: true } : { pullHeld: false, checkedAt: at, pulledAt: at });
 }

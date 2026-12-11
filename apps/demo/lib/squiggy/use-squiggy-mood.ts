@@ -19,11 +19,15 @@ import {
   squiggySummary,
 } from "./mood-engine";
 import { useSquiggyReaction } from "./reaction";
+import { useHeldArrival } from "./use-held-arrival";
 import { currentSpeech, type SquiggySpeech } from "./speech";
 
 export interface SquiggyMood {
   mood: Mood;
-  /** A reaction's line while it lasts, else what Squiggy has to say about the workspace, or null. */
+  /**
+   * A reaction's line while it lasts, else others' new reactions for the rest of the visit, else
+   * what Squiggy has to say about the workspace, or null.
+   */
   speech: SquiggySpeech | null;
   /** For `onPoke`: a happy wink for `POKE_MS`. */
   poke: () => void;
@@ -84,6 +88,7 @@ export function useSquiggyMood(): SquiggyMood {
   const { engaged, asleep } = useActivity();
   const listening = useSettled(useSquiggyAttention(), ATTENTION_SETTLE_MS, ATTENTION_RELEASE_MS);
   const reaction = useSquiggyReaction();
+  const held = useHeldArrival();
   const [poked, poke] = useTimedFlag(POKE_MS);
   const ambient = useDwell<Mood>(summary ? ambientMood(summary, engaged) : "idle");
 
@@ -94,7 +99,7 @@ export function useSquiggyMood(): SquiggyMood {
       ambient,
       asleep,
     }),
-    speech: currentSpeech(reaction, summary),
+    speech: currentSpeech(reaction, summary, held),
     poke,
   };
 }

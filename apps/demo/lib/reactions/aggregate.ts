@@ -115,3 +115,17 @@ export function markedActor(actor: ReactionActor, audience: ReactionAudience): b
   if (actor.you) return false;
   return audience === "team" ? !actor.team : actor.team === true;
 }
+
+/** The most common of `reactions`, a tie going to the first in `REACTION_IDS`; null for none. */
+export function mostCommonReaction(reactions: readonly ReactionId[]): ReactionId | null {
+  let best: ReactionId | null = null;
+  let bestCount = 0;
+  for (const id of REACTION_IDS) {
+    const count = reactions.filter((reaction) => reaction === id).length;
+    if (count > bestCount) {
+      best = id;
+      bestCount = count;
+    }
+  }
+  return best;
+}

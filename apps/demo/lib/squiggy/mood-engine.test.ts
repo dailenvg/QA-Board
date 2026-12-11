@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { REACTION_IDS, REACTION_MOODS } from "../reactions/reaction-set";
 import type { Comment, CommentStatus, Folder, Project, SquintData } from "../store/types";
 import {
   activeReaction,
+  isCommentReactionEvent,
+  REACTION_MOOD,
   reactionMood,
   ambientMood,
   attentionMood,
@@ -232,6 +235,40 @@ describe("reactionMood", () => {
     );
     expect(reactionMood({ type: "imported", partial: false })).toBe("happy");
     expect(reactionMood({ type: "folder-shared", folderName: "Spring launch" })).toBe("talking");
+  });
+
+  it("plays each comment reaction's own mood when one goes on or arrives, and idles on a removal", () => {
+    const arrived = { count: 2, people: 2, subject: "Hero", projectId: "p", commentId: "c" };
+    for (const reaction of REACTION_IDS) {
+      expect(reactionMood({ type: "reaction-added", reaction })).toBe(REACTION_MOODS[reaction]);
+      expect(reactionMood({ type: "reactions-arrived", reaction, ...arrived })).toBe(
+        REACTION_MOODS[reaction],
+      );
+    }
+    expect(
+      REACTION_IDS.map((reaction) => reactionMood({ type: "reaction-added", reaction })),
+    ).toEqual(["happy", "listening", "thinking", "surprised", "resolved", "stressed"]);
+    expect(reactionMood({ type: "reaction-removed" })).toBe("idle");
+    expect(REACTION_MOOD["reaction-removed"]).toBe("idle");
+  });
+});
+
+describe("isCommentReactionEvent", () => {
+  it("is true only for comment reactions", () => {
+    expect(isCommentReactionEvent({ type: "reaction-added", reaction: "love" })).toBe(true);
+    expect(isCommentReactionEvent({ type: "reaction-removed" })).toBe(true);
+    expect(
+      isCommentReactionEvent({
+        type: "reactions-arrived",
+        reaction: "hmm",
+        count: 1,
+        people: 1,
+        subject: "",
+        projectId: "p",
+        commentId: "c",
+      }),
+    ).toBe(true);
+    expect(isCommentReactionEvent({ type: "comment-resolved" })).toBe(false);
   });
 });
 

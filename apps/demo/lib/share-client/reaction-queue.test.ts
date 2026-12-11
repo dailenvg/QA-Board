@@ -25,6 +25,8 @@ function setUp(initiallyHeld = false) {
   const intents = new Map<ReactionId, boolean>();
   /** What each settle said the server holds, in order. */
   const settled: boolean[] = [];
+  /** Each run that changed what the server holds, as Squiggy hears of it. */
+  const changes: Array<[ReactionId, boolean]> = [];
   const seen = (reaction: ReactionId) => intents.get(reaction) ?? link.held.get(reaction) ?? false;
   const queue = createReactionQueue({
     held: (_target, reaction) => link.held.get(reaction) ?? false,
@@ -38,6 +40,7 @@ function setUp(initiallyHeld = false) {
       shown.set(reaction, seen(reaction));
     },
     open: () => link.open,
+    changed: (reaction, held) => changes.push([reaction, held]),
     send: (_target, reaction, on) =>
       new Promise((resolve) =>
         requests.push({
@@ -61,13 +64,49 @@ function setUp(initiallyHeld = false) {
     const index = outcomes.push(undefined) - 1;
     void queue.toggle(COMMENT, reaction, on).then((result) => (outcomes[index] = result));
   };
-  return { requests, link, shown, toggle, answer, outcomes, settled };
+  return { requests, link, shown, toggle, answer, outcomes, settled, changes };
 }
 
 const refused = (error: string, closesLink = false): ReactionSent => ({
   ok: false,
   error,
   closesLink,
+});
+
+describe("Squiggy hears of a guest's own toggles once per run that changed something", () => {
+  it("says an add, then a removal, each once it sticks", async () => {
+    const { toggle, answer, changes } = setUp();
+    toggle(true, "wow");
+    expect(changes).toEqual([]);
+    await answer(0, { ok: true });
+    expect(changes).toEqual([["wow", true]]);
+    toggle(false, "wow");
+    await answer(1, { ok: true });
+    expect(changes).toEqual([
+      ["wow", true],
+      ["wow", false],
+    ]);
+  });
+
+  it("says nothing for a tap on and off that ends where it began, or a refusal", async () => {
+    const { toggle, answer, changes } = setUp();
+    toggle(true);
+    toggle(false);
+    await answer(0, { ok: true });
+    await answer(1, { ok: true });
+    toggle(true);
+    await answer(2, refused(REACTION_ERROR.rateLimited));
+    expect(changes).toEqual([]);
+  });
+
+  it("says the removal of one the guest already held, once, however many taps", async () => {
+    const { toggle, answer, changes } = setUp(true);
+    toggle(false);
+    toggle(true);
+    toggle(false);
+    await answer(0, { ok: true });
+    expect(changes).toEqual([["love", false]]);
+  });
 });
 
 describe("a guest's reaction toggles, one request at a time (§4.4)", () => {

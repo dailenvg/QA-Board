@@ -1,6 +1,6 @@
 import type { ClientInfo } from "../client-info/schema";
 import { pageImageKey } from "../blob-store/keys";
-import { emitSquiggy } from "../squiggy/events";
+import { emitSquiggy, ownReactionEvent } from "../squiggy/events";
 import { cleanLabel } from "./archive";
 import { discardWorkspaceBlob, storeWorkspaceBlob } from "../workspace-client/blob-upload";
 import { newId } from "./id";
@@ -519,11 +519,15 @@ function ownReactor(): ReactionActor {
 
 /**
  * Puts the member's `reaction` on the target (`on`), or takes it off, at once, and resolves once
- * the server has it. A refusal rolls it back, and its `error` is the toast to show
- * (`REACTION_ERROR`); the caller shows it, as nobody else does.
+ * the server has it; then Squiggy plays it. A refusal rolls it back, and its `error` is the toast
+ * to show (`REACTION_ERROR`); the caller shows it, as nobody else does.
  */
-export const setReaction = (target: ReactionTarget, reaction: ReactionId, on: boolean) =>
-  dispatchConfirmed({
+export async function setReaction(
+  target: ReactionTarget,
+  reaction: ReactionId,
+  on: boolean,
+): Promise<Result> {
+  const result = await dispatchConfirmed({
     type: "reaction/set",
     commentId: target.commentId,
     ...(target.replyId === undefined ? {} : { replyId: target.replyId }),
@@ -531,6 +535,9 @@ export const setReaction = (target: ReactionTarget, reaction: ReactionId, on: bo
     on,
     actor: ownReactor(),
   });
+  if (result.ok) emitSquiggy(ownReactionEvent(reaction, on));
+  return result;
+}
 
 /** Records a capture whose image is already uploaded under `blobKey`. */
 export function addSnapshot(snapshot: Omit<Snapshot, "createdAt">): Result<Snapshot> {

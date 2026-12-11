@@ -4,6 +4,9 @@ import { motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { RESOLVED_GREEN } from "@/lib/brand-palette";
 import { instant, spring } from "@/lib/motion";
+import type { SquiggyEvent } from "@/lib/squiggy/events";
+import { isCommentReactionEvent, reactionMood } from "@/lib/squiggy/mood-engine";
+import { useSquiggyReaction } from "@/lib/squiggy/reaction";
 import { Squiggy } from "../brand/mascot/Squiggy";
 import type { Mood } from "../brand/mascot/moods";
 import { useRadioGroup } from "../ui/use-radio-group";
@@ -30,10 +33,17 @@ const MASCOT_SIZE = 40;
 
 /**
  * The open comments' mascot listens while its tab is selected and there's
- * feedback, and celebrates each resolve whether or not its tab is selected.
+ * feedback, celebrates each resolve whether or not its tab is selected, and
+ * plays each comment reaction's mood for a moment (`reacting`, D27).
  */
-function activeMood(selected: boolean, active: number, celebrating: boolean): Mood {
+function activeMood(
+  selected: boolean,
+  active: number,
+  celebrating: boolean,
+  reacting: SquiggyEvent | null,
+): Mood {
   if (celebrating) return "resolved";
+  if (reacting) return reactionMood(reacting);
   return selected && active > 0 ? "listening" : "idle";
 }
 
@@ -42,7 +52,7 @@ function activeMood(selected: boolean, active: number, celebrating: boolean): Mo
  * count and a mascot, under a visually hidden "Comments" heading that names
  * the panel. The selected tab's mascot plays its mood; the other holds its
  * default pose (blinks only), so motion marks the current tab. Mascots are
- * decorative (the toast announces a resolve) and keep their eyes still:
+ * decorative (the toast announces a resolve, the live region a reaction) and keep their eyes still:
  * avatars tracking every pointer move would pull attention away from the pins.
  */
 export function PanelHeading({
@@ -54,6 +64,8 @@ export function PanelHeading({
   celebrating,
 }: PanelHeadingProps) {
   const reduce = useReducedMotion();
+  const latest = useSquiggyReaction();
+  const reacting = latest && isCommentReactionEvent(latest) ? latest : null;
   const segments: Segment[] = [
     {
       value: "active",
@@ -62,10 +74,10 @@ export function PanelHeading({
       testId: "tab-active",
       mascot: (selected) => (
         <Squiggy
-          mood={activeMood(selected, active, celebrating)}
+          mood={activeMood(selected, active, celebrating, reacting)}
           size={MASCOT_SIZE}
           followCursor={false}
-          still={!selected && !celebrating}
+          still={!selected && !celebrating && !reacting}
           as="span"
         />
       ),

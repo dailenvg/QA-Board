@@ -5,6 +5,7 @@ import { CROP_ATTEMPTS, cropBackoff, wait } from "../crop/crop-retry";
 import { extensionFor } from "../export/paths";
 import { REACTION_ERROR, REACTION_UNSAID } from "../reactions/reaction-errors";
 import type { ReactionId } from "../reactions/reaction-set";
+import { emitSquiggy, ownReactionEvent } from "../squiggy/events";
 import { cleanName, type ReactionTarget } from "../store/actions";
 import type { Result } from "../store/store";
 import type { Comment, Reply } from "../store/types";
@@ -329,6 +330,7 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
     settle: store.settleReaction,
     open: () => takesReactions(store.getSnapshot()),
     send: sendReaction,
+    changed: (reaction, held) => emitSquiggy(ownReactionEvent(reaction, held)),
   });
 
   const backend: ViewerBackend = {

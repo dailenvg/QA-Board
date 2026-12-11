@@ -1,10 +1,14 @@
+import type { ReactionId } from "../reactions/reaction-set";
+
 /**
  * Things Squiggy reacts to, emitted by the store's action layer
  * (`lib/store/actions.ts`) after a change is saved, or when a save is refused,
  * and by `WelcomeSignal` on the first page after signing in or joining. Undo restores
  * emit nothing. Closing the summary of an import of this browser's local data
  * emits `imported` when it brought something new into the workspace, `partial`
- * when some of it was left behind.
+ * when some of it was left behind. Comment reactions: the viewer's own toggle
+ * (`reaction-added`, `reaction-removed`), guests' reactions an owner's pull brings in
+ * (`reaction-added`), and others' new reactions the Overview sees (`reactions-arrived`).
  */
 export type SquiggyEvent =
   | { type: "signed-in"; first: boolean }
@@ -21,7 +25,25 @@ export type SquiggyEvent =
   | { type: "save-failed" }
   | { type: "imported"; partial: boolean }
   /** A folder link made for `folderName` (4b-4 §5.3): the "invite sent → talking" family. */
-  | { type: "folder-shared"; folderName: string };
+  | { type: "folder-shared"; folderName: string }
+  /** A comment reaction that just went on: the viewer's own, or a batch of guests' pulled in. */
+  | { type: "reaction-added"; reaction: ReactionId }
+  /** The viewer took back one of their own comment reactions. */
+  | { type: "reaction-removed" }
+  /**
+   * Others' new reactions, the first time this browser sees them on the Overview
+   * (`use-reaction-sighting.ts`): `count` of the most common `reaction` on one comment or reply,
+   * from `people` people, `subject` its first line ("" for none), in `projectId`'s `commentId`.
+   */
+  | {
+      type: "reactions-arrived";
+      reaction: ReactionId;
+      count: number;
+      people: number;
+      subject: string;
+      projectId: string;
+      commentId: string;
+    };
 
 export type SquiggyEventType = SquiggyEvent["type"];
 
@@ -63,4 +85,9 @@ export function onSquiggy(listener: Listener): () => void {
  */
 export function latestSquiggyEvent(): SquiggyEventRecord | null {
   return latest;
+}
+
+/** The event for the viewer's own comment reaction once it sticks: on, or taken back. */
+export function ownReactionEvent(reaction: ReactionId, on: boolean): SquiggyEvent {
+  return on ? { type: "reaction-added", reaction } : { type: "reaction-removed" };
 }
