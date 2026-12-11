@@ -1,6 +1,7 @@
 import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { SIGNED_OUT } from "./auth-fixtures";
+import { toast } from "./toast";
 import { addDisposableMember, scheduleOwnDeletion, type DisposableAccount } from "./account-db";
 import { OWNER, team } from "./members-fixtures";
 import {
@@ -59,9 +60,6 @@ async function assignWorld(
 
 const card = (page: Page, text: string): Locator =>
   page.getByTestId("comment-card").filter({ hasText: text });
-
-const toast = (page: Page, text: string): Locator =>
-  page.getByTestId("toast").filter({ hasText: text });
 
 /** Opens comment `n`'s More menu on `scope` (its card, or the pin's popover) and picks `item`. */
 async function fromMore(page: Page, scope: Locator, n: number, item: string): Promise<void> {

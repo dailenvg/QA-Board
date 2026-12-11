@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
+import { toast } from "./toast";
 import { signIn, SIGNED_OUT } from "./auth-fixtures";
 import {
   addDisposableMember,
@@ -591,9 +592,6 @@ test("a member's Delete account card names the workspace they'd leave", async ({
   );
   await benPage.context().close();
 });
-
-const toast = (page: Page, text: string | RegExp) =>
-  page.getByTestId("toast").filter({ hasText: text });
 
 /**
  * Lets the page read what Copy link wrote (WebKit knows no "clipboard-write":
