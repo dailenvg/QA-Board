@@ -1,5 +1,6 @@
 import type { Locator, Page, Request } from "@playwright/test";
 import { expect, test } from "./test";
+import { toast } from "./toast";
 import { SIGNED_OUT } from "./auth-fixtures";
 import {
   createImageProject,
@@ -24,8 +25,6 @@ async function placeOf(target: Locator): Promise<{ x: number; y: number }> {
     y: parseFloat(node.style.top),
   }));
 }
-
-const toast = (page: Page, text: string) => page.getByTestId("toast").filter({ hasText: text });
 
 /** Whether a request saves a moved pin. */
 function isMove(request: Request): boolean {

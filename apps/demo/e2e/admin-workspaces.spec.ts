@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Browser, Locator, Page } from "@playwright/test";
 import { expect, test } from "./test";
+import { toast } from "./toast";
 import { sessionCookie, signIn, SIGNED_OUT } from "./auth-fixtures";
 import {
   createAdminTestWorkspace,
@@ -48,8 +49,6 @@ async function choose(page: Page, workspace: AdminTestWorkspace, item: string): 
   await target.getByTestId("workspace-menu").click();
   await page.getByRole("menuitem", { name: item }).click();
 }
-
-const toast = (page: Page, text: string) => page.getByTestId("toast").filter({ hasText: text });
 
 /** A signed-out browser of its own, which won't open the review guide or reach example.com. */
 async function guestBrowser(browser: Browser): Promise<Page> {
