@@ -2,22 +2,26 @@ import { describe, expect, it } from "vitest";
 import { describeError, isCrossSite } from "./http";
 
 function post(headers: Record<string, string>): Request {
-  return new Request("https://www.squintreview.com/api/auth/login", { method: "POST", headers });
+  return new Request("https://squintreview.app/api/auth/login", { method: "POST", headers });
 }
 
 describe("isCrossSite", () => {
   it("passes same-host and origin-less requests", () => {
-    expect(isCrossSite(post({ host: "www.squintreview.com" }))).toBe(false);
+    expect(isCrossSite(post({ host: "squintreview.app" }))).toBe(false);
     expect(
-      isCrossSite(post({ host: "www.squintreview.com", origin: "https://www.squintreview.com" })),
+      isCrossSite(post({ host: "squintreview.app", origin: "https://squintreview.app" })),
     ).toBe(false);
   });
 
   it("refuses other hosts and malformed origins", () => {
-    expect(isCrossSite(post({ host: "www.squintreview.com", origin: "https://evil.test" }))).toBe(
-      true,
-    );
-    expect(isCrossSite(post({ host: "www.squintreview.com", origin: "null" }))).toBe(true);
+    expect(isCrossSite(post({ host: "squintreview.app", origin: "https://evil.test" }))).toBe(true);
+    expect(isCrossSite(post({ host: "squintreview.app", origin: "null" }))).toBe(true);
+  });
+
+  it("refuses a form left open on the old domain, posting through its redirect", () => {
+    expect(
+      isCrossSite(post({ host: "squintreview.app", origin: "https://www.squintreview.com" })),
+    ).toBe(true);
   });
 
   it("compares against the forwarded host behind a proxy", () => {
@@ -25,8 +29,8 @@ describe("isCrossSite", () => {
       isCrossSite(
         post({
           host: "internal:3000",
-          "x-forwarded-host": "www.squintreview.com",
-          origin: "https://www.squintreview.com",
+          "x-forwarded-host": "squintreview.app",
+          origin: "https://squintreview.app",
         }),
       ),
     ).toBe(false);

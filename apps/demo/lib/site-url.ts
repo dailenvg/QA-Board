@@ -1,10 +1,12 @@
 /**
- * Where Squint is served publicly: the www host, which Vercel serves directly
- * (the bare domain 308-redirects to it, and link unfurlers such as ClickUp
- * often don't follow a redirect for a preview image). Other Vercel
- * deployments sit behind Vercel's login.
+ * Where Squint is served publicly: the app's own domain, which Vercel serves
+ * directly (link unfurlers such as ClickUp often don't follow a redirect for a
+ * preview image). The old hosts, squintreview.com and www.squintreview.com,
+ * 308-redirect here (`vercel.json`), except the unsubscribe and image URLs
+ * that emails and link cards already sent point at, which they keep serving.
+ * Other Vercel deployments sit behind Vercel's login.
  */
-export const PRODUCTION_SITE_URL = "https://www.squintreview.com";
+export const PRODUCTION_SITE_URL = "https://squintreview.app";
 
 const LOCAL_SITE_URL = "http://localhost:3000";
 

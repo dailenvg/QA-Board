@@ -15,6 +15,14 @@
       "outputDirectory": "dist"
     }
   },
+  "redirects": [
+    {
+      "source": "/:path((?!(?:(?:s/|s/[^/]+/|p/[^/]+/)?(?:opengraph|twitter)-image|api/[cps]/[^/]+/brand/icon|api/notify/crops/[^/]+|api/notify/unsubscribe)$).*)",
+      "has": [{ "type": "host", "value": "^(www\\.)?squintreview\\.com$" }],
+      "destination": "https://squintreview.app/:path",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     { "source": "/mascot", "destination": { "service": "squint-mascot" } },
     { "source": "/mascot/(.*)", "destination": { "service": "squint-mascot" } },
