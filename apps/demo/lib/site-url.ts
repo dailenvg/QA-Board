@@ -8,6 +8,13 @@
  */
 export const PRODUCTION_SITE_URL = "https://squintreview.app";
 
+/**
+ * The app's old hosts: `vercel.json` 308-redirects them to `PRODUCTION_SITE_URL`
+ * and still serves the unsubscribe and image URLs already sent from them. Its
+ * redirect's host pattern matches exactly these (site-url.test.ts checks).
+ */
+export const LEGACY_SITE_HOSTS = ["squintreview.com", "www.squintreview.com"] as const;
+
 const LOCAL_SITE_URL = "http://localhost:3000";
 
 /** Reads NEXT_PUBLIC_SITE_URL, VERCEL_ENV and VERCEL_URL. */

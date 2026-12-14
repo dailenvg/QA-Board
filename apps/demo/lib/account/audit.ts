@@ -103,7 +103,10 @@ export type AdminWorkspaceAction =
   | "admin.workspace_suspended"
   | "admin.workspace_unsuspended"
   | "admin.workspace_archived"
-  | "admin.workspace_unarchived";
+  | "admin.workspace_unarchived"
+  /** Live websites turned on or off for the workspace (`setLiveProxy`). */
+  | "admin.workspace_live_on"
+  | "admin.workspace_live_off";
 
 /**
  * What the Squint admin does to Squint as a whole: running the daily cleanup

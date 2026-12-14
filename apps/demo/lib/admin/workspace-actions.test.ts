@@ -11,6 +11,7 @@ import {
   type Seat,
 } from "@/test/workspace-fixture";
 import { scheduleAccountDeletion } from "../account/account-deletion";
+import { auditCategory } from "./audit-category";
 import { findMembership } from "../auth/memberships";
 import { logIn } from "../auth/login";
 import { completePasswordReset, isResetTokenUsable, RESET_TTL_MS } from "../auth/password-reset";
@@ -24,6 +25,7 @@ import { attachShare } from "../workspace/share-links";
 import {
   archiveWorkspace,
   createOwnerResetLink,
+  setLiveProxy,
   setWorkspaceQuota,
   suspendWorkspace,
   unarchiveWorkspace,
@@ -317,6 +319,46 @@ describe("archiveWorkspace and unarchiveWorkspace", () => {
     await unarchiveWorkspace(w.db, target, NOW);
     expect(await adminEntries(w.db)).toEqual([]);
     expect(await archiveWorkspace(w.db, { ...target, workspaceId: UNKNOWN }, NOW)).toEqual({
+      ok: false,
+      reason: "not-found",
+    });
+  });
+});
+
+describe("setLiveProxy", () => {
+  const liveFlags = async () => {
+    const { rows } = await w.db.query<{ id: string; live_proxy_enabled: boolean }>(
+      "SELECT id, live_proxy_enabled FROM workspaces",
+    );
+    return Object.fromEntries(rows.map((row) => [row.id, row.live_proxy_enabled]));
+  };
+
+  it("turns live websites on and off for that workspace only, filed under Admin", async () => {
+    expect(await setLiveProxy(w.db, target, true, NOW)).toEqual({ ok: true });
+    expect(await liveFlags()).toEqual({ [w.a.workspaceId]: true, [w.b.workspaceId]: false });
+    expect(await setLiveProxy(w.db, target, false, NOW)).toEqual({ ok: true });
+    expect(await liveFlags()).toEqual({ [w.a.workspaceId]: false, [w.b.workspaceId]: false });
+    const entries = await adminEntries(w.db);
+    expect(entries).toEqual(
+      ["admin.workspace_live_on", "admin.workspace_live_off"].map((action) => ({
+        actor_user_id: w.adminId,
+        workspace_id: w.a.workspaceId,
+        action,
+        target_type: "workspace",
+        target_id: w.a.workspaceId,
+        meta: { fields: ["live_proxy_enabled"] },
+      })),
+    );
+    expect(entries.map(({ action }) => auditCategory(action))).toEqual(["admin", "admin"]);
+  });
+
+  it("records nothing the second time, and refuses an unknown workspace", async () => {
+    await setLiveProxy(w.db, target, false, NOW);
+    expect(await adminEntries(w.db)).toEqual([]);
+    await setLiveProxy(w.db, target, true, NOW);
+    expect(await setLiveProxy(w.db, target, true, NOW)).toEqual({ ok: true });
+    expect(await adminEntries(w.db)).toHaveLength(1);
+    expect(await setLiveProxy(w.db, { ...target, workspaceId: UNKNOWN }, true, NOW)).toEqual({
       ok: false,
       reason: "not-found",
     });

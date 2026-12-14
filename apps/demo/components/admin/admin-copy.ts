@@ -444,7 +444,9 @@ export const ADMIN_COPY = {
       description: "Whether each one is set up on this deployment. Values are never shown here.",
       configured: "Configured",
       notConfigured: "Not configured",
+      wrongFormat: "Wrong format",
       optional: "Optional",
+      /** Each service's name and what it's for; `wrongFormat` stands in for `what` while it's set. */
       items: {
         database: { name: "Database", what: "Postgres, for accounts, workspaces and review links" },
         blob: { name: "Blob storage", what: "Vercel Blob, for uploads, snapshots and photos" },
@@ -454,7 +456,17 @@ export const ADMIN_COPY = {
           name: "Auth secret",
           what: "Seals review link secrets, guest passes and ClickUp tokens",
         },
-        projectAuthKey: { name: "Project auth key", what: "Reserved for a later milestone" },
+        projectAuthKey: {
+          name: "Project auth key",
+          what: "Encrypts each project's site access for live websites",
+          wrongFormat: "Set, but not 32 bytes of base64. Site access stays off until it's fixed",
+        },
+        liveDomain: {
+          name: "Live domain",
+          what: "Serves live websites from their own domain, apart from the app's",
+          wrongFormat:
+            "Set, but not a usable domain. Use a host name apart from the app's, such as live.squintreview.com",
+        },
         cronSecret: { name: "Cron secret", what: "Lets Vercel Cron run the daily cleanup" },
         authUrl: {
           name: "Auth URL",
@@ -470,7 +482,7 @@ export const ADMIN_COPY = {
           name: "Pinpoint review token",
           what: "Turns on the review link page",
         },
-      } satisfies Record<ServiceId, { name: string; what: string }>,
+      } satisfies Record<ServiceId, { name: string; what: string; wrongFormat?: string }>,
     },
     cron: {
       title: "Daily cleanup runs",
@@ -675,6 +687,8 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   "admin.workspace_unsuspended": "Lifted workspace suspension",
   "admin.workspace_archived": "Archived workspace",
   "admin.workspace_unarchived": "Unarchived workspace",
+  "admin.workspace_live_on": "Turned on live websites",
+  "admin.workspace_live_off": "Turned off live websites",
   "admin.sweep_run": "Ran daily cleanup",
   "seed.user_created": "Created account during setup",
   "seed.workspace_created": "Created workspace during setup",

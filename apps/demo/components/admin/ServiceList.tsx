@@ -9,20 +9,27 @@ import { RevealItem } from "./RevealItem";
 
 const COPY = ADMIN_COPY.system.services;
 
+type ServiceCopy = { name: string; what: string; wrongFormat?: string };
+
+const WARNING = { tone: "bg-warning-soft text-warning-text", icon: "alert" as const };
+
 /**
  * Configured, or not: a missing service Squint needs reads as a warning, an
- * optional one quietly. Each tint and ink meet AA together in both themes.
+ * optional one quietly, and one set in the wrong form as a warning whatever
+ * it is. Each tint and ink meet AA together in both themes.
  */
-function ServiceBadge({ configured, optional }: Pick<ServiceStatus, "configured" | "optional">) {
+function ServiceBadge({
+  configured,
+  optional,
+  wrongFormat,
+}: Pick<ServiceStatus, "configured" | "optional" | "wrongFormat">) {
   const look = configured
     ? { tone: "bg-ready-soft text-ready-text", icon: "check" as const, label: COPY.configured }
-    : optional
-      ? { tone: NEUTRAL_BADGE, icon: "minus" as const, label: COPY.notConfigured }
-      : {
-          tone: "bg-warning-soft text-warning-text",
-          icon: "alert" as const,
-          label: COPY.notConfigured,
-        };
+    : wrongFormat
+      ? { ...WARNING, label: COPY.wrongFormat }
+      : optional
+        ? { tone: NEUTRAL_BADGE, icon: "minus" as const, label: COPY.notConfigured }
+        : { ...WARNING, label: COPY.notConfigured };
   return (
     <span
       data-testid="service-status"
@@ -46,7 +53,7 @@ export function ServiceList({ services }: { services: readonly ServiceStatus[] }
     >
       <ul className="grid gap-x-6 sm:grid-cols-2">
         {services.map((service, index) => {
-          const item = COPY.items[service.id];
+          const item: ServiceCopy = COPY.items[service.id];
           return (
             <RevealItem
               key={service.id}
@@ -59,11 +66,15 @@ export function ServiceList({ services }: { services: readonly ServiceStatus[] }
               <div className="flex min-w-0 flex-col gap-1">
                 <h3 className="text-body font-semibold text-ink">{item.name}</h3>
                 <p className="text-meta text-pretty text-muted">
-                  {item.what}
+                  {(service.wrongFormat && item.wrongFormat) || item.what}
                   {service.optional ? ` · ${COPY.optional}` : ""}
                 </p>
               </div>
-              <ServiceBadge configured={service.configured} optional={service.optional} />
+              <ServiceBadge
+                configured={service.configured}
+                optional={service.optional}
+                wrongFormat={service.wrongFormat}
+              />
             </RevealItem>
           );
         })}

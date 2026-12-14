@@ -13,3 +13,6 @@ export const quotaSchema = z
 
 /** The other actions take nothing but the workspace in their path: an empty JSON object. */
 export const noFieldsSchema = z.object({}).strict();
+
+/** `PUT …/live-proxy`: live websites on (`true`) or off for the workspace. */
+export const liveProxySchema = z.object({ enabled: z.boolean() }).strict();

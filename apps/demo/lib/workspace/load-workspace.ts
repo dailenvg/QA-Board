@@ -81,6 +81,15 @@ async function brandOf(db: Queryable, workspaceId: string) {
   };
 }
 
+/** Whether live websites are on for the workspace (069). */
+async function liveProxyOf(db: Queryable, workspaceId: string): Promise<boolean> {
+  const { rows } = await db.query<{ live_proxy_enabled: boolean }>(
+    "SELECT live_proxy_enabled FROM workspaces WHERE id = $1",
+    [workspaceId],
+  );
+  return rows[0]?.live_proxy_enabled === true;
+}
+
 /** The workspace owner's name, for "Ask {Owner}"; null until they give one. */
 async function ownerNameOf(db: Queryable, workspaceId: string): Promise<string | null> {
   const { rows } = await db.query<{ name: string | null }>(
@@ -99,7 +108,8 @@ async function ownerNameOf(db: Queryable, workspaceId: string): Promise<string |
  * clients have said on them (pulled or still on their review links), and
  * what the member may do there (their
  * role and switches, as of this read), and its active members by person key
- * (`people`). Review link secrets and user ids aren't in it.
+ * (`people`), and whether live websites are on for it (`liveProxy`). Review
+ * link secrets and user ids aren't in it.
  */
 export async function loadWorkspace(
   db: Queryable,
@@ -120,6 +130,7 @@ export async function loadWorkspace(
     ownerName,
     people,
     reactions,
+    liveProxy,
   ] = await Promise.all([
     listFolders(db, workspaceId),
     listProjects(db, workspaceId),
@@ -133,6 +144,7 @@ export async function loadWorkspace(
     ownerNameOf(db, workspaceId),
     listPeople(db, workspaceId, userId),
     listReactions(db, workspaceId, userId),
+    liveProxyOf(db, workspaceId),
   ]);
   return {
     workspace: {
@@ -144,6 +156,7 @@ export async function loadWorkspace(
       permissions: membership.permissions,
       ownerName,
       avatarSrc: author.avatarSrc,
+      liveProxy,
     },
     folders,
     projects,

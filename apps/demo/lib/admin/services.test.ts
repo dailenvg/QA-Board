@@ -8,7 +8,8 @@ const FULL = {
   RESEND_API_KEY: "re_secret",
   EMAIL_FROM: "Squint <hello@squint.example>",
   AUTH_SECRET: "auth-secret-value",
-  PROJECT_AUTH_KEY: "project-auth-key-value",
+  PROJECT_AUTH_KEY: Buffer.alloc(32, 7).toString("base64"),
+  SQUINT_LIVE_DOMAIN: "squint-live.example",
   CRON_SECRET: "cron-secret-value",
   AUTH_URL: "https://squint.example",
   SQUINT_CAPTURE_URL: "https://capture.example",
@@ -26,7 +27,8 @@ describe("serviceStatuses", () => {
     expect(statuses.map((status) => status.id)).toEqual(SERVICE_IDS);
     expect(statuses.every((status) => status.configured)).toBe(true);
     for (const status of statuses) {
-      expect(Object.keys(status).sort()).toEqual(["configured", "id", "optional"]);
+      expect(Object.keys(status).sort()).toEqual(["configured", "id", "optional", "wrongFormat"]);
+      expect(status.wrongFormat).toBe(false);
     }
     const said = JSON.stringify(statuses);
     for (const value of Object.values(FULL)) {
@@ -68,10 +70,64 @@ describe("serviceStatuses", () => {
       .map((status) => status.id);
     expect(optional).toEqual([
       "projectAuthKey",
+      "liveDomain",
       "authUrl",
       "captureService",
       "pinpointGitHub",
       "pinpointReviewToken",
     ]);
+  });
+
+  it("takes the project auth key only as 32 bytes of base64, and says when it's set in another form", () => {
+    const key = (bytes: number) => Buffer.alloc(bytes, 7).toString("base64");
+    const keyStatus = (value: string | undefined) =>
+      serviceStatuses({ ...FULL, PROJECT_AUTH_KEY: value }).find(
+        (status) => status.id === "projectAuthKey",
+      );
+    expect(keyStatus(key(32))).toMatchObject({ configured: true, wrongFormat: false });
+    expect(keyStatus(` ${key(32).replace(/=$/, "")} `)).toMatchObject({ configured: true });
+    for (const value of [
+      key(31),
+      key(33),
+      "not base64 at all, but long enough to look like a key",
+    ]) {
+      expect(keyStatus(value), value).toMatchObject({ configured: false, wrongFormat: true });
+    }
+    expect(keyStatus(undefined)).toMatchObject({ configured: false, wrongFormat: false });
+    const flags = serviceStatuses({ ...FULL, PROJECT_AUTH_KEY: key(31) }).filter(
+      (status) => status.wrongFormat,
+    );
+    expect(flags.map((status) => status.id)).toEqual(["projectAuthKey"]);
+  });
+
+  it("takes the live domain only when it's usable, and says when it's set but refused", () => {
+    const domainStatus = (env: Record<string, string | undefined>) =>
+      serviceStatuses({ ...FULL, ...env }).find((status) => status.id === "liveDomain");
+    expect(domainStatus({})).toMatchObject({ configured: true, wrongFormat: false });
+    const refused = [
+      { SQUINT_LIVE_DOMAIN: "https://squint-live.example" },
+      { SQUINT_LIVE_DOMAIN: "squint-live.example/x" },
+      // The app's own host (AUTH_URL), and a parent of it.
+      { SQUINT_LIVE_DOMAIN: "squint.example" },
+      { AUTH_URL: "https://review.squint.example", SQUINT_LIVE_DOMAIN: "squint.example" },
+      { VERCEL_ENV: "production", SQUINT_LIVE_DOMAIN: "localhost:3000" },
+      // An old host of the app's, a parent of one, and public suffixes.
+      { SQUINT_LIVE_DOMAIN: "www.squintreview.com" },
+      { SQUINT_LIVE_DOMAIN: "squintreview.com" },
+      { SQUINT_LIVE_DOMAIN: "squint-live.vercel.app" },
+      { SQUINT_LIVE_DOMAIN: "co.uk" },
+    ];
+    for (const env of refused) {
+      expect(domainStatus(env), JSON.stringify(env)).toMatchObject({
+        configured: false,
+        wrongFormat: true,
+      });
+    }
+    for (const value of [undefined, "", "  "]) {
+      expect(domainStatus({ SQUINT_LIVE_DOMAIN: value })).toMatchObject({
+        configured: false,
+        wrongFormat: false,
+      });
+    }
   });
 });

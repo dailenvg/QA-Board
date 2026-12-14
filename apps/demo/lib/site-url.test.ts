@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { PRODUCTION_SITE_URL, siteUrl } from "./site-url";
+import { LEGACY_SITE_HOSTS, PRODUCTION_SITE_URL, siteUrl } from "./site-url";
 
 describe("siteUrl", () => {
   it("prefers NEXT_PUBLIC_SITE_URL over everything else", () => {
@@ -117,8 +117,7 @@ describe("the old domain's redirect (vercel.json)", () => {
 
   it("matches the old hosts only, never the app's own or the live site's", () => {
     const host = new RegExp(redirect?.has[0]?.value ?? "");
-    expect(host.test("squintreview.com")).toBe(true);
-    expect(host.test("www.squintreview.com")).toBe(true);
+    for (const legacy of LEGACY_SITE_HOSTS) expect(host.test(legacy), legacy).toBe(true);
     for (const other of [
       "squintreview.app",
       "www.squintreview.app",
