@@ -103,17 +103,26 @@ describe("serviceStatuses", () => {
   it("takes the live domain only when it's usable, and says when it's set but refused", () => {
     const domainStatus = (env: Record<string, string | undefined>) =>
       serviceStatuses({ ...FULL, ...env }).find((status) => status.id === "liveDomain");
-    expect(domainStatus({})).toMatchObject({ configured: true, wrongFormat: false });
+    for (const value of ["squint-live.example", "live.squint.example", "live.squintreview.app"]) {
+      expect(domainStatus({ SQUINT_LIVE_DOMAIN: value }), value).toMatchObject({
+        configured: true,
+        wrongFormat: false,
+      });
+    }
     const refused = [
       { SQUINT_LIVE_DOMAIN: "https://squint-live.example" },
       { SQUINT_LIVE_DOMAIN: "squint-live.example/x" },
-      // The app's own host (AUTH_URL), and a parent of it.
+      // The app's own host (AUTH_URL), a parent of it, and its www space.
       { SQUINT_LIVE_DOMAIN: "squint.example" },
       { AUTH_URL: "https://review.squint.example", SQUINT_LIVE_DOMAIN: "squint.example" },
+      { SQUINT_LIVE_DOMAIN: "squintreview.app" },
+      { SQUINT_LIVE_DOMAIN: "www.squintreview.app" },
       { VERCEL_ENV: "production", SQUINT_LIVE_DOMAIN: "localhost:3000" },
-      // An old host of the app's, a parent of one, and public suffixes.
-      { SQUINT_LIVE_DOMAIN: "www.squintreview.com" },
+      { VERCEL_ENV: "production", SQUINT_LIVE_DOMAIN: "live.localhost:3000" },
+      // The website's domain and its subdomains, and public suffixes.
       { SQUINT_LIVE_DOMAIN: "squintreview.com" },
+      { SQUINT_LIVE_DOMAIN: "www.squintreview.com" },
+      { SQUINT_LIVE_DOMAIN: "live.squintreview.com" },
       { SQUINT_LIVE_DOMAIN: "squint-live.vercel.app" },
       { SQUINT_LIVE_DOMAIN: "co.uk" },
     ];
