@@ -434,7 +434,7 @@ test("website pins from before snapshots load from the workspace, labelled Live 
   await expect(legacyPin).toBeVisible();
   await showComments(page);
   const card = onlyCommentCard(page);
-  await expect(card.getByTestId("placement-chip")).toHaveAttribute("data-placement", "live");
+  await expect(card.getByTestId("placement-chip")).toHaveAttribute("data-placement", "frame");
   await expect(card.getByTestId("comment-crop")).toHaveCount(0);
 
   // The snapshot doesn't carry frame-anchored pins; selecting one goes back to the live frame.

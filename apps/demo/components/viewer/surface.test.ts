@@ -76,7 +76,7 @@ describe("comment placement", () => {
   });
 
   it("labels legacy, earlier and missing snapshots, but not the latest", () => {
-    expect(placementOf(comment(), "url", snapshots, "new")).toEqual({ kind: "live" });
+    expect(placementOf(comment(), "url", snapshots, "new")).toEqual({ kind: "frame" });
     expect(placementOf(comment(undefined, "p2"), "pages", snapshots, "new")).toBeNull();
     expect(placementOf(comment("new"), "url", snapshots, "new")).toBeNull();
     expect(placementOf(comment("old"), "url", snapshots, "new")).toEqual({

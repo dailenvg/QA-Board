@@ -12,7 +12,7 @@ function copyFor(
   now: number,
 ): { icon: IconName; label: string; hint: string } {
   switch (placement.kind) {
-    case "live":
+    case "frame":
       return {
         icon: "globe",
         label: "Live page",
