@@ -15,10 +15,11 @@ const KEY = Buffer.alloc(32, 9).toString("base64");
 const BASE64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 describe("liveDomain", () => {
-  it("takes a host name apart from the app's, over https, lower case", () => {
+  it("takes a subdomain set aside for live websites, over https, lower case", () => {
     for (const value of [
-      "live.squintreview.com",
-      " LIVE.SquintReview.com ",
+      "live.squintreview.app",
+      " LIVE.SquintReview.app ",
+      "a.live.squintreview.app",
       "squint-live.example",
     ]) {
       expect(liveDomain({ ...PRODUCTION, SQUINT_LIVE_DOMAIN: value }), value).toEqual({
@@ -34,36 +35,62 @@ describe("liveDomain", () => {
     }
   });
 
-  it("refuses the app's own host, a parent of it, and a subdomain of it", () => {
+  it("refuses the app's own host, a parent of it, and its www space", () => {
     for (const value of [
       "squintreview.app",
       "app",
-      "x.squintreview.app",
-      "t1.x.squintreview.app",
+      "www.squintreview.app",
+      "x.www.squintreview.app",
+      "t1.x.www.squintreview.app",
     ]) {
       expect(liveDomain({ ...PRODUCTION, SQUINT_LIVE_DOMAIN: value }), value).toBeNull();
     }
     // The production domain is the app's wherever this runs, AUTH_URL or not.
-    expect(liveDomain({ SQUINT_LIVE_DOMAIN: "x.squintreview.app", ...LOCAL })).toBeNull();
-    // The app's other origins count too: its site URL, and its auth URL when that's elsewhere.
-    const elsewhere = { ...PRODUCTION, NEXT_PUBLIC_SITE_URL: "https://squint.example" };
-    expect(liveDomain({ ...elsewhere, SQUINT_LIVE_DOMAIN: "live.squint.example" })).toBeNull();
-    expect(liveDomain({ ...elsewhere, SQUINT_LIVE_DOMAIN: "squint.example" })).toBeNull();
-    const authElsewhere = { AUTH_URL: "https://review.agency.example" };
-    expect(liveDomain({ ...authElsewhere, SQUINT_LIVE_DOMAIN: "agency.example" })).toBeNull();
-    expect(liveDomain({ ...authElsewhere, SQUINT_LIVE_DOMAIN: "live.agency.example" })).toEqual({
-      protocol: "https:",
-      host: "live.agency.example",
-    });
+    expect(liveDomain({ ...LOCAL, SQUINT_LIVE_DOMAIN: "www.squintreview.app" })).toBeNull();
+    expect(liveDomain({ ...LOCAL, SQUINT_LIVE_DOMAIN: "live.squintreview.app" })?.host).toBe(
+      "live.squintreview.app",
+    );
   });
 
-  it("refuses the app's old hosts and their parents, but not their subdomains", () => {
-    for (const value of ["squintreview.com", "www.squintreview.com", "SquintReview.com"]) {
+  it("weighs the app's site URL and auth URL the same way as its production domain", () => {
+    const site = { ...PRODUCTION, NEXT_PUBLIC_SITE_URL: "https://squint.example" };
+    for (const value of ["squint.example", "www.squint.example", "x.www.squint.example"]) {
+      expect(liveDomain({ ...site, SQUINT_LIVE_DOMAIN: value }), value).toBeNull();
+    }
+    expect(liveDomain({ ...site, SQUINT_LIVE_DOMAIN: "live.squint.example" })?.host).toBe(
+      "live.squint.example",
+    );
+    const auth = { AUTH_URL: "https://review.agency.example" };
+    for (const value of ["agency.example", "review.agency.example", "www.review.agency.example"]) {
+      expect(liveDomain({ ...auth, SQUINT_LIVE_DOMAIN: value }), value).toBeNull();
+    }
+    for (const value of ["live.agency.example", "live.review.agency.example"]) {
+      expect(liveDomain({ ...auth, SQUINT_LIVE_DOMAIN: value })?.host, value).toBe(value);
+    }
+    // A subdomain of a preview's deployment host sits under a shared hosting suffix.
+    const preview = { VERCEL_ENV: "preview", VERCEL_URL: "squint-abc123.vercel.app" };
+    expect(
+      liveDomain({ ...preview, SQUINT_LIVE_DOMAIN: "live.squint-abc123.vercel.app" }),
+    ).toBeNull();
+    // Being a subdomain of one of the app's hosts doesn't excuse being the parent of another.
+    const nested = { ...PRODUCTION, AUTH_URL: "https://review.live.squintreview.app" };
+    expect(liveDomain({ ...nested, SQUINT_LIVE_DOMAIN: "live.squintreview.app" })).toBeNull();
+  });
+
+  it("refuses the website's domain and every subdomain of it", () => {
+    for (const value of [
+      "squintreview.com",
+      "SquintReview.com",
+      "www.squintreview.com",
+      "live.squintreview.com",
+      "a.b.squintreview.com",
+    ]) {
       expect(liveDomain({ ...PRODUCTION, SQUINT_LIVE_DOMAIN: value }), value).toBeNull();
     }
-    for (const value of ["live.squintreview.com", "live.www.squintreview.com"]) {
-      expect(liveDomain({ ...PRODUCTION, SQUINT_LIVE_DOMAIN: value })?.host, value).toBe(value);
-    }
+    expect(liveDomain({ ...PRODUCTION, SQUINT_LIVE_DOMAIN: "squintreview.com.example" })).toEqual({
+      protocol: "https:",
+      host: "squintreview.com.example",
+    });
   });
 
   it("refuses an obvious public suffix, and any host under a shared hosting one", () => {
@@ -89,44 +116,81 @@ describe("liveDomain", () => {
 
   it("refuses what isn't a host name: schemes, paths, ports, addresses, single labels", () => {
     for (const value of [
-      "https://live.squintreview.com",
-      "live.squintreview.com/",
-      "live.squintreview.com:443",
-      "user@live.squintreview.com",
-      "*.live.squintreview.com",
-      "live..squintreview.com",
-      "-live.squintreview.com",
-      "live_proxy.squintreview.com",
+      "https://live.squintreview.app",
+      "live.squintreview.app/",
+      "live.squintreview.app:443",
+      "user@live.squintreview.app",
+      "*.live.squintreview.app",
+      "live..squintreview.app",
+      "-live.squintreview.app",
+      "live_proxy.squintreview.app",
       "203.0.113.9",
       "[::1]",
       "com",
       `${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(60)}.example`,
+      // What the URL parser reads as an IPv4 address, or rewrites.
+      "1.0x7f",
+      "live.0x7f000001",
+      "live.0x",
+      "xn--squntreview-xyz.app",
     ]) {
       expect(liveDomain({ ...PRODUCTION, SQUINT_LIVE_DOMAIN: value }), value).toBeNull();
     }
   });
 
-  it("takes localhost:<port> over http, only off Vercel production", () => {
-    expect(liveDomain({ ...LOCAL, SQUINT_LIVE_DOMAIN: "localhost:3100" })).toEqual({
-      protocol: "http:",
-      host: "localhost:3100",
-    });
-    expect(
-      liveDomain({ ...LOCAL, VERCEL_ENV: "preview", SQUINT_LIVE_DOMAIN: "localhost:3100" }),
-    ).toEqual({ protocol: "http:", host: "localhost:3100" });
-    expect(
-      liveDomain({ ...LOCAL, VERCEL_ENV: "production", SQUINT_LIVE_DOMAIN: "localhost:3100" }),
-    ).toBeNull();
-    for (const value of ["localhost", "localhost:0", "localhost:70000", "http://localhost:3100"]) {
+  it("takes localhost:<port> and its subdomains over http, only off Vercel production", () => {
+    for (const value of ["localhost:3100", "live.localhost:3100", "a.live.localhost:3100"]) {
+      expect(liveDomain({ ...LOCAL, SQUINT_LIVE_DOMAIN: value }), value).toEqual({
+        protocol: "http:",
+        host: value,
+      });
+      expect(
+        liveDomain({ ...LOCAL, VERCEL_ENV: "preview", SQUINT_LIVE_DOMAIN: value }),
+        value,
+      ).toEqual({ protocol: "http:", host: value });
+      expect(
+        liveDomain({ ...LOCAL, VERCEL_ENV: "production", SQUINT_LIVE_DOMAIN: value }),
+        value,
+      ).toBeNull();
+    }
+    for (const value of [
+      "localhost",
+      "live.localhost",
+      "localhost:0",
+      "localhost:70000",
+      "http://localhost:3100",
+      "http://live.localhost:3100",
+      ".localhost:3100",
+      "live..localhost:3100",
+      "-live.localhost:3100",
+      "live_x.localhost:3100",
+      // Not what a browser sends as Host: a port with a leading zero, and http's default port.
+      "live.localhost:03100",
+      "localhost:03100",
+      "live.localhost:80",
+      "localhost:80",
+      // Too long once a ticket's label goes in front, counting `.localhost` itself.
+      `${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(58)}.localhost:3100`,
+    ]) {
       expect(liveDomain({ ...LOCAL, SQUINT_LIVE_DOMAIN: value }), value).toBeNull();
     }
+    // Just within the length, counting `.localhost`.
+    const longest = `${"a".repeat(60)}.${"b".repeat(60)}.${"c".repeat(57)}.localhost:3100`;
+    expect(liveDomain({ ...LOCAL, SQUINT_LIVE_DOMAIN: longest })?.host).toBe(longest);
+    // Never https: a name under localhost isn't a public one, on production least of all.
+    expect(liveDomain({ ...PRODUCTION, SQUINT_LIVE_DOMAIN: "live.localhost" })).toBeNull();
   });
 
-  it("refuses localhost while the app itself is on localhost, whatever the ports", () => {
-    expect(liveDomain({ SQUINT_LIVE_DOMAIN: "localhost:3100" })).toBeNull();
-    expect(
-      liveDomain({ AUTH_URL: "http://localhost:3000", SQUINT_LIVE_DOMAIN: "localhost:3100" }),
-    ).toBeNull();
+  it("treats localhost as the app's host while the app is on it, whatever the ports", () => {
+    for (const env of [{}, { AUTH_URL: "http://localhost:3000" }]) {
+      for (const value of ["localhost:3100", "www.localhost:3100"]) {
+        expect(liveDomain({ ...env, SQUINT_LIVE_DOMAIN: value }), value).toBeNull();
+      }
+      expect(liveDomain({ ...env, SQUINT_LIVE_DOMAIN: "live.localhost:3000" })).toEqual({
+        protocol: "http:",
+        host: "live.localhost:3000",
+      });
+    }
   });
 });
 

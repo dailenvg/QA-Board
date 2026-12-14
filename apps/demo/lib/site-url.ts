@@ -1,19 +1,19 @@
 /**
  * Where Squint is served publicly: the app's own domain, which Vercel serves
  * directly (link unfurlers such as ClickUp often don't follow a redirect for a
- * preview image). The old hosts, squintreview.com and www.squintreview.com,
- * 308-redirect here (`vercel.json`), except the unsubscribe and image URLs
- * that emails and link cards already sent point at, which they keep serving.
- * Other Vercel deployments sit behind Vercel's login.
+ * preview image). Other Vercel deployments sit behind Vercel's login.
  */
 export const PRODUCTION_SITE_URL = "https://squintreview.app";
 
 /**
- * The app's old hosts: `vercel.json` 308-redirects them to `PRODUCTION_SITE_URL`
- * and still serves the unsubscribe and image URLs already sent from them. Its
- * redirect's host pattern matches exactly these (site-url.test.ts checks).
+ * The public website's registrable domain. squintreview.com and every
+ * subdomain of it belong to the website (its own repo and Vercel project),
+ * never to the app, and nothing in this repo routes them. The website handles
+ * old app links sent from squintreview.com, and proxies 11 paths back to the
+ * app, which must keep serving them at the same URLs: unsubscribe, email
+ * crops, the three brand icons, and the `/s` and `/p` link card images.
  */
-export const LEGACY_SITE_HOSTS = ["squintreview.com", "www.squintreview.com"] as const;
+export const WEBSITE_DOMAIN = "squintreview.com";
 
 const LOCAL_SITE_URL = "http://localhost:3000";
 

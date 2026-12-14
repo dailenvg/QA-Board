@@ -1,5 +1,5 @@
 import { authOrigin } from "../auth/auth-url";
-import { LEGACY_SITE_HOSTS, PRODUCTION_SITE_URL, siteUrl } from "../site-url";
+import { PRODUCTION_SITE_URL, siteUrl, WEBSITE_DOMAIN } from "../site-url";
 
 /**
  * What live websites need from the environment: the live domain the proxied
@@ -15,29 +15,62 @@ export type LiveEnv = Readonly<Record<string, string | undefined>>;
 
 /** The domain live sites are served from, as `t<ticket>.<host>`. */
 export interface LiveDomain {
-  /** `https:`; `http:` only for `localhost:<port>` off Vercel production. */
+  /** `https:`; `http:` only for `localhost:<port>` (or a subdomain of it) off Vercel production. */
   protocol: "https:" | "http:";
-  /** Lower case: `live.squintreview.com`, or `localhost:3100` with its port. */
+  /** Lower case: `live.squintreview.app`, or `live.localhost:3100` with its port. */
   host: string;
 }
 
 /** A DNS name's longest form, less room for a ticket's label (up to 63) and its dot in front. */
 const MAX_DOMAIN_LENGTH = 253 - 64;
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-const LOCALHOST_WITH_PORT = /^localhost:(\d{1,5})$/;
+/** `localhost:<port>`, or a subdomain of it such as `live.localhost:3100`. */
+const LOCALHOST_WITH_PORT = /^(?:.+\.)?localhost:(\d{1,5})$/;
 
-/** A public DNS name: two labels or more, each valid, and a last one that isn't a number. */
-function isDomainName(host: string): boolean {
-  if (host.length > MAX_DOMAIN_LENGTH) return false;
-  const labels = host.split(".");
-  if (labels.length < 2 || !labels.every((label) => LABEL.test(label))) return false;
-  return /[a-z]/.test(labels.at(-1) ?? "");
+/** Every label valid, and the whole short enough for a ticket's label in front. */
+function hasValidLabels(host: string): boolean {
+  return host.length <= MAX_DOMAIN_LENGTH && host.split(".").every((label) => LABEL.test(label));
 }
 
-/** `localhost:<port>`, for the e2e suite and local development: never on Vercel production. */
+/**
+ * Whether a ticket host under `host` (with its port, if any) comes back from
+ * the URL parser exactly as written, so it's what a browser sends as Host. That
+ * refuses what the parser reads as an IPv4 address (`1.0x7f`), bad punycode,
+ * IDNA remapping, a port with a leading zero and the scheme's default port.
+ */
+function roundTrips(protocol: LiveDomain["protocol"], host: string): boolean {
+  try {
+    return new URL(`${protocol}//t0.${host}`).host === `t0.${host}`;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A public DNS name: two labels or more, each valid, a last one that starts
+ * with a letter and isn't `localhost` (which only `localDomain` takes), and
+ * one the URL parser leaves as it is.
+ */
+function isDomainName(host: string): boolean {
+  const last = host.split(".").at(-1) ?? "";
+  return (
+    host.includes(".") &&
+    hasValidLabels(host) &&
+    /^[a-z]/.test(last) &&
+    last !== "localhost" &&
+    roundTrips("https:", host)
+  );
+}
+
+/**
+ * `localhost:<port>` or a subdomain of it (`live.localhost:3100`), for the e2e
+ * suite and local development: never on Vercel production.
+ */
 function localDomain(value: string, env: LiveEnv): LiveDomain | null {
   const port = Number(LOCALHOST_WITH_PORT.exec(value)?.[1]);
   if (!port || port > 65_535 || env.VERCEL_ENV === "production") return null;
+  const hostname = value.slice(0, value.lastIndexOf(":"));
+  if (!hasValidLabels(hostname) || !roundTrips("http:", value)) return null;
   return { protocol: "http:", host: value };
 }
 
@@ -105,36 +138,38 @@ function isPublicSuffix(live: string): boolean {
   return SHARED_HOSTING_SUFFIXES.has(lastTwo) || TWO_LABEL_PUBLIC_SUFFIXES.has(live);
 }
 
-/**
- * Whether `live` is one of the app's old hosts (`LEGACY_SITE_HOSTS`, which
- * still serve some of its URLs) or a parent of one. Their subdomains, such as
- * `live.squintreview.com`, are apart from them and fine.
- */
-function coversLegacyHost(live: string): boolean {
-  return LEGACY_SITE_HOSTS.some((legacy) => legacy === live || legacy.endsWith(`.${live}`));
+/** Whether `live` is `host` or a subdomain of it. */
+function isWithin(live: string, host: string): boolean {
+  return live === host || live.endsWith(`.${host}`);
+}
+
+/** Whether `live` is the website's (`WEBSITE_DOMAIN`) or any subdomain of it. */
+function isWebsiteHost(live: string): boolean {
+  return isWithin(live, WEBSITE_DOMAIN);
 }
 
 /**
- * Whether `live` shares cookies with the app: the same host, a parent of it
- * (cookies the live pages set for it would reach the app), or a subdomain of
- * it (the app's own domain cookies would reach the live pages). Ports don't
- * keep cookies apart, so only host names are compared.
+ * Whether `live` is taken by one of the app's hosts: the host itself, a parent
+ * of it (cookies the live pages set for the parent would reach the app), or its
+ * `www.` (the app's own) or anything under that. Ports don't keep hosts apart,
+ * so only host names are compared. Any other subdomain of the app's host, such
+ * as `live.squintreview.app`, is set aside for live websites and fine.
  */
-function overlapsApp(live: string, env: LiveEnv): boolean {
-  return appHosts(env).some(
-    (app) => app === live || app.endsWith(`.${live}`) || live.endsWith(`.${app}`),
-  );
+function takenByApp(live: string, env: LiveEnv): boolean {
+  return appHosts(env).some((app) => isWithin(app, live) || isWithin(live, `www.${app}`));
 }
 
 /**
  * The live domain (`SQUINT_LIVE_DOMAIN`), or null when live websites can't be
  * turned on here. A host name only (no scheme, path or port), served over
- * https: one of two labels or more, such as `live.squintreview.com`; or
- * `localhost:<port>` over http, off Vercel production only (the same gate as
- * `CLICKUP_API_URL`). Refused when it's the app's own host, a parent of it, or
- * a subdomain of it (`overlapsApp`): it must be apart from the app's domain.
- * Also refused: one of the app's old hosts or a parent of one
- * (`coversLegacyHost`), and an obvious public suffix (`isPublicSuffix`).
+ * https: one of two labels or more, such as `live.squintreview.app`, a
+ * subdomain of the app's host set aside for live websites; or
+ * `localhost:<port>` or a subdomain of it (`live.localhost:3100`) over http,
+ * off Vercel production only (the same gate as `CLICKUP_API_URL`). Refused
+ * when the app's hosts take it (`takenByApp`: one of them, a parent of one, or
+ * `www.` of one), when it's the website's (`isWebsiteHost`: squintreview.com
+ * and every subdomain), and when it's an obvious public suffix
+ * (`isPublicSuffix`).
  */
 export function liveDomain(env: LiveEnv = process.env): LiveDomain | null {
   const value = env.SQUINT_LIVE_DOMAIN?.trim().toLowerCase();
@@ -146,8 +181,8 @@ export function liveDomain(env: LiveEnv = process.env): LiveDomain | null {
       : null;
   if (!domain) return null;
   const host = domain.host.split(":", 1)[0] ?? "";
-  if (isPublicSuffix(host) || coversLegacyHost(host)) return null;
-  return overlapsApp(host, env) ? null : domain;
+  if (isPublicSuffix(host) || isWebsiteHost(host)) return null;
+  return takenByApp(host, env) ? null : domain;
 }
 
 /** A base64 key that decodes to exactly 32 bytes, padded or not. */

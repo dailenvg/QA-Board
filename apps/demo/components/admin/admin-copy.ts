@@ -463,9 +463,9 @@ export const ADMIN_COPY = {
         },
         liveDomain: {
           name: "Live domain",
-          what: "Serves live websites from their own domain, apart from the app's",
+          what: "Serves live websites on their own subdomain, apart from the app's pages",
           wrongFormat:
-            "Set, but not a usable domain. Use a host name apart from the app's, such as live.squintreview.com",
+            "Set, but not a usable domain. Use a subdomain set aside for live websites, such as live.squintreview.app",
         },
         cronSecret: { name: "Cron secret", what: "Lets Vercel Cron run the daily cleanup" },
         authUrl: {
