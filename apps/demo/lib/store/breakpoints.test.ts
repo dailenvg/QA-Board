@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LIVE } from "@/test/live-fixture";
 import {
   activeByBreakpoint,
   BREAKPOINTS,
@@ -64,6 +65,13 @@ describe("breakpointOfComment", () => {
   it("lists frame-anchored comments and ones on a missing snapshot under Desktop", () => {
     expect(breakpointOfComment(comment(), snapshots)).toBe("desktop");
     expect(breakpointOfComment(comment("gone"), snapshots)).toBe("desktop");
+  });
+
+  it("lists a live comment at the breakpoint it was placed at", () => {
+    for (const breakpoint of BREAKPOINTS) {
+      const live = { ...comment(), live: { ...LIVE, breakpoint } };
+      expect(breakpointOfComment(live, snapshots)).toBe(breakpoint);
+    }
   });
 });
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { clientInfoSchema } from "../client-info/schema";
+import { commentLiveSchema, liveOnItsOwn } from "../live/comment-live";
 import { SETTABLE_CHOICES, TEAM_CHOICES } from "../notify/choices";
 import { CLIENT_NAME_MAX, storedClientName } from "../share/client-name";
 import { MAX_INVITES_PER_SEND } from "../share/invite-addresses";
@@ -177,6 +178,8 @@ export const commentCreateSchema = z
     editedAt: time.optional(),
     snapshotId: idSchema.optional(),
     pageId: idSchema.optional(),
+    /** Placed on the live site (069): never with `snapshotId` or `pageId`. */
+    live: commentLiveSchema.optional(),
     crop: cropSchema.optional(),
     /**
      * How much it matters, picked when posting; missing or null for none. A
@@ -213,7 +216,8 @@ export const commentCreateSchema = z
   })
   .refine((comment) => !(comment.fromShare && comment.mentions), {
     message: "A client's comment mentions nobody",
-  });
+  })
+  .refine(liveOnItsOwn, { message: "A live comment is on no snapshot or page" });
 
 export const commentPatchSchema = z
   .object({

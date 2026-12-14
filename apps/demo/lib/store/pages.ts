@@ -37,13 +37,13 @@ export function findPage(
 
 /**
  * Puts a comment on a surface its project has: website comments never carry
- * a page, a comment on a snapshot carries no page, and every other comment
- * on a page project carries one of its pages (the first, when its own is
- * unknown). Returns the comment itself when nothing had to change.
+ * a page, a comment on a snapshot or the live site carries no page, and every
+ * other comment on a page project carries one of its pages (the first, when
+ * its own is unknown). Returns the comment itself when nothing had to change.
  */
 export function placeComment(comment: Comment, project: Project): Comment {
   const { pageId, ...rest } = comment;
-  if (project.source.kind === "url" || comment.snapshotId) {
+  if (project.source.kind === "url" || comment.snapshotId || comment.live) {
     return pageId === undefined ? comment : rest;
   }
   if (findPage(project, pageId)) return comment;

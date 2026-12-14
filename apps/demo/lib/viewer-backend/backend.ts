@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 import type { ClientInfo } from "../client-info/schema";
 import type { CaptureFailure } from "../capture/messages";
+import type { CommentLive } from "../live/comment-live";
 import type { ReactionId } from "../reactions/reaction-set";
 import type { ImageUpload, ReactionTarget } from "../store/actions";
 import type { Result } from "../store/store";
@@ -26,6 +27,8 @@ export interface NewComment {
   snapshotId?: string;
   /** The page the pin is on (page projects, when not on a snapshot). */
   pageId?: string;
+  /** Where on the live site the pin is (never with `snapshotId` or `pageId`). */
+  live?: CommentLive;
   /** Picked in the composer; missing for none. */
   priority?: CommentPriority;
   /** The browser posting it (`captureClientInfo`), when it could be read. */

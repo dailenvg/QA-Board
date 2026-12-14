@@ -59,6 +59,7 @@ function workspace(projects: WorkspaceProject[], folders = true): WorkspaceData 
       permissions: ["review_links", "trash", "import"],
       ownerName: null,
       avatarSrc: null,
+      liveProxy: false,
     },
     folders: folders
       ? [

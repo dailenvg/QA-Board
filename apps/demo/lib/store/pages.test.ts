@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LEGACY_V2 } from "@/test/legacy-v1";
+import { LIVE } from "@/test/live-fixture";
 import { findPage, MIGRATED_PAGE_ID, placeComment } from "./pages";
 import { parseData } from "./persist";
 import { reduce } from "./reducer";
@@ -68,6 +69,9 @@ describe("pages", () => {
     const site = migrated().projects[0];
     if (!site) throw new Error("fixture");
     expect(placeComment(note("c", { pageId: "a" }), site)).toEqual(note("c"));
+    // Placed on the live site: on no page, whatever the project is now.
+    const live = note("c", { live: LIVE });
+    expect(placeComment(live, deck)).toBe(live);
   });
 });
 

@@ -30,14 +30,16 @@ export function breakpointOf(width: number): Breakpoint {
 }
 
 /**
- * Where a website comment is listed: its snapshot's breakpoint. Comments from
- * before snapshots (anchored to the full-width live frame) and comments whose
- * snapshot is gone are listed under Desktop.
+ * Where a website comment is listed: the breakpoint it was placed at on the
+ * live site, else its snapshot's. Comments from before snapshots (anchored to
+ * the full-width live frame) and comments whose snapshot is gone are listed
+ * under Desktop.
  */
 export function breakpointOfComment(
   comment: Comment,
   snapshots: ReadonlyMap<string, Snapshot>,
 ): Breakpoint {
+  if (comment.live) return comment.live.breakpoint;
   const snapshot = comment.snapshotId ? snapshots.get(comment.snapshotId) : undefined;
   return snapshot ? breakpointOf(snapshot.width) : "desktop";
 }

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { addFolder, memberSeat, NOW, PAGES_PROJECT, twoWorkspaces } from "@/test/workspace-fixture";
+import { LIVE } from "@/test/live-fixture";
+import {
+  addFolder,
+  memberSeat,
+  NOW,
+  PAGES_PROJECT,
+  twoWorkspaces,
+  URL_PROJECT,
+} from "@/test/workspace-fixture";
 import { addComment, deleteComment, listComments, updateComment } from "./comments";
+import { commentCreateSchema } from "./schemas";
 import { createProject } from "./projects";
 
 const INPUT = {
@@ -437,5 +446,51 @@ describe("a comment's priority (055)", () => {
     ).toBeNull();
     expect(await listComments(db, a.workspaceId)).toMatchObject([{ body: INPUT.body }]);
     expect((await listComments(db, a.workspaceId))[0]).not.toHaveProperty("priority");
+  });
+});
+
+describe("a comment on the live site (069)", () => {
+  it("is posted with where it was placed, and read back the same", async () => {
+    const { db, a } = await setup();
+    await createProject(db, a.workspaceId, URL_PROJECT("site"), NOW);
+    const added = await addComment(
+      db,
+      a.workspaceId,
+      "site",
+      { ...INPUT, live: LIVE },
+      a.userId,
+      NOW,
+    );
+    expect(added).toMatchObject({ ok: true, value: { id: "c1", live: LIVE } });
+    expect(await listComments(db, a.workspaceId, "site")).toMatchObject([{ id: "c1", live: LIVE }]);
+  });
+
+  it("stores a label or selector with page text Postgres can't keep only once the schema cleans it", async () => {
+    const { db, a } = await setup();
+    await createProject(db, a.workspaceId, URL_PROJECT("site"), NOW);
+    // Unchecked, each makes the jsonb cast fail: what the route would answer as a 500.
+    for (const label of ["Buy\ud800", "Buy\u0000"]) {
+      const unchecked = { ...LIVE, anchor: { ...LIVE.anchor, label } };
+      await expect(
+        addComment(db, a.workspaceId, "site", { ...INPUT, live: unchecked }, a.userId, NOW),
+      ).rejects.toThrow();
+    }
+    const raw = { ...LIVE, anchor: { ...LIVE.anchor, label: "Buy\ud800 now\u0000" } };
+    const parsed = commentCreateSchema.parse({ ...INPUT, live: raw });
+    expect(await addComment(db, a.workspaceId, "site", parsed, a.userId, NOW)).toMatchObject({
+      ok: true,
+    });
+    const [stored] = await listComments(db, a.workspaceId, "site");
+    expect(stored?.live?.anchor.label).toBe("Buy\ufffd now");
+    const selector = { ...LIVE, anchor: { ...LIVE.anchor, selector: "#a\u0000" } };
+    expect(commentCreateSchema.safeParse({ ...INPUT, id: "c2", live: selector }).success).toBe(
+      false,
+    );
+  });
+
+  it("leaves every other comment without it", async () => {
+    const { db, a } = await setup();
+    await addComment(db, a.workspaceId, "p1", { ...INPUT, pageId: "page-1" }, a.userId, NOW);
+    expect((await listComments(db, a.workspaceId))[0]).not.toHaveProperty("live");
   });
 });

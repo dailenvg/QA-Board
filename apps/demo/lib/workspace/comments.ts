@@ -1,6 +1,7 @@
 import { audit, type PinPosition } from "../account/audit";
 import type { ClientInfo } from "../client-info/schema";
 import type { Database } from "../db/database";
+import type { CommentLive } from "../live/comment-live";
 import { enqueueMemberItems } from "../notify/member-outbox";
 import { notifyEnabled } from "../notify/notify-enabled";
 import { personAvatarSrc } from "../routes";
@@ -41,6 +42,8 @@ interface CommentRow {
   status: Comment["status"];
   snapshot_id: string | null;
   page_id: string | null;
+  /** Where on the live site it was placed (069); null on every other comment. */
+  live: CommentLive | null;
   crop: CommentCrop | null;
   created_at: Date;
   updated_at: Date;
@@ -91,7 +94,8 @@ const columns = (alias: string) => `${alias}.project_id, ${alias}.id, ${alias}.x
     THEN COALESCE((SELECT u.name FROM users AS u WHERE u.id = ${alias}.author_user_id),
       ${alias}.author_name)
     ELSE ${alias}.author_name END AS author_name,
-  ${alias}.author_user_id, ${alias}.status, ${alias}.snapshot_id, ${alias}.page_id, ${alias}.crop,
+  ${alias}.author_user_id, ${alias}.status, ${alias}.snapshot_id, ${alias}.page_id, ${alias}.live,
+  ${alias}.crop,
   ${alias}.created_at, ${alias}.updated_at, ${alias}.resolved_at, ${alias}.edited_at,
   ${alias}.priority, ${alias}.client_info, ${alias}.origin = 'client' AS from_client,
   ${alias}.team_only, ${authorAvatarKey(alias)}, ${commentMentionIds(alias)},
@@ -149,6 +153,7 @@ function toComment(
     ...(row.edited_at ? { editedAt: toMs(row.edited_at) } : {}),
     ...(row.snapshot_id ? { snapshotId: row.snapshot_id } : {}),
     ...(row.page_id ? { pageId: row.page_id } : {}),
+    ...(row.live ? { live: row.live } : {}),
     ...(row.crop ? { crop: row.crop } : {}),
     ...(row.priority ? { priority: row.priority } : {}),
     ...(row.client_info ? { clientInfo: row.client_info } : {}),
@@ -252,15 +257,17 @@ export async function addComment(
     now,
   );
   const clientInfo = guest ? guest.clientInfo : (sent.clientInfo ?? null);
+  // Review links don't take live comments yet (`clientCommentSchema`), so a guest's is never one.
+  const live = guest ? null : (sent.live ?? null);
   const { rows } = await db.query<CommentRow>(
     `INSERT INTO comments (project_id, id, x, y, body, author_name, author_user_id, status,
        snapshot_id, page_id, crop, created_at, updated_at, resolved_at, edited_at, origin,
-       client_info, priority, team_only)
+       client_info, priority, team_only, live)
      SELECT project.id, $3, $4, $5, $6,
        COALESCE((SELECT name FROM users WHERE id = $8::uuid), $7), $8, $9, $10, $11,
        $12::jsonb, $13, $14, $15, $16,
        CASE WHEN $8::uuid IS NULL THEN 'client' ELSE 'team' END, $17::jsonb, $18,
-       $8::uuid IS NOT NULL AND $19::boolean
+       $8::uuid IS NOT NULL AND $19::boolean, $20::jsonb
      FROM projects AS project
      WHERE project.workspace_id = $1 AND project.id = $2 AND project.deleted_at IS NULL
      ON CONFLICT (project_id, id) DO NOTHING RETURNING ${RETURNING}`,
@@ -284,6 +291,7 @@ export async function addComment(
       clientInfo ? JSON.stringify(clientInfo) : null,
       sent.priority ?? null,
       sent.teamOnly === true,
+      live ? JSON.stringify(live) : null,
     ],
   );
   return rows[0]
@@ -733,6 +741,8 @@ export async function deleteComment(
  * Puts the comments of a project that sit on no surface (a website's live
  * frame, from before snapshots) on page `pageId`, as the browser does when a
  * screenshot replaces the website (`placeComment`). Their position stays.
+ * Comments placed on the live site (`live`) stay where they are: their
+ * position is in the site's viewport, not on any page.
  * Run inside the source change's transaction, once the project is checked.
  */
 export async function placeFrameComments(
@@ -742,7 +752,7 @@ export async function placeFrameComments(
 ): Promise<void> {
   await tx.query(
     `UPDATE comments SET page_id = $2
-     WHERE project_id = $1 AND snapshot_id IS NULL AND page_id IS NULL`,
+     WHERE project_id = $1 AND snapshot_id IS NULL AND page_id IS NULL AND live IS NULL`,
     [projectId, pageId],
   );
 }

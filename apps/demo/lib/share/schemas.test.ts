@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LIVE } from "@/test/live-fixture";
 import { COMMENT, REPLY, STATE } from "@/test/share-fixture";
 import {
   blobKeySchema,
@@ -166,5 +167,28 @@ describe("share schemas", () => {
   it("let clients name the page a comment is on", () => {
     expect(clientCommentSchema.parse({ ...COMMENT, pageId: "p1" })).toMatchObject({ pageId: "p1" });
     expect(clientCommentSchema.safeParse({ ...COMMENT, pageId: "a/b" }).success).toBe(false);
+  });
+
+  it("carry a live comment the owner pushes, never beside a snapshot or page, its label cleaned", () => {
+    const { snapshotId: _snapshotId, ...offSnapshot } = COMMENT;
+    const live = { ...offSnapshot, live: LIVE };
+    expect(stateSchema.parse({ ...STATE, comments: [live] }).comments[0]).toMatchObject({
+      live: LIVE,
+    });
+    expect(valid({ ...STATE, comments: [{ ...live, snapshotId: "snap-1" }] })).toBe(false);
+    expect(valid({ ...STATE, comments: [{ ...live, pageId: "p1" }] })).toBe(false);
+    const changed = changeSchema.safeParse({ comments: [{ ...live, pageId: "p1" }], cursor: 0 });
+    expect(changed.success).toBe(false);
+    const labelled = {
+      ...live,
+      live: { ...LIVE, anchor: { ...LIVE.anchor, label: ` ${"x".repeat(130)}\u202e` } },
+    };
+    const [parsed] = stateSchema.parse({ ...STATE, comments: [labelled] }).comments;
+    expect(parsed?.live?.anchor.label).toBe("x".repeat(120));
+  });
+
+  it("drop live from a client's post: review links don't take live comments yet", () => {
+    const { snapshotId: _snapshotId, ...offSnapshot } = COMMENT;
+    expect(clientCommentSchema.parse({ ...offSnapshot, live: LIVE })).not.toHaveProperty("live");
   });
 });

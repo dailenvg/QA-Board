@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LIVE } from "@/test/live-fixture";
 import type { Reactions } from "../reactions/reaction-set";
 import { digest } from "../share/digest";
 import { stateSchema } from "../share/schemas";
@@ -303,6 +304,14 @@ describe("toShareState", () => {
       ...pageComment,
       clientInfo,
     });
+  });
+
+  it("pushes where a live comment was placed, through the push's schema unchanged", () => {
+    const { snapshotId: _snapshotId, crop: _crop, ...offSnapshot } = comment;
+    const state = toShareState(project, [{ ...offSnapshot, live: LIVE }], [], []);
+    expect(state.comments[0]?.live).toEqual(LIVE);
+    expect(stateSchema.parse(state).comments[0]?.live).toEqual(LIVE);
+    expect(toShareState(project, [comment], [], []).comments[0]).not.toHaveProperty("live");
   });
 
   it("carries where a moved pin's crop marker is, through the push's schema and back (D43)", () => {

@@ -1,4 +1,5 @@
 import type { ClientInfo } from "../client-info/schema";
+import type { CommentLive } from "../live/comment-live";
 import type { Reactions } from "../reactions/reaction-set";
 import type { SignOff } from "../share/types";
 
@@ -187,8 +188,8 @@ export interface Comment {
   projectId: string;
   /**
    * Pin position as a percentage (0 to 100) of the surface: the snapshot when
-   * `snapshotId` is set, the page when `pageId` is set, else (older website
-   * comments) the visible frame.
+   * `snapshotId` is set, the page when `pageId` is set, the live site's
+   * viewport when `live` is set, else (older website comments) the visible frame.
    */
   x: number;
   y: number;
@@ -205,12 +206,17 @@ export interface Comment {
   editedAt?: number;
   /**
    * The snapshot the pin was placed on. A comment sits on one surface: a
-   * snapshot (`snapshotId`), a page (`pageId`), or, with neither, the live
-   * frame of a website project (older comments only).
+   * snapshot (`snapshotId`), a page (`pageId`), the live site (`live`), or,
+   * with none of them, the live frame of a website project (older comments only).
    */
   snapshotId?: string;
   /** The page the pin was placed on: set on every page-project comment that isn't on a snapshot. */
   pageId?: string;
+  /**
+   * Where on the live site the pin was placed (069): its route, the element it's anchored to,
+   * and the width it was placed at. Never with `snapshotId` or `pageId`.
+   */
+  live?: CommentLive;
   /** Added shortly after the comment is posted, once the picture is saved. */
   crop?: CommentCrop;
   /**
