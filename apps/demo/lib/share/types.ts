@@ -1,4 +1,5 @@
 import type { ClientInfo } from "../client-info/schema";
+import type { CommentLive } from "../live/comment-live";
 import type { ReactionId, Reactions } from "../reactions/reaction-set";
 import type { CommentPriority, CommentStatus, PageOrigin, Rect } from "../store/types";
 import type { Closure } from "./review-state";
@@ -73,6 +74,8 @@ export interface SharedComment {
   snapshotId?: string;
   /** The page the pin is on: one of the project's pages (page projects, when not on a snapshot). */
   pageId?: string;
+  /** Where on the live site the pin is (069), as the owner's push carries it; never with a snapshot or page. */
+  live?: CommentLive;
   /**
    * The picture is the blob `crop:<id>`. `pin`: where its marker is drawn, once the pin has
    * moved (D43); the owner's push sets it, a client's row included (D45).

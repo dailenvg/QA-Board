@@ -75,6 +75,7 @@ describe("loadAdminWorkspaces", () => {
       archivedAt: null,
       suspendedAt: null,
       deleteAfter: null,
+      liveProxy: false,
     });
     expect(active[0]?.ownerEmail).toMatch(/^owner-\d+@acme\.test$/);
     expect(active[0]?.ownerActive).toBe(true);

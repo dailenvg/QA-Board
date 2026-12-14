@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type * as DatabaseModule from "@/lib/db/database";
 import * as archiveRoute from "@/app/api/admin/workspaces/[id]/archive/route";
+import * as liveProxyRoute from "@/app/api/admin/workspaces/[id]/live-proxy/route";
 import * as quotaRoute from "@/app/api/admin/workspaces/[id]/quota/route";
 import * as resetLinkRoute from "@/app/api/admin/workspaces/[id]/reset-link/route";
 import * as suspensionRoute from "@/app/api/admin/workspaces/[id]/suspension/route";
@@ -45,6 +46,7 @@ const ENDPOINTS: Array<{ route: string; method: string; handler: Handler; body: 
   { route: "suspension", method: "DELETE", handler: suspensionRoute.DELETE, body: {} },
   { route: "archive", method: "PUT", handler: archiveRoute.PUT, body: {} },
   { route: "archive", method: "DELETE", handler: archiveRoute.DELETE, body: {} },
+  { route: "live-proxy", method: "PUT", handler: liveProxyRoute.PUT, body: { enabled: true } },
 ];
 
 const ORIGIN = "http://localhost:3000";
@@ -85,6 +87,8 @@ let a: Seat;
 let admin: string;
 
 beforeEach(async () => {
+  // A live domain apart from the app's, so live websites can be turned on.
+  vi.stubEnv("SQUINT_LIVE_DOMAIN", "squint-live.example");
   const world = await twoWorkspaces();
   db = world.db;
   a = world.a;
@@ -95,6 +99,10 @@ beforeEach(async () => {
     store: createPostgresStore(db),
     blobs: inlineBackend,
   });
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("the admin workspace routes' guard", () => {
@@ -193,6 +201,43 @@ describe("suspension and archive", () => {
     expect(await state("archive", "PUT")).toEqual({ status: "suspended", archived: true });
     expect(await state("suspension", "DELETE")).toEqual({ status: "active", archived: true });
     expect(await state("archive", "DELETE")).toEqual({ status: "active", archived: false });
+  });
+});
+
+describe("PUT …/live-proxy", () => {
+  const liveProxy = (enabled: boolean) =>
+    call(endpoint("live-proxy", "PUT"), a.workspaceId, { cookie: admin, body: { enabled } });
+
+  it("turns live websites on and off, and answers the workspace's new state", async () => {
+    for (const enabled of [true, false]) {
+      const response = await liveProxy(enabled);
+      expect(response.status).toBe(200);
+      const { workspace } = (await response.json()) as { workspace: { liveProxy: boolean } };
+      expect(workspace.liveProxy).toBe(enabled);
+    }
+  });
+
+  it("answers 409 not-configured to turning them on with no live domain, and changes nothing", async () => {
+    // Unset, and a domain that's the app's own: neither can serve live websites.
+    for (const domain of ["", "squintreview.app"]) {
+      vi.stubEnv("SQUINT_LIVE_DOMAIN", domain);
+      const response = await liveProxy(true);
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ error: "not-configured" });
+    }
+    const { rows } = await db.query("SELECT 1 FROM workspaces WHERE live_proxy_enabled");
+    expect(rows).toEqual([]);
+    const { rows: entries } = await db.query("SELECT 1 FROM audit_log WHERE action LIKE 'admin.%'");
+    expect(entries).toEqual([]);
+  });
+
+  it("turns them off with no live domain", async () => {
+    await liveProxy(true);
+    vi.stubEnv("SQUINT_LIVE_DOMAIN", "");
+    const response = await liveProxy(false);
+    expect(response.status).toBe(200);
+    const { rows } = await db.query("SELECT 1 FROM workspaces WHERE live_proxy_enabled");
+    expect(rows).toEqual([]);
   });
 });
 

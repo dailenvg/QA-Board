@@ -17,7 +17,7 @@ export type Surface =
 /** Where a comment's pin was placed, when that isn't the surface new comments go on. */
 export type Placement =
   /** A website comment from before snapshots, anchored to the visible frame. */
-  | { kind: "live" }
+  | { kind: "frame" }
   | { kind: "earlier"; at: number }
   /** Its snapshot is no longer in the saved data. */
   | { kind: "missing" };
@@ -65,7 +65,7 @@ export function placementOf(
   snapshots: ReadonlyMap<string, Snapshot>,
   latestId: string | null,
 ): Placement | null {
-  if (!comment.snapshotId) return kind === "url" ? { kind: "live" } : null;
+  if (!comment.snapshotId) return kind === "url" ? { kind: "frame" } : null;
   const snapshot = snapshots.get(comment.snapshotId);
   if (!snapshot) return { kind: "missing" };
   if (kind === "url" && snapshot.id === latestId) return null;

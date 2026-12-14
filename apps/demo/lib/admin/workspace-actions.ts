@@ -31,13 +31,14 @@ interface LockedWorkspace {
   suspended_at: Date | null;
   archived_at: Date | null;
   delete_after: Date | null;
+  live_proxy_enabled: boolean;
 }
 
 /** The workspace's row, `FOR UPDATE`; null when there's none. */
 async function lockWorkspace(tx: Queryable, workspaceId: string): Promise<LockedWorkspace | null> {
   const { rows } = await tx.query<LockedWorkspace>(
-    `SELECT storage_quota_bytes, suspended_at, archived_at, delete_after FROM workspaces
-     WHERE id = $1 FOR UPDATE`,
+    `SELECT storage_quota_bytes, suspended_at, archived_at, delete_after, live_proxy_enabled
+     FROM workspaces WHERE id = $1 FOR UPDATE`,
     [workspaceId],
   );
   return rows[0] ?? null;
@@ -173,6 +174,32 @@ export function unarchiveWorkspace(
     if (!workspace.archived_at) return { ok: true };
     await tx.query("UPDATE workspaces SET archived_at = NULL WHERE id = $1", [target.workspaceId]);
     await auditAdmin(tx, target, "admin.workspace_unarchived", ["archived_at"], now);
+    return { ok: true };
+  });
+}
+
+/**
+ * Turns live websites on or off for the workspace (D9, 069): while on, its
+ * website projects can open on the live site. Whether a live domain is set
+ * up is the route's check. Only the flag changes: turning it off removes
+ * nothing placed or saved while it was on.
+ */
+export function setLiveProxy(
+  db: Database,
+  target: AdminTarget,
+  enabled: boolean,
+  now: number,
+): Promise<AdminActionResult> {
+  return db.transaction(async (tx) => {
+    const workspace = await lockWorkspace(tx, target.workspaceId);
+    if (!workspace) return { ok: false, reason: "not-found" };
+    if (workspace.live_proxy_enabled === enabled) return { ok: true };
+    await tx.query("UPDATE workspaces SET live_proxy_enabled = $2 WHERE id = $1", [
+      target.workspaceId,
+      enabled,
+    ]);
+    const action = enabled ? "admin.workspace_live_on" : "admin.workspace_live_off";
+    await auditAdmin(tx, target, action, ["live_proxy_enabled"], now);
     return { ok: true };
   });
 }

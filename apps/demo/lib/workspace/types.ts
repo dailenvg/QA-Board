@@ -202,7 +202,10 @@ export interface WorkspaceAccess {
 }
 
 /** The workspace as its guests meet it, and as the signed-in member may work in it. */
-export interface SignedInWorkspace extends WorkspaceIdentity, WorkspaceAccess {}
+export interface SignedInWorkspace extends WorkspaceIdentity, WorkspaceAccess {
+  /** Live websites are on for it (069): only the Squint admin turns them on or off. */
+  liveProxy: boolean;
+}
 
 /**
  * An active member of the workspace as the signed-in browser knows them (4b-4 §4.1), to mention

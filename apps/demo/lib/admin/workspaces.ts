@@ -42,6 +42,8 @@ export interface AdminWorkspace {
   suspendedAt: number | null;
   /** When it's due to be deleted; null unless `status` is `deleting`. */
   deleteAfter: number | null;
+  /** Live websites are on for it (069, `setLiveProxy`). */
+  liveProxy: boolean;
   createdAt: number;
 }
 
@@ -76,6 +78,7 @@ interface WorkspaceRow {
   archived_at: Date | null;
   suspended_at: Date | null;
   delete_after: Date | null;
+  live_proxy_enabled: boolean;
   created_at: Date;
 }
 
@@ -111,6 +114,7 @@ function toWorkspace(row: WorkspaceRow): AdminWorkspace {
     archivedAt: toMsOrNull(row.archived_at),
     suspendedAt: toMsOrNull(row.suspended_at),
     deleteAfter: toMsOrNull(row.delete_after),
+    liveProxy: row.live_proxy_enabled,
     createdAt: toMs(row.created_at),
   };
 }
@@ -123,7 +127,7 @@ const SELECT_WORKSPACES = `SELECT w.id, w.name, w.slug, owner.email AS owner_ema
        WHERE project.workspace_id = w.id AND project.deleted_at IS NULL)::int AS projects,
     coalesce(usage.bytes, 0) AS used_bytes, w.storage_quota_bytes AS quota_bytes,
     ${LAST_ACTIVITY} AS last_activity_at,
-    w.archived_at, w.suspended_at, w.delete_after, w.created_at
+    w.archived_at, w.suspended_at, w.delete_after, w.live_proxy_enabled, w.created_at
   FROM workspaces AS w
   LEFT JOIN memberships AS ownership ON ownership.workspace_id = w.id AND ownership.role = 'owner'
   LEFT JOIN users AS owner ON owner.id = ownership.user_id

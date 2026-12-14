@@ -153,6 +153,7 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   "/api/admin/workspaces/:id/reset-link": { POST: ADMIN },
   "/api/admin/workspaces/:id/suspension": { PUT: ADMIN, DELETE: ADMIN },
   "/api/admin/workspaces/:id/archive": { PUT: ADMIN, DELETE: ADMIN },
+  "/api/admin/workspaces/:id/live-proxy": { PUT: ADMIN },
   // The Storage page's orphan check and Run sweep (`withAdmin`).
   "/api/admin/storage/orphans": { POST: ADMIN },
   "/api/admin/sweep": { POST: ADMIN },

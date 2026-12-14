@@ -66,6 +66,7 @@ import folderShareLinks from "../../migrations/065_folder_share_links.sql";
 import folderSharePasswordAttempts from "../../migrations/066_folder_share_password_attempts.sql";
 import commentReactions from "../../migrations/067_comment_reactions.sql";
 import renameCommentReactions from "../../migrations/068_rename_comment_reactions.sql";
+import liveProxy from "../../migrations/069_live_proxy.sql";
 
 /** The slice of `pg.Pool` the stores use (PGlite matches it in tests). */
 export interface Queryable {
@@ -142,6 +143,7 @@ export const MIGRATIONS: ReadonlyArray<{ id: string; sql: string }> = [
   { id: "066_folder_share_password_attempts", sql: folderSharePasswordAttempts },
   { id: "067_comment_reactions", sql: commentReactions },
   { id: "068_rename_comment_reactions", sql: renameCommentReactions },
+  { id: "069_live_proxy", sql: liveProxy },
 ];
 
 type Migration = (typeof MIGRATIONS)[number];

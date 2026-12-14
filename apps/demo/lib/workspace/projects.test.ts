@@ -6,6 +6,7 @@ import {
   twoWorkspaces,
   URL_PROJECT,
 } from "@/test/workspace-fixture";
+import { LIVE } from "@/test/live-fixture";
 import {
   createProject,
   getProject,
@@ -120,6 +121,7 @@ describe("projects", () => {
     await createProject(db, a.workspaceId, URL_PROJECT("p1"), NOW);
     const pin = { x: 12, y: 40, body: "Hero", author: "Ana", status: "active" as const };
     await addComment(db, a.workspaceId, "p1", { id: "frame", ...pin }, null, NOW);
+    await addComment(db, a.workspaceId, "p1", { id: "live", ...pin, live: LIVE }, a.userId, NOW);
     const source = {
       kind: "pages" as const,
       origin: "image" as const,
@@ -127,9 +129,13 @@ describe("projects", () => {
       pages: [{ id: "page-9", blobKey: "page:page-9", name: "Shot" }],
     };
     await updateProject(db, a.workspaceId, "p1", { source }, NOW + 1);
-    expect(await listComments(db, a.workspaceId, "p1")).toMatchObject([
+    const comments = await listComments(db, a.workspaceId, "p1");
+    expect(comments).toMatchObject([
       { id: "frame", pageId: "page-9", x: 12, y: 40 },
+      { id: "live", live: LIVE, x: 12, y: 40 },
     ]);
+    // A pin placed on the live site sits in the site's viewport, on no page: it stays there.
+    expect(comments[1]).not.toHaveProperty("pageId");
   });
 
   it("archives, labels, trashes and restores", async () => {

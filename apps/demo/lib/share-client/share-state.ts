@@ -40,6 +40,7 @@ function sharedComment(comment: Comment): SharedComment {
     ...(comment.editedAt !== undefined ? { editedAt: comment.editedAt } : {}),
     ...(comment.snapshotId ? { snapshotId: comment.snapshotId } : {}),
     ...(comment.pageId ? { pageId: comment.pageId } : {}),
+    ...(comment.live ? { live: comment.live } : {}),
     ...(comment.crop ? { crop: sharedCrop(comment.crop) } : {}),
     ...(comment.priority ? { priority: comment.priority } : {}),
   };

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { sentClientInfoSchema } from "../client-info/schema";
+import { commentLiveSchema, liveOnItsOwn } from "../live/comment-live";
 import { REACTION_IDS } from "../reactions/reaction-set";
 import { COMMENT_PRIORITIES } from "../store/priority";
 import { SHARE_LIMITS } from "./limits";
@@ -93,6 +94,8 @@ const commentFields = {
   author: text(SHARE_LIMITS.author),
   snapshotId: id.optional(),
   pageId: id.optional(),
+  /** Placed on the live site (069): never with `snapshotId` or `pageId`. */
+  live: commentLiveSchema.optional(),
   crop: z.object({ rect }).optional(),
   /**
    * How much it matters; missing for none. The owner's push carries the
@@ -105,15 +108,17 @@ const commentFields = {
  * A comment as the owner pushes it: any status, the owner's timestamps, and where its crop's
  * marker is drawn once the pin has moved (`crop.pin`, D43). A guest's post never sets it.
  */
-export const commentSchema = z.object({
-  ...commentFields,
-  crop: z.object({ rect, pin: surfacePoint.optional() }).optional(),
-  status: z.enum(["active", "resolved"]),
-  createdAt: time,
-  updatedAt: time,
-  resolvedAt: time.optional(),
-  editedAt: time.optional(),
-});
+export const commentSchema = z
+  .object({
+    ...commentFields,
+    crop: z.object({ rect, pin: surfacePoint.optional() }).optional(),
+    status: z.enum(["active", "resolved"]),
+    createdAt: time,
+    updatedAt: time,
+    resolvedAt: time.optional(),
+    editedAt: time.optional(),
+  })
+  .refine(liveOnItsOwn, { message: "A live comment is on no snapshot or page" });
 
 /**
  * A reply as the owner pushes it, the owner's timestamps included. Nothing
@@ -156,10 +161,13 @@ export const changeSchema = z.object({
 
 /**
  * A client's new comment. Status and timestamps are the server's to set, and
- * so is the user agent in its browser details (from the request).
+ * so is the user agent in its browser details (from the request). Never on
+ * the live site yet: guests can't view it, so a `live` sent is dropped, as
+ * any key the link doesn't take.
  */
+const { live: _live, ...clientCommentFields } = commentFields;
 export const clientCommentSchema = z.object({
-  ...commentFields,
+  ...clientCommentFields,
   clientInfo: sentClientInfoSchema.optional(),
 });
 

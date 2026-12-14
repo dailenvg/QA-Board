@@ -83,6 +83,7 @@ describe("loadWorkspace", () => {
       permissions: ["review_links", "trash", "import"],
       ownerName: "Ana",
       avatarSrc: null,
+      liveProxy: false,
     });
     expect(data.folders.map((folder) => folder.id)).toEqual(["f1"]);
     expect(data.projects.map((project) => project.id).sort()).toEqual(["deck", "web"]);
@@ -124,5 +125,19 @@ describe("loadWorkspace", () => {
       ownerName: "Dailen",
     });
     expect(data.comments[0]).not.toHaveProperty("mine");
+  });
+
+  it("says whether live websites are on for the workspace, and only for that one", async () => {
+    const { db, a, b } = await twoWorkspaces();
+    await db.query("UPDATE workspaces SET live_proxy_enabled = true WHERE id = $1", [
+      a.workspaceId,
+    ]);
+    const load = async (seat: typeof a) => {
+      const membership = await findMembership(db, seat.userId, seat.workspaceId);
+      if (!membership) throw new Error("no membership");
+      return (await loadWorkspace(db, membership, seat.userId)).workspace.liveProxy;
+    };
+    expect(await load(a)).toBe(true);
+    expect(await load(b)).toBe(false);
   });
 });
