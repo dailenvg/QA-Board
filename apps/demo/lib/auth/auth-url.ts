@@ -1,7 +1,7 @@
 import { siteUrl } from "../site-url";
 
 /** Reads BETTER_AUTH_URL, then AUTH_URL, then what `siteUrl` reads. */
-type AuthEnv = Readonly<Record<string, string | undefined>>;
+export type AuthEnv = Readonly<Record<string, string | undefined>>;
 
 /**
  * Squint's own origin for auth: where links in auth emails point, and Better

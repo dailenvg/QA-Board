@@ -7,6 +7,7 @@ import { E2E_ADMIN, E2E_COMPANY } from "./e2e-env";
 import { snapshotPng } from "./sample-snapshot";
 import { mockFrameCheck, shareWorkspaceProject } from "./squint-fixtures";
 import { brandWorkspace, e2eWorkspaceId, userIds } from "./workspace-db";
+import { asApp } from "./as-app";
 
 const PROJECT = "Spring launch";
 const COLOR = "#e03b9d";
@@ -77,7 +78,7 @@ test("a guest sees the company that shared the link, with its logo once it has o
 });
 
 test("an anonymous link keeps Squint's own name and look", async ({ page, baseURL, isMobile }) => {
-  const created = await page.request.post("/api/shares", {
+  const created = await asApp(page.request).post("/api/shares", {
     headers: { "x-forwarded-for": "203.0.113.21" },
     data: {
       project: { name: PROJECT, source: { kind: "url", url: "https://example.com/" } },

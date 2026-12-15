@@ -93,6 +93,10 @@ export function routeFetch(intercept?: (request: Request) => Response | null) {
     const request = new Request(new URL(url, "http://localhost"), init);
     address += 1;
     request.headers.set("x-forwarded-for", `198.51.100.${address % 250}`);
+    // What the browser sends with every write from the app's own pages (`refuseForeignWrite`).
+    const own = new URL(request.url);
+    if (!request.headers.has("origin")) request.headers.set("origin", own.origin);
+    if (!request.headers.has("host")) request.headers.set("host", own.host);
     const early = intercept?.(request);
     if (early) return early;
     const path = new URL(request.url).pathname;

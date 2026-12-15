@@ -1,6 +1,7 @@
 import { apiAccount } from "../auth/guards";
 import { findMembership } from "../auth/memberships";
 import { refusalFor, type Permission } from "../auth/permissions";
+import { refuseForeignWrite } from "../auth/same-origin";
 import {
   clientAccess,
   folderAccess,
@@ -56,7 +57,8 @@ async function memberRefusal(
 }
 
 /**
- * Rate limit, then the owner key from `x-squint-owner-key`, then for a
+ * A write not sent by the app's own pages (403 `cross-site`, `refuseForeignWrite`), then the rate
+ * limit, then the owner key from `x-squint-owner-key`, then for a
  * workspace's share the session's membership of it (`memberRefusal`, with
  * `permission` when the route names one); anything wrong (expired share
  * included) is a plain 404, and a storage failure a JSON 500.
@@ -68,6 +70,8 @@ export async function asOwner(
   run: Handler,
   { permission }: { permission?: Permission } = {},
 ): Promise<Response> {
+  const refused = refuseForeignWrite(request);
+  if (refused) return refused;
   const limited = rateLimit(request, limit);
   if (limited) return limited;
   return guardStorage(async () => {
@@ -82,7 +86,9 @@ export async function asOwner(
 }
 
 /**
- * Rate limit, then the token from the path (`clientAccess`: a review link's, or a project's on a
+ * A write not sent by the app's own pages (403 `cross-site`, `refuseForeignWrite`: a live
+ * website's script must not write as the guest), then the rate limit, then the token from the
+ * path (`clientAccess`: a review link's, or a project's on a
  * folder link); unknown, revoked, expired or off its folder link is a plain 404, paused (its
  * workspace suspended) a 404 `paused`, and a storage failure a JSON 500. Then the password gates,
  * the folder link's first, then the project link's own (`standingLock`, B3): without a valid
@@ -95,6 +101,8 @@ export async function asClient(
   limit: LimitName,
   run: Handler,
 ): Promise<Response> {
+  const refused = refuseForeignWrite(request);
+  if (refused) return refused;
   const limited = rateLimit(request, limit);
   if (limited) return limited;
   return guardStorage(async () => {

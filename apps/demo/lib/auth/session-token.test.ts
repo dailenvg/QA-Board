@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { hashSecret } from "../share/tokens";
 import { authCookieHeader, signSessionToken, verifySessionToken } from "./session-token";
 
@@ -37,6 +37,18 @@ describe("authCookieHeader", () => {
     const header = authCookieHeader(signed, SECRET);
     expect(header).toBe(`squint_session=${encodeURIComponent(signed)}`);
     expect(signedValueOf(header)).toBe(signed);
+  });
+
+  it("names the cookie as the browser's is named: __Host-squint_session over https", () => {
+    vi.stubEnv("AUTH_URL", "https://squintreview.app");
+    try {
+      const signed = signSessionToken(TOKEN, SECRET);
+      expect(authCookieHeader(signed, SECRET)).toBe(
+        `__Host-squint_session=${encodeURIComponent(signed)}`,
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("turns a legacy cookie into its stored hash, signed", () => {

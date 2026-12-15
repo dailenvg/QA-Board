@@ -4,7 +4,7 @@ import type * as DatabaseModule from "@/lib/db/database";
 import { ACCOUNT_ENDPOINTS, ACCOUNT_WRITE_ENDPOINTS, callAccount } from "@/test/account-routes";
 import { insertUser, PASSWORD } from "@/test/accounts-fixture";
 import { migratedPglite } from "@/test/pglite";
-import { insertSession, readSession } from "@/test/sessions-fixture";
+import { insertSession, readSession, sessionCookieHeader } from "@/test/sessions-fixture";
 import type { Database } from "../db/database";
 import type { EmailChangeLink } from "./email-change";
 
@@ -66,7 +66,7 @@ beforeEach(async () => {
   db = await migratedPglite();
   holder.db = db;
   userId = await insertUser(db, EMAIL);
-  cookie = `squint_session=${await insertSession(db, userId, Date.now())}`;
+  cookie = sessionCookieHeader(await insertSession(db, userId, Date.now()));
 });
 
 describe("every account route", () => {

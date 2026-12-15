@@ -2,6 +2,7 @@ import type { Browser, Page } from "@playwright/test";
 import { expect } from "./test";
 import { sessionCookie, SIGNED_OUT } from "./auth-fixtures";
 import { createDisposableOwner, nameAccount, type DisposableAccount } from "./account-db";
+import { asApp } from "./as-app";
 
 /*
  * What the Members and join specs share: a workspace of the test's own,
@@ -84,7 +85,7 @@ export async function inviteInUi(page: Page, emails: readonly string[]): Promise
 
 /** Invites `email` through the API as the browser's account; answers the join link's path. */
 export async function inviteByApi(page: Page, email: string): Promise<string> {
-  const response = await page.request.post("/api/account/members/invites", {
+  const response = await asApp(page.request).post("/api/account/members/invites", {
     data: { emails: [email] },
   });
   expect(response.status()).toBe(200);

@@ -8,7 +8,7 @@ import { createShare, type CreatedShare } from "@/lib/share/service";
 import { createProject } from "@/lib/workspace/projects";
 import { attachShare } from "@/lib/workspace/share-links";
 import { storeInline } from "@/lib/workspace/uploads";
-import { insertSession } from "@/test/sessions-fixture";
+import { insertSession, sessionCookieHeader } from "@/test/sessions-fixture";
 import { insertUser, PASSWORD } from "./accounts-fixture";
 import { migratedPglite } from "./pglite";
 import { seedLogo } from "./brand-fixture";
@@ -133,7 +133,7 @@ export async function deletionWorld(): Promise<DeletionWorld> {
   return {
     db,
     owner: { id: ownerId, email: OWNER_EMAIL, name: null, role: "company" },
-    cookie: `squint_session=${token}`,
+    cookie: sessionCookieHeader(token),
     workspaceId,
     share,
     other: await seat(db, "bravo"),

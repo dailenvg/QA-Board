@@ -11,6 +11,7 @@ import {
   skipReviewGuide,
 } from "./squint-fixtures";
 import { e2eWorkspaceId } from "./workspace-db";
+import { asApp } from "./as-app";
 
 /**
  * Folder links (4b-4 PR 6a, 6b). The team makes one in the Share folder dialog: it links the
@@ -31,7 +32,7 @@ async function folderApi(path = "") {
 
 /** Makes the default folder's link, with nothing on it yet. */
 async function createFolderLink(page: Page): Promise<FolderLink> {
-  const response = await page.request.post(await folderApi(), {
+  const response = await asApp(page.request).post(await folderApi(), {
     headers: { "content-type": "application/json" },
   });
   expect(response.status()).toBe(201);
@@ -42,7 +43,7 @@ async function createFolderLink(page: Page): Promise<FolderLink> {
 async function addToLink(page: Page, link: FolderLink, projectId: string): Promise<void> {
   const shareId = link.pending.find((entry) => entry.projectId === projectId)?.shareId;
   expect(shareId).toBeTruthy();
-  const response = await page.request.put(await folderApi("/entries"), {
+  const response = await asApp(page.request).put(await folderApi("/entries"), {
     data: { entries: [{ projectId, shareId }] },
   });
   expect(await response.json()).toEqual({ results: [{ projectId, outcome: "added" }] });
@@ -69,7 +70,7 @@ async function pullUntil(page: Page, check: Locator): Promise<void> {
 /** A project in the default folder with no review link, made through the server. */
 async function addPlainProject(page: Page, name: string): Promise<string> {
   const id = `plain-${Date.now().toString(36)}`;
-  const response = await page.request.post(`/api/w/${await e2eWorkspaceId()}/projects`, {
+  const response = await asApp(page.request).post(`/api/w/${await e2eWorkspaceId()}/projects`, {
     data: {
       id,
       folderId: DEFAULT_FOLDER.id,
@@ -163,7 +164,7 @@ test("Share folder's lists fit a 375px screen with long project and client names
   page,
 }) => {
   const { projectId } = await shareWorkspaceProject(page, "Pricing page for the spring campaign");
-  const named = await page.request.patch(
+  const named = await asApp(page.request).patch(
     `/api/w/${await e2eWorkspaceId()}/projects/${projectId}/share-link/settings`,
     { data: { clientName: "Northwind Traders International Holdings Group Limited" } },
   );
@@ -245,7 +246,7 @@ test("a project moved out of the folder leaves the guest's list at once, for goo
   browser,
 }) => {
   const { projectId } = await shareWorkspaceProject(page, "Launch site");
-  const elsewhere = await page.request.post(`/api/w/${await e2eWorkspaceId()}/folders`, {
+  const elsewhere = await asApp(page.request).post(`/api/w/${await e2eWorkspaceId()}/folders`, {
     data: { id: "elsewhere", name: "Elsewhere", parentId: null },
   });
   expect(elsewhere.status()).toBe(201);
@@ -257,9 +258,12 @@ test("a project moved out of the folder leaves the guest's list at once, for goo
   await expect(tiles(guest)).toHaveCount(1);
   const href = (await tiles(guest).getByRole("link").getAttribute("href")) ?? "";
 
-  const moved = await page.request.patch(`/api/w/${await e2eWorkspaceId()}/projects/${projectId}`, {
-    data: { folderId: "elsewhere" },
-  });
+  const moved = await asApp(page.request).patch(
+    `/api/w/${await e2eWorkspaceId()}/projects/${projectId}`,
+    {
+      data: { folderId: "elsewhere" },
+    },
+  );
   expect(moved.status()).toBe(200);
   await expect(async () => {
     await guest.evaluate(() => window.dispatchEvent(new Event("focus")));

@@ -12,6 +12,7 @@ import {
 import { E2E_ADMIN } from "./e2e-env";
 import { browserAs, expectNoSideScroll } from "./members-fixtures";
 import { shareWorkspaceProject, skipReviewGuide } from "./squint-fixtures";
+import { asApp } from "./as-app";
 
 /*
  * The admin panel's Workspaces page. Each test acts on workspaces made for it
@@ -261,9 +262,12 @@ test("a workspace scheduled for deletion can't be archived, from the menu or the
   await page.keyboard.press("Enter");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  const refused = await page.request.put(`/api/admin/workspaces/${workspace.workspaceId}/archive`, {
-    data: {},
-  });
+  const refused = await asApp(page.request).put(
+    `/api/admin/workspaces/${workspace.workspaceId}/archive`,
+    {
+      data: {},
+    },
+  );
   expect(refused.status()).toBe(409);
   expect(await refused.json()).toEqual({ error: "deleting" });
   await page.reload();
@@ -287,7 +291,7 @@ test("an archived workspace's owner can't schedule it for deletion", async ({
     .click();
   await expect(archivedRow(page, workspace)).toBeVisible();
 
-  const deletion = await owner.request.delete("/api/account", {
+  const deletion = await asApp(owner.request).delete("/api/account", {
     data: { confirmText: workspace.name, currentPassword: workspace.password },
   });
   expect(deletion.status()).toBe(404);
@@ -352,7 +356,7 @@ test.describe("a company user", () => {
     const response = await company.goto("/admin/workspaces");
     expect(response?.status()).toBe(404);
     await expect(company.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
-    const action = await company.request.put(
+    const action = await asApp(company.request).put(
       `/api/admin/workspaces/${workspace.workspaceId}/suspension`,
       { data: {} },
     );

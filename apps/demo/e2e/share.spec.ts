@@ -17,6 +17,7 @@ import {
   skipReviewGuide,
 } from "./squint-fixtures";
 import { e2eWorkspaceId } from "./workspace-db";
+import { asApp } from "./as-app";
 
 function card(page: Page, text: string): Locator {
   return page.getByTestId("comment-card").filter({ hasText: text });
@@ -1024,11 +1025,13 @@ test("a paused link shows reactions as plain text: no buttons, no Add, W3 read f
 }) => {
   const { link, projectId, commentId, token } = await sharedWithComment(page, "paused-react.png");
   const api = `/api/w/${await e2eWorkspaceId()}/projects/${projectId}`;
-  const reacted = await page.request.put(`${api}/comments/${commentId}/reactions/love`, {
+  const reacted = await asApp(page.request).put(`${api}/comments/${commentId}/reactions/love`, {
     data: {},
   });
   expect(reacted.status()).toBe(204);
-  const paused = await page.request.put(`${api}/share-link/pause`, { data: { paused: true } });
+  const paused = await asApp(page.request).put(`${api}/share-link/pause`, {
+    data: { paused: true },
+  });
   expect(paused.status()).toBe(200);
 
   const { client, context, reacted: guestCard } = await guestOnComment(browser, link);
@@ -1061,7 +1064,7 @@ test("Who reacted opens by keyboard in the pin's popover, and on a paused link i
 }) => {
   const { link, projectId, commentId, token } = await sharedWithComment(page, "who-reacted.png");
   const api = `/api/w/${await e2eWorkspaceId()}/projects/${projectId}`;
-  const reacted = await page.request.put(`${api}/comments/${commentId}/reactions/love`, {
+  const reacted = await asApp(page.request).put(`${api}/comments/${commentId}/reactions/love`, {
     data: {},
   });
   expect(reacted.status()).toBe(204);
@@ -1090,7 +1093,9 @@ test("Who reacted opens by keyboard in the pin's popover, and on a paused link i
   await expect(popover).toHaveCount(0);
 
   // A paused link: the guest's bar is plain text, and tapping a chip opens the pin's popover.
-  const paused = await page.request.put(`${api}/share-link/pause`, { data: { paused: true } });
+  const paused = await asApp(page.request).put(`${api}/share-link/pause`, {
+    data: { paused: true },
+  });
   expect(paused.status()).toBe(200);
   const { client, context, reacted: guestCard } = await guestOnComment(browser, link);
   await expect(client.getByTestId("review-countdown")).toHaveAttribute("data-state", "paused");

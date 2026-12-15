@@ -13,6 +13,7 @@ import {
 } from "./squint-fixtures";
 import { expect, test } from "./test";
 import { e2eWorkspaceId } from "./workspace-db";
+import { asApp } from "./as-app";
 
 /*
  * Comment reactions for members (Squiggy reactions PR 3): a bar of chips and Add under each
@@ -101,10 +102,12 @@ async function openWorld(
   await seedWorkspace(page, world);
   await seedFile(page, PROJECT, `page:${PAGE}`, await samplePng(page));
   const reply = { id: "r-1", body: "On it.", author: "Ana", createdAt: NOW + 1 };
-  const posted = await page.request.post(await api("/comments/c-1/replies"), { data: reply });
+  const posted = await asApp(page.request).post(await api("/comments/c-1/replies"), {
+    data: reply,
+  });
   expect(posted.status()).toBe(201);
   for (const reaction of reactions) {
-    const put = await page.request.put(await api(`/comments/c-1/reactions/${reaction}`), {
+    const put = await asApp(page.request).put(await api(`/comments/c-1/reactions/${reaction}`), {
       data: {},
     });
     expect(put.status()).toBe(204);
@@ -349,7 +352,7 @@ test("Needs thought narrows the list and the pins, and taking back its last Hmm 
     ["c-2", "hmm"],
     ["c-3", "love"],
   ] as const) {
-    const put = await page.request.put(await api(`/comments/${id}/reactions/${reaction}`), {
+    const put = await asApp(page.request).put(await api(`/comments/${id}/reactions/${reaction}`), {
       data: {},
     });
     expect(put.status()).toBe(204);

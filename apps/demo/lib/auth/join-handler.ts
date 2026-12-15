@@ -15,7 +15,7 @@ import { crossSiteRefusal, describeError, isCrossSite } from "./http";
 import type { AuthRouteDeps } from "./login-handler";
 import { JOINED_PATH } from "./next-path";
 import { joinAccountSchema, joinSchema } from "./schemas";
-import { SESSION_COOKIE, sessionCookieOptions } from "./session-cookie";
+import { setSessionCookie } from "./session-cookie";
 
 export interface JoinDeps extends AuthRouteDeps {
   services: AcceptServices;
@@ -60,8 +60,7 @@ async function attempt(
 }
 
 function withSession<T extends NextResponse>(response: T, request: Request, token: string | null) {
-  if (token)
-    response.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(new URL(request.url)));
+  if (token) setSessionCookie(response, token, new URL(request.url));
   return response;
 }
 

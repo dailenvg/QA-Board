@@ -5,6 +5,7 @@ import { sessionCookie, SIGNED_OUT } from "./auth-fixtures";
 import { edgeShows, expectMark, reloadInTheme } from "./avatar-fixtures";
 import { E2E_ADMIN } from "./e2e-env";
 import { OWNER, openMembers, row, team } from "./members-fixtures";
+import { asApp } from "./as-app";
 
 /*
  * The default avatars: a gray bubble in a Gunmetal outline with an icon
@@ -91,7 +92,7 @@ test("a member without a photo and a company without a logo show their default m
   expect(await pixel(page, icon, 44, 145)).toEqual(rgb(AVATAR_FILL));
 
   // A brand color leaves the marks gray.
-  const branded = await page.request.patch("/api/account/workspace", {
+  const branded = await asApp(page.request).patch("/api/account/workspace", {
     data: { name: "Harbor & Pine", brandColor: TEAL, senderName: null },
   });
   expect(branded.status()).toBe(200);

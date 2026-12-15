@@ -1,4 +1,4 @@
-import { SESSION_TTL_MS } from "@/lib/auth/session-cookie";
+import { sessionCookieName, SESSION_TTL_MS } from "@/lib/auth/session-cookie";
 import type { SessionUser } from "@/lib/auth/users";
 import type { Queryable } from "@/lib/share/migrate";
 import { createSecret, hashSecret, isSecretShape } from "@/lib/share/tokens";
@@ -23,6 +23,15 @@ export async function insertSession(db: Queryable, userId: string, now: number):
     new Date(now + SESSION_TTL_MS),
   ]);
   return token;
+}
+
+/**
+ * A `Cookie` header with the session cookie set to `value`, under the name
+ * the environment gives it now (`sessionCookieName`): `squint_session` over
+ * plain http, `__Host-squint_session` once a test sets an https auth URL.
+ */
+export function sessionCookieHeader(value: string): string {
+  return `${sessionCookieName()}=${value}`;
 }
 
 /**

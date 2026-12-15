@@ -4,6 +4,7 @@ import type { FrameCheckResult } from "../lib/frame-check/types";
 import type { SquintData } from "../lib/store/types";
 import { snapshotPng } from "./sample-snapshot";
 import { e2eWorkspaceId } from "./workspace-db";
+import { asApp } from "./as-app";
 
 /** Answers /api/frame-check locally so tests never depend on the network. */
 export async function mockFrameCheck(page: Page, result: FrameCheckResult): Promise<void> {
@@ -65,7 +66,7 @@ async function workspaceApi(path: string, workspaceId?: string): Promise<string>
  * first, keeping everything else. Takes effect on the next page load.
  */
 export async function addDefaultFolder(page: Page, workspaceId?: string): Promise<void> {
-  const response = await page.request.post(await workspaceApi("/folders", workspaceId), {
+  const response = await asApp(page.request).post(await workspaceApi("/folders", workspaceId), {
     data: { ...DEFAULT_FOLDER, parentId: null, createdAt: 0 },
   });
   // 409: it's already there.
@@ -101,11 +102,11 @@ export async function shareWorkspaceProject(
   await addDefaultFolder(page, workspaceId);
   const id = `shared-${Date.now().toString(36)}`;
   const source = { kind: "url", url: "https://example.com/" } as const;
-  const project = await page.request.post(await workspaceApi("/projects", workspaceId), {
+  const project = await asApp(page.request).post(await workspaceApi("/projects", workspaceId), {
     data: { id, folderId: DEFAULT_FOLDER.id, name, source },
   });
   expect(project.status()).toBe(201);
-  const created = await page.request.post("/api/shares", {
+  const created = await asApp(page.request).post("/api/shares", {
     // Share creation is limited per client address (10 a minute); a documentation-range
     // address of its own keeps these out of the budget the specs' browsers rely on.
     headers: { "x-forwarded-for": `198.51.100.${Math.floor(Math.random() * 250) + 1}` },
@@ -113,7 +114,7 @@ export async function shareWorkspaceProject(
   });
   expect(created.status()).toBe(201);
   const { shareId, token, ownerKey } = (await created.json()) as Record<string, string>;
-  const linked = await page.request.put(
+  const linked = await asApp(page.request).put(
     await workspaceApi(`/projects/${id}/share-link`, workspaceId),
     { data: { shareId, token, ownerKey } },
   );
@@ -150,14 +151,16 @@ export async function shareImageProject(page: Page, fileName: string): Promise<s
 export async function onFolderLink(page: Page): Promise<string> {
   const projectId = new URL(page.url()).pathname.split("/").pop() ?? "";
   const api = await workspaceApi(`/folders/${DEFAULT_FOLDER.id}/share-link`);
-  const made = await page.request.post(api, { headers: { "content-type": "application/json" } });
+  const made = await asApp(page.request).post(api, {
+    headers: { "content-type": "application/json" },
+  });
   expect(made.status()).toBe(201);
   const link = (await made.json()) as {
     token: string;
     pending: Array<{ projectId: string; shareId?: string }>;
   };
   const shareId = link.pending.find((entry) => entry.projectId === projectId)?.shareId;
-  const added = await page.request.put(`${api}/entries`, {
+  const added = await asApp(page.request).put(`${api}/entries`, {
     data: { entries: [{ projectId, shareId }] },
   });
   expect(added.status()).toBe(200);
@@ -166,7 +169,7 @@ export async function onFolderLink(page: Page): Promise<string> {
 
 /** Revokes DEFAULT_FOLDER's link through the server, as another tab would, behind the dialog. */
 export async function offFolderLink(page: Page): Promise<void> {
-  const revoked = await page.request.delete(
+  const revoked = await asApp(page.request).delete(
     await workspaceApi(`/folders/${DEFAULT_FOLDER.id}/share-link`),
     { headers: { "content-type": "application/json" } },
   );
@@ -188,7 +191,7 @@ export async function showShareTab(dialog: Locator, tab: "invite" | "settings"):
 /** Revokes a project's review link, as its Share dialog does. */
 export async function revokeWorkspaceLink(page: Page, projectId: string): Promise<void> {
   // Workspace writes must say they're JSON, even without a body (a plain form can't).
-  const response = await page.request.delete(
+  const response = await asApp(page.request).delete(
     await workspaceApi(`/projects/${projectId}/share-link`),
     { headers: { "content-type": "application/json" } },
   );
@@ -207,8 +210,8 @@ export async function setLinkPassword(
   const url = await workspaceApi(`/projects/${projectId}/share-link/password`);
   const response =
     password === null
-      ? await page.request.delete(url, { headers: { "content-type": "application/json" } })
-      : await page.request.put(url, { data: { password } });
+      ? await asApp(page.request).delete(url, { headers: { "content-type": "application/json" } })
+      : await asApp(page.request).put(url, { data: { password } });
   expect(response.status()).toBe(200);
   return (await response.json()) as { hasPassword: boolean; passwordSetAt: number | null };
 }
@@ -433,7 +436,7 @@ export async function sheetLift(sheet: Locator): Promise<number> {
  */
 export async function seedWorkspace(page: Page, data: SquintData, path = "/"): Promise<void> {
   const { folders, projects, comments, snapshots, authorName } = data;
-  const response = await page.request.post(await workspaceApi("/import"), {
+  const response = await asApp(page.request).post(await workspaceApi("/import"), {
     data: { folders, projects, comments, snapshots, authorName },
   });
   expect(response.status()).toBe(200);
@@ -448,7 +451,7 @@ export async function seedFile(
   png: Buffer,
 ): Promise<void> {
   const path = `/projects/${projectId}/blobs/${encodeURIComponent(key)}`;
-  const response = await page.request.put(await workspaceApi(path), {
+  const response = await asApp(page.request).put(await workspaceApi(path), {
     data: png,
     headers: { "content-type": "image/png" },
   });

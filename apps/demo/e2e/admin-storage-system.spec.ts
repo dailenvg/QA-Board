@@ -5,6 +5,7 @@ import { sessionCookie, SIGNED_OUT } from "./auth-fixtures";
 import { blobRowExists, seedFailedCronRun, seedOrphanRow, seedStoredWorkspace } from "./admin-db";
 import { E2E_ADMIN, E2E_AUTH_SECRET } from "./e2e-env";
 import { expectNoSideScroll } from "./members-fixtures";
+import { asApp } from "./as-app";
 
 /*
  * The admin panel's Storage and System pages. Run sweep runs the real daily
@@ -229,7 +230,7 @@ test.describe("a company user", () => {
       expect(response?.status()).toBe(404);
     }
     for (const path of ["/api/admin/storage/orphans", "/api/admin/sweep"]) {
-      const response = await page.request.post(`${baseURL}${path}`, {
+      const response = await asApp(page.request).post(`${baseURL}${path}`, {
         data: {},
         headers: { origin: baseURL ?? "" },
       });

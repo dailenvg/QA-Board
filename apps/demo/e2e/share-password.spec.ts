@@ -15,6 +15,7 @@ import {
   skipReviewGuide,
 } from "./squint-fixtures";
 import { e2eWorkspaceId } from "./workspace-db";
+import { asApp } from "./as-app";
 
 const PROJECT = "Secret launch";
 /** The site the project reviews: shown to a guest only once the link is unlocked. */
@@ -72,7 +73,7 @@ async function expectLocked(guest: Page, request: APIRequestContext, token: stri
 }
 
 function unlock(request: APIRequestContext, token: string, password: string) {
-  return request.post(`/api/s/${token}/unlock`, { data: { password } });
+  return asApp(request).post(`/api/s/${token}/unlock`, { data: { password } });
 }
 
 test("a password locks a link until it's entered, and a new password locks it again", async ({
@@ -198,7 +199,7 @@ test("too many wrong passwords say how long to wait, and hold the button until t
   const address = guestAddress();
   const { context, guest } = await guestBrowser(browser, address);
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const wrong = await context.request.post(`/api/s/${token}/unlock`, {
+    const wrong = await asApp(context.request).post(`/api/s/${token}/unlock`, {
       data: { password: `wrong ${attempt}` },
       headers: { "x-forwarded-for": address },
     });
@@ -407,7 +408,7 @@ test("a project opened through a folder link asks for the folder's password firs
   const projectId = new URL(page.url()).pathname.split("/").pop() ?? "";
   const token = await onFolderLink(page);
   const folderApi = `/api/w/${await e2eWorkspaceId()}/folders/${DEFAULT_FOLDER.id}/share-link`;
-  const locked = await page.request.put(`${folderApi}/password`, {
+  const locked = await asApp(page.request).put(`${folderApi}/password`, {
     data: { password: "folder password" },
   });
   expect(locked.status()).toBe(200);
@@ -416,7 +417,7 @@ test("a project opened through a folder link asks for the folder's password firs
   // The project's own URL on the folder link, as its tile links to it, read with the folder's
   // pass; then the guest starts over without it.
   const { context, guest } = await guestBrowser(browser);
-  const unlocked = await context.request.post(`/api/s/${token}/unlock`, {
+  const unlocked = await asApp(context.request).post(`/api/s/${token}/unlock`, {
     data: { password: "folder password" },
   });
   expect(unlocked.status()).toBe(200);
@@ -486,7 +487,7 @@ test("a project open through a folder link goes back to the folder's lock when t
   // The team sets the folder's password and changes the project's: the folder's lock comes
   // first, naming the folder, never the project behind it, and the draft is kept.
   const folderApi = `/api/w/${await e2eWorkspaceId()}/folders/${DEFAULT_FOLDER.id}/share-link`;
-  const locked = await page.request.put(`${folderApi}/password`, {
+  const locked = await asApp(page.request).put(`${folderApi}/password`, {
     data: { password: "folder password" },
   });
   expect(locked.status()).toBe(200);

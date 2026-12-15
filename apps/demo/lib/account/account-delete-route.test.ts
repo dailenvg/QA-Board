@@ -11,7 +11,7 @@ import {
   WORKSPACE_NAME,
   type DeletionWorld,
 } from "@/test/deletion-fixture";
-import { insertSession, readSession } from "@/test/sessions-fixture";
+import { insertSession, readSession, sessionCookieHeader } from "@/test/sessions-fixture";
 import { MAX_FAILURES_PER_EMAIL } from "../auth/rate-limit";
 import type { Database } from "../db/database";
 import type { DeletionNotice } from "./account-email";
@@ -100,7 +100,7 @@ describe("DELETE /api/account", () => {
 
   it("refuses the admin's account with a 403 and no password check", async () => {
     const adminId = await insertUser(world.db, "admin@squint.test", "admin");
-    const cookie = `squint_session=${await insertSession(world.db, adminId, Date.now())}`;
+    const cookie = sessionCookieHeader(await insertSession(world.db, adminId, Date.now()));
     const response = await deleteAccount(
       { confirmText: "anything", currentPassword: PASSWORD },
       cookie,

@@ -16,7 +16,7 @@ import {
   type Welcome,
 } from "./next-path";
 import { loginSchema } from "./schemas";
-import { SESSION_COOKIE, sessionCookieOptions } from "./session-cookie";
+import { setSessionCookie } from "./session-cookie";
 
 export interface AuthRouteDeps {
   /** The database, or null without `DATABASE_URL`. */
@@ -51,7 +51,7 @@ function welcomeOf(result: { first: boolean }): Welcome {
 }
 
 function withSession<T extends NextResponse>(response: T, request: NextRequest, token: string): T {
-  response.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(request.nextUrl));
+  setSessionCookie(response, token, request.nextUrl);
   return response;
 }
 

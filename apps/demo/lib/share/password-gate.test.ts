@@ -115,6 +115,9 @@ function guest(token: string, cookie: string | null = null) {
     const headers = new Headers(init.headers);
     headers.set("x-forwarded-for", ip);
     if (cookie) headers.set("cookie", cookie);
+    // The app's own pages send their Origin, to its own host, with every write (`refuseForeignWrite`).
+    if (!headers.has("origin")) headers.set("origin", url);
+    if (!headers.has("host")) headers.set("host", new URL(url).host);
     return new Request(`${url}/api/s/${token}${path}`, { ...init, headers });
   };
   const form = () => {

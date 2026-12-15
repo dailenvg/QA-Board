@@ -1,4 +1,5 @@
 import { apiSession } from "@/lib/auth/guards";
+import { refuseForeignWrite } from "@/lib/auth/same-origin";
 import { capture } from "@/lib/capture/capture";
 import { CaptureError } from "@/lib/capture/capture-error";
 import { CAPTURE_RATE_LIMIT, captureFailure } from "@/lib/capture/http";
@@ -35,9 +36,13 @@ async function readBody(request: Request): Promise<unknown> {
  * headers, and `x-capture-partial: 1` when only the top of a long page was
  * shot in time. Errors are `{ error: <code> }`. Signed-in users only: 401
  * `{ error: "unauthenticated" }` without a valid session, whatever the cookie
- * says. Guests capture through their share's own route (`/api/s/[token]/capture`).
+ * says, and 403 `{ error: "cross-site" }` unless the app's own pages sent it
+ * (`refuseForeignWrite`). Guests capture through their share's own route
+ * (`/api/s/[token]/capture`).
  */
 export async function POST(request: Request) {
+  const refused = refuseForeignWrite(request);
+  if (refused) return refused;
   const session = await apiSession();
   if (!session.ok) return session.response;
   const decision = limit(clientAddress(request.headers), Date.now());

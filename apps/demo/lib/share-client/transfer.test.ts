@@ -20,6 +20,9 @@ async function routeFetch(input: RequestInfo | URL, init?: RequestInit): Promise
     init,
   );
   request.headers.set("x-forwarded-for", "198.51.100.7");
+  // The app's own pages send their Origin, to its own host, with every write (`refuseForeignWrite`).
+  request.headers.set("origin", "http://localhost");
+  request.headers.set("host", "localhost");
   const body = init?.body instanceof Blob ? init.body.size : 0;
   bodies.push(body);
   const path = new URL(request.url).pathname;
@@ -106,7 +109,11 @@ describe("big images on Vercel-sized requests", () => {
       new Request(`http://localhost/api/shares/${share.shareId}/blobs/snapshot:snap-1`, {
         method: "PUT",
         body: bigSnapshot(),
-        headers: { "x-squint-owner-key": share.ownerKey, "x-forwarded-for": "198.51.100.9" },
+        headers: {
+          origin: "http://localhost",
+          "x-squint-owner-key": share.ownerKey,
+          "x-forwarded-for": "198.51.100.9",
+        },
       }),
       { params: Promise.resolve({ shareId: share.shareId, key: "snapshot:snap-1" }) },
     );

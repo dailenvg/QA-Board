@@ -74,7 +74,7 @@ function finish(token: string, { body, from, origin }: FinishInit = {}) {
     host: "localhost",
     "x-forwarded-for": from ?? `203.0.113.${address % 250}`,
   };
-  if (origin) headers.origin = origin;
+  headers.origin = origin ?? "http://localhost";
   const sent = body ?? { id: randomUUID(), name: "Ana", note: "All good." };
   return signOffRoute.POST(
     new Request(`http://localhost/api/s/${token}/sign-off`, {

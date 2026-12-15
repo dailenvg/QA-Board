@@ -11,6 +11,7 @@ import { snapshotPng } from "./sample-snapshot";
 import { revokeWorkspaceLink, setLinkPassword, shareWorkspaceProject } from "./squint-fixtures";
 import { expectCard, expectLargeCard, iconLinks, tag, unfurl } from "./unfurl-fixtures";
 import { brandWorkspace } from "./workspace-db";
+import { asApp } from "./as-app";
 
 /** The generic shared review cards' bytes (deterministic renders), for Open Graph and X. */
 async function genericCards(request: APIRequestContext) {
@@ -169,7 +170,7 @@ test("a shared review unfurls generically, without project, client or token", as
   request,
 }) => {
   const secret = "Acme Secret Relaunch";
-  const created = await request.post("/api/shares", {
+  const created = await asApp(request).post("/api/shares", {
     // Share creation is limited per client address (10 a minute); a documentation-range
     // address keeps this request out of the budget share.spec's browsers rely on.
     headers: { "x-forwarded-for": "203.0.113.7" },
