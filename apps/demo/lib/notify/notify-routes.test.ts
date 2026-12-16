@@ -113,7 +113,7 @@ function postComment(w: NotifyWorld, id: string, crop: Uint8Array | null = null)
   return commentRoute.POST(
     new Request(`http://localhost/api/s/${w.token}/comments`, {
       method: "POST",
-      headers: { "x-forwarded-for": nextAddress() },
+      headers: { host: "localhost", origin: "http://localhost", "x-forwarded-for": nextAddress() },
       body: form,
     }),
     { params: Promise.resolve({ token: w.token }) },
@@ -126,6 +126,7 @@ function postJson(path: string, body: unknown) {
     headers: {
       "content-type": "application/json",
       host: "localhost",
+      origin: "http://localhost",
       "x-forwarded-for": nextAddress(),
     },
     body: JSON.stringify(body),

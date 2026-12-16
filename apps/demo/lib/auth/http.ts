@@ -1,5 +1,7 @@
 import { json } from "../share/http";
 
+export { crossSiteRefusal } from "./same-origin";
+
 /**
  * Another site posting to an auth route. Browsers send `Origin` on every
  * POST, so a host that isn't ours means a cross-site form or fetch (login
@@ -15,10 +17,6 @@ export function isCrossSite(request: Request): boolean {
   } catch {
     return true;
   }
-}
-
-export function crossSiteRefusal(): Response {
-  return json({ error: "cross-site" }, 403);
 }
 
 /** An error whose message was written to be logged: no emails, links or values. */

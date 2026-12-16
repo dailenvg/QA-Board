@@ -8,7 +8,7 @@ import * as suspensionRoute from "@/app/api/admin/workspaces/[id]/suspension/rou
 import { insertUser } from "@/test/accounts-fixture";
 import { routeFetch } from "@/test/route-fetch";
 import { STATE } from "@/test/share-fixture";
-import { insertSession } from "@/test/sessions-fixture";
+import { insertSession, sessionCookieHeader } from "@/test/sessions-fixture";
 import {
   addFolder,
   TEST_AUTH_SECRET,
@@ -94,7 +94,7 @@ beforeEach(async () => {
   a = world.a;
   holder.db = db;
   const adminId = await insertUser(db, "admin@squint.test", "admin");
-  admin = `squint_session=${await insertSession(db, adminId, Date.now())}`;
+  admin = sessionCookieHeader(await insertSession(db, adminId, Date.now()));
   (globalThis as { squintShares?: Promise<ShareServices> }).squintShares = Promise.resolve({
     store: createPostgresStore(db),
     blobs: inlineBackend,

@@ -84,6 +84,9 @@ function request(path: string, init: RequestInit, cookie: string | null, ownerKe
   headers.set("x-forwarded-for", `192.0.2.${ip % 250}`);
   headers.set(OWNER_KEY_HEADER, ownerKey);
   if (cookie) headers.set("cookie", cookie);
+  // The app's own pages send their Origin, to its own host, with every write (`refuseForeignWrite`).
+  headers.set("origin", "http://localhost");
+  headers.set("host", "localhost");
   return new Request(`http://localhost${path}`, { ...init, headers });
 }
 

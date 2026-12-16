@@ -4,7 +4,7 @@ import { apiAccount } from "../auth/guards";
 import { crossSiteRefusal, describeError, isCrossSite } from "../auth/http";
 import { findOwnWorkspace, type Membership } from "../auth/memberships";
 import { defaultPermission, refusalFor, type Permission } from "../auth/permissions";
-import { SESSION_COOKIE, sessionCookieOptions } from "../auth/session-cookie";
+import { clearSessionCookie, setSessionCookie } from "../auth/session-cookie";
 import type { SessionUser } from "../auth/users";
 import type { Database } from "../db/database";
 import { json } from "../share/http";
@@ -97,17 +97,14 @@ const NO_STORE = { "cache-control": "no-store" };
 /** A JSON answer that sets this browser's session cookie to `token`. */
 export function withSessionCookie(request: Request, body: unknown, token: string): NextResponse {
   const response = NextResponse.json(body, { headers: NO_STORE });
-  response.cookies.set(SESSION_COOKIE, token, sessionCookieOptions(new URL(request.url)));
+  setSessionCookie(response, token, new URL(request.url));
   return response;
 }
 
 /** A JSON answer that clears this browser's session cookie (its session is already gone). */
 export function withoutSessionCookie(request: Request, body: unknown): NextResponse {
   const response = NextResponse.json(body, { headers: NO_STORE });
-  response.cookies.set(SESSION_COOKIE, "", {
-    ...sessionCookieOptions(new URL(request.url)),
-    maxAge: 0,
-  });
+  clearSessionCookie(response, new URL(request.url));
   return response;
 }
 

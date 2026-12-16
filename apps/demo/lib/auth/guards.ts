@@ -1,11 +1,11 @@
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { cache } from "react";
 import { database, type Database } from "../db/database";
 import { authSecret } from "./auth-secret";
 import { findMembership, type Membership } from "./memberships";
 import { loginHref, PATH_HEADER } from "./next-path";
-import { SESSION_COOKIE, sessionTokenOf } from "./session-cookie";
+import { sessionTokenOf } from "./session-cookie";
 import { authCookieHeader } from "./session-token";
 import type { SessionUser } from "./users";
 
@@ -37,7 +37,7 @@ async function sessionOf(
 
 /** The signed-in user, or null (no cookie, unknown or expired session, no database). */
 export const getSession = cache(async (): Promise<SessionUser | null> => {
-  const session = await sessionOf((await cookies()).get(SESSION_COOKIE)?.value);
+  const session = await sessionOf(sessionTokenOf((await headers()).get("cookie")));
   return session?.user ?? null;
 });
 

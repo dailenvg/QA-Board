@@ -1,6 +1,7 @@
 import { expect, test } from "./test";
 import { createResetLink, forgetLastSignIn, recordUrls, signIn, SIGNED_OUT } from "./auth-fixtures";
 import { E2E_ADMIN, E2E_COMPANY } from "./e2e-env";
+import { asApp } from "./as-app";
 
 test.describe("signed out", () => {
   test.use({ storageState: SIGNED_OUT });
@@ -99,9 +100,13 @@ test.describe("signed out", () => {
   }, testInfo) => {
     const email = `locked-${testInfo.project.name}@e2e.test`;
     // Its own address, so the per-IP limit of other tests is untouched.
+    const baseURL = testInfo.project.use.baseURL ?? "";
     const api = await playwright.request.newContext({
-      baseURL: testInfo.project.use.baseURL,
-      extraHTTPHeaders: { "x-forwarded-for": `198.51.100.${testInfo.workerIndex + 10}` },
+      baseURL,
+      extraHTTPHeaders: {
+        origin: baseURL,
+        "x-forwarded-for": `198.51.100.${testInfo.workerIndex + 10}`,
+      },
     });
     for (let attempt = 0; attempt < 5; attempt += 1) {
       const response = await api.post("/api/auth/login", { data: { email, password: "wrong" } });
@@ -122,7 +127,11 @@ test.describe("signed out", () => {
   test("the limits hold when wrong passwords arrive all at once", async ({
     playwright,
   }, testInfo) => {
-    const api = await playwright.request.newContext({ baseURL: testInfo.project.use.baseURL });
+    const baseURL = testInfo.project.use.baseURL ?? "";
+    const api = await playwright.request.newContext({
+      baseURL,
+      extraHTTPHeaders: { origin: baseURL },
+    });
     const run = testInfo.project.name;
     const attempt = (email: string, ip: string) =>
       api
@@ -149,7 +158,11 @@ test.describe("signed out", () => {
   });
 
   test("API routes answer 401 instead of redirecting", async ({ playwright }, testInfo) => {
-    const api = await playwright.request.newContext({ baseURL: testInfo.project.use.baseURL });
+    const baseURL = testInfo.project.use.baseURL ?? "";
+    const api = await playwright.request.newContext({
+      baseURL,
+      extraHTTPHeaders: { origin: baseURL },
+    });
     const response = await api.post("/api/capture", { data: {}, maxRedirects: 0 });
     expect(response.status()).toBe(401);
     await api.dispose();
@@ -158,10 +171,10 @@ test.describe("signed out", () => {
   test("capture checks the session itself, not just that a cookie is there", async ({
     playwright,
   }, testInfo) => {
-    const baseURL = testInfo.project.use.baseURL;
+    const baseURL = testInfo.project.use.baseURL ?? "";
     const forged = await playwright.request.newContext({
       baseURL,
-      extraHTTPHeaders: { cookie: `squint_session=${"x".repeat(43)}` },
+      extraHTTPHeaders: { origin: baseURL, cookie: `squint_session=${"x".repeat(43)}` },
     });
     const response = await forged.post("/api/capture", {
       data: { url: "https://example.com/", width: 1280 },
@@ -172,7 +185,10 @@ test.describe("signed out", () => {
 
     // Guests capture through their share's own route, which needs no session: an unknown link
     // gets the share's 404, never the 401.
-    const guest = await playwright.request.newContext({ baseURL });
+    const guest = await playwright.request.newContext({
+      baseURL,
+      extraHTTPHeaders: { origin: baseURL },
+    });
     const shared = await guest.post(`/api/s/${"y".repeat(43)}/capture`, { data: { width: 1280 } });
     expect(shared.status()).toBe(404);
     await guest.dispose();
@@ -278,7 +294,7 @@ test.describe("submitted before hydration (JavaScript off)", () => {
 
 test("signed in, capture gets past the session check", async ({ page }) => {
   // An empty body: refused for its input (400), so the session itself was accepted.
-  const response = await page.request.post("/api/capture", { data: {} });
+  const response = await asApp(page.request).post("/api/capture", { data: {} });
   expect(response.status()).toBe(400);
   expect(await response.json()).toEqual({ error: "invalid-request" });
 });

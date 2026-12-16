@@ -2,7 +2,7 @@ import { DEFAULT_SWITCHES, type MemberSwitch } from "@/lib/auth/permissions";
 import type { Database } from "@/lib/db/database";
 import type { Queryable } from "@/lib/share/migrate";
 import type { ProjectCreate } from "@/lib/workspace/schemas";
-import { insertSession } from "@/test/sessions-fixture";
+import { insertSession, sessionCookieHeader } from "@/test/sessions-fixture";
 import { migratedPglite } from "./pglite";
 
 /** 2026-11-02T12:00:00Z: real epoch ms, as `Date.now()` gives. */
@@ -38,7 +38,7 @@ export async function seat(db: Queryable, slug: string): Promise<Seat> {
     workspaceId,
   ]);
   const token = await insertSession(db, userId, Date.now());
-  return { workspaceId, userId, cookie: `squint_session=${token}` };
+  return { workspaceId, userId, cookie: sessionCookieHeader(token) };
 }
 
 let members = 0;
@@ -65,7 +65,7 @@ export async function memberSeat(
     [userId, workspaceId, [...permissions]],
   );
   const token = await insertSession(db, userId, Date.now());
-  return { workspaceId, userId, cookie: `squint_session=${token}` };
+  return { workspaceId, userId, cookie: sessionCookieHeader(token) };
 }
 
 /** `seat` as an importer who may also attach review links (the owner). */

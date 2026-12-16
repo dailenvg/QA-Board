@@ -24,6 +24,7 @@ import {
   showComments,
   skipReviewGuide,
 } from "./squint-fixtures";
+import { asApp } from "./as-app";
 
 /*
  * The company badge on the team's avatars (PR 5, 4b.15): in the sidebar, on
@@ -51,7 +52,7 @@ const card = (page: Page, text: string): Locator =>
 
 /** Stores `bytes` as a PNG through the account API, as the settings pages upload it. */
 async function putPng(page: Page, path: string, bytes: Buffer): Promise<void> {
-  const response = await page.request.put(path, {
+  const response = await asApp(page.request).put(path, {
     data: bytes,
     headers: { "content-type": "image/png" },
   });
@@ -83,7 +84,7 @@ async function badgeIn(scope: Locator, shape: RegExp): Promise<string> {
  */
 async function northwind(page: Page, browser: Browser, baseURL: string | undefined, label: string) {
   const { owner } = await team(page, label, baseURL);
-  const renamed = await page.request.patch("/api/account/workspace", {
+  const renamed = await asApp(page.request).patch("/api/account/workspace", {
     data: { name: COMPANY, brandColor: null, senderName: null },
   });
   expect(renamed.status()).toBe(200);
@@ -188,7 +189,7 @@ test("a member's comment carries their photo and the company badge, in the works
   await expect(pulled.getByTestId("company-badge")).toHaveCount(0);
 
   // Without the logo, the badge is the company's default, drawn in place on both sides.
-  const removed = await page.request.delete("/api/account/workspace/logo", { data: {} });
+  const removed = await asApp(page.request).delete("/api/account/workspace/logo", { data: {} });
   expect(removed.status()).toBe(200);
   await client.reload();
   await showComments(client);

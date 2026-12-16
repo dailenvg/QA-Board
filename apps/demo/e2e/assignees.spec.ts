@@ -11,6 +11,7 @@ import {
   mockFrameCheck,
   showComments,
 } from "./squint-fixtures";
+import { asApp } from "./as-app";
 
 /*
  * Assignees (M4b-4 PR 4, §8.5): any member assigns a comment from its More menu, "Assign to me"
@@ -35,7 +36,7 @@ async function assignWorld(
   const projectId = `assign-${Date.now().toString(36)}`;
   const api = `/api/w/${owner.workspaceId}/projects`;
   const site = { kind: "url", url: `${baseURL}/sandbox` };
-  const created = await page.request.post(api, {
+  const created = await asApp(page.request).post(api, {
     data: { id: projectId, folderId: DEFAULT_FOLDER.id, name: "Assign page", source: site },
   });
   expect(created.status()).toBe(201);
@@ -44,7 +45,9 @@ async function assignWorld(
     ["c-footer", "Tighten the footer.", 40],
   ] as const) {
     const comment = { id, x, y: 10, body, author: OWNER };
-    const posted = await page.request.post(`${api}/${projectId}/comments`, { data: comment });
+    const posted = await asApp(page.request).post(`${api}/${projectId}/comments`, {
+      data: comment,
+    });
     expect(posted.status()).toBe(201);
   }
   await mockFrameCheck(page, {

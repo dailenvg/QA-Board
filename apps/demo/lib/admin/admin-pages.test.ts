@@ -22,9 +22,14 @@ vi.mock("@/lib/db/database", async (importOriginal) => ({
 }));
 
 vi.mock("next/headers", () => ({
-  cookies: () =>
-    Promise.resolve({ get: () => (holder.token ? { value: holder.token } : undefined) }),
-  headers: () => Promise.resolve(new Headers({ "x-squint-path": "/admin/audit?action=x.y" })),
+  headers: async () => {
+    const { sessionCookieName } = await import("../auth/session-cookie");
+    const cookie = holder.token && `${sessionCookieName()}=${encodeURIComponent(holder.token)}`;
+    return new Headers({
+      "x-squint-path": "/admin/audit?action=x.y",
+      ...(cookie ? { cookie } : {}),
+    });
+  },
 }));
 
 class NotFound extends Error {}

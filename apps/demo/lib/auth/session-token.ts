@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { hashSecret, isSecretShape } from "../share/tokens";
-import { SESSION_COOKIE } from "./session-cookie";
+import { sessionCookieName } from "./session-cookie";
 
 /**
  * The session cookie's two shapes, and the bridge between them. Pure: nothing
@@ -47,5 +47,5 @@ export function authCookieHeader(value: string | null | undefined, secret: strin
   const signed = isSecretShape(value)
     ? signSessionToken(hashSecret(value), secret)
     : verifySessionToken(value, secret) && value;
-  return signed ? `${SESSION_COOKIE}=${encodeURIComponent(signed)}` : null;
+  return signed ? `${sessionCookieName()}=${encodeURIComponent(signed)}` : null;
 }

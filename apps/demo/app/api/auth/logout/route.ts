@@ -5,7 +5,7 @@ import { endSession } from "@/lib/auth/better-auth";
 import { isFormPost, readForm, seeOther } from "@/lib/auth/form-post";
 import { crossSiteRefusal, describeError, isCrossSite } from "@/lib/auth/http";
 import { safeNextPath } from "@/lib/auth/next-path";
-import { SESSION_COOKIE, sessionCookieOptions } from "@/lib/auth/session-cookie";
+import { clearSessionCookie, sessionTokenOf } from "@/lib/auth/session-cookie";
 import { authCookieHeader } from "@/lib/auth/session-token";
 import { database } from "@/lib/db/database";
 
@@ -45,9 +45,9 @@ async function afterSignOut(request: NextRequest): Promise<string> {
  */
 export async function POST(request: NextRequest) {
   if (isCrossSite(request)) return crossSiteRefusal();
-  const value = request.cookies.get(SESSION_COOKIE)?.value;
+  const value = sessionTokenOf(request.headers.get("cookie"));
   if (value) await endStoredSession(value);
   const response = seeOther(await afterSignOut(request));
-  response.cookies.set(SESSION_COOKIE, "", { ...sessionCookieOptions(request.nextUrl), maxAge: 0 });
+  clearSessionCookie(response, request.nextUrl);
   return response;
 }

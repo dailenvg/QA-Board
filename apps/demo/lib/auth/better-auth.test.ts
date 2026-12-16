@@ -205,6 +205,36 @@ describe("Better Auth's secret", () => {
   });
 });
 
+describe("Better Auth's session cookie over https", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("is exactly __Host-squint_session, Secure, Path=/, no Domain, and the only cookie", async () => {
+    vi.stubEnv("AUTH_URL", "https://squintreview.app");
+    const db = await migratedPglite();
+    const userId = await insertUser(db, EMAIL);
+    const { sessionToken } = (await authFor(db).$context).authCookies;
+    expect(sessionToken.name).toBe("__Host-squint_session");
+    expect(sessionToken.attributes).toMatchObject({ secure: true, path: "/", sameSite: "lax" });
+    expect(sessionToken.attributes).not.toHaveProperty("domain");
+
+    const token = await legacySession(db, userId, Date.now() + DAY);
+    const { headers, response } = await getSessionWithHeaders(db, cookieOf(token));
+    expect(response?.user.id).toBe(userId);
+    const cookies = headers.getSetCookie();
+    expect(cookies).toHaveLength(1);
+    expect(cookies[0]).toMatch(/^__Host-squint_session=[^;]+; /);
+    expect(cookies[0]).toMatch(/; Secure/);
+    expect(cookies[0]).toMatch(/; Path=\//);
+    expect(cookies[0]).not.toMatch(/Domain=|SameSite=None/i);
+    const value = decodeURIComponent(
+      /^__Host-squint_session=([^;]+);/.exec(cookies[0] ?? "")?.[1] ?? "",
+    );
+    expect((await findSessionUser(db, cookieOf(value)))?.id).toBe(userId);
+  });
+});
+
 describe("Better Auth's own words", () => {
   const login = (db: Database, body: unknown) =>
     handleLogin(

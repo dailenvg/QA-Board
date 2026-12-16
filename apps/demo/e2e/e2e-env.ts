@@ -8,6 +8,10 @@ const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 /** Seals secrets (review links, ClickUp tokens) in the e2e database; a test value, never a real one. */
 export const E2E_AUTH_SECRET = "e2e-auth-secret-not-for-production-0123456789";
 
+/** The port the e2e server listens on, and its origin (Playwright's `baseURL`). */
+export const E2E_PORT = 3100;
+export const E2E_BASE_URL = `http://127.0.0.1:${E2E_PORT}`;
+
 /** The stand-in for ClickUp's API (`e2e/clickup-stub.mjs`), which Playwright starts. */
 export const CLICKUP_STUB_URL = "http://127.0.0.1:3101";
 

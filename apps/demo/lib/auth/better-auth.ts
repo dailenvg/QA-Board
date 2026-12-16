@@ -9,7 +9,7 @@ import { describeError, LoggableError } from "./http";
 import { organizationPlugin } from "./organization-plugin";
 import { hashPassword, verifyPassword } from "./password";
 import { storedIdentifier } from "./reset-links";
-import { isLocalHttp, SESSION_COOKIE, SESSION_TTL_MS } from "./session-cookie";
+import { sessionCookieName, sessionCookieOptions, SESSION_TTL_MS } from "./session-cookie";
 import { signSessionToken } from "./session-token";
 import { atSignInTime, holdSessions } from "./sign-in-hold";
 import { findSignInAccount, sessionUserOf, type SessionUser } from "./users";
@@ -53,6 +53,7 @@ async function auditPasswordReset(db: Database, userId: string): Promise<void> {
 
 function createAuth(db: Database) {
   const origin = authOrigin();
+  const { secure } = sessionCookieOptions(origin);
   return betterAuth({
     appName: "Squint",
     baseURL: origin.origin,
@@ -131,10 +132,12 @@ function createAuth(db: Database) {
     advanced: {
       // One query per session read (sessions joined to users), as before Better Auth.
       database: { generateId: "uuid", validateSchema: false, joins: true },
-      // The cookie keeps its name: no `__Secure-` prefix, Secure set as Squint always has.
+      // Off, so Better Auth adds no `__Secure-` of its own: the name is exactly Squint's
+      // (`__Host-squint_session` over https), and Secure is set as Squint sets it. No cookie
+      // cache (`session.cookieCache` stays off), so the session cookie is the only one.
       useSecureCookies: false,
-      cookies: { session_token: { name: SESSION_COOKIE } },
-      defaultCookieAttributes: { secure: !isLocalHttp(origin), sameSite: "lax", httpOnly: true },
+      cookies: { session_token: { name: sessionCookieName() } },
+      defaultCookieAttributes: { secure, sameSite: "lax", httpOnly: true, path: "/" },
     },
     databaseHooks: { session: { create: { before: holdSessions(db) } } },
     plugins: [organizationPlugin()],

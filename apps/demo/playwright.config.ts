@@ -1,8 +1,13 @@
 import { defineConfig, devices } from "@playwright/test";
-import { CLICKUP_STUB_URL, E2E_AUTH_SECRET, e2eDatabaseUrl, SESSION_STATE } from "./e2e/e2e-env";
+import {
+  CLICKUP_STUB_URL,
+  E2E_AUTH_SECRET,
+  E2E_BASE_URL as BASE_URL,
+  E2E_PORT as PORT,
+  e2eDatabaseUrl,
+  SESSION_STATE,
+} from "./e2e/e2e-env";
 
-const PORT = 3100;
-const BASE_URL = `http://127.0.0.1:${PORT}`;
 const CI = Boolean(process.env.CI);
 /** Refuses to start without a local E2E_DATABASE_URL: the global setup empties it. */
 const DATABASE_URL = e2eDatabaseUrl();
@@ -85,7 +90,14 @@ export default defineConfig({
         BLOB_READ_WRITE_TOKEN: "",
         RESEND_API_KEY: "",
         EMAIL_FROM: "",
+        // The auth origin stays http://localhost:3000, whatever .env.local says, so the session
+        // cookie keeps the plain name `e2e/auth-fixtures.ts` writes (an https one would make it
+        // `__Host-squint_session`).
         AUTH_URL: "",
+        BETTER_AUTH_URL: "",
+        NEXT_PUBLIC_SITE_URL: "",
+        VERCEL_ENV: "",
+        VERCEL_URL: "",
         // Seals review link secrets in the e2e database; a test value, never a real one.
         AUTH_SECRET: E2E_AUTH_SECRET,
         // ClickUp's API is the stub's: only taken as plain http on this machine (`clickUpApiUrl`).

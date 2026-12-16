@@ -15,7 +15,7 @@ import {
   type Person,
 } from "@/test/members-fixture";
 import { readSession } from "@/test/sessions-fixture";
-import { SESSION_COOKIE } from "../../auth/session-cookie";
+import { HOST_SESSION_COOKIE } from "../../auth/session-cookie";
 import type { Database } from "../../db/database";
 import { MAX_INVITE_EMAILS } from "./invite-sends";
 
@@ -278,7 +278,7 @@ describe("POST /api/auth/join", () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true });
     const cookie = response.headers.get("set-cookie") ?? "";
-    expect(cookie).toMatch(new RegExp(`^${SESSION_COOKIE}=`));
+    expect(cookie).toMatch(new RegExp(`^${HOST_SESSION_COOKIE}=`));
     expect(cookie).toMatch(/HttpOnly/i);
     const session = await readSession(
       world.db,
@@ -368,7 +368,7 @@ describe("POST /api/auth/join", () => {
     });
     expect(joined.status).toBe(303);
     expect(joined.headers.get("location")).toBe("/?welcome=joined");
-    expect(joined.headers.get("set-cookie")).toMatch(new RegExp(`^${SESSION_COOKIE}=`));
+    expect(joined.headers.get("set-cookie")).toMatch(new RegExp(`^${HOST_SESSION_COOKIE}=`));
     const again = await join({
       body: fields({ name: "Cleo", password: PASSWORD, confirm: PASSWORD }),
     });

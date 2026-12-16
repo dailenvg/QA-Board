@@ -13,6 +13,7 @@ import {
 } from "./clickup-fixtures";
 import { addDefaultFolder, DEFAULT_FOLDER, mockFrameCheck } from "./squint-fixtures";
 import { e2eWorkspaceId } from "./workspace-db";
+import { asApp } from "./as-app";
 
 const PROJECT = "Spring brief";
 const [, ANA] = CLICKUP_STUB.MEMBERS;
@@ -67,7 +68,7 @@ test.beforeEach(async ({ context, baseURL }) => {
 async function workspaceProject(page: Page, name: string): Promise<string> {
   await addDefaultFolder(page);
   const id = `clickup-${Date.now().toString(36)}`;
-  const response = await page.request.post(`/api/w/${await e2eWorkspaceId()}/projects`, {
+  const response = await asApp(page.request).post(`/api/w/${await e2eWorkspaceId()}/projects`, {
     data: {
       id,
       folderId: DEFAULT_FOLDER.id,

@@ -33,16 +33,19 @@ let b: Seat;
 
 const SENDING = { VERCEL_ENV: "production", RESEND_API_KEY: "re_x", EMAIL_FROM: "a@b.test" };
 
+/** One auth URL throughout, so the session cookie keeps its name whatever VERCEL_ENV says. */
 function useEnv(env: Record<string, string>) {
-  for (const [name, value] of Object.entries({ NOTIFY_LOCAL_SEND: "", ...env })) {
+  const pinned = { NOTIFY_LOCAL_SEND: "", AUTH_URL: "https://squint.test", ...env };
+  for (const [name, value] of Object.entries(pinned)) {
     vi.stubEnv(name, value);
   }
 }
 
 beforeEach(async () => {
+  // First: the auth URL names the session cookie the fixtures write.
+  useEnv(SENDING);
   ({ db, a, b } = await twoWorkspaces());
   holder.db = db;
-  useEnv(SENDING);
 });
 
 afterEach(() => {

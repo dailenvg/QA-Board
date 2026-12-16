@@ -16,7 +16,7 @@ export default defineConfig({
   resolve: { alias: { "@": fileURLToPath(new URL(".", import.meta.url)) } },
   test: {
     environment: "node",
-    include: ["lib/**/*.test.ts", "components/**/*.test.ts"],
+    include: ["middleware.test.ts", "lib/**/*.test.ts", "components/**/*.test.ts"],
     restoreMocks: true,
     // PGlite boots Postgres in WebAssembly and every database runs all migrations; with Argon2
     // hashing on top, a cold test can pass 5s while turbo runs the packages in parallel.

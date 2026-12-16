@@ -33,6 +33,7 @@ import {
   onlyCommentCard,
   showComments,
 } from "./squint-fixtures";
+import { asApp } from "./as-app";
 
 /*
  * The Members section: the People list as the owner, a member with the
@@ -176,7 +177,7 @@ test("the owner turns a switch off: it saves, and the member's stale tab is refu
   const { owner } = await team(page, testInfo.project.name, baseURL);
   const ben = await member(owner, testInfo.project.name, { name: "Ben Ito" });
   await addDefaultFolder(page, owner.workspaceId);
-  const created = await page.request.post(`/api/w/${owner.workspaceId}/projects`, {
+  const created = await asApp(page.request).post(`/api/w/${owner.workspaceId}/projects`, {
     data: {
       id: `kept-${Date.now().toString(36)}`,
       folderId: DEFAULT_FOLDER.id,
@@ -251,14 +252,14 @@ test("a member can't edit the owner's reply; the owner deletes theirs, and the c
   const comments = `${api}/${projectId}/comments`;
   const replies = `${comments}/c-1/replies`;
   const site = { kind: "url", url: `${baseURL}/sandbox` };
-  const created = await page.request.post(api, {
+  const created = await asApp(page.request).post(api, {
     data: { id: projectId, folderId: DEFAULT_FOLDER.id, name: "Thread page", source: site },
   });
   expect(created.status()).toBe(201);
   const comment = { id: "c-1", x: 10, y: 10, body: "Tighten the hero.", author: OWNER };
-  expect((await page.request.post(comments, { data: comment })).status()).toBe(201);
+  expect((await asApp(page.request).post(comments, { data: comment })).status()).toBe(201);
   const ownersReply = { id: "r-olga", body: "Waiting on copy.", author: OWNER };
-  expect((await page.request.post(replies, { data: ownersReply })).status()).toBe(201);
+  expect((await asApp(page.request).post(replies, { data: ownersReply })).status()).toBe(201);
 
   const benPage = await browserAs(browser, ben, baseURL);
   for (const viewer of [page, benPage]) {
@@ -270,7 +271,7 @@ test("a member can't edit the owner's reply; the owner deletes theirs, and the c
     await mockCapture(viewer);
   }
   const bensReply = { id: "r-ben", body: "I can take it.", author: "Ben Ito" };
-  expect((await benPage.request.post(replies, { data: bensReply })).status()).toBe(201);
+  expect((await asApp(benPage.request).post(replies, { data: bensReply })).status()).toBe(201);
 
   // Ben: Get info only on Olga's reply; Edit, Make team only and Delete on his own (D9).
   await benPage.goto(`/p/${projectId}`);
@@ -295,7 +296,9 @@ test("a member can't edit the owner's reply; the owner deletes theirs, and the c
   ]);
   await benPage.keyboard.press("Escape");
   // The server agrees: Olga's reply isn't Ben's to change.
-  const edit = await benPage.request.patch(`${replies}/r-olga`, { data: { body: "Mine now." } });
+  const edit = await asApp(benPage.request).patch(`${replies}/r-olga`, {
+    data: { body: "Mine now." },
+  });
   expect(edit.ok()).toBe(false);
   await benPage.context().close();
 
@@ -321,7 +324,7 @@ test("a member can't edit the owner's reply; the owner deletes theirs, and the c
   // put one back through the API and read the workspace again.
   const again = { id: "r-ben-2", body: "Still on it.", author: "Ben Ito" };
   const benAgain = await browserAs(browser, ben, baseURL);
-  expect((await benAgain.request.post(replies, { data: again })).status()).toBe(201);
+  expect((await asApp(benAgain.request).post(replies, { data: again })).status()).toBe(201);
   await benAgain.context().close();
   await page.reload();
   await showComments(page);
@@ -352,14 +355,14 @@ test("a member mentions another from the composer: they see their name marked, a
   const projectId = `mentions-${Date.now().toString(36)}`;
   const api = `/api/w/${owner.workspaceId}/projects`;
   const site = { kind: "url", url: `${baseURL}/sandbox` };
-  const created = await page.request.post(api, {
+  const created = await asApp(page.request).post(api, {
     data: { id: projectId, folderId: DEFAULT_FOLDER.id, name: "Mention page", source: site },
   });
   expect(created.status()).toBe(201);
   const plain = { id: "c-plain", x: 10, y: 10, body: "Nothing for Ben here.", author: OWNER };
-  expect((await page.request.post(`${api}/${projectId}/comments`, { data: plain })).status()).toBe(
-    201,
-  );
+  expect(
+    (await asApp(page.request).post(`${api}/${projectId}/comments`, { data: plain })).status(),
+  ).toBe(201);
   const benPage = await browserAs(browser, ben, baseURL);
   for (const viewer of [page, benPage]) {
     await mockFrameCheck(viewer, {
@@ -436,7 +439,7 @@ test("a member assigns a comment to another, who finds it with Assigned to me", 
   const projectId = `assignees-${Date.now().toString(36)}`;
   const api = `/api/w/${owner.workspaceId}/projects`;
   const site = { kind: "url", url: `${baseURL}/sandbox` };
-  const created = await page.request.post(api, {
+  const created = await asApp(page.request).post(api, {
     data: { id: projectId, folderId: DEFAULT_FOLDER.id, name: "Assign page", source: site },
   });
   expect(created.status()).toBe(201);
@@ -446,7 +449,7 @@ test("a member assigns a comment to another, who finds it with Assigned to me", 
   ]) {
     const comment = { id, x: 10, y: 10, body, author: OWNER };
     expect(
-      (await page.request.post(`${api}/${projectId}/comments`, { data: comment })).status(),
+      (await asApp(page.request).post(`${api}/${projectId}/comments`, { data: comment })).status(),
     ).toBe(201);
   }
   const benPage = await browserAs(browser, ben, baseURL);

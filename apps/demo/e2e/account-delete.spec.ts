@@ -9,6 +9,7 @@ import {
 } from "./account-db";
 import { E2E_ADMIN } from "./e2e-env";
 import { shareWorkspaceProject } from "./squint-fixtures";
+import { asApp } from "./as-app";
 
 /*
  * Every account deleted here is made for the test (`createDisposableOwner`):
@@ -150,7 +151,7 @@ test("the admin has no Delete account card, and the route refuses them", async (
   await page.goto("/account/profile");
   await expect(page.getByRole("button", { name: "Log out everywhere" })).toBeVisible();
   await expect(page.getByTestId("delete-account-settings")).toHaveCount(0);
-  const response = await page.request.delete("/api/account", {
+  const response = await asApp(page.request).delete("/api/account", {
     data: { confirmText: "anything", currentPassword: E2E_ADMIN.password },
   });
   expect(response.status()).toBe(403);

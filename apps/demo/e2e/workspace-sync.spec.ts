@@ -105,7 +105,11 @@ test("an account in no workspace sees an empty state, not an error", async ({
 });
 
 test("share links can only be created signed in", async ({ playwright, baseURL }) => {
-  const anonymous = await playwright.request.newContext({ baseURL, storageState: SIGNED_OUT });
+  const anonymous = await playwright.request.newContext({
+    baseURL,
+    storageState: SIGNED_OUT,
+    extraHTTPHeaders: { origin: baseURL ?? "" },
+  });
   const response = await anonymous.post("/api/shares", {
     data: {
       project: { name: "X", source: { kind: "url", url: "https://example.com/" }, createdAt: 0 },

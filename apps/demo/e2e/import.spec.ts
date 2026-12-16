@@ -179,7 +179,11 @@ async function signInWithLocalData(page: Page, data: SquintData): Promise<Locato
  * signed out.
  */
 async function unattachedShare(request: APIRequest, baseURL: string): Promise<CreatedShare> {
-  const api = await request.newContext({ baseURL, storageState: SESSION_STATE });
+  const api = await request.newContext({
+    baseURL,
+    storageState: SESSION_STATE,
+    extraHTTPHeaders: { origin: baseURL },
+  });
   const response = await api.post("/api/shares", {
     data: {
       project: { name: "Launch site", source: { kind: "url", url: "https://example.com/" } },

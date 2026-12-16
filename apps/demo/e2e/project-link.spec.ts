@@ -18,6 +18,7 @@ import {
 } from "./squint-fixtures";
 import { expectCard, expectLargeCard, iconLinks, tag, unfurl } from "./unfurl-fixtures";
 import { brandWorkspace, e2eWorkspaceId } from "./workspace-db";
+import { asApp } from "./as-app";
 
 /**
  * A project's own link (`/p/<id>`): its team opens the viewer signed in;
@@ -33,7 +34,7 @@ const PROJECT = "Spring launch";
 async function workspaceProject(page: Page, name: string): Promise<string> {
   await addDefaultFolder(page);
   const id = randomUUID();
-  const response = await page.request.post(`/api/w/${await e2eWorkspaceId()}/projects`, {
+  const response = await asApp(page.request).post(`/api/w/${await e2eWorkspaceId()}/projects`, {
     data: {
       id,
       folderId: DEFAULT_FOLDER.id,
@@ -47,7 +48,7 @@ async function workspaceProject(page: Page, name: string): Promise<string> {
 
 /** Moves a project to the trash, as its menu does. Writes must say they're JSON, even without a body. */
 async function trash(page: Page, id: string): Promise<void> {
-  const response = await page.request.delete(await projectApi(id), {
+  const response = await asApp(page.request).delete(await projectApi(id), {
     headers: { "content-type": "application/json" },
   });
   expect(response.ok()).toBe(true);
@@ -143,7 +144,7 @@ test("an unknown id, a project in the trash and an archived one unfurl as Squint
   await expectSquintPreview(anonymous, trashed, ["Trashed launch", E2E_COMPANY.name]);
 
   const archived = await workspaceProject(page, "Archived launch");
-  const archive = await page.request.put(await projectApi(archived, "/archive"), {
+  const archive = await asApp(page.request).put(await projectApi(archived, "/archive"), {
     data: { archived: true },
   });
   expect(archive.ok()).toBe(true);

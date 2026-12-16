@@ -15,6 +15,24 @@
       "outputDirectory": "dist"
     }
   },
+  "headers": [
+    {
+      "source": "/mascot",
+      "headers": [
+        { "key": "Origin-Agent-Cluster", "value": "?1" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "Content-Security-Policy", "value": "frame-ancestors 'self'" }
+      ]
+    },
+    {
+      "source": "/mascot/(.*)",
+      "headers": [
+        { "key": "Origin-Agent-Cluster", "value": "?1" },
+        { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
+        { "key": "Content-Security-Policy", "value": "frame-ancestors 'self'" }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/mascot", "destination": { "service": "squint-mascot" } },
     { "source": "/mascot/(.*)", "destination": { "service": "squint-mascot" } },

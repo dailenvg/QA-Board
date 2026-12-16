@@ -52,7 +52,7 @@ function reply(
     host: "localhost",
     "user-agent": AGENT,
   };
-  if (origin) headers.origin = origin;
+  headers.origin = origin ?? "http://localhost";
   const sent = body ?? {
     id,
     body: "Thanks, looks good.",

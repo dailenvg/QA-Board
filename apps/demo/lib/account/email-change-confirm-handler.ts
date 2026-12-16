@@ -3,7 +3,7 @@ import type { EmailChangeFlag } from "../auth/form-flags";
 import { isFormPost, readForm, seeOther } from "../auth/form-post";
 import { crossSiteRefusal, describeError, guardAuth, isCrossSite } from "../auth/http";
 import type { AuthRouteDeps } from "../auth/login-handler";
-import { SESSION_COOKIE, sessionCookieOptions } from "../auth/session-cookie";
+import { clearSessionCookie } from "../auth/session-cookie";
 import { EMAIL_CHANGED_HREF } from "../routes";
 import { json, readJson } from "../share/http";
 import { isSecretShape } from "../share/tokens";
@@ -24,10 +24,7 @@ const NO_STORE = { "cache-control": "no-store" };
 
 /** Every session of the user just ended, this browser's included: its cookie goes too. */
 function clearCookie<T extends NextResponse>(response: T, request: Request): T {
-  response.cookies.set(SESSION_COOKIE, "", {
-    ...sessionCookieOptions(new URL(request.url)),
-    maxAge: 0,
-  });
+  clearSessionCookie(response, new URL(request.url));
   return response;
 }
 

@@ -38,6 +38,11 @@ jobs:
 
       - run: pnpm build
 
+      # Live websites share the app's site, so no client script the build ships (dependencies
+      # included) may set document.domain and leave its origin's agent cluster.
+      - name: Check client scripts never assign document.domain
+        run: node apps/demo/scripts/check-document-domain.mjs
+
   # The suite is split across three runners, so no one of them runs into its timeout. Each shard
   # builds the demo, seeds its own Postgres and signs in (the `setup` project runs in every shard).
   e2e:

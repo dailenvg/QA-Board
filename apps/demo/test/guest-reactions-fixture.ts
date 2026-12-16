@@ -154,7 +154,7 @@ export function guestReacts(
     "x-forwarded-for": from ?? `198.51.100.${address % 250}`,
   };
   if (cookie) headers.cookie = cookie;
-  if (origin) headers.origin = origin;
+  headers.origin = origin ?? "http://localhost";
   const target = replyId ? `${commentId}/replies/${replyId}` : commentId;
   const request = new Request(
     `http://localhost/api/s/${token}/comments/${target}/reactions/${reaction}`,

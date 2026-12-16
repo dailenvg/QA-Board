@@ -7,7 +7,7 @@ import { createInvites, type InviteResult } from "@/lib/workspace/members/create
 import type { MemberInviteBatch } from "@/lib/workspace/members/invite-email";
 import type { InviteDeps } from "@/lib/workspace/members/invites";
 import { removeMember as removeFromWorkspace } from "@/lib/workspace/members/remove-member";
-import { insertSession } from "@/test/sessions-fixture";
+import { insertSession, sessionCookieHeader } from "@/test/sessions-fixture";
 import { insertUser } from "./accounts-fixture";
 import { migratedPglite } from "./pglite";
 import { TEST_AUTH_SECRET } from "./workspace-fixture";
@@ -62,7 +62,7 @@ export async function person(
   const id = await insertUser(db, email);
   if (name) await db.query("UPDATE users SET name = $2 WHERE id = $1", [id, name]);
   const token = await insertSession(db, id, Date.now());
-  return { user: { id, email, name, role: "company" }, cookie: `squint_session=${token}` };
+  return { user: { id, email, name, role: "company" }, cookie: sessionCookieHeader(token) };
 }
 
 async function workspace(db: Queryable, slug: string, name: string, owner: Person) {

@@ -9,6 +9,7 @@ import {
   storeProjects,
   type StoredProject,
 } from "./workspace-db";
+import { asApp } from "./as-app";
 
 const MB = 1024 * 1024;
 /** Noon UTC, so the date reads the same in any US time zone. */
@@ -131,7 +132,7 @@ test("an archived project shows its delete date, and its review link reopens onc
   const { token, projectId } = await shareWorkspaceProject(page, "Archived launch");
   await storeFilesFor(projectId, [{ kind: "snapshot", size: 10 * MB }]);
   const archive = `/api/w/${await e2eWorkspaceId()}/projects/${projectId}/archive`;
-  const archived = await page.request.put(archive, { data: { archived: true } });
+  const archived = await asApp(page.request).put(archive, { data: { archived: true } });
   expect(archived.status()).toBe(200);
   expect((await archived.json()) as { deleteAfter: number | null }).toMatchObject({
     deleteAfter: expect.any(Number),
@@ -146,7 +147,7 @@ test("an archived project shows its delete date, and its review link reopens onc
   await expect(row.getByTestId("large-project-chip")).toHaveText("Archived");
   await expect(row.getByTestId("large-project-deletes")).toContainText("Deletes for good on");
 
-  const restored = await page.request.put(archive, { data: { archived: false } });
+  const restored = await asApp(page.request).put(archive, { data: { archived: false } });
   expect((await restored.json()) as { deleteAfter: number | null }).toMatchObject({
     deleteAfter: null,
   });

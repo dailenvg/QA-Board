@@ -14,6 +14,9 @@ function request(path: string, init: RequestInit & { from?: string } = {}): Requ
   ip += 1;
   const headers = new Headers(init.headers);
   headers.set("x-forwarded-for", init.from ?? `198.51.100.${ip % 250}`);
+  // The app's own pages send their Origin, to its own host, with every write (`refuseForeignWrite`).
+  if (!headers.has("origin")) headers.set("origin", "http://localhost");
+  if (!headers.has("host")) headers.set("host", "localhost");
   return new Request(`http://localhost${path}`, { ...init, headers });
 }
 
