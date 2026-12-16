@@ -132,7 +132,43 @@ describe("liveDomain", () => {
       "1.0x7f",
       "live.0x7f000001",
       "live.0x",
+    ]) {
+      expect(liveDomain({ ...PRODUCTION, SQUINT_LIVE_DOMAIN: value }), value).toBeNull();
+    }
+  });
+
+  it("takes internationalized names written in valid punycode, up to the longest", () => {
+    // 189 characters: room for a 63-character ticket label and its dot in front.
+    const longest = `${"a".repeat(63)}.${"b".repeat(63)}.${"c".repeat(43)}.xn--mnchen-3ya.de`;
+    for (const value of [
+      "live.xn--mnchen-3ya.de", // live.münchen.de
+      "live.xn--wgv71a119e.xn--r8jz45g.example", // live.日本語.例え.example
+      "xn--9s9h.example", // 🦊.example
+      longest,
+    ]) {
+      expect(liveDomain({ ...PRODUCTION, SQUINT_LIVE_DOMAIN: value })?.host, value).toBe(value);
+    }
+    expect(liveDomain({ ...PRODUCTION, SQUINT_LIVE_DOMAIN: `c${longest}` })).toBeNull();
+    // Lower cased first, so upper case digits are read as the label they spell.
+    expect(liveDomain({ ...PRODUCTION, SQUINT_LIVE_DOMAIN: "LIVE.XN--MNCHEN-3YA.DE" })?.host).toBe(
+      "live.xn--mnchen-3ya.de",
+    );
+  });
+
+  it("refuses punycode that's malformed, non-canonical or disallowed, on any Node version", () => {
+    for (const value of [
+      // Decodes to a name starting with a combining mark (newer URL parsers let it through).
       "xn--squntreview-xyz.app",
+      // Doesn't decode, or decodes to a control character.
+      "live.xn--ab-cd.app",
+      `live.xn--${"9".repeat(40)}.app`,
+      "live.xn--a.app",
+      // Decodes to plain ASCII, `abc` (which always ends the label in a hyphen).
+      "live.xn--abc-.app",
+      // Decodes to é not in NFC, to upper case, and to compatibility characters NFKC maps.
+      "live.xn--ecole-6ed.app",
+      "live.xn--mnchen-psa.de",
+      "live.xn--a-ecp.app",
     ]) {
       expect(liveDomain({ ...PRODUCTION, SQUINT_LIVE_DOMAIN: value }), value).toBeNull();
     }
