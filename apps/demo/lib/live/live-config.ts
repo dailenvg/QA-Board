@@ -1,5 +1,6 @@
 import { authOrigin } from "../auth/auth-url";
 import { PRODUCTION_SITE_URL, siteUrl, WEBSITE_DOMAIN } from "../site-url";
+import { isPunycodeLabel } from "./punycode";
 
 /**
  * What live websites need from the environment: the live domain the proxied
@@ -27,16 +28,25 @@ const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 /** `localhost:<port>`, or a subdomain of it such as `live.localhost:3100`. */
 const LOCALHOST_WITH_PORT = /^(?:.+\.)?localhost:(\d{1,5})$/;
 
+/**
+ * A label of lower case letters, digits and inner hyphens, and an `xn--` one
+ * valid punycode by our own check: the URL parser's check for it differs
+ * between Node versions, and which host serves live websites mustn't.
+ */
+function isValidLabel(label: string): boolean {
+  return LABEL.test(label) && (!label.startsWith("xn--") || isPunycodeLabel(label));
+}
+
 /** Every label valid, and the whole short enough for a ticket's label in front. */
 function hasValidLabels(host: string): boolean {
-  return host.length <= MAX_DOMAIN_LENGTH && host.split(".").every((label) => LABEL.test(label));
+  return host.length <= MAX_DOMAIN_LENGTH && host.split(".").every(isValidLabel);
 }
 
 /**
  * Whether a ticket host under `host` (with its port, if any) comes back from
  * the URL parser exactly as written, so it's what a browser sends as Host. That
- * refuses what the parser reads as an IPv4 address (`1.0x7f`), bad punycode,
- * IDNA remapping, a port with a leading zero and the scheme's default port.
+ * refuses what the parser reads as an IPv4 address (`1.0x7f`), IDNA remapping,
+ * a port with a leading zero and the scheme's default port.
  */
 function roundTrips(protocol: LiveDomain["protocol"], host: string): boolean {
   try {
