@@ -8,15 +8,100 @@ import {
   sessionTokenOf,
   setSessionCookie,
 } from "@/lib/auth/session-cookie";
+import { liveDomain, type LiveDomain } from "@/lib/live/live-config";
+import { isLiveHost, isProxyPath, ticketLabelOf } from "@/lib/live-proxy/host-routing";
 
 /**
- * Every request but Next's static files. A live website's host will return
- * first, before anything below (PR 2b); everything after that is the app's
- * own host: `appHostResponse`, with the app host's headers and the old
- * session cookie cleared (`withAppHost`).
+ * Every request but Next's static files. A live website's host returns
+ * first, before anything below (`liveHostResponse`); everything after that
+ * is the app's own host: its trailing-slash redirect, then `appHostResponse`,
+ * with the app host's headers and the old session cookie cleared
+ * (`withAppHost`).
  */
 export function middleware(request: NextRequest) {
-  return withAppHost(request, appHostResponse(request));
+  return (
+    liveHostResponse(request) ??
+    withAppHost(request, trailingSlashRedirect(request) ?? appHostResponse(request))
+  );
+}
+
+/** A bare 404, for hosts and paths that are nothing here. */
+function notFound(): NextResponse {
+  return new NextResponse("Not found", {
+    status: 404,
+    headers: {
+      "cache-control": "no-store",
+      "content-type": "text/plain; charset=utf-8",
+      "x-content-type-options": "nosniff",
+      "x-robots-tag": "noindex, nofollow",
+    },
+  });
+}
+
+/**
+ * The live domain's answer, before any session or cookie is looked at and
+ * before the write check (a live website legitimately takes writes from
+ * other sites, such as a payment frame posting back): a ticket host
+ * (`t<label>.<live domain>`, exactly) goes on, untouched, to the proxy
+ * route next.config rewrites it to; any other name on the live domain (its
+ * apex, `www.`, a bad label, upper case, extra labels) is a 404 (B4), and so
+ * is every live host while the build's live domain and the runtime's differ
+ * (`liveRouting`). On the app's own host, the proxy's paths are a 404 too.
+ * Null: the app's host, for everything below.
+ */
+function liveHostResponse(request: NextRequest): NextResponse | null {
+  const { domain, refused } = liveRouting();
+  const host = request.headers.get("host") ?? "";
+  if (refused.some((name) => isLiveHost(host, name))) return notFound();
+  if (domain && isLiveHost(host, domain)) {
+    return ticketLabelOf(host, domain) ? NextResponse.next() : notFound();
+  }
+  return isProxyPath(request.nextUrl.pathname) ? withAppHost(request, notFound()) : null;
+}
+
+interface LiveRouting {
+  /** The live domain, when the build's host rewrites were made for this same one. */
+  domain: LiveDomain | null;
+  /** Live domains whose every host answers 404: the build's and the runtime's, when they differ. */
+  refused: LiveDomain[];
+}
+
+let warnedMismatch = false;
+
+/**
+ * The live domain to route by. next.config's host rewrites are fixed at build
+ * time (`SQUINT_LIVE_DOMAIN_BUILD`, its host or ""), and this reads the
+ * runtime's: when the two differ, a ticket host could reach the app's own
+ * pages unrewritten, so live websites are off on both until a rebuild, and
+ * every host of either answers 404. Logged once per instance, no host named.
+ */
+function liveRouting(): LiveRouting {
+  const runtime = liveDomain();
+  const built = process.env.SQUINT_LIVE_DOMAIN_BUILD ?? "";
+  if ((runtime?.host ?? "") === built) return { domain: runtime, refused: [] };
+  if (!warnedMismatch) {
+    warnedMismatch = true;
+    console.error("squint live: the live domain differs from the build's; live websites are off");
+  }
+  const refused: LiveDomain[] = runtime ? [runtime] : [];
+  if (built) refused.push({ protocol: "https:", host: built });
+  return { domain: null, refused };
+}
+
+/**
+ * The app's paths without a trailing slash, as Next itself would redirect
+ * them (308, query kept) were it not off for every host (next.config's
+ * `skipTrailingSlashRedirect`, so a live website's paths reach its site as
+ * they are). The redirect stays on the app's host: `//x.example/` goes to
+ * `//x.example` there, never to x.example.
+ */
+function trailingSlashRedirect(request: NextRequest): NextResponse | null {
+  const { pathname } = request.nextUrl;
+  if (pathname === "/" || !pathname.endsWith("/")) return null;
+  // A plain URL: NextURL would write the trailing slash back.
+  const url = new URL(request.url);
+  url.pathname = pathname.replace(/\/+$/, "") || "/";
+  return NextResponse.redirect(url, 308);
 }
 
 /**

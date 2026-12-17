@@ -10,7 +10,7 @@ import { isPunycodeLabel } from "./punycode";
 
 /**
  * Reads SQUINT_LIVE_DOMAIN, PROJECT_AUTH_KEY, SQUINT_CAPTURE_URL, VERCEL_ENV,
- * and what `authOrigin` and `siteUrl` read.
+ * VERCEL, SQUINT_LIVE_ALLOW_LOCAL, and what `authOrigin` and `siteUrl` read.
  */
 export type LiveEnv = Readonly<Record<string, string | undefined>>;
 
@@ -193,6 +193,24 @@ export function liveDomain(env: LiveEnv = process.env): LiveDomain | null {
   const host = domain.host.split(":", 1)[0] ?? "";
   if (isPublicSuffix(host) || isWebsiteHost(host)) return null;
   return takenByApp(host, env) ? null : domain;
+}
+
+/** The one form the e2e stub's origin may take: loopback IPv4, a port, nothing else. */
+const LOCAL_UPSTREAM = /^http:\/\/127\.0\.0\.1:(\d{4,5})$/;
+
+/**
+ * Playwright only: the one upstream origin the live proxy may reach on this machine
+ * (`SQUINT_LIVE_ALLOW_LOCAL`, the e2e stub at `http://127.0.0.1:<port>`), past the guard that
+ * keeps it off loopback addresses and ports other than 80 and 443. Null on Vercel, in every
+ * environment (`VERCEL` and `VERCEL_ENV` are set there, for builds and functions alike), unless
+ * the live domain itself is a local one over http (`liveDomain`, which Vercel production
+ * refuses), and for any value but exactly that form: it never opens another address or port.
+ */
+export function liveLocalUpstream(env: LiveEnv = process.env): string | null {
+  if (env.VERCEL || env.VERCEL_ENV || liveDomain(env)?.protocol !== "http:") return null;
+  const value = env.SQUINT_LIVE_ALLOW_LOCAL?.trim() ?? "";
+  const port = Number(LOCAL_UPSTREAM.exec(value)?.[1]);
+  return port >= 1024 && port <= 65_535 ? value : null;
 }
 
 /** A base64 key that decodes to exactly 32 bytes, padded or not. */

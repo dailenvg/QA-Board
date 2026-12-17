@@ -15,6 +15,15 @@ export const E2E_BASE_URL = `http://127.0.0.1:${E2E_PORT}`;
 /** The stand-in for ClickUp's API (`e2e/clickup-stub.mjs`), which Playwright starts. */
 export const CLICKUP_STUB_URL = "http://127.0.0.1:3101";
 
+/** The website live projects show (`e2e/live-site-stub.mjs`), which Playwright starts. */
+export const LIVE_STUB_URL = "http://127.0.0.1:3102";
+
+/**
+ * The live domain on this machine: ticket hosts are `t<label>.live.localhost:3100`, the e2e
+ * server's own port, which browsers and Node both resolve to loopback without any DNS.
+ */
+export const E2E_LIVE_DOMAIN = `live.localhost:${E2E_PORT}`;
+
 /**
  * `E2E_DATABASE_URL`, refused unless it points at this machine: the global
  * setup empties every table in it.

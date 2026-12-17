@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { liveSecurityHeaders } from "./response-headers";
+import { scriptLiteral } from "./script-literal";
 
 /**
  * Self-contained pages the proxy serves in the frame instead of an upstream
@@ -123,7 +124,7 @@ const COPY: Record<InterstitialKind, Copy> = {
 
 /**
  * Left-site with no http(s) destination, so there's no new-tab link to offer. W11's first
- * sentence, with the second cut to what the page offers. NEW copy, not in W11: needs Dailen's OK.
+ * sentence, with the second cut to what the page offers. NEW copy, not in W11: approved by Dailen 2026-12-16.
  */
 const LEFT_SITE_NO_LINK_BODY =
   "Squint shows pages from the site you're reviewing. You can go back.";
@@ -161,14 +162,6 @@ export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (char) => HTML_ESCAPES[char] ?? char);
 }
 
-/** A value as a JavaScript literal that can't close the <script> it sits in. */
-function scriptLiteral(value: string): string {
-  return JSON.stringify(value)
-    .replace(/</g, "\\u003c")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
-}
-
 /** The hostname, lower case (as the URL parser gives it), without a trailing dot. */
 function bareHostname(url: URL): string {
   return url.hostname.replace(/\.$/, "");
@@ -195,7 +188,7 @@ function isSquintHost(hostname: string, options: InterstitialOptions): boolean {
 }
 
 /** The destination as an http(s) URL to link to; null for anything else, Squint's hosts included. */
-function linkableDestination(options: InterstitialOptions): string | null {
+export function linkableDestination(options: InterstitialOptions): string | null {
   if (!options.destination) return null;
   try {
     const url = new URL(options.destination);

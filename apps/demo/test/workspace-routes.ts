@@ -24,6 +24,7 @@ import * as replyReaction from "@/app/api/w/[workspaceId]/projects/[projectId]/c
 import * as commentReaction from "@/app/api/w/[workspaceId]/projects/[projectId]/comments/[commentId]/reactions/[reaction]/route";
 import * as replies from "@/app/api/w/[workspaceId]/projects/[projectId]/comments/[commentId]/replies/route";
 import * as label from "@/app/api/w/[workspaceId]/projects/[projectId]/label/route";
+import * as live from "@/app/api/w/[workspaceId]/projects/[projectId]/live/route";
 import * as pages from "@/app/api/w/[workspaceId]/projects/[projectId]/pages/route";
 import * as restore from "@/app/api/w/[workspaceId]/projects/[projectId]/restore/route";
 import * as stage from "@/app/api/w/[workspaceId]/projects/[projectId]/stage/route";
@@ -68,6 +69,7 @@ const ROUTES: Array<[string, Partial<Record<string, unknown>>]> = [
   ["/projects/:projectId/abandon", abandon],
   ["/projects/:projectId/archive", archive],
   ["/projects/:projectId/label", label],
+  ["/projects/:projectId/live", live],
   ["/projects/:projectId/stage", stage],
   ["/projects/:projectId/pages", pages],
   ["/projects/:projectId/snapshots", snapshots],

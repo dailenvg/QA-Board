@@ -30,7 +30,16 @@ export const MAX_REDIRECTS = 4;
 
 const ALLOWED_PORTS = new Set([80, 443]);
 /** What a page can send. TRACE, CONNECT and anything unknown are refused. */
-const ALLOWED_METHODS = new Set(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]);
+export const UPSTREAM_METHODS = [
+  "GET",
+  "HEAD",
+  "POST",
+  "PUT",
+  "PATCH",
+  "DELETE",
+  "OPTIONS",
+] as const;
+const ALLOWED_METHODS: ReadonlySet<string> = new Set(UPSTREAM_METHODS);
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
 export type UpstreamFailure =
@@ -91,6 +100,11 @@ export interface UpstreamDeps {
   lookup: LookupFunction;
   agents: { "http:": http.Agent; "https:": https.Agent };
   limits: UpstreamLimits;
+  /**
+   * Playwright only (`liveLocalUpstream`): the one exact origin let past the address and port
+   * checks, the e2e stub's. Null everywhere else.
+   */
+  localOrigin: string | null;
 }
 
 const DEFAULT_DEPS: UpstreamDeps = {
@@ -100,13 +114,17 @@ const DEFAULT_DEPS: UpstreamDeps = {
     "https:": new https.Agent({ keepAlive: true }),
   },
   limits: UPSTREAM_LIMITS,
+  localOrigin: null,
 };
 
-/** The upstream origin as a URL when it's one the proxy may reach; null otherwise. */
-export function parseUpstreamOrigin(origin: string): URL | null {
+/**
+ * The upstream origin as a URL when it's one the proxy may reach; null otherwise. `localOrigin`
+ * is `UpstreamDeps.localOrigin`.
+ */
+export function parseUpstreamOrigin(origin: string, localOrigin: string | null = null): URL | null {
   try {
     const url = new URL(origin);
-    return url.origin === origin && blockedReason(url) === null ? url : null;
+    return url.origin === origin && blockedReason(url, localOrigin) === null ? url : null;
   } catch {
     return null;
   }
@@ -134,7 +152,8 @@ function effectivePort(url: URL): number {
 }
 
 /** Why a hop's URL can't be fetched, or null when it can. */
-function blockedReason(url: URL): UpstreamFailure | null {
+function blockedReason(url: URL, localOrigin: string | null): UpstreamFailure | null {
+  if (localOrigin !== null && url.origin === localOrigin) return null;
   const allowed =
     (url.protocol === "http:" || url.protocol === "https:") &&
     !url.username &&
@@ -181,11 +200,32 @@ interface Hop {
   body: Uint8Array | null;
 }
 
+/** Errors the next request gets on a keep-alive socket the upstream closed while it sat idle. */
+const STALE_SOCKET_ERRORS = new Set(["ECONNRESET", "EPIPE"]);
+/**
+ * The only methods retried on a stale socket: safe ones (RFC 9110). PUT and
+ * DELETE are idempotent on paper, but many sites' APIs don't treat them so.
+ */
+const RETRIED_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * Whether `error` looks like a pooled socket's that the upstream closed while
+ * it sat idle, just as this request went out on it: sites close idle
+ * connections after a few seconds, and a busy instance can pick one up as that
+ * happens. Most likely the upstream never read the request, but nothing proves
+ * it, so only a safe method is sent again, and only before any response.
+ */
+function isStaleSocket(error: unknown, outgoing: http.ClientRequest, method: string): boolean {
+  const code = (error as NodeJS.ErrnoException | null)?.code ?? "";
+  return outgoing.reusedSocket && STALE_SOCKET_ERRORS.has(code) && RETRIED_METHODS.has(method);
+}
+
 function send(
   hop: Hop,
   request: UpstreamRequest,
   deps: UpstreamDeps,
   signal: AbortSignal,
+  retries = 1,
 ): Promise<IncomingMessage> {
   const { url, method, body } = hop;
   const headers = body
@@ -193,6 +233,8 @@ function send(
     : request.headers;
   return new Promise((resolve, reject) => {
     const transport = url.protocol === "https:" ? https : http;
+    // Once a response is in, a socket error is its body's (`cappedBody`): never a retry.
+    let responded = false;
     const outgoing = transport.request(
       url,
       {
@@ -202,9 +244,17 @@ function send(
         agent: deps.agents[url.protocol === "https:" ? "https:" : "http:"],
         signal,
       },
-      resolve,
+      (response) => {
+        responded = true;
+        resolve(response);
+      },
     );
-    outgoing.on("error", reject);
+    outgoing.on("error", (error) => {
+      if (responded) return;
+      if (retries > 0 && !signal.aborted && isStaleSocket(error, outgoing, method)) {
+        send(hop, request, deps, signal, retries - 1).then(resolve, reject);
+      } else reject(error);
+    });
     outgoing.end(body ?? undefined);
   });
 }
@@ -285,7 +335,7 @@ export async function fetchUpstream(
   overrides: Partial<UpstreamDeps> = {},
 ): Promise<UpstreamResult> {
   const deps = { ...DEFAULT_DEPS, ...overrides };
-  const origin = parseUpstreamOrigin(request.upstreamOrigin);
+  const origin = parseUpstreamOrigin(request.upstreamOrigin, deps.localOrigin);
   let url = origin && upstreamUrl(request.rawPath, origin.origin);
   if (!origin) return { kind: "failed", reason: "blocked" };
   if (!url) return { kind: "failed", reason: "invalid-path" };
@@ -297,7 +347,7 @@ export async function fetchUpstream(
   const timers = deadlines(deps.limits, request.signal);
   const hops = Math.min(Math.max(request.maxRedirects, 0), MAX_REDIRECTS);
   for (let hop = 0; ; hop += 1) {
-    const refused = blockedReason(url);
+    const refused = blockedReason(url, deps.localOrigin);
     if (refused) {
       timers.clear();
       return { kind: "failed", reason: refused };

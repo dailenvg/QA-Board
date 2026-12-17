@@ -10,6 +10,7 @@ export const EXPIRY_STEPS = [
   "memberInvites",
   "memberInviteSends",
   "notifications",
+  "liveTickets",
   "trash",
   "archived",
   "accounts",

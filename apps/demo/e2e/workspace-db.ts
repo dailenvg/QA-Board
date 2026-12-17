@@ -39,9 +39,9 @@ export async function e2eWorkspaceId(): Promise<string> {
  * Empties the workspace (folders, projects and everything in them, files,
  * share links, the invitation emails' rate limits and the ClickUp
  * connections), forgets the owner's comment name and photo and puts its brand
- * back to the seed's (name only, no logo, color or sender name) and its quota
- * to the default, so each test starts as a first visit did. Accounts and
- * sessions stay.
+ * back to the seed's (name only, no logo, color or sender name), its quota
+ * to the default and live websites off, so each test starts as a first visit
+ * did. Accounts and sessions stay.
  */
 export async function resetWorkspace(): Promise<void> {
   await withClient(async (client) => {
@@ -54,7 +54,8 @@ export async function resetWorkspace(): Promise<void> {
     await client.query("UPDATE users SET name = NULL, avatar_blob_key = NULL");
     await client.query(
       `UPDATE workspaces SET name = $2, logo_blob_key = NULL, brand_color = NULL,
-         from_email_name = NULL, storage_quota_bytes = DEFAULT WHERE slug = $1`,
+         from_email_name = NULL, storage_quota_bytes = DEFAULT, live_proxy_enabled = false
+       WHERE slug = $1`,
       [E2E_COMPANY.slug, E2E_COMPANY.name],
     );
   });
@@ -331,5 +332,30 @@ export async function shareWindowHours(projectId: string): Promise<number | null
       [projectId],
     );
     return rows[0]?.review_window_hours;
+  });
+}
+
+/** Turns live websites on or off for the e2e workspace, as the admin panel's row menu does. */
+export async function setLiveWebsites(on: boolean): Promise<void> {
+  await withClient((client) =>
+    client.query("UPDATE workspaces SET live_proxy_enabled = $2 WHERE slug = $1", [
+      E2E_COMPANY.slug,
+      on,
+    ]),
+  );
+}
+
+/** Ends every live website session now, as eight hours passing would. */
+export async function expireLiveTickets(): Promise<void> {
+  await withClient((client) =>
+    client.query("UPDATE live_tickets SET expires_at = created_at + interval '1 millisecond'"),
+  );
+}
+
+/** How many live website sessions the database holds. */
+export async function liveTicketCount(): Promise<number> {
+  return withClient(async (client) => {
+    const { rows } = await client.query<{ count: string }>("SELECT count(*) FROM live_tickets");
+    return Number(rows[0]?.count ?? 0);
   });
 }

@@ -6,6 +6,7 @@ import type { Database } from "../db/database";
 import { inlineBackend } from "../share/blob-backend";
 import { createPostgresStore } from "../share/postgres-store";
 import type { ShareServices } from "../share/server";
+import { ENDED_TICKET_GRACE_MS, insertTicket, TICKET_TTL_MS } from "../live-proxy/tickets";
 import { TRASH_GRACE_MS } from "../workspace/limits";
 import { createProject, listTrash, trashProject } from "../workspace/projects";
 import { CRON_RUN_STALE_MS } from "./cron-runs";
@@ -72,6 +73,30 @@ describe("runExpiry", () => {
     expect(row).toMatchObject({ trigger: "admin", done: true, failed: false });
     expect(row?.finished_at).toBeInstanceOf(Date);
     expect(row?.counts).toMatchObject({ steps: { trash: 1, shares: 0 }, failed: [] });
+  });
+
+  it("purges live website sessions a day past their end, and no others", async () => {
+    const { db, workspaceId } = await world();
+    await createProject(db, workspaceId, URL_PROJECT("site"), NOW);
+    const [userId] = (await db.query<{ id: string }>("SELECT id FROM users LIMIT 1")).rows;
+    const ticket = (now: number) =>
+      insertTicket(db, {
+        workspaceId,
+        projectId: "site",
+        holder: { kind: "member", userId: userId?.id ?? "" },
+        upstreamOrigin: "https://acme.example",
+        appOrigin: "https://squintreview.app",
+        now,
+      });
+    await ticket(Date.now() - TICKET_TTL_MS - ENDED_TICKET_GRACE_MS - 60_000);
+    await ticket(Date.now() - TICKET_TTL_MS - 60_000);
+    await ticket(Date.now());
+
+    const run = await runExpiry({ trigger: "schedule" });
+
+    expect(run).toMatchObject({ report: { liveTickets: 1 } });
+    const { rows } = await db.query("SELECT 1 FROM live_tickets");
+    expect(rows).toHaveLength(2);
   });
 
   it("runs nothing while another run is under way", async () => {

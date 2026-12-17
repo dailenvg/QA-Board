@@ -3,6 +3,7 @@ import { purgeDeletedAccounts } from "../account/account-purge";
 import { describeError } from "../auth/http";
 import { database, type Database } from "../db/database";
 import { pruneNotifications } from "../notify/prune-notifications";
+import { purgeEndedTickets } from "../live-proxy/tickets";
 import { storageFromEnv } from "../pinpoint-storage";
 import { expireShares, sweepOrphanedBlobs } from "../share/expiry";
 import { pruneInviteSends } from "../share/invite-limits";
@@ -93,6 +94,18 @@ function notificationSteps(now: number): Promise<StepResult> {
 }
 
 /**
+ * Live website tickets (070) that ended more than a day ago: kept that long so
+ * a session that just ended still gets the expired page. Skipped without a
+ * database.
+ */
+function liveTicketSteps(now: number): Promise<StepResult> {
+  return step("liveTickets", async () => {
+    const pending = database();
+    return pending ? { count: await purgeEndedTickets(await pending, now), done: true } : null;
+  });
+}
+
+/**
  * Workspace invites that ended (used, cancelled or expired) more than 30 days
  * ago, so addresses don't linger, and their email sends a day old, kept only
  * for the day's limit (044). Skipped without a database.
@@ -158,6 +171,7 @@ async function runSteps(now: number): Promise<Record<ExpiryStep, StepResult>> {
     inviteSends,
     [memberInvites, memberInviteSends],
     notifications,
+    liveTickets,
     [trash, archived, accounts, workspaceBlobs],
     pinned,
   ] = await Promise.all([
@@ -166,6 +180,7 @@ async function runSteps(now: number): Promise<Record<ExpiryStep, StepResult>> {
     inviteSendSteps(now),
     memberInviteSteps(now),
     notificationSteps(now),
+    liveTicketSteps(now),
     workspaceSteps(now, deadline),
     pinSteps(now, deadline),
   ]);
@@ -177,6 +192,7 @@ async function runSteps(now: number): Promise<Record<ExpiryStep, StepResult>> {
     memberInvites,
     memberInviteSends,
     notifications,
+    liveTickets,
     trash,
     archived,
     accounts,
@@ -235,7 +251,8 @@ export type ExpiryRun =
  * own error handling: shares past their `expiresAt`, then Blob files a
  * failed delete left behind; wrong review link passwords and invitation
  * sends a day old; workspace invites that ended 30 days ago and their sends
- * a day old; client activity email records 8 days old; workspace projects past their time in the trash or the
+ * a day old; client activity email records 8 days old; live website tickets a day past their
+ * end; workspace projects past their time in the trash or the
  * archive, deleted accounts past theirs, then files nothing records; and,
  * alongside them, pinpoint pins 30 days old (when their storage can expire
  * them). Claimed and recorded in `cron_runs` (`claim`); refused, with

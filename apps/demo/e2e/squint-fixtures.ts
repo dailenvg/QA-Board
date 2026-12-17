@@ -91,17 +91,18 @@ export async function skipReviewGuide(page: Page): Promise<void> {
 /**
  * A website project named `name` in DEFAULT_FOLDER with a review link, made
  * through the server as the Share dialog makes it, in the e2e workspace (or
- * `workspaceId`, which `page` must be signed in to). Returns the link's token
- * and the project's id.
+ * `workspaceId`, which `page` must be signed in to), showing `url`. Returns the
+ * link's token and the project's id.
  */
 export async function shareWorkspaceProject(
   page: Page,
   name: string,
   workspaceId?: string,
+  url = "https://example.com/",
 ): Promise<{ token: string; projectId: string }> {
   await addDefaultFolder(page, workspaceId);
   const id = `shared-${Date.now().toString(36)}`;
-  const source = { kind: "url", url: "https://example.com/" } as const;
+  const source = { kind: "url", url } as const;
   const project = await asApp(page.request).post(await workspaceApi("/projects", workspaceId), {
     data: { id, folderId: DEFAULT_FOLDER.id, name, source },
   });

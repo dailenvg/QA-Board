@@ -112,8 +112,10 @@ export function verifyGuestPass(
 }
 
 /**
- * HttpOnly, SameSite=Lax, for the whole site (the page, its API and, later,
- * the proxy), until the pass expires. Secure except on local plain http.
+ * HttpOnly, SameSite=Lax, host-only for the app's whole host (the page and
+ * its API), until the pass expires. Secure except on local plain http. The
+ * live proxy runs on its own ticket hosts and never receives it: a guest's
+ * live session is let in by the ticket its mint gave, after this pass (N10).
  */
 export function guestPassCookieOptions(url: URL, pass: GuestPass) {
   return {

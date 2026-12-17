@@ -1,0 +1,84 @@
+// A website for the live proxy's e2e spec only: Playwright starts it (playwright.config.ts) on
+// 127.0.0.1:3102, and the e2e server may reach it through the live proxy only because
+// SQUINT_LIVE_ALLOW_LOCAL names exactly this origin (lib/live/live-config.ts, never on Vercel).
+// Its pages send what the proxy must strip (framing headers, cookies, a referrer policy) and
+// link to themselves by absolute URL, which the proxy must rewrite. /echo answers with the
+// headers it received, so a spec can prove the browser's Cookie never arrives.
+import { createServer } from "node:http";
+import { gzipSync } from "node:zlib";
+
+const PORT = 3102;
+const ORIGIN = `http://127.0.0.1:${PORT}`;
+
+/** What every page sends that must never reach the browser through the proxy. */
+const HOSTILE_HEADERS = {
+  "x-frame-options": "DENY",
+  "content-security-policy": "frame-ancestors 'none'",
+  "set-cookie": [
+    "stub_session=upstream; Path=/; HttpOnly",
+    "stub_wide=1; Path=/; Domain=localhost",
+  ],
+  "referrer-policy": "unsafe-url",
+  "clear-site-data": '"cookies"',
+};
+
+const page = (title, body) =>
+  `<!doctype html><html><head><meta name="referrer" content="unsafe-url"><title>${title}</title>` +
+  `<link rel="stylesheet" href="${ORIGIN}/style.css"></head>` +
+  `<body><h1>${title}</h1><a id="about" href="${ORIGIN}/about">About</a>${body}</body></html>`;
+
+function html(response, status, body, headers = {}) {
+  response.writeHead(status, {
+    "content-type": "text/html; charset=utf-8",
+    ...HOSTILE_HEADERS,
+    ...headers,
+  });
+  response.end(body);
+}
+
+const routes = {
+  "/health": (_request, response) => response.end("ok"),
+  "/": (_request, response) => html(response, 200, page("Live stub", "")),
+  "/about": (_request, response) => html(response, 200, page("About the stub", "")),
+  // As many sites do: the slashed path is the page, the other redirects to it.
+  "/about/": (_request, response) => html(response, 200, page("About the stub", "")),
+  "/gzip": (_request, response) =>
+    html(response, 200, gzipSync(page("Compressed stub", "")), { "content-encoding": "gzip" }),
+  "/echo": (request, response) => {
+    response.writeHead(200, { "content-type": "application/json", "set-cookie": "echo=1" });
+    response.end(
+      JSON.stringify({ method: request.method, url: request.url, headers: request.headers }),
+    );
+  },
+  "/redirect": (_request, response) => {
+    response.writeHead(302, { location: `${ORIGIN}/about` });
+    response.end();
+  },
+  "/away": (_request, response) => {
+    response.writeHead(302, { location: "https://example.com/elsewhere" });
+    response.end();
+  },
+  "/protected": (_request, response) => {
+    response.writeHead(401, { "www-authenticate": 'Basic realm="stub"' });
+    response.end();
+  },
+  "/style.css": (_request, response) => {
+    response.writeHead(200, { "content-type": "text/css" });
+    response.end(`h1{background:url(${ORIGIN}/bg.png)}`);
+  },
+  "/_next/static/app.js": (_request, response) => {
+    response.writeHead(200, { "content-type": "text/javascript" });
+    response.end("window.stubApp = true;");
+  },
+  "/api/items": (_request, response) => {
+    response.writeHead(200, { "content-type": "application/json" });
+    response.end(JSON.stringify({ items: [1, 2, 3] }));
+  },
+};
+
+createServer((request, response) => {
+  const path = new URL(request.url ?? "/", ORIGIN).pathname;
+  const route = routes[path];
+  if (route) route(request, response);
+  else html(response, 404, page("Not found", ""));
+}).listen(PORT, "127.0.0.1");
