@@ -1,0 +1,28 @@
+{
+  "name": "@pinpoint/live-overlay",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The script Squint's live proxy runs inside every proxied page: the shim and the overlay.",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    "./protocol": "./src/protocol.ts",
+    "./motion": "./src/motion.ts",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "build": "tsup && node scripts/check-bundle-size.mjs",
+    "dev": "tsup --watch",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.node.json",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@pinpoint/widget": "workspace:*",
+    "@types/node": "^24.19.2",
+    "happy-dom": "^21.0.4",
+    "tsup": "^9.0.0",
+    "typescript": "~6.0.3",
+    "vitest": "^5.0.5"
+  }
+}

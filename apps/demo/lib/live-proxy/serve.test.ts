@@ -11,6 +11,7 @@ import {
   type LiveWorld,
 } from "@/test/live-site-fixture";
 import { TEST_AUTH_SECRET } from "@/test/workspace-fixture";
+import { OVERLAY_PATH } from "./overlay-asset";
 import { PAGE_CONFIG_ATTRIBUTE } from "./page-config";
 import { proxyRetryAfter } from "./rate-limit";
 import { serveLive, type ServeOptions } from "./serve";
@@ -68,6 +69,7 @@ async function mintLabel(holder?: TicketHolder, at = now): Promise<string> {
 
 const NAVIGATION = { "sec-fetch-mode": "navigate", "sec-fetch-dest": "iframe" };
 const SUBRESOURCE = { "sec-fetch-mode": "no-cors", "sec-fetch-dest": "image" };
+const SCRIPT = { "sec-fetch-mode": "no-cors", "sec-fetch-dest": "script" };
 
 interface Visit {
   path?: string;
@@ -189,12 +191,33 @@ describe("serveLive: who gets in", () => {
     expect(site.requests).toHaveLength(0);
   });
 
-  it("keeps Squint's own paths off the site", async () => {
+  it("serves the overlay at its hashed path, and keeps every other Squint path off the site", async () => {
     const label = await mintLabel();
-    const response = await visit(label, { path: "/__squint/overlay.js" });
-    expect(response.status).toBe(404);
-    expectTicketHostHeaders(response);
+    const overlay = await visit(label, { path: OVERLAY_PATH, headers: SCRIPT });
+    expect(overlay.status).toBe(200);
+    expect(overlay.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
+    expect(overlay.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
+    expectTicketHostHeaders(overlay);
+    for (const path of [
+      "/__squint/overlay.js",
+      "/__squint/overlay-0000000000000000.js",
+      "/__squint/",
+    ]) {
+      const response = await visit(label, { path, headers: SCRIPT });
+      expect(response.status, path).toBe(404);
+      expect(await response.text(), path).toBe("");
+      expectTicketHostHeaders(response);
+    }
+    const posted = await visit(label, { path: OVERLAY_PATH, init: { method: "POST", body: "x" } });
+    expect(posted.status).toBe(404);
     expect(site.requests).toHaveLength(0);
+  });
+
+  it("serves the overlay only on a live ticket", async () => {
+    const label = await mintLabel(undefined, now - TICKET_TTL_MS);
+    const response = await visit(label, { path: OVERLAY_PATH, headers: SCRIPT });
+    expect(response.status).toBe(401);
+    expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
   });
 });
 
@@ -272,8 +295,16 @@ describe("serveLive: the page", () => {
     expectTicketHostHeaders(response);
     const page = await response.text();
     expect(page).toContain(`<script ${PAGE_CONFIG_ATTRIBUTE}>`);
-    expect(page).toContain(`{"appOrigin":"${LIVE_APP_ORIGIN}"}`);
-    expect(page.indexOf(PAGE_CONFIG_ATTRIBUTE)).toBeLessThan(page.indexOf("<title>"));
+    expect(page).toContain(
+      JSON.stringify({
+        appOrigin: LIVE_APP_ORIGIN,
+        expiresAt: now + TICKET_TTL_MS,
+        upstreamOrigin: site.origin,
+      }),
+    );
+    const overlay = page.indexOf(`<script src="${OVERLAY_PATH}"></script>`);
+    expect(page.indexOf(PAGE_CONFIG_ATTRIBUTE)).toBeLessThan(overlay);
+    expect(overlay).toBeLessThan(page.indexOf("<title>"));
   });
 
   it.each([

@@ -242,9 +242,10 @@ For local development of the demo, copy `apps/demo/.env.example` to `apps/demo/.
 Repository layout:
 
 ```
-packages/widget   @pinpoint/widget (tsup, Vitest + happy-dom)
-packages/server   @pinpoint/server (tsup, Vitest)
-apps/demo         Next.js 15 demo and Playwright e2e
+packages/widget        @pinpoint/widget (tsup, Vitest + happy-dom)
+packages/server        @pinpoint/server (tsup, Vitest)
+packages/live-overlay  Squint's live overlay, served by the live proxy (tsup, Vitest + happy-dom)
+apps/demo              Next.js 15 demo and Playwright e2e
 ```
 
 The wire types live in `packages/widget/src/core/types.ts` and are mirrored in `packages/server/src/types.ts`. A typecheck-only contract test (`packages/server/test/contract.ts`) fails if the two drift apart.
