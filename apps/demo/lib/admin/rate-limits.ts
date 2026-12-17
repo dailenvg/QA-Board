@@ -7,6 +7,7 @@ import { CAPTURE_RATE_LIMIT } from "../capture/http";
 import type { RateLimitConfig } from "../capture/rate-limit";
 import { CLICKUP_CONNECT_RATE_LIMIT } from "../integrations/clickup/connect";
 import { CLICKUP_READ_RATE_LIMIT, CLICKUP_SEND_RATE_LIMIT } from "../integrations/clickup/send";
+import { LIVE_PROXY_RATE_LIMITS } from "../live-proxy/rate-limit";
 import { pinpointRateLimit } from "../pinpoint-rate-limit";
 import { SHARE_RATE_LIMITS } from "../share/http";
 import {
@@ -31,7 +32,8 @@ import { INVITE_EMAIL_WINDOW_MS, MAX_INVITE_EMAILS } from "../workspace/members/
 export type RateLimitBackend = "postgres" | "memory";
 
 /** What a limit counts by. */
-export type RateLimitScope = "address" | "email" | "account" | "link" | "workspace" | "member";
+export type RateLimitScope =
+  "address" | "email" | "account" | "link" | "workspace" | "member" | "liveSession";
 
 export type RateLimitId =
   | "signInEmail"
@@ -55,6 +57,10 @@ export type RateLimitId =
   | "clientEdit"
   | "clientCapture"
   | "clientUnlock"
+  | "clientLive"
+  | "memberLive"
+  | "liveProxySession"
+  | "liveProxyAddress"
   | "card"
   | "notifyCron"
   | "notifyDigest"
@@ -114,6 +120,10 @@ export function rateLimits(env: Env = process.env): RateLimitEntry[] {
     memory("clientEdit", "address", share.clientEdit),
     memory("clientCapture", "address", share.clientCapture),
     memory("clientUnlock", "address", share.clientUnlock),
+    memory("clientLive", "address", share.clientLive),
+    memory("memberLive", "address", share.memberLive),
+    memory("liveProxySession", "liveSession", LIVE_PROXY_RATE_LIMITS.ticket),
+    memory("liveProxyAddress", "address", LIVE_PROXY_RATE_LIMITS.address),
     memory("card", "address", share.card),
     memory("notifyCron", "address", share.notifyCron),
     memory("notifyDigest", "address", share.notifyDigest),

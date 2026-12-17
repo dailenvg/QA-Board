@@ -85,6 +85,7 @@ const RATE_LIMIT_SCOPES: Record<RateLimitScope, string> = {
   link: "review or folder link",
   workspace: "workspace",
   member: "member",
+  liveSession: "live website session",
 };
 
 /** Each cleanup step in plain words, as what it deletes. */
@@ -96,6 +97,7 @@ export const STEP_LABELS = {
   memberInvites: "Ended workspace invites",
   memberInviteSends: "Workspace invite email records",
   notifications: "Activity email records past 8 days",
+  liveTickets: "Ended live website sessions",
   trash: "Projects past 30 days in the trash",
   archived: "Archived projects past their date",
   accounts: "Deleted accounts past 30 days",
@@ -537,6 +539,10 @@ export const ADMIN_COPY = {
         clientEdit: "Client comment edits",
         clientCapture: "Client website captures",
         clientUnlock: "Link password tries",
+        clientLive: "Client live website sessions",
+        memberLive: "Member live website sessions",
+        liveProxySession: "Live website requests",
+        liveProxyAddress: "Live website requests",
         card: "Link preview cards",
         notifyCron: "Activity email runs",
         notifyDigest: "Daily digest runs",

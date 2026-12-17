@@ -29,6 +29,13 @@ export const SHARE_RATE_LIMITS = {
    */
   clientReact: { limit: 120, windowMs: 60_000 },
   clientCapture: { limit: 6, windowMs: 60_000 },
+  /**
+   * A guest starting a live website session (D22): one ticket per viewing session, plus
+   * re-mints when one ends and retries.
+   */
+  clientLive: { limit: 30, windowMs: 60_000 },
+  /** A member starting a live website session (D22): as a guest's. */
+  memberLive: { limit: 30, windowMs: 60_000 },
   /** A guest finishing the review: once a review, plus a few retries. */
   clientSignOff: { limit: 5, windowMs: 60_000 },
   clientRead: { limit: 600, windowMs: 60_000 },

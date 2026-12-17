@@ -22,7 +22,8 @@
         { "key": "Origin-Agent-Cluster", "value": "?1" },
         { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
         { "key": "Content-Security-Policy", "value": "frame-ancestors 'self'" }
-      ]
+      ],
+      "missing": [{ "type": "host", "value": "(?:.+\\.)?live\\.squintreview\\.app\\.?" }]
     },
     {
       "source": "/mascot/(.*)",
@@ -30,12 +31,21 @@
         { "key": "Origin-Agent-Cluster", "value": "?1" },
         { "key": "X-Frame-Options", "value": "SAMEORIGIN" },
         { "key": "Content-Security-Policy", "value": "frame-ancestors 'self'" }
-      ]
+      ],
+      "missing": [{ "type": "host", "value": "(?:.+\\.)?live\\.squintreview\\.app\\.?" }]
     }
   ],
   "rewrites": [
-    { "source": "/mascot", "destination": { "service": "squint-mascot" } },
-    { "source": "/mascot/(.*)", "destination": { "service": "squint-mascot" } },
+    {
+      "source": "/mascot",
+      "destination": { "service": "squint-mascot" },
+      "missing": [{ "type": "host", "value": "(?:.+\\.)?live\\.squintreview\\.app\\.?" }]
+    },
+    {
+      "source": "/mascot/(.*)",
+      "destination": { "service": "squint-mascot" },
+      "missing": [{ "type": "host", "value": "(?:.+\\.)?live\\.squintreview\\.app\\.?" }]
+    },
     { "source": "/(.*)", "destination": { "service": "demo" } }
   ],
   "crons": [

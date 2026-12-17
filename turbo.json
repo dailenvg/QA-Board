@@ -3,7 +3,7 @@
   "tasks": {
     "build": {
       "dependsOn": ["^build"],
-      "env": ["NEXT_PUBLIC_*", "NEXT_DIST_DIR"],
+      "env": ["NEXT_PUBLIC_*", "NEXT_DIST_DIR", "SQUINT_LIVE_DOMAIN"],
       "outputs": ["dist/**", ".next/**", "!.next/cache/**", "public/pdfjs/**"]
     },
     "lint": {

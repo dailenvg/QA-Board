@@ -361,3 +361,145 @@ describe("fetchUpstream", () => {
     expect(hits[0]?.headers.accept).toBe("text/html");
   });
 });
+
+describe("the e2e stub's exemption (UpstreamDeps.localOrigin)", () => {
+  const local = () => `http://127.0.0.1:${port}`;
+
+  it("reaches exactly that loopback origin, on its own port", async () => {
+    const result = await fetchUpstream(request({ upstreamOrigin: local() }), {
+      ...deps(),
+      agents: { "http:": new http.Agent(), "https:": new https.Agent() },
+      localOrigin: local(),
+    });
+    expect(await text(result)).toBe("ok");
+    expect(hits).toHaveLength(1);
+  });
+
+  it.each([
+    ["another port", (origin: string) => origin.replace(/:\d+$/, ":6379")],
+    ["the same port by name", (origin: string) => origin.replace("127.0.0.1", "localhost")],
+    ["another loopback address", (origin: string) => origin.replace("127.0.0.1", "127.0.0.2")],
+    ["https", (origin: string) => origin.replace("http:", "https:")],
+  ])("still refuses %s", async (_name, other) => {
+    const result = await fetchUpstream(request({ upstreamOrigin: other(local()) }), {
+      ...deps(),
+      localOrigin: local(),
+    });
+    expect(result).toEqual({ kind: "failed", reason: "blocked" });
+    expect(hits).toHaveLength(0);
+  });
+
+  it("is off unless it's given: the default refuses the stub's origin", async () => {
+    const result = await fetchUpstream(request({ upstreamOrigin: local() }), deps());
+    expect(result).toEqual({ kind: "failed", reason: "blocked" });
+  });
+});
+
+describe("a keep-alive connection that fails as it's reused", () => {
+  type Second = (incoming: IncomingMessage, outgoing: ServerResponse) => void;
+
+  /**
+   * A site that answers each connection's first request, and hands every later one on the same
+   * connection to `second`; `hits` counts the requests to each path.
+   */
+  async function reusedSite(second: Second) {
+    const served = new WeakMap<object, number>();
+    const hits = new Map<string, number>();
+    const site = http.createServer((incoming, outgoing) => {
+      const path = incoming.url ?? "";
+      hits.set(path, (hits.get(path) ?? 0) + 1);
+      const count = (served.get(incoming.socket) ?? 0) + 1;
+      served.set(incoming.socket, count);
+      if (count > 1) second(incoming, outgoing);
+      else outgoing.end("ok");
+    });
+    await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
+    const origin = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
+    const agent = new http.Agent({ keepAlive: true, maxSockets: 1 });
+    const through: Partial<UpstreamDeps> = {
+      localOrigin: origin,
+      agents: { "http:": agent, "https:": new https.Agent() },
+    };
+    const fetchWith = (method: string, rawPath: string, body: Uint8Array | null = null) =>
+      fetchUpstream(request({ upstreamOrigin: origin, method, rawPath, body }), through);
+    const close = () => {
+      agent.destroy();
+      site.closeAllConnections();
+      site.close();
+    };
+    return { fetchWith, hits, close };
+  }
+
+  /** As an idle close looks to the next request: the connection drops, nothing answered. */
+  const dropped: Second = (incoming) => incoming.socket.destroy();
+
+  /** Rejections nobody handled while `run` ran, and a moment after. */
+  async function unhandledDuring(run: () => Promise<void>): Promise<unknown[]> {
+    const unhandled: unknown[] = [];
+    const record = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", record);
+    try {
+      await run();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } finally {
+      process.off("unhandledRejection", record);
+    }
+    return unhandled;
+  }
+
+  it.each(["GET", "HEAD", "OPTIONS"])(
+    "sends a %s again, once, on a new connection",
+    async (method) => {
+      const { fetchWith, hits, close } = await reusedSite(dropped);
+      try {
+        expect(await text(await fetchWith("GET", "/first"))).toBe("ok");
+        const result = await fetchWith(method, "/second");
+        expect(result).toMatchObject({ kind: "response", status: 200 });
+        if (result.kind === "response") result.discard();
+        expect(hits.get("/second")).toBe(2);
+      } finally {
+        close();
+      }
+    },
+  );
+
+  it.each(["PUT", "DELETE", "POST", "PATCH"])("never sends a %s twice", async (method) => {
+    const { fetchWith, hits, close } = await reusedSite(dropped);
+    try {
+      expect(await text(await fetchWith("GET", "/first"))).toBe("ok");
+      const body = new Uint8Array([1, 2, 3]);
+      expect(await fetchWith(method, "/second", body)).toEqual({
+        kind: "failed",
+        reason: "unreachable",
+      });
+      expect(hits.get("/second")).toBe(1);
+    } finally {
+      close();
+    }
+  });
+
+  it("never sends a request again once its response has begun", async () => {
+    const { fetchWith, hits, close } = await reusedSite((incoming, outgoing) => {
+      outgoing.writeHead(200, {
+        "content-type": "application/octet-stream",
+        "content-length": "1000",
+      });
+      outgoing.write("partial");
+      setTimeout(() => incoming.socket.resetAndDestroy(), 20);
+    });
+    try {
+      const unhandled = await unhandledDuring(async () => {
+        expect(await text(await fetchWith("GET", "/first"))).toBe("ok");
+        const result = await fetchWith("GET", "/second");
+        if (result.kind !== "response") throw new Error(`expected a response, got ${result.kind}`);
+        const error: unknown = await text(result).catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(UpstreamBodyError);
+        expect((error as UpstreamBodyError).reason).toBe("unreachable");
+      });
+      expect(unhandled).toEqual([]);
+      expect(hits.get("/second")).toBe(1);
+    } finally {
+      close();
+    }
+  });
+});

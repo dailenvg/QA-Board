@@ -187,6 +187,7 @@ describe("expiry cron: each step on its own", () => {
     | "memberInvites"
     | "memberInviteSends"
     | "notifications"
+    | "liveTickets"
     | "trash"
     | "archived"
     | "accounts"
@@ -200,6 +201,7 @@ describe("expiry cron: each step on its own", () => {
     memberInvites: false,
     memberInviteSends: false,
     notifications: false,
+    liveTickets: false,
     trash: false,
     archived: false,
     accounts: false,
@@ -239,6 +241,7 @@ describe("expiry cron: each step on its own", () => {
       memberInvites: null,
       memberInviteSends: null,
       notifications: null,
+      liveTickets: null,
       trash: null,
       archived: null,
       accounts: null,
@@ -271,6 +274,7 @@ describe("expiry cron: each step on its own", () => {
       memberInvites: null,
       memberInviteSends: null,
       notifications: null,
+      liveTickets: null,
       trash: null,
       archived: null,
       accounts: null,

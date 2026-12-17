@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   captureUsesSiteAccess,
   liveDomain,
+  liveLocalUpstream,
   projectAuthKey,
   siteAccessAvailable,
 } from "./live-config";
@@ -266,5 +267,59 @@ describe("siteAccessAvailable and captureUsesSiteAccess", () => {
   it("uses site access only for captures this server runs", () => {
     expect(captureUsesSiteAccess({})).toBe(true);
     expect(captureUsesSiteAccess({ SQUINT_CAPTURE_URL: "https://capture.example" })).toBe(false);
+  });
+});
+
+describe("liveLocalUpstream (Playwright only)", () => {
+  const E2E = { ...LOCAL, SQUINT_LIVE_DOMAIN: "live.localhost:3100" };
+  const STUB = "http://127.0.0.1:3102";
+
+  it("names the e2e stub's origin with a local live domain, off Vercel", () => {
+    expect(liveLocalUpstream({ ...E2E, SQUINT_LIVE_ALLOW_LOCAL: STUB })).toBe(STUB);
+    expect(liveLocalUpstream({ ...E2E, SQUINT_LIVE_ALLOW_LOCAL: ` ${STUB} ` })).toBe(STUB);
+  });
+
+  it("is null anywhere on Vercel, previews and development included", () => {
+    for (const vercel of [
+      { VERCEL: "1" },
+      { VERCEL_ENV: "production" },
+      { VERCEL_ENV: "preview" },
+      { VERCEL_ENV: "development" },
+    ]) {
+      const env = { ...E2E, ...vercel, SQUINT_LIVE_ALLOW_LOCAL: STUB };
+      expect(liveLocalUpstream(env), JSON.stringify(vercel)).toBeNull();
+    }
+  });
+
+  it("is null unless the live domain is a local one over http", () => {
+    for (const domain of [undefined, "live.squintreview.app", "live.example.test"]) {
+      const env = { ...LOCAL, SQUINT_LIVE_DOMAIN: domain, SQUINT_LIVE_ALLOW_LOCAL: STUB };
+      expect(liveLocalUpstream(env), String(domain)).toBeNull();
+    }
+  });
+
+  it("takes exactly http://127.0.0.1:<port> and nothing wider", () => {
+    for (const value of [
+      undefined,
+      "",
+      "1",
+      "true",
+      "http://127.0.0.1",
+      "http://127.0.0.1:80",
+      "http://127.0.0.1:3102/",
+      "http://127.0.0.1:3102/x",
+      "https://127.0.0.1:3102",
+      "http://localhost:3102",
+      "http://[::1]:3102",
+      "http://10.0.0.7:3102",
+      "http://169.254.169.254:8080",
+      "http://127.0.0.1:99999",
+      "http://user@127.0.0.1:3102",
+    ]) {
+      expect(
+        liveLocalUpstream({ ...E2E, SQUINT_LIVE_ALLOW_LOCAL: value }),
+        String(value),
+      ).toBeNull();
+    }
   });
 });
