@@ -16,8 +16,9 @@ import {
  * The live proxy end to end (PR 2b), at the request level: minting a session through the
  * member and guest routes, then the ticket host `t<label>.live.localhost:3100` serving the
  * stub site (`e2e/live-site-stub.mjs`) through the e2e server, with Next's host rewrites,
- * middleware and route all in the path. No viewer UI yet (PR 3). Chromium on a desktop only:
- * nothing here depends on the browser but the one navigation check.
+ * middleware and route all in the path, and the live overlay (PR 3) running in those pages.
+ * No viewer UI yet (PR 4a). Chromium on a desktop only: nothing here depends on the browser
+ * but the navigation, cookie and frame checks.
  */
 
 test.skip(
@@ -27,6 +28,8 @@ test.skip(
 
 const PROJECT = "Live stub";
 const TICKET_HOST = /^http:\/\/(t[a-z2-7]{26})\.live\.localhost:3100\//;
+/** The overlay's script tag in every proxied page, with its hashed path. */
+const OVERLAY_SCRIPT = /<script src="(\/__squint\/overlay-[0-9a-f]{16}\.js)"><\/script>/;
 
 /** A live-on workspace with a linked website project showing the stub at `path`. */
 async function liveProject(page: Page, path = "/") {
@@ -87,7 +90,10 @@ test("a member's session serves the site through its ticket host, stripped and r
   const html = await response.text();
   expect(html).toContain("<h1>Live stub</h1>");
   expect(html).toContain(`data-squint-live`);
-  expect(html).toContain(`{"appOrigin":"${E2E_BASE_URL}"}`);
+  expect(html).toContain(`{"appOrigin":"${E2E_BASE_URL}","expiresAt":`);
+  expect(html).toContain(`"upstreamOrigin":"${LIVE_STUB_URL}"}`);
+  expect(html.indexOf("data-squint-live")).toBeLessThan(html.search(OVERLAY_SCRIPT));
+  expect(html.search(OVERLAY_SCRIPT)).toBeLessThan(html.indexOf("<title>"));
   expect(html).toContain('href="/about"');
   expect(html).not.toContain('content="unsafe-url"');
 
@@ -308,13 +314,232 @@ test("Chromium opens a ticket host on this machine, and the page keeps no cookie
   await expect(tab).toHaveTitle("Live stub");
   expect(
     await tab.evaluate(() => (window as { __SQUINT_LIVE__?: unknown }).__SQUINT_LIVE__),
-  ).toEqual({
-    appOrigin: E2E_BASE_URL,
-  });
+  ).toMatchObject({ appOrigin: E2E_BASE_URL, upstreamOrigin: LIVE_STUB_URL });
   await tab.locator("#about").click();
   await expect(tab).toHaveURL(new URL("/about", src).href);
   await expect(tab).toHaveTitle("About the stub");
   const cookies = await context.cookies(src.origin);
   expect(cookies.map((cookie) => cookie.name)).not.toContain("stub_session");
   expect(cookies.map((cookie) => cookie.name)).not.toContain("stub_wide");
+});
+
+test("the overlay is served for good at its hashed path, and nothing else under /__squint/", async ({
+  page,
+  request,
+}) => {
+  const { projectId } = await liveProject(page);
+  const src = await minted(page, projectId);
+  const html = await (await onTicket(request, src, "/")).text();
+  const path = OVERLAY_SCRIPT.exec(html)?.[1] ?? "";
+  expect(path).toBeTruthy();
+  const script = { "sec-fetch-mode": "no-cors", "sec-fetch-dest": "script" };
+  const overlay = await onTicket(request, src, path, script);
+  expect(overlay.status()).toBe(200);
+  expect(overlay.headers()["content-type"]).toBe("text/javascript; charset=utf-8");
+  expect(overlay.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
+  expect(overlay.headers()["x-content-type-options"]).toBe("nosniff");
+  expect(overlay.headers()["content-security-policy"]).toBe(`frame-ancestors ${E2E_BASE_URL}`);
+  expect((await overlay.text()).length).toBeGreaterThan(1000);
+  for (const other of [
+    "/__squint/overlay-0000000000000000.js",
+    "/__squint/overlay.js",
+    "/__squint/",
+  ]) {
+    const response = await onTicket(request, src, other, script);
+    expect(response.status(), other).toBe(404);
+    expect(await response.text(), other).toBe("");
+  }
+});
+
+test("the overlay boots before the site's scripts and keeps the page's cookies host-only", async ({
+  page,
+  context,
+}) => {
+  const { projectId } = await liveProject(page);
+  const src = await minted(page, projectId);
+  const tab = await context.newPage();
+  await tab.goto(src.href);
+  const config = await tab.evaluate(
+    () => (window as { __SQUINT_LIVE__?: Record<string, unknown> }).__SQUINT_LIVE__,
+  );
+  expect(config).toMatchObject({ appOrigin: E2E_BASE_URL, upstreamOrigin: LIVE_STUB_URL });
+  const expiresAt = Number(config?.expiresAt);
+  expect(expiresAt).toBeGreaterThan(Date.now());
+
+  const liveDomain = E2E_LIVE_DOMAIN.split(":")[0] ?? "";
+  const shim = await tab.evaluate(async (domain) => {
+    document.cookie = `a=1; Domain=${domain}; Path=/`;
+    document.cookie = `b=1; Domain=.${domain}; Path=/; Max-Age=31536000`;
+    const image = document.createElement("img");
+    image.referrerPolicy = "unsafe-url";
+    image.setAttribute("referrerpolicy", "unsafe-url");
+    const worker = await navigator.serviceWorker
+      ?.register("/sw.js")
+      .then(() => "registered")
+      .catch((error: Error) => error.name);
+    return {
+      policy: image.referrerPolicy,
+      attribute: image.getAttribute("referrerpolicy"),
+      worker,
+    };
+  }, liveDomain);
+  expect(shim).toEqual({ policy: "", attribute: null, worker: "SecurityError" });
+
+  const cookies = await context.cookies(src.origin);
+  for (const name of ["a", "b"]) {
+    const cookie = cookies.find((each) => each.name === name);
+    expect(cookie?.domain, name).toBe(src.hostname);
+    expect(cookie?.expires, name).toBeGreaterThan(0);
+    expect(cookie?.expires ?? Infinity, name).toBeLessThanOrEqual(expiresAt / 1000 + 1);
+  }
+  expect(
+    cookies.some((cookie) => cookie.domain.endsWith(liveDomain) && cookie.domain.startsWith(".")),
+  ).toBe(false);
+});
+
+test("in a frame of the app, the overlay reports its route and readiness to the app only", async ({
+  page,
+}) => {
+  const { projectId } = await liveProject(page);
+  const src = await minted(page, projectId);
+  await page.goto("/login");
+  const messages = await page.evaluate(
+    (frameSrc) =>
+      new Promise<Array<{ origin: string; data: unknown }>>((resolve) => {
+        const received: Array<{ origin: string; data: unknown }> = [];
+        const frame = document.createElement("iframe");
+        window.addEventListener("message", (event) => {
+          if (event.source !== frame.contentWindow) return;
+          received.push({ origin: event.origin, data: event.data as unknown });
+          if ((event.data as { type?: string }).type === "ready") resolve(received);
+        });
+        frame.src = frameSrc;
+        document.body.appendChild(frame);
+      }),
+    src.href,
+  );
+  expect(messages).toEqual([
+    { origin: src.origin, data: { type: "route", route: "/" } },
+    { origin: src.origin, data: { type: "ready" } },
+  ]);
+});
+
+/**
+ * The ticket host in a frame of the app's page, sandboxed as the viewer will be, popups
+ * still allowed (so nothing here leans on the browser blocking them). Resolves once the
+ * overlay says it's ready; `opened()` is every `open` message the app has had since.
+ */
+async function framedTicket(page: Page, src: URL) {
+  await page.goto("/login");
+  await page.evaluate(
+    (frameSrc) =>
+      new Promise<void>((resolve) => {
+        const frame = document.createElement("iframe");
+        const record = window as unknown as { opened: string[] };
+        record.opened = [];
+        window.addEventListener("message", (event) => {
+          if (event.source !== frame.contentWindow) return;
+          const data = event.data as { type?: string; url?: string };
+          if (data.type === "open") record.opened.push(String(data.url));
+          if (data.type === "ready") resolve();
+        });
+        frame.sandbox.value = "allow-scripts allow-same-origin allow-forms allow-popups";
+        frame.src = frameSrc;
+        document.body.appendChild(frame);
+      }),
+    src.href,
+  );
+  const frame = page.frames().find((each) => each.url().startsWith(src.origin));
+  if (!frame) throw new Error("The ticket host's frame didn't load");
+  const opened = () => page.evaluate(() => (window as unknown as { opened: string[] }).opened);
+  return { frame, opened };
+}
+
+test("in the app's frame, links, forms and window.open never open the ticket host in a tab", async ({
+  page,
+  context,
+}) => {
+  const { projectId } = await liveProject(page);
+  const src = await minted(page, projectId);
+  const { frame, opened } = await framedTicket(page, src);
+  const tabs: string[] = [];
+  context.on("page", (tab) => tabs.push(tab.url()));
+
+  await frame.evaluate(() => {
+    document.body.insertAdjacentHTML(
+      "beforeend",
+      '<a id="lead" href="/one" target=" _self">one</a>' +
+        '<a id="trail" href="/two" target="_self ">two</a>' +
+        '<form id="get" action="/three" target="_blank"><input name="q" value="red">' +
+        '<button id="go">Go</button></form>' +
+        '<form id="post" method="post" action="/four" target="_blank">' +
+        '<button id="send">Send</button></form>',
+    );
+  });
+  await frame.click("#lead");
+  await frame.click("#trail");
+  await frame.click("#go");
+  await frame.click("#send");
+  await frame.evaluate(() => {
+    window.open("/five", "_self ");
+    window.open(`${location.protocol}//${location.hostname}.:${location.port}/six`);
+    (document.getElementById("post") as HTMLFormElement).submit();
+  });
+
+  await expect
+    .poll(opened)
+    .toEqual([
+      `${LIVE_STUB_URL}/one`,
+      `${LIVE_STUB_URL}/two`,
+      `${LIVE_STUB_URL}/three?q=red`,
+      `${LIVE_STUB_URL}/five`,
+      `${LIVE_STUB_URL}/six`,
+    ]);
+  await page.waitForTimeout(500);
+  expect(tabs).toEqual([]);
+  expect(new URL(frame.url()).pathname).toBe("/");
+});
+
+test("a referrer meta added at run time never puts the ticket host in a Referer", async ({
+  page,
+  context,
+}) => {
+  const { projectId } = await liveProject(page);
+  const src = await minted(page, projectId);
+  const tab = await context.newPage();
+  const referers = new Map<string, string | null>();
+  const sent: Array<Promise<void>> = [];
+  tab.on("request", (request) => {
+    const probe = /\/referrer-probe-(\w+)$/.exec(request.url())?.[1];
+    if (probe) {
+      sent.push(request.headerValue("referer").then((value) => void referers.set(probe, value)));
+    }
+  });
+  await tab.goto(src.href);
+
+  await tab.evaluate(async (stub) => {
+    const image = (name: string) => (new Image().src = `${stub}/referrer-probe-${name}`);
+    const meta = document.createElement("meta");
+    meta.name = "referrer";
+    meta.content = "unsafe-url";
+    document.head.append(meta);
+    image("created");
+    const proxyMeta = document.querySelector('meta[name="referrer"]') as HTMLMetaElement;
+    proxyMeta.setAttribute("content", "unsafe-url");
+    image("changed");
+    navigator.sendBeacon(`${stub}/referrer-probe-beacon`);
+    document.body.insertAdjacentHTML("beforeend", '<meta name="referrer" content="unsafe-url">');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    image("parsed");
+  }, LIVE_STUB_URL);
+
+  await expect.poll(() => referers.size).toBe(4);
+  await Promise.all(sent);
+  // Chromium reports a Referer it withheld as empty rather than absent.
+  expect(Object.fromEntries(referers)).toEqual({
+    created: "",
+    changed: "",
+    beacon: "",
+    parsed: "",
+  });
 });

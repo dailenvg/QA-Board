@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "pdfjs-assets": "node scripts/copy-pdfjs-assets.mjs",
-    "dev": "node scripts/copy-pdfjs-assets.mjs && next dev",
-    "build": "node scripts/copy-pdfjs-assets.mjs && next build",
+    "live-overlay": "node scripts/generate-live-overlay.mjs",
+    "dev": "node scripts/copy-pdfjs-assets.mjs && node scripts/generate-live-overlay.mjs && next dev",
+    "build": "node scripts/copy-pdfjs-assets.mjs && node scripts/generate-live-overlay.mjs && next build",
     "start": "next start",
-    "lint": "eslint . --max-warnings 0",
-    "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "lint": "node scripts/generate-live-overlay.mjs && eslint . --max-warnings 0",
+    "typecheck": "node scripts/generate-live-overlay.mjs && tsc --noEmit",
+    "test": "node scripts/generate-live-overlay.mjs && vitest run",
     "test:e2e": "playwright test",
     "seed:accounts": "tsx --import ./scripts/register-sql.mjs scripts/seed-accounts.ts"
   },
@@ -40,6 +41,7 @@
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
     "@electric-sql/pglite": "^0.5.11",
+    "@pinpoint/live-overlay": "workspace:*",
     "@playwright/test": "^1.64.1",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^24.19.2",

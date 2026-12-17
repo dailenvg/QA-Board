@@ -114,6 +114,9 @@ importers:
       '@electric-sql/pglite':
         specifier: ^0.5.11
         version: 0.5.11
+      '@pinpoint/live-overlay':
+        specifier: workspace:*
+        version: link:../../packages/live-overlay
       '@playwright/test':
         specifier: ^1.64.1
         version: 1.64.1
@@ -144,6 +147,27 @@ importers:
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
+      typescript:
+        specifier: ~6.0.3
+        version: 6.0.3
+      vitest:
+        specifier: ^5.0.5
+        version: 5.0.5(@types/node@24.19.2)(happy-dom@21.0.4)(vite@8.3.5(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
+
+  packages/live-overlay:
+    devDependencies:
+      '@pinpoint/widget':
+        specifier: workspace:*
+        version: link:../widget
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
+      happy-dom:
+        specifier: ^21.0.4
+        version: 21.0.4
+      tsup:
+        specifier: ^9.0.0
+        version: 9.0.0(jiti@2.7.0)(postcss@8.5.31)(tsx@4.23.15)(typescript@6.0.3)(yaml@2.9.1)
       typescript:
         specifier: ~6.0.3
         version: 6.0.3

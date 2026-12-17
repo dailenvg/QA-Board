@@ -13,7 +13,8 @@ import {
 } from "./interstitial";
 import { liveUpstreamDeps } from "./mint";
 import { isNavigation } from "./navigation";
-import { isSquintPath, pageConfigMarkup } from "./page-config";
+import { liveHeadMarkup, overlayAssetResponse } from "./overlay-asset";
+import { isSquintPath } from "./page-config";
 import { proxyRetryAfter } from "./rate-limit";
 import { upstreamRequestHeaders } from "./request-headers";
 import { liveSecurityHeaders, proxyResponseHeaders } from "./response-headers";
@@ -44,8 +45,9 @@ import {
  * headers filtered (never its `Cookie` or `Authorization`), its body capped,
  * and no redirect followed (the browser follows them on the ticket host).
  * HTML and CSS come back rewritten, everything else as it was; upstream
- * cookies and framing headers never reach the browser. Nothing here logs a
- * ticket's host or label.
+ * cookies and framing headers never reach the browser. `/__squint/` is
+ * Squint's own: the overlay's script, and a 404 for anything else there.
+ * Nothing here logs a ticket's host or label.
  */
 
 export interface ServeOptions {
@@ -138,7 +140,12 @@ export async function serveLive(
   const page = { appOrigin: ticket.appOrigin, guest: ticket.guest, liveDomain: domain.host };
   if (state.kind === "ended") return interstitialResponse("session-expired", page);
   const url = new URL(request.url);
-  if (isSquintPath(url.pathname)) return plain(404, ticket.appOrigin);
+  if (isSquintPath(url.pathname)) {
+    const method = request.method.toUpperCase();
+    return (
+      overlayAssetResponse(url.pathname, method, ticket.appOrigin) ?? plain(404, ticket.appOrigin)
+    );
+  }
   return proxy(`${url.pathname}${url.search}`, {
     request,
     method: request.method.toUpperCase(),
@@ -229,7 +236,7 @@ function respond(
   result: Extract<UpstreamResult, { kind: "response" }>,
   exchange: Exchange,
 ): Response {
-  const { ticket, page } = exchange;
+  const { ticket } = exchange;
   const contentType = header(result.headers, "content-type");
   const kind = bodyKind(contentType, result.status);
   const encoding = kind && decodableEncoding(header(result.headers, "content-encoding"));
@@ -257,7 +264,11 @@ function respond(
           contentType,
           upstreamOrigin: ticket.upstreamOrigin,
           pageUrl: result.url.href,
-          headMarkup: pageConfigMarkup({ appOrigin: page.appOrigin }),
+          headMarkup: liveHeadMarkup({
+            appOrigin: ticket.appOrigin,
+            expiresAt: ticket.expiresAt,
+            upstreamOrigin: ticket.upstreamOrigin,
+          }),
         })
       : result.body;
   return new Response(streamOf(body, result.discard), { status, headers });

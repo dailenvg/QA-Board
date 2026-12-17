@@ -18,6 +18,7 @@ export default defineConfig(
     "**/.turbo/**",
     "**/coverage/**",
     "**/next-env.d.ts",
+    "**/*.generated.ts",
   ]),
   js.configs.recommended,
   tseslint.configs.recommendedTypeChecked,

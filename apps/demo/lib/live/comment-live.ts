@@ -144,7 +144,7 @@ const percent = z.number().finite().min(0).max(100);
 
 export const liveRouteSchema = z.string().refine(isSafeRoute, "Not a page on the site");
 
-const liveAnchorSchema = z.object({
+export const liveAnchorSchema = z.object({
   selector: z
     .string()
     .min(1)
