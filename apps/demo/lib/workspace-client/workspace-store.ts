@@ -497,6 +497,15 @@ export function workspaceBlobs(): WorkspaceBlobs | null {
   return connection?.blobs ?? null;
 }
 
+/**
+ * The connected workspace's id, once this tab has connected: a viewer can open on the
+ * server render's data before the store connects.
+ */
+export async function connectedWorkspace(): Promise<string | null> {
+  await firstConnection;
+  return connectedWorkspaceId();
+}
+
 /** The connected workspace's images, once this tab has connected. */
 export async function connectedBlobs(): Promise<WorkspaceBlobs> {
   await firstConnection;

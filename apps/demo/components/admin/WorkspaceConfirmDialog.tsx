@@ -7,7 +7,7 @@ import { ConfirmDialog } from "../ui/ConfirmDialog";
 import { ADMIN_COPY } from "./admin-copy";
 
 /** The workspace actions that ask first. */
-export type ConfirmKind = "suspend" | "archive";
+export type ConfirmKind = "suspend" | "archive" | "liveOff";
 
 interface WorkspaceConfirmDialogProps {
   open: boolean;
@@ -19,8 +19,9 @@ interface WorkspaceConfirmDialogProps {
 }
 
 /**
- * Asks before suspending or archiving a workspace: what happens to its
- * people, its review links and its data. Cancel is focused first. Stays up
+ * Asks before suspending or archiving a workspace, or turning its live
+ * websites off: what happens to its people, its review links and its data,
+ * or its live sessions (W52). Cancel is focused first. Stays up
  * while it's sent; a failure shows in it, and confirming tries again.
  */
 export function WorkspaceConfirmDialog({

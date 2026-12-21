@@ -68,6 +68,58 @@ describe("stageSurface", () => {
   });
 });
 
+describe("stageSurface with live websites on", () => {
+  const live = (pick: "live" | "snapshot", usable: boolean) => ({
+    pick,
+    usable,
+    route: "/pricing",
+  });
+
+  it("shows the live site in Browse only when it was picked and can show", () => {
+    expect(stageSurface(URL_STAGE, "browse", null, latest, live("live", true))).toEqual({
+      kind: "live",
+      route: "/pricing",
+    });
+    expect(surfaceKey(stageSurface(URL_STAGE, "browse", null, latest, live("live", true)))).toBe(
+      "live",
+    );
+  });
+
+  it("falls back to the snapshot, never the plain frame (D39)", () => {
+    for (const state of [live("live", false), live("snapshot", true), live("snapshot", false)]) {
+      expect(stageSurface(URL_STAGE, "browse", null, latest, state)).toEqual({
+        kind: "snapshot",
+        snapshot: latest,
+      });
+    }
+    expect(stageSurface(URL_STAGE, "browse", null, null, live("live", false))).toEqual({
+      kind: "snapshot",
+      snapshot: null,
+    });
+  });
+
+  it("keeps Comment mode on the snapshot until live pins can be placed (D50)", () => {
+    expect(stageSurface(URL_STAGE, "comment", null, latest, live("live", true))).toEqual({
+      kind: "snapshot",
+      snapshot: latest,
+    });
+  });
+
+  it("shows an earlier snapshot being viewed rather than the live site", () => {
+    expect(stageSurface(URL_STAGE, "browse", older, latest, live("live", true))).toEqual({
+      kind: "snapshot",
+      snapshot: older,
+    });
+  });
+
+  it("leaves page projects as they are", () => {
+    expect(stageSurface(PAGE_STAGE, "browse", null, latest, live("live", true))).toEqual({
+      kind: "page",
+      page,
+    });
+  });
+});
+
 describe("comment placement", () => {
   it("draws legacy website pins on the frame and page pins on their page", () => {
     expect(commentSurfaceKey(comment())).toBe("frame");
@@ -88,6 +140,30 @@ describe("comment placement", () => {
       at: 2,
     });
     expect(placementOf(comment("gone"), "url", snapshots, "new")).toEqual({ kind: "missing" });
+  });
+
+  it("lists legacy frame pins only with live websites on, and never puts live pins anywhere yet", () => {
+    expect(placementOf(comment(), "url", snapshots, "new", true)).toEqual({
+      kind: "frame",
+      listOnly: true,
+    });
+    const placedLive: Comment = {
+      ...comment(),
+      live: {
+        route: "/pricing",
+        anchor: {
+          selector: "#buy",
+          xPct: 50,
+          yPct: 50,
+          viewportXPct: 10,
+          viewportYPct: 10,
+        },
+        viewport: { width: 1440, height: 900 },
+        breakpoint: "desktop",
+      },
+    };
+    expect(placementOf(placedLive, "url", snapshots, "new", true)).toBeNull();
+    expect(commentSurfaceKey(placedLive)).toBe("live:/pricing");
   });
 
   it("knows how to bring each comment's surface on stage", () => {

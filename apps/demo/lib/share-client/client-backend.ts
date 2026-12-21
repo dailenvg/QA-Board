@@ -491,6 +491,8 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
     canReact: true,
     setReaction: reactionQueue.toggle,
     replaceWithImage: () => Promise.resolve(ownerOnly()),
+    // Guests get live websites with PR 6; until then the shared viewer never asks.
+    liveTicket: () => Promise.resolve({ kind: "refused", reason: "unavailable" }),
     async captureSnapshot(_projectId, _url, width, signal): Promise<CaptureOutcome | null> {
       const result = await api.capture(width, signal);
       if (signal.aborted) return null;

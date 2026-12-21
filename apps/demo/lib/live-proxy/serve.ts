@@ -1,4 +1,5 @@
 import type { IncomingHttpHeaders } from "node:http";
+import { authOrigin } from "../auth/auth-url";
 import { describeError } from "../auth/http";
 import { database } from "../db/database";
 import { liveDomain, type LiveEnv } from "../live/live-config";
@@ -135,7 +136,7 @@ export async function serveLive(
   if (retryAfter !== null) return plain(429, null, { "retry-after": String(retryAfter) });
   const state = await lookUp(hash, now, options.db);
   if (state === "failed") return plain(503, null);
-  if (!state) return plain(404, null);
+  if (!state) return unknownTicket(request, env, domain.host);
   const { ticket } = state;
   const page = { appOrigin: ticket.appOrigin, guest: ticket.guest, liveDomain: domain.host };
   if (state.kind === "ended") return interstitialResponse("session-expired", page);
@@ -155,6 +156,27 @@ export async function serveLive(
     navigation: isNavigation(request.headers),
     deps: { ...liveUpstreamDeps(env), ...options.upstream },
   });
+}
+
+/**
+ * A ticket-shaped host no ticket has: never made, or gone with its project,
+ * member or link (070's cascades). Anything but a page gets a bare 404. A page
+ * gets the expired page (still a 404), framed only by the app's own origin
+ * (`authOrigin`, as every ticket's `app_origin` is), so the viewer hears it
+ * ended and mints a new one quietly (D27) instead of showing an empty frame.
+ * Who the ticket was for isn't known, so its reason is the collapsed one
+ * (`retry`, D41), which the viewer reads the same way.
+ */
+function unknownTicket(request: Request, env: LiveEnv, liveDomainHost: string): Response {
+  if (!isNavigation(request.headers)) return plain(404, null);
+  let appOrigin: string;
+  try {
+    appOrigin = authOrigin(env).origin;
+  } catch {
+    return plain(404, null);
+  }
+  const page = { appOrigin, guest: true, liveDomain: liveDomainHost };
+  return interstitialResponse("session-expired", page, 404);
 }
 
 /** The request upstream, built from the browser's raw path (never decoded route params). */

@@ -243,8 +243,14 @@ export const ADMIN_COPY = {
       archive: "Archive",
       /** In place of `archive`, unavailable, when the owner scheduled the workspace for deletion. */
       archiveDeleting: "Can't archive: scheduled for deletion",
+      /** W1: a checkbox item; on or off comes from its state, never its name. */
+      live: "Live websites",
+      /** W3: in place of `live`, unavailable, when no live domain is set up here. */
+      liveNoDomain: "Can't turn on live websites: no live domain",
       working: "Working…",
     },
+    /** W52: the badge beside the status badge while live websites are on. */
+    liveBadge: { label: "Live", description: "Live websites on" },
     emptyTitle: "No workspaces yet",
     emptyBody: "Workspaces show up here once they're set up.",
     archived: {
@@ -311,11 +317,28 @@ export const ADMIN_COPY = {
       done: (name: string) => `Archived ${name}.`,
       undone: (name: string) => `Unarchived ${name}.`,
     },
+    /** W52. The point about a client's unsent comment ships with guest support (PR 6). */
+    liveOff: {
+      title: (name: string) => `Turn off live websites for ${name}?`,
+      points: [
+        "Live sessions end within a minute, and the team sees snapshots instead.",
+        "Comments already placed on live sites are kept. Turn it back on at any time.",
+      ],
+      confirm: "Turn off live websites",
+      pending: "Turning off…",
+      done: (name: string) => `Turned off live websites for ${name}.`,
+    },
+    liveOn: {
+      done: (name: string) =>
+        `Turned on live websites for ${name}. Its website projects now open on the live site.`,
+    },
     errors: {
       "not-found": "This workspace isn't there any more. Reload the page to see the current list.",
       "no-owner": "This workspace has no active owner, so there's no password to reset.",
       deleting:
         "Its owner scheduled this workspace for deletion, so it can't be archived. Nothing changed.",
+      "not-configured":
+        "No live domain is set up on this deployment, so live websites can't be turned on. Nothing changed.",
       invalid: "Squint didn't accept that. Check it and try again.",
       "signed-out": "You're signed out. Sign in again, then try once more.",
       offline: "Couldn't reach Squint. Check your connection and try again.",

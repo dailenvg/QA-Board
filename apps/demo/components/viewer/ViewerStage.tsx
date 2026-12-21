@@ -8,9 +8,11 @@ import type { CaptureState } from "@/lib/capture/use-capture";
 import type { FrameCheck } from "@/lib/frame-check/use-frame-check";
 import type { Project, Snapshot } from "@/lib/store/types";
 import { ImageStage } from "./ImageStage";
+import { LiveStage } from "./LiveStage";
 import { SnapshotStage } from "./SnapshotStage";
 import type { Surface } from "./surface";
 import type { ScreenshotHandler } from "./types";
+import type { LiveFrame } from "./use-live-frame";
 import { UrlStage } from "./UrlStage";
 
 interface ViewerStageProps {
@@ -30,6 +32,13 @@ interface ViewerStageProps {
   onShowLatest: () => void;
   onBrowse: () => void;
   onScreenshot: ScreenshotHandler | null;
+  /**
+   * The live session, with live websites on: the live site replaces the plain frame, and the
+   * snapshot's controls are in the StageBar. Null with them off.
+   */
+  live: LiveFrame | null;
+  /** The breakpoint's width, which the live site renders at. */
+  liveWidth: number;
 }
 
 /** "page 2 of 3" on projects with several pages, else null. */
@@ -41,7 +50,9 @@ function pageLabel(project: Project, pageId: string): string | null {
 
 /**
  * The canvas for the current surface. A website's live frame stays mounted
- * under its snapshot, so going back to Browse doesn't reload the site.
+ * under its snapshot, so going back to Browse doesn't reload the site. With
+ * live websites on, that's the live site (once its session starts); there's
+ * no plain frame and no pins on it until live pins arrive (4b-1).
  */
 export function ViewerStage({
   project,
@@ -57,6 +68,8 @@ export function ViewerStage({
   onShowLatest,
   onBrowse,
   onScreenshot,
+  live,
+  liveWidth,
 }: ViewerStageProps) {
   const reduce = useReducedMotion();
   const { source } = project;
@@ -71,11 +84,13 @@ export function ViewerStage({
         onCapture={onCapture}
         onShowLatest={onShowLatest}
         showLatestLabel={website ? "Back to latest" : "Back to image"}
+        showLatestPhoneLabel={website ? "Latest" : undefined}
         onScreenshot={onScreenshot}
         onBrowse={onBrowse}
         overlay={overlay}
         imageRef={imageRef}
         onReady={onReady}
+        barInStageBar={live !== null}
       />
     ) : null;
 
@@ -100,6 +115,21 @@ export function ViewerStage({
         />
       </motion.div>
     ) : null;
+  }
+  if (live) {
+    return (
+      <>
+        {live.started ? (
+          <LiveStage
+            live={live}
+            width={liveWidth}
+            projectName={project.name}
+            hidden={surface.kind !== "live"}
+          />
+        ) : null}
+        {snapshotStage}
+      </>
+    );
   }
   return (
     <>

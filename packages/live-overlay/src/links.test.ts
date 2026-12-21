@@ -199,6 +199,26 @@ describe("new-tab links and window.open (M10)", () => {
     expect(native).toHaveBeenCalledExactlyOnceWith("/stay", "_self", undefined);
   });
 
+  it("reads a link's target and address with the DOM's own methods, kept at boot", () => {
+    const { win, doc, posted } = intercepted(
+      '<a id="away" href="/pricing" target="_blank">P</a><base target="_blank">' +
+        '<a id="based" href="/about">A</a>',
+    );
+    // The page replaces them after boot: a new-tab link would read as staying in the frame,
+    // pointing back at the ticket host.
+    win.Element.prototype.getAttribute = function (name: string) {
+      return name === "target" ? "_self" : `${TICKET_ORIGIN.replace("tabc", "tother")}/`;
+    };
+    win.Element.prototype.hasAttribute = () => false;
+    Object.defineProperty(win.Node.prototype, "baseURI", { get: () => "https://evil.example/" });
+    expect(fire(doc.getElementById("away") as Element, "click").defaultPrevented).toBe(true);
+    expect(fire(doc.getElementById("based") as Element, "click").defaultPrevented).toBe(true);
+    expect(posted).toEqual([
+      { type: "open", url: `${UPSTREAM}/pricing` },
+      { type: "open", url: `${UPSTREAM}/about` },
+    ]);
+  });
+
   it("never posts a live-domain host written with a trailing dot", () => {
     const { win, posted } = withNativeOpen();
     win.open("https://tother.live.squintreview.app./dot");

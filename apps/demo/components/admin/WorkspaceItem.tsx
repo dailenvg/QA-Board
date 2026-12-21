@@ -1,13 +1,14 @@
 "use client";
 
-import { motion, useReducedMotion } from "motion/react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ReactNode } from "react";
 import { utcDate } from "@/lib/admin/utc-format";
 import { resetOwnerEmail, type AdminWorkspace } from "@/lib/admin/workspaces";
-import { duration, instant, spring, useRevealVariants } from "@/lib/motion";
+import { duration, instant, spring, usePopVariants, useRevealVariants } from "@/lib/motion";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Menu, type MenuItem } from "../ui/Menu";
+import { BADGE_SHELL } from "../ui/StatusChip";
 import { ADMIN_COPY } from "./admin-copy";
 import { PENDING_OPACITY, rowVariants } from "./admin-motion";
 import type { PendingAction } from "./use-workspace-actions";
@@ -25,10 +26,15 @@ export interface WorkspaceHandlers {
   onUnsuspend: () => void;
   onArchive: () => void;
   onUnarchive: () => void;
+  /** Live websites on at once (its toast says so); off asks first (D9, S10). */
+  onLiveOn: () => void;
+  onLiveOff: () => void;
 }
 
 interface WorkspaceItemProps extends WorkspaceHandlers {
   workspace: AdminWorkspace;
+  /** A live domain is set up here (`liveDomain()`): live websites can be turned on. */
+  liveConfigured: boolean;
   /** Its place in the list, for the entrance's stagger. */
   order: number;
   pending: PendingAction | undefined;
@@ -55,7 +61,40 @@ function Cell({
   );
 }
 
-function menuItems(workspace: AdminWorkspace, handlers: WorkspaceHandlers): MenuItem[] {
+/**
+ * Live websites, as a setting in the menu (W1, U18): on and off are its checked state. With no
+ * live domain it can't be turned on (W3), but a workspace that has it on can still turn it off.
+ * Turning it off asks first, so the menu closes for the dialog (`closes`).
+ */
+export function liveMenuItem(
+  workspace: Pick<AdminWorkspace, "liveProxy">,
+  liveConfigured: boolean,
+  handlers: Pick<WorkspaceHandlers, "onLiveOn" | "onLiveOff">,
+  pending = false,
+): MenuItem {
+  const on = workspace.liveProxy;
+  const unavailable = !on && !liveConfigured;
+  return {
+    busy: pending,
+    id: "live",
+    label: unavailable ? COPY.menu.liveNoDomain : COPY.menu.live,
+    icon: "globe",
+    kind: "checkbox",
+    checked: on,
+    closes: on,
+    disabled: unavailable,
+    separatorBefore: true,
+    testId: "workspace-live",
+    onSelect: on ? handlers.onLiveOff : handlers.onLiveOn,
+  };
+}
+
+function menuItems(
+  workspace: AdminWorkspace,
+  liveConfigured: boolean,
+  handlers: WorkspaceHandlers,
+  pending: boolean,
+): MenuItem[] {
   const menu = COPY.menu;
   const suspended = workspace.suspendedAt !== null;
   const deleting = workspace.status === "deleting";
@@ -69,6 +108,7 @@ function menuItems(workspace: AdminWorkspace, handlers: WorkspaceHandlers): Menu
       disabled: !resettable,
       testId: "workspace-reset",
     },
+    liveMenuItem(workspace, liveConfigured, handlers, pending),
     suspended
       ? {
           label: menu.unsuspend,
@@ -96,7 +136,12 @@ function menuItems(workspace: AdminWorkspace, handlers: WorkspaceHandlers): Menu
 }
 
 /** The workspace's actions: the menu for an open one; Unarchive, in plain sight, for an archived one. */
-function Actions({ workspace, pending, ...handlers }: Omit<WorkspaceItemProps, "order">) {
+function Actions({
+  workspace,
+  pending,
+  liveConfigured,
+  ...handlers
+}: Omit<WorkspaceItemProps, "order">) {
   if (workspace.archivedAt !== null) {
     const busy = pending === "unarchive";
     return (
@@ -117,7 +162,7 @@ function Actions({ workspace, pending, ...handlers }: Omit<WorkspaceItemProps, "
     <Menu
       label={COPY.actions(workspace.name)}
       icon="moreVertical"
-      items={menuItems(workspace, handlers)}
+      items={menuItems(workspace, liveConfigured, handlers, Boolean(pending))}
       disabledReason={pending ? COPY.menu.working : null}
       testId="workspace-menu"
     />
@@ -130,7 +175,13 @@ function Actions({ workspace, pending, ...handlers }: Omit<WorkspaceItemProps, "
  * list; dims while an action on it waits on the server; glides when the rows
  * around it change, and fades out when it moves to the other list.
  */
-export function WorkspaceItem({ workspace, order, pending, ...handlers }: WorkspaceItemProps) {
+export function WorkspaceItem({
+  workspace,
+  order,
+  pending,
+  liveConfigured,
+  ...handlers
+}: WorkspaceItemProps) {
   const reduce = useReducedMotion() ?? false;
   const fade = useRevealVariants();
   const archived = workspace.archivedAt !== null;
@@ -174,10 +225,20 @@ export function WorkspaceItem({ workspace, order, pending, ...handlers }: Worksp
               {workspace.ownerEmail ?? COPY.noOwner}
             </p>
             <span className="sr-only">{COLUMNS.status}: </span>
-            <WorkspaceStatusBadge status={workspace.status} />
+            <div className="flex max-w-full flex-wrap items-center gap-1">
+              <WorkspaceStatusBadge status={workspace.status} />
+              <AnimatePresence initial={false}>
+                {workspace.liveProxy ? <LiveBadge key="live" /> : null}
+              </AnimatePresence>
+            </div>
           </div>
           <div className="shrink-0 md:order-last md:justify-self-end">
-            <Actions workspace={workspace} pending={pending} {...handlers} />
+            <Actions
+              workspace={workspace}
+              pending={pending}
+              liveConfigured={liveConfigured}
+              {...handlers}
+            />
           </div>
         </div>
         <div className="grid grid-cols-2 gap-3 md:contents">
@@ -199,6 +260,30 @@ export function WorkspaceItem({ workspace, order, pending, ...handlers }: Worksp
         </div>
       </motion.div>
     </motion.li>
+  );
+}
+
+/**
+ * "Live" beside the status badge while live websites are on (W52). Its name for screen
+ * readers and its tooltip say it in full; it pops in and out with the setting.
+ */
+function LiveBadge() {
+  const variants = usePopVariants();
+  const { label, description } = COPY.liveBadge;
+  return (
+    <motion.span
+      variants={variants}
+      initial="hidden"
+      animate="visible"
+      exit="exit"
+      title={description}
+      data-testid="workspace-live-badge"
+      className={`${BADGE_SHELL} shrink-0 bg-brand-soft font-semibold text-brand-text`}
+    >
+      <Icon name="globe" className="size-4 shrink-0" />
+      <span aria-hidden="true">{label}</span>
+      <span className="sr-only">{description}</span>
+    </motion.span>
   );
 }
 

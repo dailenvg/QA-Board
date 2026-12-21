@@ -3,21 +3,34 @@
 import { useState } from "react";
 import type { AdminWorkspace, AdminWorkspaces } from "@/lib/admin/workspaces";
 import type { AdminActionError, WorkspaceOutcome } from "@/lib/admin/workspaces-client";
-import { useToast } from "../ui/ToastProvider";
+import { useToast, type ToastInput } from "../ui/ToastProvider";
 import { ADMIN_COPY } from "./admin-copy";
 
 const COPY = ADMIN_COPY.workspaces;
 
 /** What's on its way for a workspace: its row reads busy until the answer. */
-export type PendingAction = "quota" | "suspend" | "unsuspend" | "archive" | "unarchive";
+export type PendingAction = "quota" | "suspend" | "unsuspend" | "archive" | "unarchive" | "live";
 
 interface RunOptions {
   /** Shown at once, before the answer, and taken back if it fails. */
   optimistic?: (workspace: AdminWorkspace) => AdminWorkspace;
   /** The toast once it worked. */
   done: (name: string) => string;
-  /** On failure, a toast with Try again (for actions without a dialog to show it). */
+  /**
+   * On failure, a toast (for actions without a dialog to show it), with Try again unless
+   * trying again can only fail the same way (`failureToast`).
+   */
   toastFailure?: boolean;
+}
+
+/** Failures that Try again can't fix: no live domain stays missing until the deployment changes. */
+const LASTING_ERRORS: ReadonlySet<AdminActionError> = new Set(["not-configured"]);
+
+/** The failure toast for an action: its error's copy, and Try again where it could help. */
+export function failureToast(error: AdminActionError, retry: () => void): ToastInput {
+  const message = COPY.errors[error];
+  if (LASTING_ERRORS.has(error)) return { message, tone: "error" };
+  return { message, tone: "error", action: { label: COPY.retry, onAction: retry } };
 }
 
 function byName(a: AdminWorkspace, b: AdminWorkspace): number {
@@ -82,14 +95,12 @@ export function useWorkspaceActions(initial: AdminWorkspaces) {
     }
     put(workspace);
     if (toastFailure) {
-      toast({
-        message: COPY.errors[outcome.error],
-        tone: "error",
-        action: {
-          label: COPY.retry,
-          onAction: () => void run(workspace, action, call, { optimistic, done, toastFailure }),
-        },
-      });
+      toast(
+        failureToast(
+          outcome.error,
+          () => void run(workspace, action, call, { optimistic, done, toastFailure }),
+        ),
+      );
     }
     return outcome.error;
   };

@@ -222,9 +222,15 @@ describe("the page's message to the parent", () => {
     expect(proxyErrorReason(kind, guest)).toBe(reason);
   });
 
+  /** The page as the viewer's direct child: its parent is the top window. */
+  function framedBy(parent: { postMessage: (...args: unknown[]) => void }) {
+    vi.spyOn(window, "parent", "get").mockReturnValue(parent as unknown as Window);
+    vi.spyOn(window, "top", "get").mockReturnValue(parent as unknown as Window);
+  }
+
   it("posts proxy-error to the app origin only, and focuses Go back", () => {
     const parent = { postMessage: vi.fn() };
-    vi.spyOn(window, "parent", "get").mockReturnValue(parent as unknown as Window);
+    framedBy(parent);
     const page = load(interstitialHtml("timeout", { ...MEMBER, guest: true }, NONCE), true);
     expect(parent.postMessage).toHaveBeenCalledExactlyOnceWith(
       { type: "proxy-error", reason: "retry" },
@@ -245,11 +251,44 @@ describe("the page's message to the parent", () => {
         throw new Error("detached");
       }),
     };
-    vi.spyOn(window, "parent", "get").mockReturnValue(parent as unknown as Window);
+    framedBy(parent);
     const back = vi.spyOn(window.history, "back").mockImplementation(() => undefined);
     const page = load(interstitialHtml("too-large", MEMBER, NONCE), true);
     (page.getElementById("back") as HTMLButtonElement).click();
     expect(back).toHaveBeenCalledOnce();
+  });
+
+  it("in the viewer's frame, hands Go back and the new tab to the viewer", () => {
+    const parent = { postMessage: vi.fn() };
+    framedBy(parent);
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => undefined);
+    const destination = "https://idp.example/login?next=1";
+    const page = load(interstitialHtml("left-site", { ...MEMBER, destination }, NONCE), true);
+    (page.getElementById("back") as HTMLButtonElement).click();
+    const link = page.getElementById("out") as HTMLAnchorElement;
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    link.dispatchEvent(click);
+    expect(click.defaultPrevented).toBe(true);
+    expect(back).not.toHaveBeenCalled();
+    expect(parent.postMessage.mock.calls).toEqual([
+      [{ type: "proxy-error", reason: "left-site" }, APP],
+      [{ type: "go-back" }, APP],
+      [{ type: "open", url: destination }, APP],
+    ]);
+  });
+
+  it("works as plain controls when framed deeper than the viewer's frame", () => {
+    const parent = { postMessage: vi.fn() };
+    vi.spyOn(window, "parent", "get").mockReturnValue(parent as unknown as Window);
+    const back = vi.spyOn(window.history, "back").mockImplementation(() => undefined);
+    const destination = "https://idp.example/";
+    const page = load(interstitialHtml("left-site", { ...MEMBER, destination }, NONCE), true);
+    (page.getElementById("back") as HTMLButtonElement).click();
+    const click = new MouseEvent("click", { bubbles: true, cancelable: true });
+    page.getElementById("out")?.addEventListener("click", (event) => event.preventDefault());
+    page.getElementById("out")?.dispatchEvent(click);
+    expect(back).toHaveBeenCalledOnce();
+    expect(parent.postMessage).not.toHaveBeenCalled();
   });
 
   it("posts nothing when it isn't framed", () => {
@@ -267,7 +306,7 @@ describe("interstitialResponse", () => {
     const nonce = /'nonce-([^']+)'/.exec(csp)?.[1] ?? "";
     expect(nonce).not.toBe("");
     expect(csp).toContain("default-src 'none'");
-    expect(csp).toContain(`frame-ancestors ${APP}`);
+    expect(csp).toContain(`frame-ancestors 'self' ${APP}`);
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
     expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(response.headers.get("cache-control")).toBe("no-store");

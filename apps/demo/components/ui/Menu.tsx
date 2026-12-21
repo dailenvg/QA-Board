@@ -88,6 +88,11 @@ interface MenuProps {
   /** Unavailable right now: the trigger stays focusable and explains why. */
   disabledReason?: string | null;
   /**
+   * A line after the items that isn't one of them, such as why a list is empty: read at full
+   * strength, skipped by arrow keys, and the open menu's description.
+   */
+  note?: string;
+  /**
    * -1 keeps the trigger out of the Tab order, for menus inside a widget with
    * its own keyboard model (a tree row); its actions must be reachable elsewhere.
    */
@@ -119,6 +124,7 @@ export function Menu({
   triggerClassName = TRIGGER_CLASS,
   triggerContent,
   disabledReason = null,
+  note,
   triggerTabIndex,
   handle,
   returnFocus,
@@ -335,6 +341,7 @@ export function Menu({
             side={side}
             align={align}
             maxHeight={maxHeight}
+            describedBy={note ? `${menuId}-note` : undefined}
           >
             {menuSections(items).map((section, index) => (
               <Fragment key={`section-${index}`}>
@@ -346,6 +353,11 @@ export function Menu({
                 />
               </Fragment>
             ))}
+            {note ? (
+              <p id={`${menuId}-note`} className="px-3 py-2 text-meta text-muted">
+                {note}
+              </p>
+            ) : null}
           </MenuPanel>
         ) : null}
       </AnimatePresence>
@@ -368,6 +380,8 @@ interface MenuPanelProps {
   /** Px rightward from its `align`ed edge (`fittingShift`), for a menu lined up with neither. */
   shift?: number;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
+  /** The id of a note in the panel that describes it (`MenuProps.note`). */
+  describedBy?: string;
   children: ReactNode;
 }
 
@@ -387,6 +401,7 @@ export function MenuPanel({
   widthClass = "w-max max-w-72 min-w-52",
   shift = 0,
   onKeyDown,
+  describedBy,
   children,
 }: MenuPanelProps) {
   const present = useIsPresent();
@@ -397,6 +412,7 @@ export function MenuPanel({
       id={id}
       role="menu"
       aria-label={label}
+      aria-describedby={describedBy}
       aria-orientation={orientation}
       onKeyDown={onKeyDown}
       variants={variants}
@@ -482,7 +498,12 @@ function MenuEntry({ item, onChoose }: { item: MenuItem; onChoose: () => void })
   const content = (
     <>
       <ItemIcon item={item} />
-      <span className="flex-1">{item.label}</span>
+      <span className="min-w-0 flex-1 break-words">{item.label}</span>
+      {item.count !== undefined ? (
+        <span aria-hidden="true" className="shrink-0 text-meta text-muted tabular-nums">
+          {item.count}
+        </span>
+      ) : null}
       {item.kind === "checkbox" ? <ItemSwitch on={Boolean(item.checked)} /> : null}
     </>
   );
@@ -491,6 +512,7 @@ function MenuEntry({ item, onChoose }: { item: MenuItem; onChoose: () => void })
       <Link
         href={item.href}
         role="menuitem"
+        aria-label={item.name}
         aria-current={item.current ? "page" : undefined}
         aria-disabled={unavailable(item) || undefined}
         data-testid={item.testId}
@@ -508,6 +530,8 @@ function MenuEntry({ item, onChoose }: { item: MenuItem; onChoose: () => void })
     <button
       type="button"
       role={itemRole(item)}
+      aria-label={item.name}
+      aria-current={item.current ? "page" : undefined}
       aria-checked={item.kind === "checkbox" ? Boolean(item.checked) : item.checked}
       aria-disabled={unavailable(item) || undefined}
       data-testid={item.testId}

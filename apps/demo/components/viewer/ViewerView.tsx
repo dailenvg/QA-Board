@@ -13,6 +13,7 @@ import { deriveStatus } from "@/lib/store/status";
 import type { Comment, Project, SquintData } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
 import { useElementBottom } from "@/lib/use-element-bottom";
+import { useIsClient } from "@/lib/use-is-client";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useNow } from "@/lib/use-now";
 import { useShortcut } from "@/lib/use-shortcut";
@@ -70,6 +71,15 @@ import { useViewerThreads } from "./use-viewer-threads";
 import { ViewerDialogs } from "./ViewerDialogs";
 import { ViewerStage } from "./ViewerStage";
 import { ViewerTopBar } from "./ViewerTopBar";
+import { SnapshotBar, SnapshotNotes } from "./SnapshotBar";
+import { StageBar } from "./StageBar";
+import { useLiveFocus } from "./use-live-focus";
+import {
+  LIVE_IN_COMMENT_MODE,
+  liveNoticeLine,
+  useLivePages,
+  useViewerLive,
+} from "./use-viewer-live";
 import type { DraftStorage } from "@/lib/share-client/draft-storage";
 import type { CommentTab, ScreenshotHandler } from "./types";
 
@@ -156,18 +166,39 @@ export function ViewerView({
   const { source } = project;
   const website = source.kind === "url";
   const locked = Boolean(commentLocked);
-  const frame = useFrameCheck(website ? source.url : null);
-  const [remembered] = useState(() => rememberedMode(modeScope));
-  const view = useViewerSurface(project, data, pages, {
-    mode: openingMode({
-      website,
-      draft: Boolean(draft),
-      locked,
-      remembered,
-      frame: frame.state,
-    }),
-    snapshotId: draft?.snapshotId ?? null,
+  // Live websites (M5): the live site through Squint's proxy, in place of the plain frame.
+  const live = useViewerLive({
+    projectId: project.id,
+    on: website && access?.liveProxy === true,
+    scope: modeScope,
+    guest: !owner,
+    backend,
+    toast,
   });
+  const liveApplies = live.state !== null;
+  // With live websites on there's no plain frame, so nothing to check.
+  const frame = useFrameCheck(website && !liveApplies ? source.url : null);
+  // Storage is read after hydration, so the server's render and the first client one agree.
+  const hydrated = useIsClient();
+  const [stored] = useState(() => rememberedMode(modeScope));
+  const remembered = hydrated ? stored : undefined;
+  const view = useViewerSurface(
+    project,
+    data,
+    pages,
+    {
+      mode: openingMode({
+        website,
+        draft: Boolean(draft),
+        locked,
+        remembered,
+        frame: frame.state,
+        live: liveApplies,
+      }),
+      snapshotId: draft?.snapshotId ?? null,
+    },
+    live.state,
+  );
   const [tab, setTab] = useState<CommentTab>("active");
   /** "Sort and filter": for this visit only; pin numbers never change with it. */
   const [commentView, setCommentView] = useState<CommentView>(DEFAULT_VIEW);
@@ -279,7 +310,9 @@ export function ViewerView({
     stageKey,
     repliesByComment: replyThreads.byComment,
     needle: search.needle,
+    liveOn: liveApplies,
   });
+  const livePages = useLivePages(comments);
   const { pendCanvasFocus, focusPanelHeading, returnFocusToCanvas } = useCanvasFocus({
     mode,
     modeDecided: view.modeDecided,
@@ -326,6 +359,17 @@ export function ViewerView({
     pendCanvasFocus,
   });
   const openComment = pins.find((comment) => comment.id === openId) ?? null;
+  const stageBarRef = useRef<HTMLDivElement>(null);
+  useLiveFocus({
+    live: live.frame,
+    showing: surface.kind === "live",
+    barRef: stageBarRef,
+    onToggleMode: () => {
+      if (!locked) chooseMode(mode === "comment" ? "browse" : "comment");
+    },
+    // Focus is in the frame: it stays there.
+    closePopover: () => closePopover(false),
+  });
   /**
    * Moving pins (U12-U14): a lift closes the popover; move mode from More also selects the
    * comment, shows its surface and scrolls its pin into view, with the docked sheet collapsed
@@ -631,7 +675,7 @@ export function ViewerView({
   const barNotice =
     lastCapture.status === "failed" || (lastCapture.status === "idle" && lastCapture.partial);
   const scrollInset =
-    surface.kind !== "snapshot" ? "" : barNotice ? "scroll-pt-40" : "scroll-pt-28";
+    surface.kind !== "snapshot" || liveApplies ? "" : barNotice ? "scroll-pt-40" : "scroll-pt-28";
 
   const { showAll, onEmptyAction, spokenListed, narrowed, filteredOut } = useListNarrowing({
     tab,
@@ -785,6 +829,56 @@ export function ViewerView({
               onStep={pages.step}
             />
           ) : null}
+          {liveApplies ? (
+            <StageBar
+              barRef={stageBarRef}
+              shown={surface.kind === "live" ? "live" : "snapshot"}
+              onPick={live.choose}
+              liveUnavailable={mode === "comment" ? LIVE_IN_COMMENT_MODE : null}
+              live={
+                surface.kind === "live"
+                  ? {
+                      route: live.frame.route,
+                      back: live.frame.back,
+                      forward: live.frame.forward,
+                      pages: livePages,
+                      onNavigate: live.frame.navigate,
+                      onReload: live.frame.reload,
+                      reloading: live.frame.reloading,
+                    }
+                  : null
+              }
+              snapshot={
+                surface.kind === "snapshot" && surface.snapshot ? (
+                  <SnapshotBar
+                    embedded
+                    snapshot={surface.snapshot}
+                    isLatest={surface.snapshot.id === view.latest?.id}
+                    onRefresh={view.capture.capture}
+                    capture={view.capture.state}
+                    onShowLatest={view.showLatest}
+                    showLatestLabel="Back to latest"
+                    showLatestPhoneLabel="Latest"
+                  />
+                ) : null
+              }
+              snapshotNotes={
+                surface.kind === "snapshot" && surface.snapshot ? (
+                  <SnapshotNotes
+                    embedded
+                    capture={view.capture.state}
+                    isLatest={surface.snapshot.id === view.latest?.id}
+                  />
+                ) : null
+              }
+              notice={liveNoticeLine(live, mode)}
+              retrying={live.frame.retrying}
+              onRetry={live.frame.retry}
+              onUseSnapshot={live.useSnapshot}
+              onReloadAfterEnd={live.frame.reload}
+              reloadingAfterEnd={live.frame.reloading}
+            />
+          ) : null}
           <StageZoom
             scroller={canvasAreaRef}
             zoomable={
@@ -803,7 +897,10 @@ export function ViewerView({
               data-pin-bounds
               data-mode={mode}
               data-surface={surface.kind}
-              className={`relative min-h-0 min-w-0 flex-1 scroll-pb-16 overflow-auto rounded-panel bg-tile sm:scroll-pb-18 ${scrollInset}`}
+              // The live site scrolls inside its own frame, so the stage doesn't.
+              className={`relative min-h-0 min-w-0 flex-1 scroll-pb-16 rounded-panel bg-tile sm:scroll-pb-18 ${
+                surface.kind === "live" ? "overflow-hidden" : "overflow-auto"
+              } ${scrollInset}`}
             >
               <ViewerStage
                 project={project}
@@ -821,6 +918,8 @@ export function ViewerView({
                 onShowLatest={view.showLatest}
                 onBrowse={() => chooseMode("browse")}
                 onScreenshot={owner ? saveScreenshot : null}
+                live={liveApplies ? live.frame : null}
+                liveWidth={BREAKPOINT_WIDTH[breakpoint]}
               />
             </main>
             <AnimatePresence>

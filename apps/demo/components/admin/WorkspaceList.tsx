@@ -20,6 +20,8 @@ interface WorkspaceListProps {
   empty: { title: string; body: string };
   testId: string;
   handlersFor: (workspace: AdminWorkspace) => WorkspaceHandlers;
+  /** A live domain is set up here: live websites can be turned on. */
+  liveConfigured: boolean;
 }
 
 /**
@@ -71,6 +73,7 @@ export function WorkspaceList({
   empty,
   testId,
   handlersFor,
+  liveConfigured,
 }: WorkspaceListProps) {
   const first = useFirstRows(workspaces);
   return (
@@ -108,6 +111,7 @@ export function WorkspaceList({
                       workspace={workspace}
                       order={first.has(workspace.id) ? index : 0}
                       pending={pending.get(workspace.id)}
+                      liveConfigured={liveConfigured}
                       {...handlersFor(workspace)}
                     />
                   ))}

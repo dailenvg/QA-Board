@@ -68,7 +68,7 @@ function onTicket(
 
 function expectTicketHostHeaders(response: APIResponse) {
   const headers = response.headers();
-  expect(headers["content-security-policy"]).toContain(`frame-ancestors ${E2E_BASE_URL}`);
+  expect(headers["content-security-policy"]).toContain(`frame-ancestors 'self' ${E2E_BASE_URL}`);
   expect(headers["referrer-policy"]).toBe("no-referrer");
   expect(headers["x-frame-options"]).toBeUndefined();
   expect(headers["set-cookie"]).toBeUndefined();
@@ -86,7 +86,9 @@ test("a member's session serves the site through its ticket host, stripped and r
   const response = await onTicket(request, src, "/");
   expect(response.status()).toBe(200);
   expectTicketHostHeaders(response);
-  expect(response.headers()["content-security-policy"]).toBe(`frame-ancestors ${E2E_BASE_URL}`);
+  expect(response.headers()["content-security-policy"]).toBe(
+    `frame-ancestors 'self' ${E2E_BASE_URL}`,
+  );
   const html = await response.text();
   expect(html).toContain("<h1>Live stub</h1>");
   expect(html).toContain(`data-squint-live`);
@@ -338,7 +340,9 @@ test("the overlay is served for good at its hashed path, and nothing else under 
   expect(overlay.headers()["content-type"]).toBe("text/javascript; charset=utf-8");
   expect(overlay.headers()["cache-control"]).toBe("public, max-age=31536000, immutable");
   expect(overlay.headers()["x-content-type-options"]).toBe("nosniff");
-  expect(overlay.headers()["content-security-policy"]).toBe(`frame-ancestors ${E2E_BASE_URL}`);
+  expect(overlay.headers()["content-security-policy"]).toBe(
+    `frame-ancestors 'self' ${E2E_BASE_URL}`,
+  );
   expect((await overlay.text()).length).toBeGreaterThan(1000);
   for (const other of [
     "/__squint/overlay-0000000000000000.js",

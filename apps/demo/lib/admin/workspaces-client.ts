@@ -14,6 +14,8 @@ export type AdminActionError =
   | "no-owner"
   /** Archive was asked for, but the owner scheduled the workspace for deletion. */
   | "deleting"
+  /** Live websites were asked for, but no live domain is set up here (`SQUINT_LIVE_DOMAIN`). */
+  | "not-configured"
   /** Refused as it was sent (a quota outside the bounds). */
   | "invalid"
   | "signed-out"
@@ -62,7 +64,7 @@ function errorOf(status: number, code: unknown): AdminActionError {
     case 404:
       return "not-found";
     case 409:
-      if (code === "no-owner" || code === "deleting") return code;
+      if (code === "no-owner" || code === "deleting" || code === "not-configured") return code;
       return "failed";
     default:
       return "failed";
@@ -95,6 +97,11 @@ export function setWorkspaceSuspended(workspaceId: string, suspended: boolean) {
 
 export function setWorkspaceArchived(workspaceId: string, archived: boolean) {
   return workspaceCall(archived ? "PUT" : "DELETE", workspaceId, "archive");
+}
+
+/** Turns live websites on or off for the workspace; 409 `not-configured` without a live domain. */
+export function setWorkspaceLiveProxy(workspaceId: string, enabled: boolean) {
+  return workspaceCall("PUT", workspaceId, "live-proxy", { enabled });
 }
 
 export async function createOwnerResetLink(workspaceId: string): Promise<ResetLinkOutcome> {

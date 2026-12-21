@@ -66,6 +66,17 @@ describe("readFrameMessage", () => {
       }
     }
   });
+
+  it("takes an interstitial's Go back and its new tab, http(s) only", () => {
+    expect(readFrameMessage(event({ type: "go-back" }), frame, TICKET)).toEqual({
+      type: "go-back",
+    });
+    const open = { type: "open", url: "https://idp.example/login" };
+    expect(readFrameMessage(event(open), frame, TICKET)).toEqual(open);
+    expect(
+      readFrameMessage(event({ type: "open", url: "javascript:alert(1)" }), frame, TICKET),
+    ).toBeNull();
+  });
 });
 
 describe("overlayMessageSchema", () => {

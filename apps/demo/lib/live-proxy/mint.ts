@@ -1,6 +1,7 @@
 import { authOrigin } from "../auth/auth-url";
 import { openWorkspace } from "../auth/memberships";
 import { liveDomain, liveLocalUpstream, type LiveDomain, type LiveEnv } from "../live/live-config";
+import type { GuestLiveReason, LiveReason } from "../live/live-outcome";
 import type { Queryable } from "../share/migrate";
 import { ticketOrigin } from "./host-routing";
 import { insertTicket, type TicketHolder } from "./tickets";
@@ -21,19 +22,8 @@ import {
  * breakpoint or mode is in it (D32).
  */
 
-/** Why a member's mint is refused (W7). */
-export type LiveReason =
-  | "off"
-  | "unavailable"
-  | "unreachable"
-  | "private-host"
-  | "protected"
-  | "timeout"
-  | "too-large"
-  | "left-site";
-
-/** All a guest learns: try again, or not (D41). */
-export type GuestLiveReason = "unavailable" | "retry";
+/** Why a member's mint is refused (W7), and all a guest learns (D41): lib/live/live-outcome.ts. */
+export type { GuestLiveReason, LiveReason } from "../live/live-outcome";
 
 export type MintResult =
   | { kind: "minted"; src: string; expiresAt: number }
