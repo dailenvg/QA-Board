@@ -25,19 +25,16 @@ import { can } from "@/lib/auth/permissions";
 import { useWorkspaceAccess } from "@/lib/workspace-client/use-workspace-access";
 import type { BreakpointScope } from "./BreakpointFilter";
 import { BreakpointSwitch } from "./BreakpointSwitch";
-import { CanvasLayer } from "./CanvasLayer";
 import { CommentsBody } from "./CommentsBody";
 import { CommentContexts } from "./CommentContexts";
 import { CommentsPanel } from "./CommentsPanel";
 import { CommentsPanelContent } from "./CommentsPanelContent";
-import { canMove } from "./comment-rights";
 import { bySearch } from "./comment-search";
 import { CommentViewMenu } from "./CommentViewMenu";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
 import { ExportMenu } from "./ExportMenu";
 import type { PageScope } from "./PageFilter";
 import type { PeopleFilter } from "./people-view";
-import { PinPopover } from "./PinPopover";
 import { DEFAULT_VIEW, type CommentView } from "./priority-view";
 import type { ReactionFilter } from "./reaction-view";
 import { commentSurfaceKey, surfaceKey } from "./surface";
@@ -61,6 +58,7 @@ import { useViewerSelection } from "./use-viewer-selection";
 import { useViewerStage } from "./use-viewer-stage";
 import { useViewerThreads } from "./use-viewer-threads";
 import { ViewerDialogs } from "./ViewerDialogs";
+import { ViewerOverlay } from "./ViewerOverlay";
 import { ViewerStageArea } from "./ViewerStageArea";
 import { ViewerTopBar } from "./ViewerTopBar";
 import { useLiveFocus } from "./use-live-focus";
@@ -551,64 +549,39 @@ export function ViewerView({
     openNames: showNames,
   });
 
-  // The threads reach the popover and the cards through context (U1); a review link's guest reads them.
-  const popover = openComment ? (
-    <CommentContexts
-      key={openComment.id}
-      threads={replyThreads.value}
-      matches={matches}
-      reactions={reactions}
-    >
-      <PinPopover
-        id={popoverId}
-        comment={openComment}
-        number={numberOf(openComment.id)}
-        placement={placements.get(openComment.id) ?? null}
-        now={now}
-        canModerate={owner}
-        onResolve={resolveFromPopover}
-        onReopen={commentActions.reopen}
-        onGetInfo={owner ? () => getInfo(openComment) : undefined}
-        onSetPriority={
-          owner ? (priority) => setPriority(openComment, priority, "popover") : undefined
-        }
-        onSetTeamOnly={
-          owner ? (teamOnly) => teamOnlyChange.setComment(openComment, teamOnly) : undefined
-        }
-        onMove={owner ? () => startMove(openComment, "popover") : undefined}
-        onAssignToMe={
-          owner ? (comment, you) => assigning.assignToMe(comment, you, "popover") : undefined
-        }
-        onAssign={owner ? (comment) => assigning.open(comment, "popover") : undefined}
-        onCopyLink={() => copyLink(openComment)}
-        onClose={closePopover}
-      />
-    </CommentContexts>
-  ) : null;
-
   const overlay = (
-    <CanvasLayer
-      comments={pins}
+    <ViewerOverlay
+      pins={pins}
       numbers={numbers}
+      numberOf={numberOf}
+      placements={placements}
       mode={mode}
       selectedId={selectedId}
-      openId={openComment?.id ?? null}
+      openComment={openComment}
       popoverId={popoverId}
-      popover={popover}
-      draft={stageDraft}
+      stageDraft={stageDraft}
       authorName={data.authorName}
       composerRef={composerRef}
       overlayRef={overlayRef}
-      onSelect={(id) => select(id, "pin")}
-      onExitComment={() => chooseMode("browse")}
-      {...layer}
-      lift={pinMove.lift}
-      dragOf={(comment) =>
-        owner && canMove(comment, viewer) ? pinMove.dragOf(comment) : undefined
-      }
-      onMoveStep={pinMove.step}
-      onMoveSave={pinMove.save}
-      onMoveCancel={pinMove.cancel}
+      now={now}
+      owner={owner}
+      viewer={viewer}
+      replyThreads={replyThreads}
+      matches={matches}
+      reactions={reactions}
+      layer={layer}
+      pinMove={pinMove}
+      select={select}
+      closePopover={closePopover}
+      chooseMode={chooseMode}
+      resolveFromPopover={resolveFromPopover}
+      commentActions={commentActions}
+      getInfo={getInfo}
+      setPriority={setPriority}
+      teamOnlyChange={teamOnlyChange}
+      startMove={startMove}
+      assigning={assigning}
+      copyLink={copyLink}
     />
   );
 
