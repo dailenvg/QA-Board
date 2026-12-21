@@ -28,15 +28,13 @@ import { bySearch } from "./comment-search";
 import { CommentViewMenu } from "./CommentViewMenu";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
 import type { PageScope } from "./PageFilter";
-import type { PeopleFilter } from "./people-view";
-import { DEFAULT_VIEW, type CommentView } from "./priority-view";
-import type { ReactionFilter } from "./reaction-view";
 import { commentSurfaceKey, surfaceKey } from "./surface";
 import { useCommentHandlers } from "./use-comment-handlers";
 import { useReactionActions } from "./use-reaction-actions";
 import { useCanvasFocus } from "./use-canvas-focus";
 import { useCommentScope } from "./use-comment-scope";
 import { useCommentSearch } from "./use-comment-search";
+import { useCommentView } from "./use-comment-view";
 import { useDraftComposer } from "./use-draft-composer";
 import { useGetInfo } from "./use-get-info";
 import { useListNarrowing } from "./use-list-narrowing";
@@ -154,14 +152,20 @@ export function ViewerView({
     backend,
     toast,
   });
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [tab, setTab] = useState<CommentTab>("active");
-  /** "Sort and filter": for this visit only; pin numbers never change with it. */
-  const [commentView, setCommentView] = useState<CommentView>(DEFAULT_VIEW);
-  const priorityFilter = commentView.filter;
+  const {
+    commentView,
+    priorityFilter,
+    setFilter,
+    setPeople,
+    setReaction,
+    clearFilters,
+    changeView,
+  } = useCommentView({ docked, setSheetOpen });
   /** The panel's search, for this visit only, like the sort and filter (D40). */
   const search = useCommentSearch();
   const popoverId = useId();
-  const [sheetOpen, setSheetOpen] = useState(false);
   /** Bumped whenever an image surface finishes loading, so pins drawn on it can be found. */
   const [stageVersion, setStageVersion] = useState(0);
   const [celebrating, celebrate] = useTimedFlag(CELEBRATION_MS);
@@ -356,20 +360,6 @@ export function ViewerView({
     setTab(next);
   };
 
-  const setFilter = (filter: CommentView["filter"]) =>
-    setCommentView((current) => ({ ...current, filter }));
-  const setPeople = (people: PeopleFilter) => setCommentView((current) => ({ ...current, people }));
-  const setReaction = (reaction: ReactionFilter) =>
-    setCommentView((current) => ({ ...current, reaction }));
-  /** Every priority, everyone's comments and every reaction again; the sort stays. */
-  const clearFilters = () =>
-    setCommentView((current) => ({
-      ...current,
-      filter: "all",
-      people: "everyone",
-      reaction: "any",
-    }));
-
   const layer = useDraftComposer({
     data,
     projectId: project.id,
@@ -431,12 +421,6 @@ export function ViewerView({
     searchRef.current?.select();
   };
   useShortcut("/", focusSearch, searchable && !lifting);
-
-  /** "Sort and filter": on a phone, a collapsed sheet opens to show the result, as a tab does. */
-  const changeView = (next: CommentView) => {
-    setCommentView(next);
-    if (docked) setSheetOpen(true);
-  };
 
   // A `?comment=` link, followed once now that the data is here (D15, D16).
   useCommentLink({
