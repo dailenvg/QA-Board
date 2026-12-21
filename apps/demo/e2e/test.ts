@@ -1,4 +1,5 @@
 import { test as base } from "@playwright/test";
+import { settleWrites, trackWrites } from "./settle-writes";
 import { resetWorkspace } from "./workspace-db";
 
 /**
@@ -18,10 +19,13 @@ export const test = base.extend<{ emptyWorkspace: undefined }>({
   ],
   // Not `use`: the hooks lint rule would take it for React's `use` hook.
   page: async ({ page }, provide) => {
+    trackWrites(page);
     await page.route("**/api/capture", (route) =>
       route.fulfill({ status: 502, json: { error: "failed" } }),
     );
     await provide(page);
+    // Best effort: a test may hold a write on purpose (a stalled route), and that's no failure.
+    await settleWrites(page, 2_000).catch(() => {});
   },
 });
 
