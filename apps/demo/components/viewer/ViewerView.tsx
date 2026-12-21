@@ -4,9 +4,8 @@ import { AnimatePresence, useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { RESOLVED_HOP } from "../brand/mascot/moods";
-import { BREAKPOINT_LABEL, BREAKPOINT_WIDTH } from "@/lib/store/breakpoints";
+import { BREAKPOINT_LABEL } from "@/lib/store/breakpoints";
 import { projectComments } from "@/lib/store/actions";
-import { pagesOf } from "@/lib/store/pages";
 import { pinNumbers, pinOrder } from "@/lib/store/pin-numbers";
 import { commentsFor } from "@/lib/store/selectors";
 import { deriveStatus } from "@/lib/store/status";
@@ -37,13 +36,10 @@ import { CommentViewMenu } from "./CommentViewMenu";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
 import { ExportMenu } from "./ExportMenu";
 import type { PageScope } from "./PageFilter";
-import { PageStrip } from "./PageStrip";
 import type { PeopleFilter } from "./people-view";
-import { PinMoveBar } from "./PinMoveBar";
 import { PinPopover } from "./PinPopover";
 import { DEFAULT_VIEW, type CommentView } from "./priority-view";
 import type { ReactionFilter } from "./reaction-view";
-import { StageZoom } from "./StageZoom";
 import { commentSurfaceKey, surfaceKey } from "./surface";
 import { useCommentHandlers } from "./use-comment-handlers";
 import { useReactionActions } from "./use-reaction-actions";
@@ -65,12 +61,9 @@ import { useViewerSelection } from "./use-viewer-selection";
 import { useViewerStage } from "./use-viewer-stage";
 import { useViewerThreads } from "./use-viewer-threads";
 import { ViewerDialogs } from "./ViewerDialogs";
-import { ViewerStage } from "./ViewerStage";
+import { ViewerStageArea } from "./ViewerStageArea";
 import { ViewerTopBar } from "./ViewerTopBar";
-import { SnapshotBar, SnapshotNotes } from "./SnapshotBar";
-import { StageBar } from "./StageBar";
 import { useLiveFocus } from "./use-live-focus";
-import { LIVE_IN_COMMENT_MODE, liveNoticeLine, useLivePages } from "./use-viewer-live";
 import type { DraftStorage } from "@/lib/share-client/draft-storage";
 import type { CommentTab } from "./types";
 
@@ -282,7 +275,6 @@ export function ViewerView({
     needle: search.needle,
     liveOn: liveApplies,
   });
-  const livePages = useLivePages(comments);
   const { pendCanvasFocus, focusPanelHeading, returnFocusToCanvas } = useCanvasFocus({
     mode,
     modeDecided: view.modeDecided,
@@ -365,8 +357,6 @@ export function ViewerView({
   if (liftedId && !pins.some((comment) => comment.id === liftedId)) pinMove.release();
   /** A pin is lifted: the viewer's own shortcuts wait until it's down. */
   const lifting = pinMove.lift !== null;
-  /** The comment in move mode, for its bar. */
-  const moving = pinMove.lift?.kind === "move" ? pinMove.lift : null;
   const originalUrl = source.kind === "url" ? source.url : (source.referenceUrl ?? null);
   const stageDraft = draft?.surfaceKey === stageKey ? draft : null;
   const deletion = expiresAt === undefined ? null : deletionWhen(expiresAt, now);
@@ -630,14 +620,6 @@ export function ViewerView({
     : sheetNote
       ? "pb-[calc(7rem+env(safe-area-inset-bottom))] sm:pb-[calc(7rem+env(safe-area-inset-bottom))]"
       : "pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:pb-[calc(5.5rem+env(safe-area-inset-bottom))]";
-  // The snapshot bar is sticky at the top of the canvas; keep focused and scrolled-to pins
-  // below it rather than under it (WCAG 2.4.11). A failure or partial-page notice under the
-  // bar sticks with it, up to three lines on a phone, so the inset grows while one shows.
-  const lastCapture = view.capture.state;
-  const barNotice =
-    lastCapture.status === "failed" || (lastCapture.status === "idle" && lastCapture.partial);
-  const scrollInset =
-    surface.kind !== "snapshot" || liveApplies ? "" : barNotice ? "scroll-pt-40" : "scroll-pt-28";
 
   const { showAll, onEmptyAction, spokenListed, narrowed, filteredOut } = useListNarrowing({
     tab,
@@ -781,122 +763,24 @@ export function ViewerView({
         ) : null}
       </AnimatePresence>
       <div className="flex min-h-0 flex-1 gap-4">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-          {severalPages ? (
-            <PageStrip
-              pages={pagesOf(project)}
-              number={pages.number}
-              counts={perPage}
-              onSelect={pages.selectPage}
-              onStep={pages.step}
-            />
-          ) : null}
-          {liveApplies ? (
-            <StageBar
-              barRef={stageBarRef}
-              shown={surface.kind === "live" ? "live" : "snapshot"}
-              onPick={live.choose}
-              liveUnavailable={mode === "comment" ? LIVE_IN_COMMENT_MODE : null}
-              live={
-                surface.kind === "live"
-                  ? {
-                      route: live.frame.route,
-                      back: live.frame.back,
-                      forward: live.frame.forward,
-                      pages: livePages,
-                      onNavigate: live.frame.navigate,
-                      onReload: live.frame.reload,
-                      reloading: live.frame.reloading,
-                    }
-                  : null
-              }
-              snapshot={
-                surface.kind === "snapshot" && surface.snapshot ? (
-                  <SnapshotBar
-                    embedded
-                    snapshot={surface.snapshot}
-                    isLatest={surface.snapshot.id === view.latest?.id}
-                    onRefresh={view.capture.capture}
-                    capture={view.capture.state}
-                    onShowLatest={view.showLatest}
-                    showLatestLabel="Back to latest"
-                    showLatestPhoneLabel="Latest"
-                  />
-                ) : null
-              }
-              snapshotNotes={
-                surface.kind === "snapshot" && surface.snapshot ? (
-                  <SnapshotNotes
-                    embedded
-                    capture={view.capture.state}
-                    isLatest={surface.snapshot.id === view.latest?.id}
-                  />
-                ) : null
-              }
-              notice={liveNoticeLine(live, mode)}
-              retrying={live.frame.retrying}
-              onRetry={live.frame.retry}
-              onUseSnapshot={live.useSnapshot}
-              onReloadAfterEnd={live.frame.reload}
-              reloadingAfterEnd={live.frame.reloading}
-            />
-          ) : null}
-          <StageZoom
-            scroller={canvasAreaRef}
-            zoomable={
-              surface.kind === "page" || (surface.kind === "snapshot" && !!surface.snapshot)
-            }
-          >
-            {/*
-             * Not a CSS container (see `StageZoom`), so the docked composer and pin popover stay
-             * fixed to the screen. Scroll padding at the bottom keeps scrolled-to pins clear of
-             * the zoom control (its inset plus its height).
-             */}
-            <main
-              id="main"
-              ref={canvasAreaRef}
-              data-testid="canvas-area"
-              data-pin-bounds
-              data-mode={mode}
-              data-surface={surface.kind}
-              // The live site scrolls inside its own frame, so the stage doesn't.
-              className={`relative min-h-0 min-w-0 flex-1 scroll-pb-16 rounded-panel bg-tile sm:scroll-pb-18 ${
-                surface.kind === "live" ? "overflow-hidden" : "overflow-auto"
-              } ${scrollInset}`}
-            >
-              <ViewerStage
-                project={project}
-                surface={surface}
-                latest={view.latest}
-                frame={frame}
-                overlay={overlay}
-                imageRef={imageRef}
-                onReady={() => setStageVersion((value) => value + 1)}
-                capture={view.capture.state}
-                onCapture={view.capture.capture}
-                frameWidth={
-                  website && breakpoint !== "desktop" ? BREAKPOINT_WIDTH[breakpoint] : null
-                }
-                onShowLatest={view.showLatest}
-                onBrowse={() => chooseMode("browse")}
-                onScreenshot={owner ? saveScreenshot : null}
-                live={liveApplies ? live.frame : null}
-                liveWidth={BREAKPOINT_WIDTH[breakpoint]}
-              />
-            </main>
-            <AnimatePresence>
-              {moving ? (
-                <PinMoveBar
-                  key="pin-move-bar"
-                  number={moving.number}
-                  moved={moving.at.x !== moving.from.x || moving.at.y !== moving.from.y}
-                  onSave={pinMove.save}
-                  onCancel={pinMove.cancel}
-                />
-              ) : null}
-            </AnimatePresence>
-          </StageZoom>
-        </div>
+        <ViewerStageArea
+          project={project}
+          comments={comments}
+          pages={pages}
+          severalPages={severalPages}
+          perPage={perPage}
+          view={view}
+          frame={frame}
+          live={liveApplies ? live : null}
+          barRef={stageBarRef}
+          canvasAreaRef={canvasAreaRef}
+          imageRef={imageRef}
+          overlay={overlay}
+          onReady={() => setStageVersion((value) => value + 1)}
+          onBrowse={() => chooseMode("browse")}
+          onScreenshot={owner ? saveScreenshot : null}
+          pinMove={pinMove}
+        />
         <CommentsPanel
           docked={docked}
           sheetOpen={sheetOpen}
