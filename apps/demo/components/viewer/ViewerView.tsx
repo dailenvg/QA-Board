@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { RESOLVED_HOP } from "../brand/mascot/moods";
@@ -8,7 +8,6 @@ import { BREAKPOINT_LABEL } from "@/lib/store/breakpoints";
 import { projectComments } from "@/lib/store/actions";
 import { pinNumbers, pinOrder } from "@/lib/store/pin-numbers";
 import { commentsFor } from "@/lib/store/selectors";
-import { deriveStatus } from "@/lib/store/status";
 import type { Comment, Project, SquintData } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
 import { useElementBottom } from "@/lib/use-element-bottom";
@@ -16,15 +15,11 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { useNow } from "@/lib/use-now";
 import { useShortcut } from "@/lib/use-shortcut";
 import { useTimedFlag } from "@/lib/use-timed-flag";
-import { DeletionNotice } from "../ui/DeletionNotice";
-import { DELETION_EXPLANATION, deletionWhen } from "../ui/deletion-when";
-import type { MenuHandle } from "../ui/Menu";
 import { useToast } from "../ui/ToastProvider";
 import { useViewerBackend } from "@/lib/viewer-backend/backend";
 import { can } from "@/lib/auth/permissions";
 import { useWorkspaceAccess } from "@/lib/workspace-client/use-workspace-access";
 import type { BreakpointScope } from "./BreakpointFilter";
-import { BreakpointSwitch } from "./BreakpointSwitch";
 import { CommentsBody } from "./CommentsBody";
 import { CommentContexts } from "./CommentContexts";
 import { CommentsPanel } from "./CommentsPanel";
@@ -32,7 +27,6 @@ import { CommentsPanelContent } from "./CommentsPanelContent";
 import { bySearch } from "./comment-search";
 import { CommentViewMenu } from "./CommentViewMenu";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
-import { ExportMenu } from "./ExportMenu";
 import type { PageScope } from "./PageFilter";
 import type { PeopleFilter } from "./people-view";
 import { DEFAULT_VIEW, type CommentView } from "./priority-view";
@@ -58,9 +52,9 @@ import { useViewerSelection } from "./use-viewer-selection";
 import { useViewerStage } from "./use-viewer-stage";
 import { useViewerThreads } from "./use-viewer-threads";
 import { ViewerDialogs } from "./ViewerDialogs";
+import { ViewerHeader } from "./ViewerHeader";
 import { ViewerOverlay } from "./ViewerOverlay";
 import { ViewerStageArea } from "./ViewerStageArea";
-import { ViewerTopBar } from "./ViewerTopBar";
 import { useLiveFocus } from "./use-live-focus";
 import type { DraftStorage } from "@/lib/share-client/draft-storage";
 import type { CommentTab } from "./types";
@@ -175,7 +169,6 @@ export function ViewerView({
   const moderating = useDialogState<ForGoodComment>();
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const exportMenuRef = useRef<MenuHandle>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -355,11 +348,7 @@ export function ViewerView({
   if (liftedId && !pins.some((comment) => comment.id === liftedId)) pinMove.release();
   /** A pin is lifted: the viewer's own shortcuts wait until it's down. */
   const lifting = pinMove.lift !== null;
-  const originalUrl = source.kind === "url" ? source.url : (source.referenceUrl ?? null);
   const stageDraft = draft?.surfaceKey === stageKey ? draft : null;
-  const deletion = expiresAt === undefined ? null : deletionWhen(expiresAt, now);
-  // The owner's notice offers Export (the top bar's menu, so formats and progress stay in one place).
-  const canExport = owner && comments.length > 0;
 
   const changeTab = (next: CommentTab) => {
     if (next !== tab) setOpenId(null);
@@ -665,76 +654,29 @@ export function ViewerView({
 
   return (
     <div className={`flex h-dvh flex-col gap-3 p-3 sm:gap-4 sm:p-4 ${sheetSpace}`}>
-      {/* Measured, so the docked comments sheet stops below it. */}
-      <div ref={topBarRef}>
-        <ViewerTopBar
-          project={project}
-          leading={leading}
-          status={deriveStatus(counts)}
-          stage={stage}
-          mode={view.modeDecided ? mode : null}
-          onMode={chooseMode}
-          commentLocked={commentLocked}
-          accentRule={accentRule}
-          titleFirst={!owner}
-          originalUrl={originalUrl}
-          breakpoints={
-            website ? (
-              <BreakpointSwitch
-                value={breakpoint}
-                onChange={setBreakpoint}
-                counts={breakpointCounts}
-              />
-            ) : null
-          }
-          actions={
-            <>
-              <ExportMenu
-                data={data}
-                project={project}
-                commentCount={comments.length}
-                team={owner}
-                handle={exportMenuRef}
-              />
-              {actions}
-            </>
-          }
-        />
-      </div>
-      {/* Empty until then, so the sentence is announced when it arrives (and only once). */}
-      <p role="status" className="sr-only">
-        {openedOnSnapshot
-          ? "This site can't be shown here, so it opened on a snapshot in Comment mode."
-          : ""}
-      </p>
-      {/*
-       * Always present and empty until a priority is changed from More, a reaction is picked or
-       * a chip taken away, so each change is heard.
-       */}
-      <p role="status" className="sr-only" data-testid="change-status">
-        {changeNote}
-      </p>
-      {/* Says a cancelled move only: a save is the toast's to say (W6). */}
-      <p role="status" className="sr-only" data-testid="pin-move-status">
-        {pinMove.note}
-      </p>
-      <AnimatePresence>
-        {notice}
-        {deletion ? (
-          <DeletionNotice
-            key="deletion-notice"
-            when={deletion}
-            explanation={
-              !owner
-                ? DELETION_EXPLANATION.client
-                : canExport
-                  ? DELETION_EXPLANATION.owner
-                  : DELETION_EXPLANATION.ownerEmpty
-            }
-            onExport={canExport ? (opener) => exportMenuRef.current?.open(opener) : undefined}
-          />
-        ) : null}
-      </AnimatePresence>
+      <ViewerHeader
+        topBarRef={topBarRef}
+        data={data}
+        project={project}
+        comments={comments}
+        counts={counts}
+        view={view}
+        chooseMode={chooseMode}
+        setBreakpoint={setBreakpoint}
+        breakpointCounts={breakpointCounts}
+        owner={owner}
+        now={now}
+        openedOnSnapshot={openedOnSnapshot}
+        changeNote={changeNote}
+        pinMove={pinMove}
+        leading={leading}
+        actions={actions}
+        stage={stage}
+        commentLocked={commentLocked}
+        accentRule={accentRule}
+        notice={notice}
+        expiresAt={expiresAt}
+      />
       <div className="flex min-h-0 flex-1 gap-4">
         <ViewerStageArea
           project={project}
