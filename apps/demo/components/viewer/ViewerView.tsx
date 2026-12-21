@@ -13,7 +13,6 @@ import { deriveStatus } from "@/lib/store/status";
 import type { Comment, Project, SquintData } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
 import { useElementBottom } from "@/lib/use-element-bottom";
-import { useIsClient } from "@/lib/use-is-client";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useNow } from "@/lib/use-now";
 import { useShortcut } from "@/lib/use-shortcut";
@@ -23,7 +22,6 @@ import { DELETION_EXPLANATION, deletionWhen } from "../ui/deletion-when";
 import type { MenuHandle } from "../ui/Menu";
 import { useToast } from "../ui/ToastProvider";
 import { useViewerBackend } from "@/lib/viewer-backend/backend";
-import { useFrameCheck } from "@/lib/frame-check/use-frame-check";
 import { can } from "@/lib/auth/permissions";
 import { useWorkspaceAccess } from "@/lib/workspace-client/use-workspace-access";
 import type { BreakpointScope } from "./BreakpointFilter";
@@ -38,8 +36,6 @@ import { bySearch } from "./comment-search";
 import { CommentViewMenu } from "./CommentViewMenu";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
 import { ExportMenu } from "./ExportMenu";
-import { rememberedMode } from "./mode-memory";
-import { openingMode } from "./opening-mode";
 import type { PageScope } from "./PageFilter";
 import { PageStrip } from "./PageStrip";
 import type { PeopleFilter } from "./people-view";
@@ -66,7 +62,7 @@ import { useViewerDraft } from "./use-viewer-draft";
 import { useViewerPage } from "./use-viewer-page";
 import { useViewerModes } from "./use-viewer-modes";
 import { useViewerSelection } from "./use-viewer-selection";
-import { useViewerSurface } from "./use-viewer-surface";
+import { useViewerStage } from "./use-viewer-stage";
 import { useViewerThreads } from "./use-viewer-threads";
 import { ViewerDialogs } from "./ViewerDialogs";
 import { ViewerStage } from "./ViewerStage";
@@ -74,14 +70,9 @@ import { ViewerTopBar } from "./ViewerTopBar";
 import { SnapshotBar, SnapshotNotes } from "./SnapshotBar";
 import { StageBar } from "./StageBar";
 import { useLiveFocus } from "./use-live-focus";
-import {
-  LIVE_IN_COMMENT_MODE,
-  liveNoticeLine,
-  useLivePages,
-  useViewerLive,
-} from "./use-viewer-live";
+import { LIVE_IN_COMMENT_MODE, liveNoticeLine, useLivePages } from "./use-viewer-live";
 import type { DraftStorage } from "@/lib/share-client/draft-storage";
-import type { CommentTab, ScreenshotHandler } from "./types";
+import type { CommentTab } from "./types";
 
 /** One celebration: the mascot's hop plus its rest beat. */
 const CELEBRATION_MS = RESOLVED_HOP * 2 * 1000;
@@ -166,39 +157,18 @@ export function ViewerView({
   const { source } = project;
   const website = source.kind === "url";
   const locked = Boolean(commentLocked);
-  // Live websites (M5): the live site through Squint's proxy, in place of the plain frame.
-  const live = useViewerLive({
-    projectId: project.id,
-    on: website && access?.liveProxy === true,
-    scope: modeScope,
+  const { live, liveApplies, frame, view, saveScreenshot } = useViewerStage({
+    project,
+    data,
+    pages,
+    draft,
+    modeScope,
+    locked,
+    liveProxy: access?.liveProxy === true,
     guest: !owner,
     backend,
     toast,
   });
-  const liveApplies = live.state !== null;
-  // With live websites on there's no plain frame, so nothing to check.
-  const frame = useFrameCheck(website && !liveApplies ? source.url : null);
-  // Storage is read after hydration, so the server's render and the first client one agree.
-  const hydrated = useIsClient();
-  const [stored] = useState(() => rememberedMode(modeScope));
-  const remembered = hydrated ? stored : undefined;
-  const view = useViewerSurface(
-    project,
-    data,
-    pages,
-    {
-      mode: openingMode({
-        website,
-        draft: Boolean(draft),
-        locked,
-        remembered,
-        frame: frame.state,
-        live: liveApplies,
-      }),
-      snapshotId: draft?.snapshotId ?? null,
-    },
-    live.state,
-  );
   const [tab, setTab] = useState<CommentTab>("active");
   /** "Sort and filter": for this visit only; pin numbers never change with it. */
   const [commentView, setCommentView] = useState<CommentView>(DEFAULT_VIEW);
@@ -590,14 +560,6 @@ export function ViewerView({
     onToggle: reactionToggled,
     openNames: showNames,
   });
-
-  const saveScreenshot: ScreenshotHandler = async (image) => {
-    const referenceUrl = source.kind === "url" ? source.url : source.referenceUrl;
-    const pageId = surface.kind === "page" ? surface.page.id : null;
-    const result = await backend.replaceWithImage(project.id, image, { referenceUrl, pageId });
-    if (result.ok) view.showLatest();
-    return result.ok ? null : result.error;
-  };
 
   // The threads reach the popover and the cards through context (U1); a review link's guest reads them.
   const popover = openComment ? (
