@@ -47,6 +47,14 @@ describe("the mode the viewer opens in", () => {
     expect(openingMode(site({ frame: CHECKING }))).toBeNull();
   });
 
+  it("waits until the remembered mode can be read, unless a draft or a lock decides it", () => {
+    expect(openingMode(site({ remembered: undefined }))).toBeNull();
+    expect(openingMode(site({ remembered: undefined, live: true }))).toBeNull();
+    expect(openingMode(site({ remembered: undefined, website: false }))).toBeNull();
+    expect(openingMode(site({ remembered: undefined, draft: true }))).toBe("comment");
+    expect(openingMode(site({ remembered: undefined, locked: true }))).toBe("browse");
+  });
+
   it("opens a restored draft in Comment mode without waiting", () => {
     expect(openingMode(site({ draft: true, frame: CHECKING }))).toBe("comment");
     expect(openingMode(site({ draft: true, locked: true }))).toBe("comment");
@@ -81,5 +89,13 @@ describe("the mode the viewer opens in", () => {
 
   it("opens in Browse while commenting is locked, whatever was remembered", () => {
     expect(openingMode(site({ remembered: "comment", locked: true }))).toBe("browse");
+  });
+
+  it("with live websites on, opens at once on the remembered mode, never waiting on a check", () => {
+    expect(openingMode(site({ live: true, frame: CHECKING }))).toBe("browse");
+    expect(openingMode(site({ live: true, frame: BLOCKED }))).toBe("browse");
+    expect(openingMode(site({ live: true, frame: CHECKING, remembered: "comment" }))).toBe(
+      "comment",
+    );
   });
 });

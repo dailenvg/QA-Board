@@ -3,7 +3,10 @@
 // SQUINT_LIVE_ALLOW_LOCAL names exactly this origin (lib/live/live-config.ts, never on Vercel).
 // Its pages send what the proxy must strip (framing headers, cookies, a referrer policy) and
 // link to themselves by absolute URL, which the proxy must rewrite. /echo answers with the
-// headers it received, so a spec can prove the browser's Cookie never arrives.
+// headers it received, so a spec can prove the browser's Cookie never arrives. /app is a
+// single-page app (client-side routes, a fetch), /bust tries to leave the viewer's frame,
+// /links has a link to a new tab and nothing else, and /down drops every connection, as a site
+// that's down does.
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 
@@ -35,6 +38,41 @@ function html(response, status, body, headers = {}) {
   });
   response.end(body);
 }
+
+/**
+ * A single-page app: its links change the route with `pushState`, and its list comes from a
+ * fetch, so a spec sees client-side routes in the viewer's address bar.
+ */
+const SPA_SCRIPT = `
+const title = document.querySelector("h1");
+const show = () => { title.textContent = "App " + location.pathname; };
+document.addEventListener("click", (event) => {
+  const link = event.target.closest("a[data-route]");
+  if (!link) return;
+  event.preventDefault();
+  history.pushState(null, "", link.getAttribute("href"));
+  show();
+});
+addEventListener("popstate", show);
+fetch("/api/items").then((r) => r.json()).then(({ items }) => {
+  document.getElementById("items").textContent = items.join(", ");
+});
+show();
+`;
+
+const spa = () =>
+  page(
+    "App",
+    '<nav><a data-route href="/app/pricing">Pricing</a> <a data-route href="/app/team">Team</a></nav>' +
+      `<p id="items"></p><input id="field" aria-label="Stub field"><script>${SPA_SCRIPT}</script>`,
+  );
+
+/** Tries every way out of the frame: the top window, a popup, and a new-tab link. */
+const BUST_SCRIPT = `
+try { top.location = "${ORIGIN}/about"; } catch (error) { document.title = "stayed"; }
+try { window.open("https://example.com/popup"); } catch (error) {}
+document.documentElement.dataset.asked = "open";
+`;
 
 const routes = {
   "/health": (_request, response) => response.end("ok"),
@@ -70,6 +108,26 @@ const routes = {
     response.writeHead(200, { "content-type": "text/javascript" });
     response.end("window.stubApp = true;");
   },
+  "/app": (_request, response) => html(response, 200, spa()),
+  "/app/pricing": (_request, response) => html(response, 200, spa()),
+  "/app/team": (_request, response) => html(response, 200, spa()),
+  "/bust": (_request, response) =>
+    html(
+      response,
+      200,
+      page(
+        "Frame buster",
+        '<a id="tab" target="_blank" href="https://example.com/tab">New tab</a>' +
+          `<script>${BUST_SCRIPT}</script>`,
+      ),
+    ),
+  "/links": (_request, response) =>
+    html(
+      response,
+      200,
+      page("Links", '<a id="tab" target="_blank" href="https://example.com/tab">New tab</a>'),
+    ),
+  "/down": (request) => request.socket.destroy(),
   "/api/items": (_request, response) => {
     response.writeHead(200, { "content-type": "application/json" });
     response.end(JSON.stringify({ items: [1, 2, 3] }));

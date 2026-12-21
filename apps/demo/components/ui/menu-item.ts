@@ -14,6 +14,10 @@ interface MenuItemBase {
    * are one labelled group under that heading, set apart by a line (`menuSections`).
    */
   group?: string;
+  /** A count after the label, such as a page's comments; visual only, so say it in `name`. */
+  count?: number;
+  /** The item's accessible name, when it says more than the visible label and count. */
+  name?: string;
   /** Identifies the item when its label changes (a pending label); the label by default. */
   id?: string;
   testId?: string;
@@ -29,6 +33,11 @@ export interface MenuActionItem extends MenuItemBase {
   checked?: boolean;
   /** A setting that toggles in place (menuitemcheckbox) and leaves the menu open. */
   kind?: "checkbox";
+  /**
+   * Closes the menu on select even as a checkbox: a setting that asks first, so its dialog
+   * takes the menu's place (and focus goes back to the trigger behind it).
+   */
+  closes?: boolean;
   /** Leaves the menu open on select, for an action whose label shows its progress. */
   keepOpen?: boolean;
   /**
@@ -36,8 +45,9 @@ export interface MenuActionItem extends MenuItemBase {
    * label stays readable.
    */
   busy?: boolean;
+  /** The page or place shown now (`aria-current`), such as the live site's page in its route menu. */
+  current?: boolean;
   href?: never;
-  current?: never;
 }
 
 /** A link to another page. */
@@ -48,6 +58,7 @@ export interface MenuLinkItem extends MenuItemBase {
   onSelect?: never;
   checked?: never;
   kind?: never;
+  closes?: never;
   keepOpen?: never;
   busy?: never;
 }
@@ -82,7 +93,11 @@ export function menuSections(items: readonly MenuItem[]): MenuSection[] {
   return sections;
 }
 
-/** Choosing an item closes the menu, except a checkbox (toggled in place) or a `keepOpen` action. */
+/**
+ * Choosing an item closes the menu, except a checkbox (toggled in place) or a `keepOpen` action,
+ * unless it `closes`.
+ */
 export function closesOnSelect(item: MenuItem): boolean {
+  if (item.closes) return true;
   return item.kind !== "checkbox" && !item.keepOpen;
 }

@@ -38,7 +38,7 @@ describe("overlayAssetResponse", () => {
     expect(response?.headers.get("content-type")).toBe("text/javascript; charset=utf-8");
     expect(response?.headers.get("cache-control")).toBe("public, max-age=31536000, immutable");
     expect(response?.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(response?.headers.get("content-security-policy")).toBe(`frame-ancestors ${APP}`);
+    expect(response?.headers.get("content-security-policy")).toBe(`frame-ancestors 'self' ${APP}`);
     expect(response?.headers.get("set-cookie")).toBeNull();
     expect(await response?.text()).toBe(OVERLAY_SOURCE);
   });

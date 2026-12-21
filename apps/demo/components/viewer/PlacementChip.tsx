@@ -16,7 +16,10 @@ function copyFor(
       return {
         icon: "globe",
         label: "Live page",
-        hint: "Placed on the live site before Squint took snapshots. Its pin shows in Browse mode, over the visible frame, so it may not line up after you scroll.",
+        // W56: with live websites on there's no plain frame to draw it on (U34).
+        hint: placement.listOnly
+          ? "Placed before Squint took snapshots. It can't be shown on the live site, only here."
+          : "Placed on the live site before Squint took snapshots. Its pin shows in Browse mode, over the visible frame, so it may not line up after you scroll.",
       };
     case "earlier":
       return {

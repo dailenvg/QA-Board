@@ -9,6 +9,7 @@ import {
 import {
   createOwnerResetLink,
   setWorkspaceArchived,
+  setWorkspaceLiveProxy,
   setWorkspaceQuota,
   setWorkspaceSuspended,
 } from "@/lib/admin/workspaces-client";
@@ -30,13 +31,20 @@ interface Opened {
   opening: number;
 }
 
+interface AdminWorkspacesProps {
+  workspaces: Workspaces;
+  /** A live domain is set up here (`liveDomain()`): live websites can be turned on. */
+  liveConfigured: boolean;
+}
+
 /**
  * The Workspaces page: every open workspace with its owner, size, activity
  * and state, and what the admin can do to each; then the archived ones, each
- * with Unarchive. Suspending and archiving ask first; lifting a suspension
- * and unarchiving happen at once, and show so before the server answers.
+ * with Unarchive. Suspending, archiving and turning live websites off ask
+ * first; lifting a suspension, unarchiving and turning live websites on happen
+ * at once, and show so before the server answers.
  */
-export function AdminWorkspaces({ workspaces }: { workspaces: Workspaces }) {
+export function AdminWorkspaces({ workspaces, liveConfigured }: AdminWorkspacesProps) {
   const { active, archived, pending, run } = useWorkspaceActions(workspaces);
   const openings = useRef(0);
   const focusMoved = useMovedRowFocus();
@@ -75,6 +83,13 @@ export function AdminWorkspaces({ workspaces }: { workspaces: Workspaces }) {
     if (error) focusMoved({ workspaceId: workspace.id, control: "workspace-unarchive" });
   };
 
+  const liveOn = (workspace: AdminWorkspace) =>
+    void run(workspace, "live", () => setWorkspaceLiveProxy(workspace.id, true), {
+      optimistic: (row) => ({ ...row, liveProxy: true }),
+      done: COPY.liveOn.done,
+      toastFailure: true,
+    });
+
   const handlersFor = (workspace: AdminWorkspace) => ({
     onQuota: () => quota.show(opened(workspace)),
     onReset: () => {
@@ -86,6 +101,8 @@ export function AdminWorkspaces({ workspaces }: { workspaces: Workspaces }) {
     onUnsuspend: () => unsuspend(workspace),
     onArchive: () => confirm.show({ ...opened(workspace), kind: "archive" }),
     onUnarchive: () => void unarchive(workspace),
+    onLiveOn: () => liveOn(workspace),
+    onLiveOff: () => confirm.show({ ...opened(workspace), kind: "liveOff" }),
   });
 
   const saveQuota = (workspace: AdminWorkspace) => async (quotaBytes: number) => {
@@ -96,15 +113,25 @@ export function AdminWorkspaces({ workspaces }: { workspaces: Workspaces }) {
     return error;
   };
 
+  const confirmedAction = (workspace: AdminWorkspace, kind: ConfirmKind) => {
+    switch (kind) {
+      case "suspend":
+        return run(workspace, "suspend", () => setWorkspaceSuspended(workspace.id, true), {
+          done: COPY.suspend.done,
+        });
+      case "archive":
+        return run(workspace, "archive", () => setWorkspaceArchived(workspace.id, true), {
+          done: COPY.archive.done,
+        });
+      case "liveOff":
+        return run(workspace, "live", () => setWorkspaceLiveProxy(workspace.id, false), {
+          done: COPY.liveOff.done,
+        });
+    }
+  };
+
   const confirmed = async ({ workspace, kind }: Opened & { kind: ConfirmKind }) => {
-    const error =
-      kind === "suspend"
-        ? await run(workspace, "suspend", () => setWorkspaceSuspended(workspace.id, true), {
-            done: COPY.suspend.done,
-          })
-        : await run(workspace, "archive", () => setWorkspaceArchived(workspace.id, true), {
-            done: COPY.archive.done,
-          });
+    const error = await confirmedAction(workspace, kind);
     if (error) return error;
     confirm.close();
     if (kind === "archive") {
@@ -122,6 +149,7 @@ export function AdminWorkspaces({ workspaces }: { workspaces: Workspaces }) {
           empty={{ title: COPY.emptyTitle, body: COPY.emptyBody }}
           testId="workspaces-active"
           handlersFor={handlersFor}
+          liveConfigured={liveConfigured}
         />
       </SettingsCard>
       <SettingsCard
@@ -137,6 +165,7 @@ export function AdminWorkspaces({ workspaces }: { workspaces: Workspaces }) {
           empty={{ title: COPY.archived.emptyTitle, body: COPY.archived.emptyBody }}
           testId="workspaces-archived"
           handlersFor={handlersFor}
+          liveConfigured={liveConfigured}
         />
       </SettingsCard>
       {quota.payload ? (

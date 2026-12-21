@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { rememberedMode, rememberMode } from "./mode-memory";
+import { rememberedMode, rememberedSurface, rememberMode, rememberSurface } from "./mode-memory";
 
 /** A localStorage that keeps what it's given, or refuses everything (private modes, quotas). */
 function localStorageStub(refuse = false) {
@@ -48,5 +48,29 @@ describe("the viewer's remembered mode", () => {
   it("finds nothing where there's no storage at all", () => {
     vi.stubGlobal("localStorage", undefined);
     expect(rememberedMode("p-none")).toBeNull();
+  });
+});
+
+describe("the viewer's remembered surface", () => {
+  it("remembers a pick for its scope only, apart from the mode", () => {
+    const items = localStorageStub();
+    expect(rememberedSurface("s-a")).toBeNull();
+    rememberSurface("s-a", "snapshot");
+    expect(rememberedSurface("s-a")).toBe("snapshot");
+    expect(rememberedSurface("s-b")).toBeNull();
+    expect(rememberedMode("s-a")).toBeNull();
+    expect(items.get("squint:viewer-surface:s-a")).toBe("snapshot");
+  });
+
+  it("ignores anything stored that isn't a surface", () => {
+    const items = localStorageStub();
+    items.set("squint:viewer-surface:s-junk", "frame");
+    expect(rememberedSurface("s-junk")).toBeNull();
+  });
+
+  it("keeps a pick for this visit where storage is refused", () => {
+    localStorageStub(true);
+    expect(() => rememberSurface("s-refused", "live")).not.toThrow();
+    expect(rememberedSurface("s-refused")).toBe("live");
   });
 });

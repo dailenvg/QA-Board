@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { useViewerBackend } from "@/lib/viewer-backend/backend";
 import { useCapture } from "@/lib/capture/use-capture";
+import { useIsClient } from "@/lib/use-is-client";
 import {
   BREAKPOINT_WIDTH,
   breakpointOf,
@@ -10,16 +11,25 @@ import {
 import { snapshotsFor } from "@/lib/store/snapshots";
 import type { Comment, Project, Snapshot, SquintData } from "@/lib/store/types";
 import { shownCaptureState } from "./shown-capture-state";
-import { stageSurface, surfaceTargetOf, type StageSource } from "./surface";
+import { stageSurface, surfaceTargetOf, type LiveState, type StageSource } from "./surface";
 import type { ViewerMode } from "./types";
 import type { ViewerPage } from "./use-viewer-page";
+
+/**
+ * A phone, under 640 px: with live websites on, the live site opens at the
+ * Mobile breakpoint there, since it renders at the breakpoint's real width (S13).
+ */
+function phoneScreen(): boolean {
+  return window.matchMedia("(max-width: 639px)").matches;
+}
 
 /**
  * Mode, breakpoint, the snapshot being viewed, and snapshot capture for one
  * project. Websites are reviewed per breakpoint: each has its own latest
  * snapshot, captured at that breakpoint's width. Leaving Comment mode on a
  * website returns to the latest snapshot next time. Page projects show the
- * page `pages` says, which a comment's card can change.
+ * page `pages` says, which a comment's card can change. With live websites
+ * on (`live`), Browse shows the live site while it can (`stageSurface`).
  */
 export function useViewerSurface(
   project: Project,
@@ -31,6 +41,8 @@ export function useViewerSurface(
    * false, and the first known one is taken unless a mode was chosen meanwhile.
    */
   initial: { mode: ViewerMode | null; snapshotId: string | null },
+  /** The website's live session, with live websites on for its workspace; null otherwise. */
+  live: LiveState | null = null,
 ) {
   const kind = project.source.kind;
   const [decided, setDecided] = useState<ViewerMode | null>(initial.mode);
@@ -43,10 +55,20 @@ export function useViewerSurface(
     setStagedPageId(pages.page?.id);
     setViewedId(null);
   }
-  const [breakpoint, setBreakpointState] = useState<Breakpoint>(() => {
+  // The screen is measured after hydration, so the server's render and the first client one
+  // agree; the live stage is still its skeleton then, so no page shows at the wrong width.
+  const hydrated = useIsClient();
+  const openingBreakpoint = (): Breakpoint => {
     const start = data.snapshots.find((snapshot) => snapshot.id === initial.snapshotId);
-    return start ? breakpointOf(start.width) : "desktop";
-  });
+    if (start) return breakpointOf(start.width);
+    return live && hydrated && phoneScreen() ? "mobile" : "desktop";
+  };
+  const [breakpoint, setBreakpointState] = useState<Breakpoint>(openingBreakpoint);
+  const [measured, setMeasured] = useState(hydrated);
+  if (!measured && hydrated) {
+    setMeasured(true);
+    setBreakpointState(openingBreakpoint());
+  }
   /** The breakpoint the last capture was for, so its failure only shows there. */
   const [capturedFor, setCapturedFor] = useState<Breakpoint>(breakpoint);
   const list = useMemo(() => snapshotsFor(data, project.id), [data, project.id]);
@@ -61,7 +83,7 @@ export function useViewerSurface(
   const latest = latestOf(breakpoint);
   const viewed = (viewedId && snapshots.get(viewedId)) || null;
   const stage: StageSource = pages.page ? { kind: "pages", page: pages.page } : { kind: "url" };
-  const surface = stageSurface(stage, mode, viewed, latest);
+  const surface = stageSurface(stage, mode, viewed, latest, live);
   const backend = useViewerBackend();
   const url = kind === "url" ? project.source.url : null;
   const capturer = useMemo(

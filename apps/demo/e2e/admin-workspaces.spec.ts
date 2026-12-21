@@ -215,6 +215,56 @@ test("suspending stops the owner signing in and pauses the review link, until it
   await guest.context().close();
 });
 
+test("the admin turns live websites on, then off after a confirm, and both are audited", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  const workspace = await createAdminTestWorkspace(testInfo.project.name);
+  await asAdmin(page, baseURL);
+  await openWorkspaces(page);
+  const target = row(page, workspace);
+  await target.scrollIntoViewIfNeeded();
+  await target.getByTestId("workspace-menu").click();
+  const item = page.getByRole("menuitemcheckbox", { name: "Live websites" });
+  await expect(item).toHaveAttribute("aria-checked", "false");
+  await item.click();
+  await expect(
+    toast(
+      page,
+      `Turned on live websites for ${workspace.name}. Its website projects now open on the live site.`,
+    ),
+  ).toBeVisible();
+  await expect(item).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  const badge = target.getByTestId("workspace-live-badge");
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveAttribute("title", "Live websites on");
+
+  await target.getByTestId("workspace-menu").click();
+  await page.getByRole("menuitemcheckbox", { name: "Live websites" }).click();
+  const confirm = page.getByRole("dialog", {
+    name: `Turn off live websites for ${workspace.name}?`,
+  });
+  await expect(confirm.getByTestId("liveOff-points")).toBeVisible();
+  await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await confirm.getByRole("button", { name: "Turn off live websites" }).click();
+  await expect(confirm).toBeHidden();
+  await expect(toast(page, `Turned off live websites for ${workspace.name}.`)).toBeVisible();
+  await expect(badge).toHaveCount(0);
+
+  for (const [action, label] of [
+    ["admin.workspace_live_on", "Turned on live websites"],
+    ["admin.workspace_live_off", "Turned off live websites"],
+  ] as const) {
+    await page.goto(`/admin/audit?action=${action}`);
+    const entry = page.getByTestId("audit-entry").first();
+    await expect(entry).toHaveAttribute("data-action", action);
+    await expect(entry).toContainText(label);
+    await expect(entry).toContainText(workspace.name);
+    await expect(entry.getByTestId("audit-actor")).toContainText(E2E_ADMIN.email);
+  }
+});
+
 test("archiving moves a workspace to Archived, and Unarchive brings it back", async ({
   page,
   baseURL,

@@ -18,12 +18,43 @@ interface SnapshotBarProps {
   capture: CaptureState;
   onShowLatest: () => void;
   showLatestLabel: string;
+  /**
+   * Shown instead of `showLatestLabel` on phones, where the full one crowds the row ("Latest").
+   * The button's name stays `showLatestLabel`, which contains it.
+   */
+  showLatestPhoneLabel?: string;
+  /**
+   * Inside the StageBar (live websites on, U3): its controls in the bar's row, in the page
+   * flow, rather than floating over the snapshot.
+   */
+  embedded?: boolean;
 }
 
+const FLOATING = {
+  // The stage's visible width (`--stage-width`, from `StageZoom`; the snapshot's until it's
+  // measured) less its margins, stuck to its left edge too: on a snapshot zoomed wider than
+  // the stage, the bar stays in view as it scrolls sideways.
+  shell:
+    "sticky top-3 left-3 z-30 mx-3 mt-3 flex w-[calc(var(--stage-width,100%)_-_1.5rem)] flex-col gap-2 sm:left-5 sm:mx-5 sm:mt-5 sm:w-[calc(var(--stage-width,100%)_-_2.5rem)]",
+  row: "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card bg-panel/95 py-1 pr-1 pl-4 shadow-float ring-1 ring-line backdrop-blur",
+  // Opaque panel: this floats over the snapshot, so a tint alone can't guarantee contrast.
+  note: "rounded-field bg-panel px-3 py-2 shadow-float ring-1 ring-line",
+} as const;
+
+const EMBEDDED = {
+  shell: "flex min-w-0 flex-1 flex-col gap-2",
+  // As tall as the switch beside it, so the two stay level.
+  row: "flex min-h-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-1",
+  // In the bar's flow, not floating: a card like the route button, with no drop shadow.
+  note: "rounded-field bg-card px-3 py-2 ring-1 ring-line",
+} as const;
+
 /**
- * Floating bar over the snapshot: which snapshot this is, and a way to refresh
- * or go back. Under it, why the last capture failed, or that it only got the
- * top of a long page (said once: it isn't stored).
+ * Which snapshot this is, and a way to refresh it or go back to the latest.
+ * On its own it floats over the snapshot, with its capture notes under it
+ * (`SnapshotNotes`). `embedded`, with live websites on, its controls sit in
+ * the StageBar's row in the page flow instead, and the StageBar shows the
+ * notes as a row of its own.
  */
 export function SnapshotBar({
   snapshot,
@@ -32,7 +63,10 @@ export function SnapshotBar({
   capture,
   onShowLatest,
   showLatestLabel,
+  showLatestPhoneLabel,
+  embedded = false,
 }: SnapshotBarProps) {
+  const look = embedded ? EMBEDDED : FLOATING;
   const now = useNow();
   const variants = useRevealVariants();
   const reduce = useReducedMotion();
@@ -43,15 +77,13 @@ export function SnapshotBar({
   return (
     <motion.div
       variants={variants}
-      initial="hidden"
+      // Embedded, the StageBar's own swap brings it in; a second rise inside it would double up.
+      initial={embedded ? false : "hidden"}
       animate="visible"
       data-testid="snapshot-bar"
-      // The stage's visible width (`--stage-width`, from `StageZoom`; the snapshot's until it's
-      // measured) less its margins, stuck to its left edge too: on a snapshot zoomed wider than
-      // the stage, the bar stays in view as it scrolls sideways.
-      className="sticky top-3 left-3 z-30 mx-3 mt-3 flex w-[calc(var(--stage-width,100%)_-_1.5rem)] flex-col gap-2 sm:left-5 sm:mx-5 sm:mt-5 sm:w-[calc(var(--stage-width,100%)_-_2.5rem)]"
+      className={look.shell}
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card bg-panel/95 py-1 pr-1 pl-4 shadow-float ring-1 ring-line backdrop-blur">
+      <div className={look.row}>
         <Icon name={isLatest ? "camera" : "history"} className="size-4 shrink-0 text-muted" />
         <p className="min-w-0 flex-1 text-meta text-muted">
           <span className="font-semibold text-ink">
@@ -67,8 +99,20 @@ export function SnapshotBar({
           <span className="max-sm:hidden"> · {snapshot.width}px wide</span>
         </p>
         {isLatest ? null : (
-          <Button variant="secondary" size="sm" onClick={onShowLatest}>
-            {showLatestLabel}
+          <Button
+            variant="secondary"
+            size="sm"
+            aria-label={showLatestPhoneLabel ? showLatestLabel : undefined}
+            onClick={onShowLatest}
+          >
+            {showLatestPhoneLabel ? (
+              <>
+                <span className="max-sm:hidden">{showLatestLabel}</span>
+                <span className="sm:hidden">{showLatestPhoneLabel}</span>
+              </>
+            ) : (
+              showLatestLabel
+            )}
           </Button>
         )}
         {isLatest && onRefresh ? (
@@ -95,11 +139,33 @@ export function SnapshotBar({
           </Button>
         ) : null}
       </div>
+      {embedded ? null : <SnapshotNotes capture={capture} isLatest={isLatest} />}
+    </motion.div>
+  );
+}
+
+interface SnapshotNotesProps {
+  capture: CaptureState;
+  isLatest: boolean;
+  /** In the StageBar: a full-width row under its controls rather than under a floating bar. */
+  embedded?: boolean;
+}
+
+/**
+ * Why the last capture failed, or that it only got the top of a long page
+ * (said once: it isn't stored). Under the floating bar, or with live websites
+ * on, a full-width row of the StageBar (so a phone's narrow column beside the
+ * switch never squeezes it).
+ */
+export function SnapshotNotes({ capture, isLatest, embedded = false }: SnapshotNotesProps) {
+  const look = embedded ? EMBEDDED : FLOATING;
+  const variants = useRevealVariants();
+  return (
+    <>
       {capture.status === "failed" && isLatest ? (
-        // Opaque panel: this floats over the snapshot, so a tint alone can't guarantee contrast.
         <p
           role="alert"
-          className="flex items-start gap-2 self-start rounded-field bg-panel px-3 py-2 text-meta font-semibold text-danger shadow-float ring-1 ring-line"
+          className={`flex items-start gap-2 self-start text-meta font-semibold text-danger ${look.note}`}
         >
           <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
           {capture.message}
@@ -117,13 +183,13 @@ export function SnapshotBar({
             animate="visible"
             exit="exit"
             data-testid="capture-partial"
-            className="flex items-start gap-2 self-start rounded-field bg-panel px-3 py-2 text-meta text-ink shadow-float ring-1 ring-line"
+            className={`flex items-start gap-2 self-start text-meta text-ink ${look.note}`}
           >
             <Icon name="info" className="mt-0.5 size-4 shrink-0 text-muted" />
             {CAPTURE_PARTIAL_NOTICE}
           </motion.p>
         ) : null}
       </AnimatePresence>
-    </motion.div>
+    </>
   );
 }

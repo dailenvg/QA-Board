@@ -56,7 +56,7 @@ describe("proxyResponseHeaders", () => {
 
   it("adds framing by the app only, no referrer, noindex, nosniff and its own isolation", () => {
     const headers = headersFor({ "content-type": "text/html" });
-    expect(headers.get("content-security-policy")).toBe(`frame-ancestors ${APP}`);
+    expect(headers.get("content-security-policy")).toBe(`frame-ancestors 'self' ${APP}`);
     expect(headers.get("referrer-policy")).toBe("no-referrer");
     expect(headers.get("x-robots-tag")).toBe("noindex, nofollow");
     expect(headers.get("x-content-type-options")).toBe("nosniff");

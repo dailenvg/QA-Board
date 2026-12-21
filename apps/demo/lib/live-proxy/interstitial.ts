@@ -5,7 +5,8 @@ import { scriptLiteral } from "./script-literal";
 /**
  * Self-contained pages the proxy serves in the frame instead of an upstream
  * page (U14, U15). Each tells the parent why with
- * `{ type: "proxy-error", reason }`, posted only to the app's origin; on
+ * `{ type: "proxy-error", reason }`, posted only to the app's origin, and
+ * hands Go back and Open in new tab to the parent (`script`); on
  * guest tickets the reason collapses to `unavailable` or `retry` (D41, F3).
  * The text names no host and no reason, so one page serves members and
  * guests alike (W11, W12, W55).
@@ -252,7 +253,7 @@ function actions(kind: InterstitialKind, destination: string | null): string {
   }
   if (kind === "left-site" && destination) {
     buttons.push(
-      `<a class="button secondary" href="${escapeHtml(destination)}" target="_blank" rel="noopener noreferrer">${NEW_TAB_LABEL}</a>`,
+      `<a id="out" class="button secondary" href="${escapeHtml(destination)}" target="_blank" rel="noopener noreferrer">${NEW_TAB_LABEL}</a>`,
     );
   }
   if (buttons.length > 0) return `<div class="actions">${buttons.join("")}</div>`;
@@ -265,17 +266,27 @@ const STATUS_DELAY_MS = 250;
 /**
  * Wires Go back first, so a failed post can't leave it dead. Go back takes focus only when the
  * frame already has it (the person was using the site), never pulling it out of the app.
- * Only `window.*` globals: the test runs this in a bare context.
+ *
+ * In the viewer's own frame (the app's direct child), both buttons ask the viewer: the frame's
+ * sandbox allows no popups, so only the viewer can open the new tab (`open`, checked there as
+ * every new tab is), and the viewer takes Go back to the page it last showed (`go-back`), so a
+ * frame whose history starts here never steps the app's own page back. Opened on its own, or
+ * if the post fails, they work as plain controls. Only `window.*` globals: the test runs this
+ * in a bare context.
  */
 function script(reason: string, appOrigin: string): string {
   return `(function(){
 var reason=${scriptLiteral(reason)},target=${scriptLiteral(appOrigin)};
+var framed=window.parent!==window&&window.parent===window.top;
+function tell(message){if(!framed){return false;}try{window.parent.postMessage(message,target);return true;}catch(e){return false;}}
 document.addEventListener("touchstart",function(){},{passive:true});
 var back=document.getElementById("back");
-if(back){back.addEventListener("click",function(){history.back();});if(document.hasFocus()){back.focus();}}
+if(back){back.addEventListener("click",function(){if(!tell({type:"go-back"})){history.back();}});if(document.hasFocus()){back.focus();}}
+var out=document.getElementById("out");
+if(out){out.addEventListener("click",function(event){if(tell({type:"open",url:out.href})){event.preventDefault();}});}
 var status=document.getElementById("status");
 if(status){var lines=["title","message"].map(function(id){return document.getElementById(id).textContent;});window.setTimeout(function(){lines.forEach(function(text){var line=document.createElement("p");line.textContent=text;status.appendChild(line);});},${STATUS_DELAY_MS});}
-try{if(window.parent!==window){window.parent.postMessage({type:"proxy-error",reason:reason},target);}}catch(e){}
+tell({type:"proxy-error",reason:reason});
 })();`;
 }
 
@@ -311,10 +322,14 @@ ${actions(kind, destination)}
 </html>`;
 }
 
-/** The interstitial as a response: its own CSP (nonce-only), plus every ticket-host header. */
+/**
+ * The interstitial as a response: its own CSP (nonce-only), plus every ticket-host header.
+ * `status` replaces the kind's own (an unknown ticket's expired page is still a 404).
+ */
 export function interstitialResponse(
   kind: InterstitialKind,
   options: InterstitialOptions,
+  status: number = STATUS[kind],
 ): Response {
   const nonce = randomBytes(16).toString("base64");
   const headers = liveSecurityHeaders(options.appOrigin);
@@ -325,5 +340,5 @@ export function interstitialResponse(
   );
   headers.set("content-type", "text/html; charset=utf-8");
   headers.set("cache-control", "no-store");
-  return new Response(interstitialHtml(kind, options, nonce), { status: STATUS[kind], headers });
+  return new Response(interstitialHtml(kind, options, nonce), { status, headers });
 }

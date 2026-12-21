@@ -52,7 +52,7 @@ export function interceptForms(win: FormWindow, openTab: OpenTab): void {
   const submissionOf = (form: HTMLFormElement, submitter: Submitter): Submission => ({
     newTab: opensNewContext(
       win,
-      effectiveTarget(win, either(form, submitter, "formtarget", "target")),
+      effectiveTarget(win, either(form, submitter, "formtarget", "target"), attribute),
     ),
     method: methodOf(either(form, submitter, "formmethod", "method")),
     action: either(form, submitter, "formaction", "action") || win.document.URL,

@@ -11,13 +11,23 @@ import { asciiLower } from "./ascii";
 /** Targets that stay in this frame (`_parent` and `_top` would leave it upward, which the sandbox refuses). */
 const SAME_FRAME = new Set(["_self", "_parent", "_top"]);
 
+/** Reads an attribute: the DOM's own `getAttribute`, kept at boot, where the caller has it. */
+export type AttributeReader = (element: Element, name: string) => string | null;
+
+const readAttribute: AttributeReader = (element, name) => element.getAttribute(name);
+
 /**
  * The target an element's own attribute gives (`target`, or a submitter's
  * `formtarget`), else the first `<base target>`, else "". A target with a tab
  * or newline and a `<` is `_blank`, as the spec says (dangling markup).
  */
-export function effectiveTarget(win: Window, own: string | null): string {
-  const target = own ?? win.document.querySelector("base[target]")?.getAttribute("target") ?? "";
+export function effectiveTarget(
+  win: Window,
+  own: string | null,
+  attribute: AttributeReader = readAttribute,
+): string {
+  const base = win.document.querySelector("base[target]");
+  const target = own ?? (base ? attribute(base, "target") : null) ?? "";
   return /[\t\n\r]/.test(target) && target.indexOf("<") !== -1 ? "_blank" : target;
 }
 

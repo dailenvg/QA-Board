@@ -1,0 +1,293 @@
+// @vitest-environment happy-dom
+import { act, createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LIVE_COPY, type LiveTicketOutcome } from "@/lib/live/live-outcome";
+import type { ToastInput } from "../ui/ToastProvider";
+import {
+  LIVE_BUDGET_MS,
+  LIVE_SLOW_MS,
+  REMINT_GAP_MS,
+  useLiveFrame,
+  type LiveFrame,
+  type LiveFrameOptions,
+} from "./use-live-frame";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const A = "https://ta.live.squintreview.app";
+const B = "https://tb.live.squintreview.app";
+const HOUR = 60 * 60_000;
+
+let ids = 0;
+/** A project of its own per test: tickets are held per project for the whole tab. */
+const newProject = () => `p-${(ids += 1)}`;
+
+const ticket = (origin: string, route = "/"): LiveTicketOutcome => ({
+  kind: "ticket",
+  src: `${origin}${route}`,
+  expiresAt: Date.now() + HOUR,
+});
+
+let container: HTMLDivElement;
+let root: Root;
+let live: LiveFrame;
+let toasts: ToastInput[];
+
+/** Hands each render's session to the test. */
+function Harness({ onLive, ...options }: LiveFrameOptions & { onLive: (live: LiveFrame) => void }) {
+  onLive(useLiveFrame(options));
+  return null;
+}
+
+function render(options: Partial<LiveFrameOptions> & Pick<LiveFrameOptions, "projectId" | "mint">) {
+  act(() =>
+    root.render(
+      createElement(Harness, {
+        on: true,
+        wanted: true,
+        guest: false,
+        toast: (toast: ToastInput) => toasts.push(toast),
+        onLive: (next: LiveFrame) => {
+          live = next;
+        },
+        ...options,
+      }),
+    ),
+  );
+}
+
+/** Lets the mint's promise settle, and React with it. */
+async function settle() {
+  await act(async () => {
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+  live.attachFrame({ contentWindow: frameWindow() } as unknown as HTMLIFrameElement);
+}
+
+/** The viewer's frame's window, as LiveStage's iframe would hand it over. */
+let frame: { postMessage: ReturnType<typeof vi.fn> };
+
+function frameWindow(): Window {
+  return frame as unknown as Window;
+}
+
+/** A message from the frame's window (or `source`), on `origin`. */
+function fromFrame(data: unknown, origin: string, source: unknown = frameWindow()) {
+  const event = new MessageEvent("message", { data, origin });
+  Object.defineProperty(event, "source", { value: source });
+  act(() => {
+    window.dispatchEvent(event);
+  });
+}
+
+beforeEach(() => {
+  toasts = [];
+  frame = { postMessage: vi.fn() };
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  vi.useRealTimers();
+});
+
+describe("useLiveFrame", () => {
+  it("mints once for the project, across re-renders and a remount", async () => {
+    const projectId = newProject();
+    const mint = vi.fn(() => Promise.resolve(ticket(A, "/app")));
+    render({ projectId, mint });
+    await settle();
+    expect(live.src).toBe(`${A}/app`);
+    // Breakpoint and mode switches re-render the viewer; the session carries on.
+    render({ projectId, mint });
+    render({ projectId, mint });
+    act(() => root.render(null));
+    render({ projectId, mint });
+    await settle();
+    expect(mint).toHaveBeenCalledTimes(1);
+    expect(live.src).toBe(`${A}/app`);
+  });
+
+  it("waits until the live site is wanted", async () => {
+    const mint = vi.fn(() => Promise.resolve(ticket(A)));
+    const projectId = newProject();
+    render({ projectId, mint, wanted: false });
+    await settle();
+    expect(mint).not.toHaveBeenCalled();
+    expect(live.started).toBe(false);
+    render({ projectId, mint, wanted: true });
+    await settle();
+    expect(mint).toHaveBeenCalledTimes(1);
+  });
+
+  it("lifts the skeleton on `ready` and tells the overlay it's in Browse, on the ticket's origin", async () => {
+    render({ projectId: newProject(), mint: () => Promise.resolve(ticket(A)) });
+    await settle();
+    expect(live.loading).toBe(true);
+    const post = frame.postMessage;
+    fromFrame({ type: "ready" }, A);
+    expect(live.loading).toBe(false);
+    expect(live.phase).toBe("showing");
+    expect(post).toHaveBeenCalledWith({ type: "mode", mode: "browse" }, A);
+  });
+
+  it("ignores messages from another origin or another window", async () => {
+    render({ projectId: newProject(), mint: () => Promise.resolve(ticket(A)) });
+    await settle();
+    fromFrame({ type: "ready" }, "https://evil.example");
+    fromFrame({ type: "ready" }, A, window);
+    fromFrame({ type: "route", route: "//evil.example/x" }, A);
+    expect(live.phase).toBe("loading");
+    expect(live.route).toBe("/");
+  });
+
+  it("says the load is slow at 5 s, and gives up at 20 s", () => {
+    vi.useFakeTimers();
+    render({ projectId: newProject(), mint: () => new Promise(() => {}) });
+    act(() => {
+      vi.advanceTimersByTime(LIVE_SLOW_MS - 1);
+    });
+    expect(live.slow).toBe(false);
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(live.slow).toBe(true);
+    expect(live.usable).toBe(true);
+    act(() => {
+      vi.advanceTimersByTime(LIVE_BUDGET_MS - LIVE_SLOW_MS);
+    });
+    expect(live.usable).toBe(false);
+    expect(live.slow).toBe(false);
+    expect(live.notice).toEqual({ line: "The live site didn't finish loading.", retry: true });
+  });
+
+  it("re-mints quietly when the ticket ends, on the same page", async () => {
+    const projectId = newProject();
+    const mint = vi
+      .fn<() => Promise<LiveTicketOutcome>>()
+      .mockResolvedValueOnce(ticket(A))
+      .mockResolvedValueOnce(ticket(B));
+    render({ projectId, mint });
+    await settle();
+    fromFrame({ type: "route", route: "/pricing" }, A);
+    fromFrame({ type: "ready" }, A);
+    fromFrame({ type: "proxy-error", reason: "session-expired" }, A);
+    await settle();
+    expect(mint).toHaveBeenCalledTimes(2);
+    expect(live.src).toBe(`${B}/pricing`);
+    expect(live.ended).toBe(false);
+    expect(toasts).toEqual([]);
+  });
+
+  it("ends the session (W21) when a re-mint fails, and Reload asks again", async () => {
+    const projectId = newProject();
+    const mint = vi
+      .fn<() => Promise<LiveTicketOutcome>>()
+      .mockResolvedValueOnce(ticket(A))
+      .mockResolvedValueOnce({ kind: "failed", failure: "offline" })
+      .mockResolvedValueOnce(ticket(B));
+    render({ projectId, mint });
+    await settle();
+    fromFrame({ type: "proxy-error", reason: "session-expired" }, A);
+    await settle();
+    expect(live.ended).toBe(true);
+    expect(live.usable).toBe(false);
+    act(() => live.reload());
+    await settle();
+    expect(mint).toHaveBeenCalledTimes(3);
+    expect(live.ended).toBe(false);
+    expect(live.src).toBe(`${B}/`);
+  });
+
+  it("ends the session when the ticket ends twice within the re-mint gap, without a third mint", async () => {
+    const projectId = newProject();
+    let at = 1_000_000;
+    const mint = vi
+      .fn<() => Promise<LiveTicketOutcome>>()
+      .mockResolvedValueOnce(ticket(A))
+      .mockResolvedValueOnce(ticket(B))
+      .mockResolvedValue(ticket(A));
+    render({ projectId, mint, now: () => at });
+    await settle();
+    fromFrame({ type: "proxy-error", reason: "session-expired" }, A);
+    await settle();
+    expect(mint).toHaveBeenCalledTimes(2);
+    at += REMINT_GAP_MS - 1;
+    fromFrame({ type: "proxy-error", reason: "retry" }, B);
+    await settle();
+    expect(live.ended).toBe(true);
+    expect(mint).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays ended whatever the page says, until Reload", async () => {
+    const projectId = newProject();
+    let at = 1_000_000;
+    const mint = vi
+      .fn<() => Promise<LiveTicketOutcome>>()
+      .mockResolvedValueOnce(ticket(A))
+      .mockResolvedValueOnce({ kind: "failed", failure: "offline" })
+      .mockResolvedValue(ticket(B));
+    render({ projectId, mint, now: () => at });
+    await settle();
+    fromFrame({ type: "proxy-error", reason: "session-expired" }, A);
+    await settle();
+    expect(live.ended).toBe(true);
+    at += REMINT_GAP_MS * 3;
+    fromFrame({ type: "proxy-error", reason: "session-expired" }, A);
+    fromFrame({ type: "proxy-error", reason: "retry" }, A);
+    fromFrame({ type: "proxy-error", reason: "blocked" }, A);
+    await settle();
+    expect(live.ended).toBe(true);
+    expect(mint).toHaveBeenCalledTimes(2);
+    act(() => live.reload());
+    await settle();
+    expect(live.ended).toBe(false);
+    expect(mint).toHaveBeenCalledTimes(3);
+  });
+
+  it("falls back to the snapshot with a toast when live websites are turned off mid-session", async () => {
+    const projectId = newProject();
+    const mint = () => Promise.resolve(ticket(A));
+    render({ projectId, mint });
+    await settle();
+    render({ projectId, mint, on: false });
+    expect(live.usable).toBe(false);
+    expect(live.applies).toBe(true);
+    expect(toasts.map((toast) => toast.message)).toEqual([LIVE_COPY.turnedOff]);
+  });
+
+  it("says nothing of a silent refusal, and names a lasting one without Retry", async () => {
+    render({
+      projectId: newProject(),
+      mint: () => Promise.resolve({ kind: "refused", reason: "unavailable" }),
+    });
+    await settle();
+    expect(live.usable).toBe(false);
+    expect(live.notice).toBeNull();
+
+    act(() => root.render(null));
+    render({
+      projectId: newProject(),
+      mint: () => Promise.resolve({ kind: "refused", reason: "too-large" }),
+    });
+    await settle();
+    expect(live.notice).toEqual({ line: "This page is too large to load live.", retry: false });
+  });
+
+  it("toasts when Squint can't be reached (W24), with Retry", async () => {
+    render({
+      projectId: newProject(),
+      mint: () => Promise.resolve({ kind: "failed", failure: "offline" }),
+    });
+    await settle();
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]?.message).toBe(LIVE_COPY.offline);
+    expect(toasts[0]?.action?.label).toBe("Retry");
+    expect(live.notice).toBeNull();
+  });
+});

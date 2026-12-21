@@ -12,9 +12,11 @@
  * opened in a frame (the proxy only puts the overlay in HTML). Script in any
  * of them, or script here holding that realm's natives (`frame.contentWindow
  * .fetch`, its `Document.prototype` cookie setter), can write cookies with
- * `Domain=`, send a Referer, register no service worker (that one is refused
- * by the proxy too) and call every API unpatched. These residual vectors are
- * R21 and R22 in the plan; they go to the R21 exit-rule review.
+ * `Domain=`, send a Referer and call every API unpatched. A service worker
+ * still can't be registered from them: `register` runs unpatched there, but
+ * the proxy answers every worker script request with a 404, so the
+ * registration fails. These residual vectors are R21 and R22 in the plan;
+ * they go to the R21 exit-rule review.
  */
 
 /**

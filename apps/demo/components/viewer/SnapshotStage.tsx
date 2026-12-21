@@ -21,11 +21,15 @@ interface SnapshotStageProps {
   onCapture: () => void;
   onShowLatest: () => void;
   showLatestLabel: string;
+  /** `showLatestLabel`'s shorter form on phones (`SnapshotBar`). */
+  showLatestPhoneLabel?: string;
   onScreenshot: ScreenshotHandler | null;
   onBrowse: () => void;
   overlay: ReactNode;
   imageRef: Ref<HTMLImageElement>;
   onReady: () => void;
+  /** The StageBar holds the snapshot's controls (live websites on, U3), so no bar floats here. */
+  barInStageBar?: boolean;
 }
 
 /**
@@ -56,11 +60,13 @@ export function SnapshotStage({
   onCapture,
   onShowLatest,
   showLatestLabel,
+  showLatestPhoneLabel,
   onScreenshot,
   onBrowse,
   overlay,
   imageRef,
   onReady,
+  barInStageBar = false,
 }: SnapshotStageProps) {
   const firstCapture = !snapshot && captureUrl !== null && capture.status === "idle";
   const retake = captureUrl ? onCapture : null;
@@ -104,7 +110,7 @@ export function SnapshotStage({
       <p role="status" className="sr-only">
         {announcement(snapshot, isLatest, capture)}
       </p>
-      {snapshot ? (
+      {snapshot && !barInStageBar ? (
         <SnapshotBar
           snapshot={snapshot}
           isLatest={isLatest}
@@ -112,6 +118,7 @@ export function SnapshotStage({
           capture={capture}
           onShowLatest={onShowLatest}
           showLatestLabel={showLatestLabel}
+          showLatestPhoneLabel={showLatestPhoneLabel}
         />
       ) : null}
       {/* Focusable only without a snapshot (see `retry`), so clicks on the canvas never move focus here. */}

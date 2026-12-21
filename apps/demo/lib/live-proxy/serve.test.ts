@@ -102,7 +102,7 @@ const lastRequest = () => site.requests.at(-1);
 
 function expectTicketHostHeaders(response: Response) {
   expect(response.headers.get("content-security-policy")).toContain(
-    `frame-ancestors ${LIVE_APP_ORIGIN}`,
+    `frame-ancestors 'self' ${LIVE_APP_ORIGIN}`,
   );
   expect(response.headers.get("referrer-policy")).toBe("no-referrer");
   expect(response.headers.get("x-robots-tag")).toBe("noindex, nofollow");
@@ -128,6 +128,20 @@ describe("serveLive: who gets in", () => {
     const response = await visit(label, { host, routeLabel: given.routeLabel });
     expect(response.status).toBe(404);
     expect(await response.text()).toBe("");
+    expect(site.requests).toHaveLength(0);
+  });
+
+  it("answers a page on a label no ticket has with the expired page, so the viewer mints again (D27)", async () => {
+    const response = await visit("tabcdefghijklmnopqrstuvwxyz");
+    expect(response.status).toBe(404);
+    expectTicketHostHeaders(response);
+    const page = await response.text();
+    expect(page).toContain("Reconnecting to the site");
+    // Who it was for is unknown, so the reason is the collapsed one (D41).
+    expect(page).toContain('var reason="retry"');
+    const asset = await visit("tabcdefghijklmnopqrstuvwxyz", { headers: SUBRESOURCE });
+    expect(asset.status).toBe(404);
+    expect(await asset.text()).toBe("");
     expect(site.requests).toHaveLength(0);
   });
 
@@ -290,7 +304,7 @@ describe("serveLive: the page", () => {
     expect(response.headers.has("clear-site-data")).toBe(false);
     expect(response.headers.get("origin-agent-cluster")).toBe("?1");
     expect(response.headers.get("content-security-policy")).toBe(
-      `frame-ancestors ${LIVE_APP_ORIGIN}`,
+      `frame-ancestors 'self' ${LIVE_APP_ORIGIN}`,
     );
     expectTicketHostHeaders(response);
     const page = await response.text();

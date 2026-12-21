@@ -96,7 +96,13 @@ export const overlayMessageSchema = z.union([
 /** What an interstitial page sends instead of the overlay (U14). */
 export const proxyErrorSchema = message("proxy-error", { reason: z.enum(PROXY_ERROR_REASONS) });
 
-export const frameMessageSchema = z.union([overlayMessageSchema, proxyErrorSchema]);
+/**
+ * An interstitial's Go back, handed to the viewer, which shows the page it last showed: the
+ * frame's own history may start at the interstitial. Its Open in new tab is an `open`.
+ */
+export const goBackSchema = message("go-back", {});
+
+export const frameMessageSchema = z.union([overlayMessageSchema, proxyErrorSchema, goBackSchema]);
 export type FrameMessage = z.infer<typeof frameMessageSchema>;
 
 /** What the viewer sends the overlay (`ParentMessage`), checked before it goes. */

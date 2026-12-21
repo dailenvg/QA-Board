@@ -43,6 +43,8 @@ interface CommentScopeOptions {
   repliesByComment: ReadonlyMap<string, readonly Reply[]>;
   /** The search's folded query; empty for no search. */
   needle: string;
+  /** Live websites are on for this website project: legacy frame pins are listed only (U34). */
+  liveOn: boolean;
 }
 
 /**
@@ -68,6 +70,7 @@ export function useCommentScope({
   stageKey,
   repliesByComment,
   needle,
+  liveOn,
 }: CommentScopeOptions) {
   const { source } = project;
   const priorityFilter = commentView.filter;
@@ -151,10 +154,10 @@ export function useCommentScope({
         comments.map((comment) => {
           const at = website ? breakpointOfComment(comment, snapshots) : breakpoint;
           const latestId = latestOf(at)?.id ?? null;
-          return [comment.id, placementOf(comment, source.kind, snapshots, latestId)];
+          return [comment.id, placementOf(comment, source.kind, snapshots, latestId, liveOn)];
         }),
       ),
-    [comments, website, source.kind, snapshots, breakpoint, latestOf],
+    [comments, website, source.kind, snapshots, breakpoint, latestOf, liveOn],
   );
   /** Pins in surface px, so each card's thumbnail can centre on its own. */
   const cropPins = useMemo(() => {

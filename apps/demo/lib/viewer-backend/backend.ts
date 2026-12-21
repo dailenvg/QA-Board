@@ -2,6 +2,7 @@ import { createContext, useContext } from "react";
 import type { ClientInfo } from "../client-info/schema";
 import type { CaptureFailure } from "../capture/messages";
 import type { CommentLive } from "../live/comment-live";
+import type { LiveTicketOutcome } from "../live/live-outcome";
 import type { ReactionId } from "../reactions/reaction-set";
 import type { ImageUpload, ReactionTarget } from "../store/actions";
 import type { Result } from "../store/store";
@@ -166,6 +167,12 @@ export interface ViewerBackend {
     image: ImageUpload,
     target: { referenceUrl: string | undefined; pageId: string | null },
   ): Promise<Result>;
+  /**
+   * A live website session for the project (a ticket on its own host), or why there's none:
+   * one per project per viewing session (M9). Null when aborted. Shared links answer
+   * `unavailable` until guests get live websites (PR 6).
+   */
+  liveTicket(projectId: string, signal: AbortSignal): Promise<LiveTicketOutcome | null>;
   /** Snapshots the project's site at `width`; null when aborted. */
   captureSnapshot(
     projectId: string,

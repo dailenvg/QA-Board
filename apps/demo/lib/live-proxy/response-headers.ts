@@ -90,10 +90,14 @@ function checkedOrigin(origin: string): string {
 /**
  * Headers every ticket-host response carries, proxied pages and
  * interstitials alike: framed only by the app, no referrer, not indexed.
+ * `'self'` lets the site frame its own pages inside the ticket's frame (a
+ * nested same-origin frame has every ancestor checked, the ticket host
+ * included); nothing else on the live domain qualifies, since each ticket
+ * host is its own origin.
  */
 export function liveSecurityHeaders(appOrigin: string): Headers {
   return new Headers({
-    "content-security-policy": `frame-ancestors ${checkedOrigin(appOrigin)}`,
+    "content-security-policy": `frame-ancestors 'self' ${checkedOrigin(appOrigin)}`,
     "referrer-policy": "no-referrer",
     "x-robots-tag": "noindex, nofollow",
     "x-content-type-options": "nosniff",

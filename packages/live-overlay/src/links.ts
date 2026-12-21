@@ -2,7 +2,7 @@ import { interceptForms } from "./forms";
 import { hostKey, isOnDomain, isSameOrigin } from "./hosts";
 import type { Post } from "./post";
 import { LIMITS } from "./protocol";
-import { domString, nativeMethod, replaceMethod } from "./shim/lock";
+import { domString, nativeAccessor, nativeMethod, replaceMethod } from "./shim/lock";
 import { rewriteInput } from "./shim/upstream-url";
 import { effectiveTarget, isSelf, opensNewContext } from "./targets";
 
@@ -47,34 +47,66 @@ export function newTabUrl(href: string, location: Location, upstreamOrigin: stri
   return url.href.length <= LIMITS.urlLength ? url.href : null;
 }
 
+/**
+ * How links are read: the DOM's own `getAttribute`, `hasAttribute` and `baseURI`, kept at boot
+ * before any of the site's scripts run, as forms.ts reads its attributes. A page that replaces
+ * them later (or shadows them on an element) can't make a new-tab link read as one that stays
+ * in the frame, or point it somewhere other than what the browser would follow.
+ */
+interface LinkReader {
+  attribute: (element: Element, name: string) => string | null;
+  has: (element: Element, name: string) => boolean;
+  /** A node's document base URL, as the browser resolves its links against. */
+  baseUri: (node: Node) => string;
+}
+
+function linkReader(win: Window & typeof globalThis): LinkReader | null {
+  const getAttribute = nativeMethod(win.Element.prototype, "getAttribute");
+  const hasAttribute = nativeMethod(win.Element.prototype, "hasAttribute");
+  const baseURI = nativeAccessor(win.Node.prototype, "baseURI").get;
+  if (!getAttribute || !hasAttribute || !baseURI) return null;
+  return {
+    attribute: (element, name) => getAttribute.call(element, name) as string | null,
+    has: (element, name) => hasAttribute.call(element, name) === true,
+    baseUri: (node) => String(baseURI.call(node)),
+  };
+}
+
 /** The link a click is on, if any: `<a href>` or `<area href>`, through shadow roots. */
-function linkOf(event: Event): HTMLAnchorElement | HTMLAreaElement | null {
+function linkOf(event: Event, read: LinkReader): Element | null {
   for (const node of event.composedPath()) {
     const element = node as Element;
     if (element.nodeType !== 1) continue;
-    if (
-      (element.localName === "a" || element.localName === "area") &&
-      element.hasAttribute("href")
-    ) {
-      return element as HTMLAnchorElement | HTMLAreaElement;
+    if ((element.localName === "a" || element.localName === "area") && read.has(element, "href")) {
+      return element;
     }
   }
   return null;
 }
 
-function opensNewTab(win: Window, event: MouseEvent, link: HTMLAnchorElement | HTMLAreaElement) {
+function opensNewTab(win: Window, event: MouseEvent, link: Element, read: LinkReader) {
   if (event.type === "auxclick") return event.button === 1;
   if (event.ctrlKey || event.metaKey || event.shiftKey) return true;
-  return opensNewContext(win, effectiveTarget(win, link.getAttribute("target")));
+  return opensNewContext(win, effectiveTarget(win, read.attribute(link, "target"), read.attribute));
 }
 
-function interceptLinks(win: Window, openTab: OpenTab): void {
+/** The link's address as the browser resolves it; null when it doesn't parse. */
+function hrefOf(link: Element, read: LinkReader): URL | null {
+  try {
+    return new URL(read.attribute(link, "href") ?? "", read.baseUri(link));
+  } catch {
+    return null;
+  }
+}
+
+function interceptLinks(win: Window, openTab: OpenTab, read: LinkReader): void {
   const onClick = (event: MouseEvent) => {
-    const link = linkOf(event);
-    if (!link || !opensNewTab(win, event, link)) return;
-    if (EXTERNAL_SCHEMES.has(link.protocol)) return;
+    const link = linkOf(event, read);
+    if (!link || !opensNewTab(win, event, link, read)) return;
+    const href = hrefOf(link, read);
+    if (href && EXTERNAL_SCHEMES.has(href.protocol)) return;
     event.preventDefault();
-    openTab(link.href);
+    if (href) openTab(href.href);
   };
   win.addEventListener("click", onClick, { capture: true });
   win.addEventListener("auxclick", onClick, { capture: true });
@@ -110,7 +142,8 @@ export function interceptNewTabs(
     const url = newTabUrl(href, win.location, upstreamOrigin);
     if (url) post({ type: "open", url });
   };
-  interceptLinks(win, openTab);
+  const read = linkReader(win);
+  if (read) interceptLinks(win, openTab, read);
   interceptWindowOpen(win, openTab, upstreamOrigin);
   interceptForms(win, openTab);
 }

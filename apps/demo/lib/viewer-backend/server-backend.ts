@@ -5,6 +5,8 @@ import { clampWidth } from "../capture/types";
 import { CLIENT_CAPTURE_TIMEOUT_MS } from "../capture/use-capture";
 import { CROP_ATTEMPTS, cropBackoff, wait } from "../crop/crop-retry";
 import { requestCapture } from "../capture/request-capture";
+import { ticketOutcome, type LiveTicketOutcome } from "../live/live-outcome";
+import { call, jsonInit } from "../share-client/api";
 import { emitSquiggy } from "../squiggy/events";
 import { BREAKPOINT_WIDTH } from "../store/breakpoints";
 import {
@@ -32,6 +34,7 @@ import {
 import { newId } from "../store/id";
 import { storeWorkspaceBlob } from "../workspace-client/blob-upload";
 import { SAVE_FAILED } from "../workspace-client/mutations";
+import { connectedWorkspace } from "../workspace-client/workspace-store";
 import { REPLY_NOT_SENT, type CaptureOutcome, type ReadyCrop, type ViewerBackend } from "./backend";
 
 /**
@@ -93,6 +96,26 @@ async function captureSnapshot(
   return { ok: true, snapshot: saved.value, ...(partial ? { partial } : {}) };
 }
 
+/**
+ * Asks the workspace's mint route for a live session (`POST {}`; read-only members may, N11).
+ * Not through the store's queue: it changes nothing the store holds, and a page that waits
+ * on a save before showing the site would feel stuck.
+ */
+async function liveTicket(
+  projectId: string,
+  signal: AbortSignal,
+): Promise<LiveTicketOutcome | null> {
+  const workspaceId = await connectedWorkspace();
+  if (signal.aborted) return null;
+  if (!workspaceId) return { kind: "failed", failure: "offline" };
+  const path = `/api/w/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/live`;
+  const result = await call<unknown>(path, { ...jsonInit("POST", {}), signal });
+  if (signal.aborted) return null;
+  if (result.ok) return ticketOutcome(result.value);
+  if (result.status === 0) return { kind: "failed", failure: "offline" };
+  return { kind: "failed", failure: result.status === 429 ? "rate-limited" : "failed" };
+}
+
 /** New website projects' first snapshots while they're taken (`captureNewWebsite`). */
 const firstCaptures = createInFlight<CaptureOutcome | null>();
 
@@ -148,6 +171,7 @@ export const serverBackend: ViewerBackend = {
     return { ok: false, error: REPLY_NOT_SENT };
   },
   editReply,
+  liveTicket,
   setReplyTeamOnly,
   deleteReply,
   restoreReply,

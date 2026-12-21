@@ -115,7 +115,13 @@ export const ADMIN_ORPHANS_API = "/api/admin/storage/orphans";
 export const ADMIN_SWEEP_API = "/api/admin/sweep";
 
 /** What the admin can do to a workspace, by its route under `/api/admin/workspaces/<id>/`. */
-export type AdminWorkspaceRoute = "quota" | "reset-link" | "suspension" | "archive";
+export type AdminWorkspaceRoute =
+  | "quota"
+  | "reset-link"
+  | "suspension"
+  | "archive"
+  /** Live websites on or off (069, D9). */
+  | "live-proxy";
 
 export function adminWorkspaceApi(workspaceId: string, route: AdminWorkspaceRoute): string {
   return `/api/admin/workspaces/${encodeURIComponent(workspaceId)}/${route}`;

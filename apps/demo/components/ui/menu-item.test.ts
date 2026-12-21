@@ -65,6 +65,10 @@ describe("closesOnSelect", () => {
   it("stays open for a checkbox, toggled in place, and a keepOpen action", () => {
     expect(closesOnSelect({ label: "Dark mode", kind: "checkbox", onSelect: noop })).toBe(false);
     expect(closesOnSelect({ label: "Sign out", keepOpen: true, onSelect: noop })).toBe(false);
+    // A setting that asks first closes for its dialog.
+    expect(
+      closesOnSelect({ label: "Live websites", kind: "checkbox", closes: true, onSelect: noop }),
+    ).toBe(true);
   });
 });
 
