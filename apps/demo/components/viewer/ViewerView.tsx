@@ -290,6 +290,7 @@ export function ViewerView({
     selectInList,
     forget,
     closePopover,
+    showNames,
   } = useViewerSelection({
     comments,
     pages,
@@ -510,25 +511,6 @@ export function ViewerView({
     focusPanelHeading,
     returnFocusToCanvas,
   });
-
-  /**
-   * Tapping a read-only reaction chip on a card or reply (R13): the comment's pin popover opens,
-   * where Who reacted lists the names, with a phone's sheet collapsed so it shows. A comment
-   * whose pin is on another surface is selected like any card first, which brings that surface:
-   * its next tap opens the popover.
-   */
-  const showNames = (id: string) => {
-    const comment = comments.find((entry) => entry.id === id);
-    if (!comment) return;
-    if (commentSurfaceKey(comment) !== stageKey) {
-      select(id, "card");
-      return;
-    }
-    setSelectedId(id);
-    setOpenId(id);
-    if (docked) setSheetOpen(false);
-    setScrollRequest({ id, target: "pin", nonce: Date.now() });
-  };
 
   const reactions = useReactionActions({
     backend,
