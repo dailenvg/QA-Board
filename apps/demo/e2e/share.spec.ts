@@ -23,6 +23,16 @@ function card(page: Page, text: string): Locator {
   return page.getByTestId("comment-card").filter({ hasText: text });
 }
 
+/**
+ * Selects a comment's card unless it's already selected: a second click on a selected card
+ * deselects it. Its reply box can still be opening, so check the card, not the box.
+ */
+async function selectCard(cardLocator: Locator): Promise<void> {
+  const select = cardLocator.locator("[data-card-select]");
+  if ((await select.getAttribute("aria-pressed")) !== "true") await select.click();
+  await expect(select).toHaveAttribute("aria-pressed", "true");
+}
+
 /** The owner's viewer pulls client comments on focus (and every 15 seconds). */
 async function pullUntil(page: Page, check: Locator): Promise<void> {
   await expect(async () => {
@@ -469,7 +479,8 @@ test("a guest reads the team's reply under a comment, and can't edit or delete i
 
   // The team replies more while the guest reads, through the refresh. Once the popover's thread
   // scrolls, a reply arriving never moves it, though the popover has focus.
-  if (!(await box.isVisible())) await ownerCard.locator("[data-card-select]").click();
+  await selectCard(ownerCard);
+  await expect(box).toBeVisible();
   const teamReplies = async (words: string[]) => {
     const pushed = page.waitForResponse(
       (response) =>
@@ -551,7 +562,8 @@ test("a guest replies on a review link, the team reads it and answers, and a res
   await pullUntil(page, ownerCard.filter({ hasText: "Cleo" }));
   expect((await saved).status()).toBe(201);
   const box = ownerCard.getByRole("textbox", { name: "Reply", exact: true });
-  if (!(await box.isVisible())) await ownerCard.locator("[data-card-select]").click();
+  await selectCard(ownerCard);
+  await expect(box).toBeVisible();
   const pulled = ownerCard.getByTestId("reply").filter({ hasText: "Looks great." });
   await expect(pulled).toContainText("Cleo");
   await expect(pulled.getByTestId("client-chip")).toHaveText("Client");
