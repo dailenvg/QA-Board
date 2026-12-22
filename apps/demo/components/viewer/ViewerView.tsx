@@ -1,59 +1,40 @@
 "use client";
 
-import { AnimatePresence, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { RESOLVED_HOP } from "../brand/mascot/moods";
-import { BREAKPOINT_LABEL, BREAKPOINT_WIDTH } from "@/lib/store/breakpoints";
+import { BREAKPOINT_LABEL } from "@/lib/store/breakpoints";
 import { projectComments } from "@/lib/store/actions";
-import { pagesOf } from "@/lib/store/pages";
 import { pinNumbers, pinOrder } from "@/lib/store/pin-numbers";
 import { commentsFor } from "@/lib/store/selectors";
-import { deriveStatus } from "@/lib/store/status";
 import type { Comment, Project, SquintData } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
 import { useElementBottom } from "@/lib/use-element-bottom";
-import { useIsClient } from "@/lib/use-is-client";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useNow } from "@/lib/use-now";
 import { useShortcut } from "@/lib/use-shortcut";
 import { useTimedFlag } from "@/lib/use-timed-flag";
-import { DeletionNotice } from "../ui/DeletionNotice";
-import { DELETION_EXPLANATION, deletionWhen } from "../ui/deletion-when";
-import type { MenuHandle } from "../ui/Menu";
 import { useToast } from "../ui/ToastProvider";
 import { useViewerBackend } from "@/lib/viewer-backend/backend";
-import { useFrameCheck } from "@/lib/frame-check/use-frame-check";
 import { can } from "@/lib/auth/permissions";
 import { useWorkspaceAccess } from "@/lib/workspace-client/use-workspace-access";
 import type { BreakpointScope } from "./BreakpointFilter";
-import { BreakpointSwitch } from "./BreakpointSwitch";
-import { CanvasLayer } from "./CanvasLayer";
 import { CommentsBody } from "./CommentsBody";
 import { CommentContexts } from "./CommentContexts";
 import { CommentsPanel } from "./CommentsPanel";
 import { CommentsPanelContent } from "./CommentsPanelContent";
-import { canMove } from "./comment-rights";
 import { bySearch } from "./comment-search";
 import { CommentViewMenu } from "./CommentViewMenu";
 import type { ForGoodComment } from "./DeleteOthersCommentDialog";
-import { ExportMenu } from "./ExportMenu";
-import { rememberedMode } from "./mode-memory";
-import { openingMode } from "./opening-mode";
 import type { PageScope } from "./PageFilter";
-import { PageStrip } from "./PageStrip";
-import type { PeopleFilter } from "./people-view";
-import { PinMoveBar } from "./PinMoveBar";
-import { PinPopover } from "./PinPopover";
-import { DEFAULT_VIEW, type CommentView } from "./priority-view";
-import type { ReactionFilter } from "./reaction-view";
-import { StageZoom } from "./StageZoom";
 import { commentSurfaceKey, surfaceKey } from "./surface";
 import { useCommentHandlers } from "./use-comment-handlers";
 import { useReactionActions } from "./use-reaction-actions";
 import { useCanvasFocus } from "./use-canvas-focus";
 import { useCommentScope } from "./use-comment-scope";
 import { useCommentSearch } from "./use-comment-search";
+import { useCommentView } from "./use-comment-view";
 import { useDraftComposer } from "./use-draft-composer";
 import { useGetInfo } from "./use-get-info";
 import { useListNarrowing } from "./use-list-narrowing";
@@ -66,22 +47,15 @@ import { useViewerDraft } from "./use-viewer-draft";
 import { useViewerPage } from "./use-viewer-page";
 import { useViewerModes } from "./use-viewer-modes";
 import { useViewerSelection } from "./use-viewer-selection";
-import { useViewerSurface } from "./use-viewer-surface";
+import { useViewerStage } from "./use-viewer-stage";
 import { useViewerThreads } from "./use-viewer-threads";
 import { ViewerDialogs } from "./ViewerDialogs";
-import { ViewerStage } from "./ViewerStage";
-import { ViewerTopBar } from "./ViewerTopBar";
-import { SnapshotBar, SnapshotNotes } from "./SnapshotBar";
-import { StageBar } from "./StageBar";
+import { ViewerHeader } from "./ViewerHeader";
+import { ViewerOverlay } from "./ViewerOverlay";
+import { ViewerStageArea } from "./ViewerStageArea";
 import { useLiveFocus } from "./use-live-focus";
-import {
-  LIVE_IN_COMMENT_MODE,
-  liveNoticeLine,
-  useLivePages,
-  useViewerLive,
-} from "./use-viewer-live";
 import type { DraftStorage } from "@/lib/share-client/draft-storage";
-import type { CommentTab, ScreenshotHandler } from "./types";
+import type { CommentTab } from "./types";
 
 /** One celebration: the mascot's hop plus its rest beat. */
 const CELEBRATION_MS = RESOLVED_HOP * 2 * 1000;
@@ -166,47 +140,32 @@ export function ViewerView({
   const { source } = project;
   const website = source.kind === "url";
   const locked = Boolean(commentLocked);
-  // Live websites (M5): the live site through Squint's proxy, in place of the plain frame.
-  const live = useViewerLive({
-    projectId: project.id,
-    on: website && access?.liveProxy === true,
-    scope: modeScope,
+  const { live, liveApplies, frame, view, saveScreenshot } = useViewerStage({
+    project,
+    data,
+    pages,
+    draft,
+    modeScope,
+    locked,
+    liveProxy: access?.liveProxy === true,
     guest: !owner,
     backend,
     toast,
   });
-  const liveApplies = live.state !== null;
-  // With live websites on there's no plain frame, so nothing to check.
-  const frame = useFrameCheck(website && !liveApplies ? source.url : null);
-  // Storage is read after hydration, so the server's render and the first client one agree.
-  const hydrated = useIsClient();
-  const [stored] = useState(() => rememberedMode(modeScope));
-  const remembered = hydrated ? stored : undefined;
-  const view = useViewerSurface(
-    project,
-    data,
-    pages,
-    {
-      mode: openingMode({
-        website,
-        draft: Boolean(draft),
-        locked,
-        remembered,
-        frame: frame.state,
-        live: liveApplies,
-      }),
-      snapshotId: draft?.snapshotId ?? null,
-    },
-    live.state,
-  );
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [tab, setTab] = useState<CommentTab>("active");
-  /** "Sort and filter": for this visit only; pin numbers never change with it. */
-  const [commentView, setCommentView] = useState<CommentView>(DEFAULT_VIEW);
-  const priorityFilter = commentView.filter;
+  const {
+    commentView,
+    priorityFilter,
+    setFilter,
+    setPeople,
+    setReaction,
+    clearFilters,
+    changeView,
+  } = useCommentView({ docked, setSheetOpen });
   /** The panel's search, for this visit only, like the sort and filter (D40). */
   const search = useCommentSearch();
   const popoverId = useId();
-  const [sheetOpen, setSheetOpen] = useState(false);
   /** Bumped whenever an image surface finishes loading, so pins drawn on it can be found. */
   const [stageVersion, setStageVersion] = useState(0);
   const [celebrating, celebrate] = useTimedFlag(CELEBRATION_MS);
@@ -214,7 +173,6 @@ export function ViewerView({
   const moderating = useDialogState<ForGoodComment>();
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const exportMenuRef = useRef<MenuHandle>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
@@ -312,7 +270,6 @@ export function ViewerView({
     needle: search.needle,
     liveOn: liveApplies,
   });
-  const livePages = useLivePages(comments);
   const { pendCanvasFocus, focusPanelHeading, returnFocusToCanvas } = useCanvasFocus({
     mode,
     modeDecided: view.modeDecided,
@@ -337,6 +294,7 @@ export function ViewerView({
     selectInList,
     forget,
     closePopover,
+    showNames,
   } = useViewerSelection({
     comments,
     pages,
@@ -395,32 +353,12 @@ export function ViewerView({
   if (liftedId && !pins.some((comment) => comment.id === liftedId)) pinMove.release();
   /** A pin is lifted: the viewer's own shortcuts wait until it's down. */
   const lifting = pinMove.lift !== null;
-  /** The comment in move mode, for its bar. */
-  const moving = pinMove.lift?.kind === "move" ? pinMove.lift : null;
-  const originalUrl = source.kind === "url" ? source.url : (source.referenceUrl ?? null);
   const stageDraft = draft?.surfaceKey === stageKey ? draft : null;
-  const deletion = expiresAt === undefined ? null : deletionWhen(expiresAt, now);
-  // The owner's notice offers Export (the top bar's menu, so formats and progress stay in one place).
-  const canExport = owner && comments.length > 0;
 
   const changeTab = (next: CommentTab) => {
     if (next !== tab) setOpenId(null);
     setTab(next);
   };
-
-  const setFilter = (filter: CommentView["filter"]) =>
-    setCommentView((current) => ({ ...current, filter }));
-  const setPeople = (people: PeopleFilter) => setCommentView((current) => ({ ...current, people }));
-  const setReaction = (reaction: ReactionFilter) =>
-    setCommentView((current) => ({ ...current, reaction }));
-  /** Every priority, everyone's comments and every reaction again; the sort stays. */
-  const clearFilters = () =>
-    setCommentView((current) => ({
-      ...current,
-      filter: "all",
-      people: "everyone",
-      reaction: "any",
-    }));
 
   const layer = useDraftComposer({
     data,
@@ -483,12 +421,6 @@ export function ViewerView({
     searchRef.current?.select();
   };
   useShortcut("/", focusSearch, searchable && !lifting);
-
-  /** "Sort and filter": on a phone, a collapsed sheet opens to show the result, as a tab does. */
-  const changeView = (next: CommentView) => {
-    setCommentView(next);
-    if (docked) setSheetOpen(true);
-  };
 
   // A `?comment=` link, followed once now that the data is here (D15, D16).
   useCommentLink({
@@ -564,25 +496,6 @@ export function ViewerView({
     returnFocusToCanvas,
   });
 
-  /**
-   * Tapping a read-only reaction chip on a card or reply (R13): the comment's pin popover opens,
-   * where Who reacted lists the names, with a phone's sheet collapsed so it shows. A comment
-   * whose pin is on another surface is selected like any card first, which brings that surface:
-   * its next tap opens the popover.
-   */
-  const showNames = (id: string) => {
-    const comment = comments.find((entry) => entry.id === id);
-    if (!comment) return;
-    if (commentSurfaceKey(comment) !== stageKey) {
-      select(id, "card");
-      return;
-    }
-    setSelectedId(id);
-    setOpenId(id);
-    if (docked) setSheetOpen(false);
-    setScrollRequest({ id, target: "pin", nonce: Date.now() });
-  };
-
   const reactions = useReactionActions({
     backend,
     toast,
@@ -591,72 +504,39 @@ export function ViewerView({
     openNames: showNames,
   });
 
-  const saveScreenshot: ScreenshotHandler = async (image) => {
-    const referenceUrl = source.kind === "url" ? source.url : source.referenceUrl;
-    const pageId = surface.kind === "page" ? surface.page.id : null;
-    const result = await backend.replaceWithImage(project.id, image, { referenceUrl, pageId });
-    if (result.ok) view.showLatest();
-    return result.ok ? null : result.error;
-  };
-
-  // The threads reach the popover and the cards through context (U1); a review link's guest reads them.
-  const popover = openComment ? (
-    <CommentContexts
-      key={openComment.id}
-      threads={replyThreads.value}
-      matches={matches}
-      reactions={reactions}
-    >
-      <PinPopover
-        id={popoverId}
-        comment={openComment}
-        number={numberOf(openComment.id)}
-        placement={placements.get(openComment.id) ?? null}
-        now={now}
-        canModerate={owner}
-        onResolve={resolveFromPopover}
-        onReopen={commentActions.reopen}
-        onGetInfo={owner ? () => getInfo(openComment) : undefined}
-        onSetPriority={
-          owner ? (priority) => setPriority(openComment, priority, "popover") : undefined
-        }
-        onSetTeamOnly={
-          owner ? (teamOnly) => teamOnlyChange.setComment(openComment, teamOnly) : undefined
-        }
-        onMove={owner ? () => startMove(openComment, "popover") : undefined}
-        onAssignToMe={
-          owner ? (comment, you) => assigning.assignToMe(comment, you, "popover") : undefined
-        }
-        onAssign={owner ? (comment) => assigning.open(comment, "popover") : undefined}
-        onCopyLink={() => copyLink(openComment)}
-        onClose={closePopover}
-      />
-    </CommentContexts>
-  ) : null;
-
   const overlay = (
-    <CanvasLayer
-      comments={pins}
+    <ViewerOverlay
+      pins={pins}
       numbers={numbers}
+      numberOf={numberOf}
+      placements={placements}
       mode={mode}
       selectedId={selectedId}
-      openId={openComment?.id ?? null}
+      openComment={openComment}
       popoverId={popoverId}
-      popover={popover}
-      draft={stageDraft}
+      stageDraft={stageDraft}
       authorName={data.authorName}
       composerRef={composerRef}
       overlayRef={overlayRef}
-      onSelect={(id) => select(id, "pin")}
-      onExitComment={() => chooseMode("browse")}
-      {...layer}
-      lift={pinMove.lift}
-      dragOf={(comment) =>
-        owner && canMove(comment, viewer) ? pinMove.dragOf(comment) : undefined
-      }
-      onMoveStep={pinMove.step}
-      onMoveSave={pinMove.save}
-      onMoveCancel={pinMove.cancel}
+      now={now}
+      owner={owner}
+      viewer={viewer}
+      replyThreads={replyThreads}
+      matches={matches}
+      reactions={reactions}
+      layer={layer}
+      pinMove={pinMove}
+      select={select}
+      closePopover={closePopover}
+      chooseMode={chooseMode}
+      resolveFromPopover={resolveFromPopover}
+      commentActions={commentActions}
+      getInfo={getInfo}
+      setPriority={setPriority}
+      teamOnlyChange={teamOnlyChange}
+      startMove={startMove}
+      assigning={assigning}
+      copyLink={copyLink}
     />
   );
 
@@ -668,14 +548,6 @@ export function ViewerView({
     : sheetNote
       ? "pb-[calc(7rem+env(safe-area-inset-bottom))] sm:pb-[calc(7rem+env(safe-area-inset-bottom))]"
       : "pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:pb-[calc(5.5rem+env(safe-area-inset-bottom))]";
-  // The snapshot bar is sticky at the top of the canvas; keep focused and scrolled-to pins
-  // below it rather than under it (WCAG 2.4.11). A failure or partial-page notice under the
-  // bar sticks with it, up to three lines on a phone, so the inset grows while one shows.
-  const lastCapture = view.capture.state;
-  const barNotice =
-    lastCapture.status === "failed" || (lastCapture.status === "idle" && lastCapture.partial);
-  const scrollInset =
-    surface.kind !== "snapshot" || liveApplies ? "" : barNotice ? "scroll-pt-40" : "scroll-pt-28";
 
   const { showAll, onEmptyAction, spokenListed, narrowed, filteredOut } = useListNarrowing({
     tab,
@@ -748,193 +620,48 @@ export function ViewerView({
 
   return (
     <div className={`flex h-dvh flex-col gap-3 p-3 sm:gap-4 sm:p-4 ${sheetSpace}`}>
-      {/* Measured, so the docked comments sheet stops below it. */}
-      <div ref={topBarRef}>
-        <ViewerTopBar
-          project={project}
-          leading={leading}
-          status={deriveStatus(counts)}
-          stage={stage}
-          mode={view.modeDecided ? mode : null}
-          onMode={chooseMode}
-          commentLocked={commentLocked}
-          accentRule={accentRule}
-          titleFirst={!owner}
-          originalUrl={originalUrl}
-          breakpoints={
-            website ? (
-              <BreakpointSwitch
-                value={breakpoint}
-                onChange={setBreakpoint}
-                counts={breakpointCounts}
-              />
-            ) : null
-          }
-          actions={
-            <>
-              <ExportMenu
-                data={data}
-                project={project}
-                commentCount={comments.length}
-                team={owner}
-                handle={exportMenuRef}
-              />
-              {actions}
-            </>
-          }
-        />
-      </div>
-      {/* Empty until then, so the sentence is announced when it arrives (and only once). */}
-      <p role="status" className="sr-only">
-        {openedOnSnapshot
-          ? "This site can't be shown here, so it opened on a snapshot in Comment mode."
-          : ""}
-      </p>
-      {/*
-       * Always present and empty until a priority is changed from More, a reaction is picked or
-       * a chip taken away, so each change is heard.
-       */}
-      <p role="status" className="sr-only" data-testid="change-status">
-        {changeNote}
-      </p>
-      {/* Says a cancelled move only: a save is the toast's to say (W6). */}
-      <p role="status" className="sr-only" data-testid="pin-move-status">
-        {pinMove.note}
-      </p>
-      <AnimatePresence>
-        {notice}
-        {deletion ? (
-          <DeletionNotice
-            key="deletion-notice"
-            when={deletion}
-            explanation={
-              !owner
-                ? DELETION_EXPLANATION.client
-                : canExport
-                  ? DELETION_EXPLANATION.owner
-                  : DELETION_EXPLANATION.ownerEmpty
-            }
-            onExport={canExport ? (opener) => exportMenuRef.current?.open(opener) : undefined}
-          />
-        ) : null}
-      </AnimatePresence>
+      <ViewerHeader
+        topBarRef={topBarRef}
+        data={data}
+        project={project}
+        comments={comments}
+        counts={counts}
+        view={view}
+        chooseMode={chooseMode}
+        setBreakpoint={setBreakpoint}
+        breakpointCounts={breakpointCounts}
+        owner={owner}
+        now={now}
+        openedOnSnapshot={openedOnSnapshot}
+        changeNote={changeNote}
+        pinMove={pinMove}
+        leading={leading}
+        actions={actions}
+        stage={stage}
+        commentLocked={commentLocked}
+        accentRule={accentRule}
+        notice={notice}
+        expiresAt={expiresAt}
+      />
       <div className="flex min-h-0 flex-1 gap-4">
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-          {severalPages ? (
-            <PageStrip
-              pages={pagesOf(project)}
-              number={pages.number}
-              counts={perPage}
-              onSelect={pages.selectPage}
-              onStep={pages.step}
-            />
-          ) : null}
-          {liveApplies ? (
-            <StageBar
-              barRef={stageBarRef}
-              shown={surface.kind === "live" ? "live" : "snapshot"}
-              onPick={live.choose}
-              liveUnavailable={mode === "comment" ? LIVE_IN_COMMENT_MODE : null}
-              live={
-                surface.kind === "live"
-                  ? {
-                      route: live.frame.route,
-                      back: live.frame.back,
-                      forward: live.frame.forward,
-                      pages: livePages,
-                      onNavigate: live.frame.navigate,
-                      onReload: live.frame.reload,
-                      reloading: live.frame.reloading,
-                    }
-                  : null
-              }
-              snapshot={
-                surface.kind === "snapshot" && surface.snapshot ? (
-                  <SnapshotBar
-                    embedded
-                    snapshot={surface.snapshot}
-                    isLatest={surface.snapshot.id === view.latest?.id}
-                    onRefresh={view.capture.capture}
-                    capture={view.capture.state}
-                    onShowLatest={view.showLatest}
-                    showLatestLabel="Back to latest"
-                    showLatestPhoneLabel="Latest"
-                  />
-                ) : null
-              }
-              snapshotNotes={
-                surface.kind === "snapshot" && surface.snapshot ? (
-                  <SnapshotNotes
-                    embedded
-                    capture={view.capture.state}
-                    isLatest={surface.snapshot.id === view.latest?.id}
-                  />
-                ) : null
-              }
-              notice={liveNoticeLine(live, mode)}
-              retrying={live.frame.retrying}
-              onRetry={live.frame.retry}
-              onUseSnapshot={live.useSnapshot}
-              onReloadAfterEnd={live.frame.reload}
-              reloadingAfterEnd={live.frame.reloading}
-            />
-          ) : null}
-          <StageZoom
-            scroller={canvasAreaRef}
-            zoomable={
-              surface.kind === "page" || (surface.kind === "snapshot" && !!surface.snapshot)
-            }
-          >
-            {/*
-             * Not a CSS container (see `StageZoom`), so the docked composer and pin popover stay
-             * fixed to the screen. Scroll padding at the bottom keeps scrolled-to pins clear of
-             * the zoom control (its inset plus its height).
-             */}
-            <main
-              id="main"
-              ref={canvasAreaRef}
-              data-testid="canvas-area"
-              data-pin-bounds
-              data-mode={mode}
-              data-surface={surface.kind}
-              // The live site scrolls inside its own frame, so the stage doesn't.
-              className={`relative min-h-0 min-w-0 flex-1 scroll-pb-16 rounded-panel bg-tile sm:scroll-pb-18 ${
-                surface.kind === "live" ? "overflow-hidden" : "overflow-auto"
-              } ${scrollInset}`}
-            >
-              <ViewerStage
-                project={project}
-                surface={surface}
-                latest={view.latest}
-                frame={frame}
-                overlay={overlay}
-                imageRef={imageRef}
-                onReady={() => setStageVersion((value) => value + 1)}
-                capture={view.capture.state}
-                onCapture={view.capture.capture}
-                frameWidth={
-                  website && breakpoint !== "desktop" ? BREAKPOINT_WIDTH[breakpoint] : null
-                }
-                onShowLatest={view.showLatest}
-                onBrowse={() => chooseMode("browse")}
-                onScreenshot={owner ? saveScreenshot : null}
-                live={liveApplies ? live.frame : null}
-                liveWidth={BREAKPOINT_WIDTH[breakpoint]}
-              />
-            </main>
-            <AnimatePresence>
-              {moving ? (
-                <PinMoveBar
-                  key="pin-move-bar"
-                  number={moving.number}
-                  moved={moving.at.x !== moving.from.x || moving.at.y !== moving.from.y}
-                  onSave={pinMove.save}
-                  onCancel={pinMove.cancel}
-                />
-              ) : null}
-            </AnimatePresence>
-          </StageZoom>
-        </div>
+        <ViewerStageArea
+          project={project}
+          comments={comments}
+          pages={pages}
+          severalPages={severalPages}
+          perPage={perPage}
+          view={view}
+          frame={frame}
+          live={liveApplies ? live : null}
+          barRef={stageBarRef}
+          canvasAreaRef={canvasAreaRef}
+          imageRef={imageRef}
+          overlay={overlay}
+          onReady={() => setStageVersion((value) => value + 1)}
+          onBrowse={() => chooseMode("browse")}
+          onScreenshot={owner ? saveScreenshot : null}
+          pinMove={pinMove}
+        />
         <CommentsPanel
           docked={docked}
           sheetOpen={sheetOpen}

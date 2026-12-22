@@ -1,0 +1,204 @@
+"use client";
+
+import { AnimatePresence } from "motion/react";
+import type { ReactNode, RefObject } from "react";
+import type { FrameCheck } from "@/lib/frame-check/use-frame-check";
+import { BREAKPOINT_WIDTH } from "@/lib/store/breakpoints";
+import { pagesOf } from "@/lib/store/pages";
+import type { CommentCounts } from "@/lib/store/status";
+import type { Comment, Project } from "@/lib/store/types";
+import { PageStrip } from "./PageStrip";
+import { PinMoveBar } from "./PinMoveBar";
+import { SnapshotBar, SnapshotNotes } from "./SnapshotBar";
+import { StageBar } from "./StageBar";
+import { StageZoom } from "./StageZoom";
+import type { ScreenshotHandler } from "./types";
+import type { usePinMove } from "./use-pin-move";
+import {
+  LIVE_IN_COMMENT_MODE,
+  liveNoticeLine,
+  useLivePages,
+  type useViewerLive,
+} from "./use-viewer-live";
+import type { ViewerPage } from "./use-viewer-page";
+import type { useViewerSurface } from "./use-viewer-surface";
+import { ViewerStage } from "./ViewerStage";
+
+interface ViewerStageAreaProps {
+  project: Project;
+  /** The project's comments, for the live site's route menu. */
+  comments: readonly Comment[];
+  pages: ViewerPage;
+  severalPages: boolean;
+  /** Each page's comment counts, for the page strip. */
+  perPage: ReadonlyMap<string, CommentCounts>;
+  view: ReturnType<typeof useViewerSurface>;
+  /** A website's frame check, for the live frame's stage. */
+  frame: FrameCheck;
+  /** The live website, with live websites on for this website; null otherwise. */
+  live: ReturnType<typeof useViewerLive> | null;
+  /** The StageBar, where Escape from inside the live frame lands (`useLiveFocus`). */
+  barRef: RefObject<HTMLDivElement | null>;
+  canvasAreaRef: RefObject<HTMLElement | null>;
+  imageRef: RefObject<HTMLImageElement | null>;
+  /** The pins and the open pin's popover, over the stage. */
+  overlay: ReactNode;
+  /** An image surface finished loading, so its pins are on screen. */
+  onReady: () => void;
+  onBrowse: () => void;
+  onScreenshot: ScreenshotHandler | null;
+  pinMove: ReturnType<typeof usePinMove>;
+}
+
+/**
+ * The stage's column: the page strip, the bar over the stage with live
+ * websites on (Live site or Snapshot, and each one's controls), and the stage
+ * itself under its zoom, with the bar for a pin in move mode.
+ */
+export function ViewerStageArea({
+  project,
+  comments,
+  pages,
+  severalPages,
+  perPage,
+  view,
+  frame,
+  live,
+  barRef,
+  canvasAreaRef,
+  imageRef,
+  overlay,
+  onReady,
+  onBrowse,
+  onScreenshot,
+  pinMove,
+}: ViewerStageAreaProps) {
+  const { mode, surface, breakpoint } = view;
+  const website = project.source.kind === "url";
+  const livePages = useLivePages(comments);
+  /** The comment in move mode, for its bar. */
+  const moving = pinMove.lift?.kind === "move" ? pinMove.lift : null;
+  // The snapshot bar is sticky at the top of the canvas; keep focused and scrolled-to pins
+  // below it rather than under it (WCAG 2.4.11). A failure or partial-page notice under the
+  // bar sticks with it, up to three lines on a phone, so the inset grows while one shows.
+  const lastCapture = view.capture.state;
+  const barNotice =
+    lastCapture.status === "failed" || (lastCapture.status === "idle" && lastCapture.partial);
+  const scrollInset =
+    surface.kind !== "snapshot" || live ? "" : barNotice ? "scroll-pt-40" : "scroll-pt-28";
+
+  return (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+      {severalPages ? (
+        <PageStrip
+          pages={pagesOf(project)}
+          number={pages.number}
+          counts={perPage}
+          onSelect={pages.selectPage}
+          onStep={pages.step}
+        />
+      ) : null}
+      {live ? (
+        <StageBar
+          barRef={barRef}
+          shown={surface.kind === "live" ? "live" : "snapshot"}
+          onPick={live.choose}
+          liveUnavailable={mode === "comment" ? LIVE_IN_COMMENT_MODE : null}
+          live={
+            surface.kind === "live"
+              ? {
+                  route: live.frame.route,
+                  back: live.frame.back,
+                  forward: live.frame.forward,
+                  pages: livePages,
+                  onNavigate: live.frame.navigate,
+                  onReload: live.frame.reload,
+                  reloading: live.frame.reloading,
+                }
+              : null
+          }
+          snapshot={
+            surface.kind === "snapshot" && surface.snapshot ? (
+              <SnapshotBar
+                embedded
+                snapshot={surface.snapshot}
+                isLatest={surface.snapshot.id === view.latest?.id}
+                onRefresh={view.capture.capture}
+                capture={view.capture.state}
+                onShowLatest={view.showLatest}
+                showLatestLabel="Back to latest"
+                showLatestPhoneLabel="Latest"
+              />
+            ) : null
+          }
+          snapshotNotes={
+            surface.kind === "snapshot" && surface.snapshot ? (
+              <SnapshotNotes
+                embedded
+                capture={view.capture.state}
+                isLatest={surface.snapshot.id === view.latest?.id}
+              />
+            ) : null
+          }
+          notice={liveNoticeLine(live, mode)}
+          retrying={live.frame.retrying}
+          onRetry={live.frame.retry}
+          onUseSnapshot={live.useSnapshot}
+          onReloadAfterEnd={live.frame.reload}
+          reloadingAfterEnd={live.frame.reloading}
+        />
+      ) : null}
+      <StageZoom
+        scroller={canvasAreaRef}
+        zoomable={surface.kind === "page" || (surface.kind === "snapshot" && !!surface.snapshot)}
+      >
+        {/*
+         * Not a CSS container (see `StageZoom`), so the docked composer and pin popover stay
+         * fixed to the screen. Scroll padding at the bottom keeps scrolled-to pins clear of
+         * the zoom control (its inset plus its height).
+         */}
+        <main
+          id="main"
+          ref={canvasAreaRef}
+          data-testid="canvas-area"
+          data-pin-bounds
+          data-mode={mode}
+          data-surface={surface.kind}
+          // The live site scrolls inside its own frame, so the stage doesn't.
+          className={`relative min-h-0 min-w-0 flex-1 scroll-pb-16 rounded-panel bg-tile sm:scroll-pb-18 ${
+            surface.kind === "live" ? "overflow-hidden" : "overflow-auto"
+          } ${scrollInset}`}
+        >
+          <ViewerStage
+            project={project}
+            surface={surface}
+            latest={view.latest}
+            frame={frame}
+            overlay={overlay}
+            imageRef={imageRef}
+            onReady={onReady}
+            capture={view.capture.state}
+            onCapture={view.capture.capture}
+            frameWidth={website && breakpoint !== "desktop" ? BREAKPOINT_WIDTH[breakpoint] : null}
+            onShowLatest={view.showLatest}
+            onBrowse={onBrowse}
+            onScreenshot={onScreenshot}
+            live={live ? live.frame : null}
+            liveWidth={BREAKPOINT_WIDTH[breakpoint]}
+          />
+        </main>
+        <AnimatePresence>
+          {moving ? (
+            <PinMoveBar
+              key="pin-move-bar"
+              number={moving.number}
+              moved={moving.at.x !== moving.from.x || moving.at.y !== moving.from.y}
+              onSave={pinMove.save}
+              onCancel={pinMove.cancel}
+            />
+          ) : null}
+        </AnimatePresence>
+      </StageZoom>
+    </div>
+  );
+}
