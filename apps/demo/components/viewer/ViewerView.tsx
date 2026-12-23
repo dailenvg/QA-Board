@@ -38,6 +38,7 @@ import { useGetInfo } from "./use-get-info";
 import { useListNarrowing } from "./use-list-narrowing";
 import { useMentionPeople } from "./use-mention-people";
 import { usePinMove } from "./use-pin-move";
+import { usePlaceAgain } from "./use-place-again";
 import { useTeamOnlyChange } from "./use-team-only-change";
 import { pullSourceOf } from "./comment-link-wait";
 import { LINK_MISSING, useCommentLink } from "./use-comment-link";
@@ -357,8 +358,19 @@ export function ViewerView({
   // A lifted pin that leaves the stage (deleted, filtered out, another surface) is let go.
   const liftedId = pinMove.lift?.id;
   if (liftedId && !pins.some((comment) => comment.id === liftedId)) pinMove.release();
-  /** A pin is lifted: the viewer's own shortcuts wait until it's down. */
-  const lifting = pinMove.lift !== null;
+  /** A missing live pin placed again (W47b, D18). */
+  const placeAgain = usePlaceAgain({
+    backend,
+    toast,
+    numberOf,
+    frame: liveApplies ? live.frame : null,
+    overlayRef,
+  });
+  // So is a pin being placed again, when it leaves the stage.
+  const placingId = placeAgain.placing?.id;
+  if (placingId && !pins.some((comment) => comment.id === placingId)) placeAgain.release();
+  /** A pin is lifted, or placed again: the viewer's own shortcuts wait until it's down. */
+  const lifting = pinMove.lift !== null || placeAgain.placing !== null;
 
   const changeTab = (next: CommentTab) => {
     if (next !== tab) setOpenId(null);
@@ -391,7 +403,14 @@ export function ViewerView({
     setReaction,
     search,
     returnFocusToCanvas,
-    live: liveApplies ? { tracking, breakpoint, commenting: mode === "comment" } : null,
+    live: liveApplies
+      ? {
+          tracking,
+          breakpoint,
+          commenting: mode === "comment",
+          placingAgain: placeAgain.placing ? placeAgain.place : null,
+        }
+      : null,
   });
 
   // Locking ends Comment mode, unless a draft is open: its text stays on screen to copy.
@@ -413,8 +432,9 @@ export function ViewerView({
     searchRef,
   });
 
-  // A `?comment=` link, followed once now that the data is here (D15, D16).
-  useCommentLink({
+  // A `?comment=` link, followed once now that the data is here (D15, D16), saying so while a
+  // live comment's pin is on its way (S12, W58).
+  const linkOpening = useCommentLink({
     comments,
     view: {
       tab,
@@ -448,6 +468,10 @@ export function ViewerView({
     select: (id, keepStage) => (keepStage ? selectInList(id) : select(id, "card", true)),
     open: setOpenId,
     pullSource: owner && linked ? pullSourceOf(project.id) : null,
+    live: liveApplies
+      ? { available: live.frame.usable, pinShown: tracking.shows, landing: live.landing }
+      : null,
+    numberOf,
   });
 
   const {
@@ -534,6 +558,7 @@ export function ViewerView({
           ? { tracking, hidden: hidePins.hidden, route: surface.route, focusBar }
           : null
       }
+      placeAgain={placeAgain}
     />
   );
 
@@ -630,6 +655,7 @@ export function ViewerView({
         now={now}
         openedOnSnapshot={openedOnSnapshot}
         changeNote={changeNote}
+        linkOpening={linkOpening}
         pinMove={pinMove}
         leading={leading}
         actions={actions}
@@ -658,6 +684,7 @@ export function ViewerView({
           onBrowse={() => chooseMode("browse")}
           onScreenshot={owner ? saveScreenshot : null}
           pinMove={pinMove}
+          placeAgain={placeAgain}
           hidePins={hidePins}
         />
         <CommentsPanel

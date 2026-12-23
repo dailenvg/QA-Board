@@ -35,6 +35,8 @@ interface ViewerHeaderProps {
   openedOnSnapshot: boolean;
   /** What a priority change from More, or a reaction's, says to screen readers. */
   changeNote: string;
+  /** W58: a link's live comment on its way, said politely; empty otherwise. */
+  linkOpening: string;
   pinMove: Pick<ReturnType<typeof usePinMove>, "note">;
   leading: ReactNode;
   actions?: ReactNode;
@@ -64,6 +66,7 @@ export function ViewerHeader({
   now,
   openedOnSnapshot,
   changeNote,
+  linkOpening,
   pinMove,
   leading,
   actions,
@@ -132,6 +135,9 @@ export function ViewerHeader({
        */}
       <p role="status" className="sr-only" data-testid="change-status">
         {changeNote}
+      </p>
+      <p role="status" className="sr-only" data-testid="link-opening-status">
+        {linkOpening}
       </p>
       {/* Says a cancelled move only: a save is the toast's to say (W6). */}
       <p role="status" className="sr-only" data-testid="pin-move-status">

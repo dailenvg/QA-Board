@@ -17,6 +17,12 @@ interface LiveCommentOptions {
   route: string | null;
   /** A pin placed in the page in Comment mode: the draft starts there. */
   onPlaced: (live: CommentLive) => void;
+  /**
+   * A live pin is being placed again (W47b, `usePlaceAgain`): the page takes clicks as in
+   * Comment mode, whatever the mode, and a pin placed goes here rather than to a draft. Null
+   * otherwise.
+   */
+  placingAgain?: ((live: CommentLive) => void) | null;
 }
 
 /**
@@ -26,7 +32,8 @@ interface LiveCommentOptions {
  * then, too (§4.10), and only on the page on the stage now: the page shares the
  * overlay's origin and can post one any time, for any route. `capture` asks the overlay for its viewport when a comment is sent
  * (D17, S18), and resolves with the PNG's bytes, or null when it failed or
- * never came.
+ * never came. While a pin is placed again (`placingAgain`), the page takes clicks in either
+ * mode, and the pin placed goes there instead of starting a draft.
  */
 export function useLiveComment({
   frame,
@@ -34,10 +41,12 @@ export function useLiveComment({
   breakpoint,
   route: current,
   onPlaced,
+  placingAgain = null,
 }: LiveCommentOptions) {
-  const latest = useRef({ commenting, breakpoint, current, onPlaced });
+  const placing = commenting || placingAgain !== null;
+  const latest = useRef({ placing, breakpoint, current, onPlaced, placingAgain });
   useEffect(() => {
-    latest.current = { commenting, breakpoint, current, onPlaced };
+    latest.current = { placing, breakpoint, current, onPlaced, placingAgain };
   });
   const waiting = useRef(new Set<(bytes: Uint8Array | null) => void>());
   const post = frame?.post;
@@ -45,14 +54,14 @@ export function useLiveComment({
   const listenPlacing = frame?.listenPlacing;
 
   useEffect(() => {
-    post?.({ type: "mode", mode: commenting ? "comment" : "browse" });
-  }, [post, commenting]);
+    post?.({ type: "mode", mode: placing ? "comment" : "browse" });
+  }, [post, placing]);
 
   useEffect(
     () =>
       listenPins?.((message) => {
         if (message.type !== "ready") return;
-        post?.({ type: "mode", mode: latest.current.commenting ? "comment" : "browse" });
+        post?.({ type: "mode", mode: latest.current.placing ? "comment" : "browse" });
       }),
     [listenPins, post],
   );
@@ -65,11 +74,13 @@ export function useLiveComment({
           waiting.current.forEach((settle) => settle(bytes));
           return;
         }
-        if (message.type !== "pin-placed" || !latest.current.commenting) return;
+        if (message.type !== "pin-placed" || !latest.current.placing) return;
         const { anchor, route, viewport } = message;
         const here = latest.current.current;
         if (here === null || !sameRoute(route, here)) return;
-        latest.current.onPlaced({ route, anchor, viewport, breakpoint: latest.current.breakpoint });
+        const placed = { route, anchor, viewport, breakpoint: latest.current.breakpoint };
+        if (latest.current.placingAgain) latest.current.placingAgain(placed);
+        else latest.current.onPlaced(placed);
       }),
     [listenPlacing],
   );

@@ -28,12 +28,14 @@ import type { useViewerSurface } from "./use-viewer-surface";
 
 /**
  * The live site, for drafts placed on it: its pins' tracking (and its session), the breakpoint,
- * and whether Comment mode is on.
+ * whether Comment mode is on, and, while a pin is being placed again, where the new placement
+ * goes (`usePlaceAgain`); null otherwise.
  */
 export interface LiveDrafting {
   tracking: Pick<LiveTracking, "frame" | "pointOf" | "frameViewport">;
   breakpoint: Breakpoint;
   commenting: boolean;
+  placingAgain: ((live: CommentLive) => void) | null;
 }
 
 /** A comment that posted without its screenshot, once every try to add it failed. */
@@ -147,6 +149,7 @@ export function useDraftComposer({
     commenting: live?.commenting === true && surface.kind === "live",
     breakpoint: live?.breakpoint ?? "desktop",
     route: surface.kind === "live" ? surface.route : null,
+    placingAgain: surface.kind === "live" ? (live?.placingAgain ?? null) : null,
     onPlaced: (placed) => {
       if (surface.kind === "live") {
         place({ x: placed.anchor.viewportXPct, y: placed.anchor.viewportYPct }, placed);

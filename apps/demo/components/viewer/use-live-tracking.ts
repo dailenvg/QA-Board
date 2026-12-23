@@ -2,7 +2,7 @@ import type { ParentMessage, PinReport, PinRequest } from "@pinpoint/live-overla
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { newId } from "@/lib/store/id";
 import type { Comment } from "@/lib/store/types";
-import { isDrawn, pinRequests, type FrameViewport } from "./live-pins";
+import { inView, isDrawn, pinRequests, type FrameViewport } from "./live-pins";
 import type { PinPoint } from "./types";
 import type { LiveFrame, LiveTrack } from "./use-live-frame";
 
@@ -211,6 +211,15 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
     return { x: (report.x / width) * 100, y: (report.y / height) * 100 };
   }, []);
 
+  /** Whether a tracked pin is drawn on its element and in view now, top to bottom. */
+  const shows = useCallback(
+    (id: string) => {
+      const at = pointOf(id);
+      return at !== null && inView({ at });
+    },
+    [pointOf],
+  );
+
   /** The frame's viewport as last shown, in CSS px. */
   const frameViewport = useCallback(() => viewport.current, []);
 
@@ -240,6 +249,7 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
     onPick,
     focusPin,
     pointOf,
+    shows,
     frameViewport,
   };
 }

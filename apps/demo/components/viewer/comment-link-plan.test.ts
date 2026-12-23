@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { Comment } from "@/lib/store/types";
-import { planCommentLink, type LinkedView } from "./comment-link-plan";
+import { LIVE } from "@/test/live-fixture";
+import {
+  LIVE_LINK_WAIT_MS,
+  liveLinkStart,
+  liveLinkStep,
+  planCommentLink,
+  redirectedFrom,
+  type LinkedView,
+} from "./comment-link-plan";
 
 function comment(id: string, extra: Partial<Comment> = {}): Comment {
   return {
@@ -155,5 +163,66 @@ describe("planCommentLink", () => {
       showAllScope: false,
       keepStage: false,
     });
+  });
+});
+
+describe("liveLinkStart (S12)", () => {
+  const onLive = comment("on-live", { pageId: undefined, live: LIVE });
+
+  it("waits for a live comment's pin while the live site can show", () => {
+    expect(liveLinkStart(onLive, { available: true })).toBe("wait");
+  });
+
+  it("goes to the card and its chip at once with the live site unavailable, or off", () => {
+    expect(liveLinkStart(onLive, { available: false })).toBe("card");
+    expect(liveLinkStart(onLive, null)).toBe("card");
+  });
+
+  it("leaves a comment on any other surface to the usual path", () => {
+    expect(liveLinkStart(ACTIVE, { available: true })).toBeNull();
+  });
+});
+
+describe("liveLinkStep (S12)", () => {
+  const step = (progress: Partial<Parameters<typeof liveLinkStep>[0]>) =>
+    liveLinkStep({ shown: false, elapsed: 0, available: true, redirected: false, ...progress });
+
+  it("opens once the pin is drawn on its element and in view", () => {
+    expect(step({ shown: true, elapsed: 10 })).toBe("open");
+  });
+
+  it("waits while the pin is on its way", () => {
+    expect(step({})).toBe("wait");
+    expect(step({ elapsed: LIVE_LINK_WAIT_MS - 1 })).toBe("wait");
+  });
+
+  it("gives up after 8 s, to the card and its chip", () => {
+    expect(LIVE_LINK_WAIT_MS).toBe(8_000);
+    expect(step({ elapsed: LIVE_LINK_WAIT_MS })).toBe("give-up");
+  });
+
+  it("gives up at once when the live site stops being available", () => {
+    expect(step({ available: false })).toBe("give-up");
+  });
+
+  it("gives up at once when the site redirected away from the comment's page", () => {
+    expect(step({ redirected: true })).toBe("give-up");
+  });
+});
+
+describe("redirectedFrom (S12)", () => {
+  it("is a redirect when the site, taken to the comment's page, landed on another", () => {
+    expect(redirectedFrom("/old", { asked: "/old", landed: "/new" })).toBe(true);
+  });
+
+  it("isn't one when the site landed on the comment's page, a slash or utm key aside", () => {
+    expect(
+      redirectedFrom("/pricing", { asked: "/pricing/", landed: "/pricing?utm_source=x" }),
+    ).toBe(false);
+  });
+
+  it("isn't one before the site has landed, or after a card asked for another page", () => {
+    expect(redirectedFrom("/old", null)).toBe(false);
+    expect(redirectedFrom("/old", { asked: "/other", landed: "/new" })).toBe(false);
   });
 });

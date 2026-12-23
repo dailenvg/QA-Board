@@ -78,7 +78,7 @@ export function isDrawn(state: AnchorState): boolean {
 }
 
 /** Whether a drawn pin's point is inside the frame's viewport, top to bottom. */
-export function inView(pin: LivePin): boolean {
+export function inView(pin: Pick<LivePin, "at">): boolean {
   return pin.at.y >= 0 && pin.at.y <= 100;
 }
 

@@ -10,12 +10,14 @@ import type { Comment, Project } from "@/lib/store/types";
 import { DraftComposer, type DraftComposerProps } from "./DraftComposer";
 import { PageStrip } from "./PageStrip";
 import { PinMoveBar } from "./PinMoveBar";
+import { PlaceAgainBar } from "./PlaceAgainBar";
 import { SnapshotBar, SnapshotNotes } from "./SnapshotBar";
 import { StageBar } from "./StageBar";
 import { StageZoom } from "./StageZoom";
 import type { ScreenshotHandler } from "./types";
 import type { HidePins } from "./use-hide-pins";
 import type { usePinMove } from "./use-pin-move";
+import type { PlaceAgain } from "./use-place-again";
 import { liveNoticeLine, useLivePages, type useViewerLive } from "./use-viewer-live";
 import type { ViewerPage } from "./use-viewer-page";
 import type { useViewerSurface } from "./use-viewer-surface";
@@ -53,6 +55,8 @@ interface ViewerStageAreaProps {
   onBrowse: () => void;
   onScreenshot: ScreenshotHandler | null;
   pinMove: ReturnType<typeof usePinMove>;
+  /** A live pin placed again (W47b): its bar, and the frame out of the Tab order as in Comment mode. */
+  placeAgain: Pick<PlaceAgain, "placing" | "cancel">;
   /** Hide pins on the live site (U36). */
   hidePins: HidePins;
 }
@@ -60,7 +64,7 @@ interface ViewerStageAreaProps {
 /**
  * The stage's column: the page strip, the bar over the stage with live
  * websites on (Live site or Snapshot, and each one's controls), and the stage
- * itself under its zoom, with the bar for a pin in move mode. With live
+ * itself under its zoom, with the bar for a pin in move mode or a live pin placed again. With live
  * websites on, the stage holds the live site's frame (zoom hidden, the site
  * scrolling inside it) or the snapshot; with them off, the site's own frame in
  * Browse, after its frame check.
@@ -83,6 +87,7 @@ export function ViewerStageArea({
   onBrowse,
   onScreenshot,
   pinMove,
+  placeAgain,
   hidePins,
 }: ViewerStageAreaProps) {
   const { mode, surface, breakpoint } = view;
@@ -200,7 +205,7 @@ export function ViewerStageArea({
             onScreenshot={onScreenshot}
             live={live ? live.frame : null}
             liveWidth={BREAKPOINT_WIDTH[breakpoint]}
-            commenting={mode === "comment"}
+            commenting={mode === "comment" || placeAgain.placing !== null}
           />
         </main>
         <DraftComposer {...kept} />
@@ -215,6 +220,7 @@ export function ViewerStageArea({
             />
           ) : null}
         </AnimatePresence>
+        <PlaceAgainBar placing={placeAgain.placing !== null} onCancel={placeAgain.cancel} />
       </StageZoom>
     </div>
   );

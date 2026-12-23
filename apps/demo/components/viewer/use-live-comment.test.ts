@@ -25,6 +25,7 @@ let accepts: boolean;
 let pinsListener: ((message: LiveTrack) => void) | null;
 let placingListener: ((message: LivePlacing) => void) | null;
 let onPlaced: Mock<(placed: CommentLive) => void>;
+let placedAgain: Mock<(placed: CommentLive) => void>;
 
 /** The parts of the live session commenting uses: its post and the messages it hears. */
 const frame = {
@@ -48,20 +49,32 @@ const frame = {
 
 function Harness({
   commenting,
+  placing,
   onLive,
 }: {
   commenting: boolean;
+  placing: boolean;
   onLive: (next: LiveComment) => void;
 }) {
-  onLive(useLiveComment({ frame, commenting, breakpoint: "tablet", route: "/pricing/", onPlaced }));
+  onLive(
+    useLiveComment({
+      frame,
+      commenting,
+      breakpoint: "tablet",
+      route: "/pricing/",
+      onPlaced,
+      placingAgain: placing ? placedAgain : null,
+    }),
+  );
   return null;
 }
 
-function render(commenting: boolean) {
+/** `placing`: a live pin is being placed again (W47b). */
+function render(commenting: boolean, placing = false) {
   const onLive = (next: LiveComment) => {
     live = next;
   };
-  act(() => root.render(createElement(Harness, { commenting, onLive })));
+  act(() => root.render(createElement(Harness, { commenting, placing, onLive })));
 }
 
 const modes = () => posted.filter((message) => message.type === "mode");
@@ -72,6 +85,7 @@ beforeEach(() => {
   pinsListener = null;
   placingListener = null;
   onPlaced = vi.fn<(placed: CommentLive) => void>();
+  placedAgain = vi.fn<(placed: CommentLive) => void>();
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -118,6 +132,35 @@ describe("useLiveComment: placing", () => {
     render(true);
     act(() => placingListener?.({ ...PLACED, route: "/checkout" }));
     expect(onPlaced).not.toHaveBeenCalled();
+  });
+});
+
+describe("useLiveComment: placing a pin again (W47b, D18)", () => {
+  it("lets the page take clicks in Browse while a pin is placed again, and back after", () => {
+    render(false);
+    render(false, true);
+    render(false);
+    expect(modes()).toEqual([
+      { type: "mode", mode: "browse" },
+      { type: "mode", mode: "comment" },
+      { type: "mode", mode: "browse" },
+    ]);
+  });
+
+  it("sends the pin placed to Place again, not to a draft, in either mode", () => {
+    for (const commenting of [false, true]) {
+      render(commenting, true);
+      act(() => placingListener?.(PLACED));
+    }
+    expect(placedAgain).toHaveBeenCalledTimes(2);
+    expect(placedAgain).toHaveBeenCalledWith(expect.objectContaining({ breakpoint: "tablet" }));
+    expect(onPlaced).not.toHaveBeenCalled();
+  });
+
+  it("ignores a pin placed on another page while placing again", () => {
+    render(false, true);
+    act(() => placingListener?.({ ...PLACED, route: "/checkout" }));
+    expect(placedAgain).not.toHaveBeenCalled();
   });
 });
 
