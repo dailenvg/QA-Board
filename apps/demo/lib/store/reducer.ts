@@ -1,3 +1,4 @@
+import type { CommentLive } from "../live/comment-live";
 import { setByKey, toggleIn } from "../reactions/aggregate";
 import type { ReactionActor, ReactionId, Reactions } from "../reactions/reaction-set";
 import { effectiveDeadline, reviewDeadline } from "../share/review-window";
@@ -90,6 +91,12 @@ export type Action =
       cropPin?: { x: number; y: number };
       at: number;
     }
+  /**
+   * Places a live pin again (W47b, D18): a comment on the live site gets a new route, anchor,
+   * viewport and breakpoint, and its pin's place is the anchor's spot in the viewport. Its crop
+   * stays. Never an edit: `editedAt` stays.
+   */
+  | { type: "comment/place-again"; id: string; live: CommentLive; at: number }
   /**
    * Keeps a team comment to the team, or shows it to clients again (057). Its
    * replies written while it's team only stay so (the server's rule too).
@@ -654,6 +661,17 @@ export function reduce(data: SquintData, action: Action): SquintData {
         ...(comment.crop && !comment.crop.pin && action.cropPin
           ? { crop: { ...comment.crop, pin: action.cropPin } }
           : {}),
+      }));
+    }
+    case "comment/place-again": {
+      const target = data.comments.find((comment) => comment.id === action.id);
+      if (!target?.live) return data;
+      return updateComment(data, action.id, action.at, (comment) => ({
+        ...comment,
+        live: action.live,
+        x: action.live.anchor.viewportXPct,
+        y: action.live.anchor.viewportYPct,
+        updatedAt: action.at,
       }));
     }
     case "comment/set-team-only": {

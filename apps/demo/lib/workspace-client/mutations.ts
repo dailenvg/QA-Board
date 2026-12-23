@@ -359,6 +359,10 @@ export function writesFor(action: Action, before: SquintData, after: SquintData)
           ...(action.cropPin ? { cropPin: action.cropPin } : {}),
         }),
       );
+    case "comment/place-again":
+      return commentWrite(before, action.id, (projectId) =>
+        write("PATCH", commentPath(projectId, action.id), { live: action.live }),
+      );
     case "comment/set-team-only":
       return commentWrite(before, action.id, (projectId) =>
         write("PATCH", commentPath(projectId, action.id), { teamOnly: action.teamOnly }),

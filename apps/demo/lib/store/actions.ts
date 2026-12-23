@@ -487,6 +487,13 @@ export const moveComment = (
     at: Date.now(),
   });
 
+/**
+ * Places a live pin again (W47b, D18) on the element `live` names, and resolves once the server
+ * has it; a refusal rolls it back, and its `error` says why. There's no Undo.
+ */
+export const placeCommentAgain = (id: string, live: CommentLive) =>
+  dispatchConfirmed({ type: "comment/place-again", id, live, at: Date.now() });
+
 /** The project's comments in pin order as the store has them now; none while it isn't loaded. */
 export function projectComments(projectId: string): readonly Comment[] {
   const state = getSnapshot();

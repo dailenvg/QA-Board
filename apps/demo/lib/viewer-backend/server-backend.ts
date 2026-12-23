@@ -20,6 +20,7 @@ import {
   editReply,
   hasProject,
   moveComment,
+  placeCommentAgain,
   replaceWithImage,
   restoreComment,
   restoreReply,
@@ -160,6 +161,7 @@ export const serverBackend: ViewerBackend = {
   editComment,
   setCommentTeamOnly,
   moveComment,
+  placeCommentAgain,
   deleteComment,
   restoreComment,
   // The store's generic refusal is about the change ("didn't save and was undone"), so it's

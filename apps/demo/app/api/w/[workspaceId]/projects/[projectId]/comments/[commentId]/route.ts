@@ -7,9 +7,11 @@ import {
   changeComment,
   deleteComment,
   moveComment,
+  replaceLiveAnchor,
   setCommentTeamOnly,
 } from "@/lib/workspace/comments";
 import { noContent, notFound, param, readBody, refusal } from "@/lib/workspace/http";
+import { takesLiveComments } from "@/lib/workspace/live-flag";
 import { discardLinkFiles } from "@/lib/workspace/share-links";
 import { commentPatchSchema, idSchema } from "@/lib/workspace/schemas";
 import { withMember } from "@/lib/workspace/with-member";
@@ -43,6 +45,11 @@ function ids(params: Params) {
  * (its team author, or the owner on anyone's), audited (`moveComment`). 404
  * for anyone else, and for a website comment from before snapshots.
  *
+ * `PATCH { live }`, on its own: places a live pin again (W47b, D18) on a new route and element,
+ * with the same rights as a move; its crop, words and thread stay (`replaceLiveAnchor`). 404 for
+ * anyone else, and for a comment that isn't on the live site. Live websites must be on, with a
+ * live domain (422 `live-off`, as a new live comment).
+ *
  * `PATCH { assignee, restore? }`, on its own: assigns it to the active member
  * whose person key it is, or to nobody (null); any member, on any comment
  * (`assignComment`). A new assignee other than the caller is emailed after
@@ -64,6 +71,11 @@ export const PATCH = withMember<Params>(
       if (!assigned.ok) return refusal(assigned.reason);
       if (notify && assignee !== null) notifyAfterMemberWrite(workspaceId);
       return json(assigned.value);
+    }
+    if (body.value.live) {
+      if (!(await takesLiveComments(db, workspaceId))) return refusal("live-off");
+      const placed = await replaceLiveAnchor(db, where, body.value.live, now, actor);
+      return placed.ok ? json(placed.value) : refusal(placed.reason);
     }
     if (position) {
       const moved = await moveComment(db, where, { position, cropPin }, now, actor);
