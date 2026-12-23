@@ -61,7 +61,8 @@ export function squiggySpeech(summary: WorkspaceSummary): AmbientSpeech | null {
 
 /**
  * The line for an event. Projects and comments come back with Undo; folders don't. Null for
- * the viewer's own comment reactions: Squiggy only says something about others' (U19).
+ * the viewer's own comment reactions: Squiggy only says something about others' (U19). None
+ * for the live site's events either: Squiggy's mood is all they show (W29).
  */
 export function reactionSpeech(event: SquiggyEvent): ReactionSpeech | null {
   switch (event.type) {
@@ -98,6 +99,9 @@ export function reactionSpeech(event: SquiggyEvent): ReactionSpeech | null {
       };
     case "reaction-added":
     case "reaction-removed":
+    case "live-fallback":
+    case "live-pins-lost":
+    case "site-access-saved":
       return null;
   }
 }

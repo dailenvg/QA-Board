@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { RESOLVED_GREEN } from "@/lib/brand-palette";
 import { instant, spring } from "@/lib/motion";
 import type { SquiggyEvent } from "@/lib/squiggy/events";
-import { isCommentReactionEvent, reactionMood } from "@/lib/squiggy/mood-engine";
+import { isViewerEvent, reactionMood } from "@/lib/squiggy/mood-engine";
 import { useSquiggyReaction } from "@/lib/squiggy/reaction";
 import { Squiggy } from "../brand/mascot/Squiggy";
 import type { Mood } from "../brand/mascot/moods";
@@ -34,7 +34,8 @@ const MASCOT_SIZE = 40;
 /**
  * The open comments' mascot listens while its tab is selected and there's
  * feedback, celebrates each resolve whether or not its tab is selected, and
- * plays each comment reaction's mood for a moment (`reacting`, D27).
+ * plays each comment reaction's mood for a moment (`reacting`, D27), and the live site's
+ * (`isViewerEvent`, D28).
  */
 function activeMood(
   selected: boolean,
@@ -65,7 +66,7 @@ export function PanelHeading({
 }: PanelHeadingProps) {
   const reduce = useReducedMotion();
   const latest = useSquiggyReaction();
-  const reacting = latest && isCommentReactionEvent(latest) ? latest : null;
+  const reacting = latest && isViewerEvent(latest) ? latest : null;
   const segments: Segment[] = [
     {
       value: "active",

@@ -4,6 +4,7 @@ import type { Comment, CommentStatus, Folder, Project, SquintData } from "../sto
 import {
   activeReaction,
   isCommentReactionEvent,
+  isViewerEvent,
   REACTION_MOOD,
   reactionMood,
   ambientMood,
@@ -269,6 +270,36 @@ describe("isCommentReactionEvent", () => {
       }),
     ).toBe(true);
     expect(isCommentReactionEvent({ type: "comment-resolved" })).toBe(false);
+  });
+});
+
+describe("the live site's moods (D28)", () => {
+  it("thinks at a fallback, searches for lost pins, and is happy when site access is saved", () => {
+    expect(reactionMood({ type: "live-fallback" })).toBe("thinking");
+    expect(reactionMood({ type: "live-pins-lost" })).toBe("searching");
+    expect(reactionMood({ type: "site-access-saved" })).toBe("happy");
+  });
+});
+
+describe("isViewerEvent (S19)", () => {
+  it("plays the comment reactions it always did, and the live site's events", () => {
+    expect(isViewerEvent({ type: "reaction-added", reaction: "love" })).toBe(true);
+    expect(isViewerEvent({ type: "reaction-removed" })).toBe(true);
+    expect(isViewerEvent({ type: "live-fallback" })).toBe(true);
+    expect(isViewerEvent({ type: "live-pins-lost" })).toBe(true);
+    expect(isViewerEvent({ type: "site-access-saved" })).toBe(true);
+  });
+
+  it("leaves out every other event, as before", () => {
+    for (const event of [
+      { type: "comment-resolved" },
+      { type: "save-failed" },
+      { type: "item-deleted", item: "comment" },
+      { type: "project-created", projectName: "Site" },
+    ] as const) {
+      expect(isViewerEvent(event)).toBe(false);
+      expect(isViewerEvent(event)).toBe(isCommentReactionEvent(event));
+    }
   });
 });
 

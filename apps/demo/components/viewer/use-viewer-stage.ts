@@ -9,8 +9,9 @@ import { rememberedMode } from "./mode-memory";
 import { openingMode } from "./opening-mode";
 import type { Draft, ScreenshotHandler } from "./types";
 import { useHidePins } from "./use-hide-pins";
+import { useLiveSquiggy } from "./use-live-squiggy";
 import { useLiveTracking } from "./use-live-tracking";
-import { useViewerLive } from "./use-viewer-live";
+import { liveFallbackReason, useViewerLive } from "./use-viewer-live";
 import type { ViewerPage } from "./use-viewer-page";
 import { useViewerSurface } from "./use-viewer-surface";
 
@@ -33,7 +34,7 @@ interface ViewerStageOptions {
 /**
  * What's on the stage: a website's live site (with live websites on) or its
  * frame check, the opening mode, and the surface (`useViewerSurface`); on the
- * live site, its pins' reports (`useLiveTracking`) and Hide pins. The
+ * live site, its pins' reports (`useLiveTracking`), Hide pins and Squiggy's moods. The
  * remembered mode, the surface pick and a phone's breakpoint are read after
  * hydration, and no live session is minted before it.
  */
@@ -90,8 +91,16 @@ export function useViewerStage({
     width: BREAKPOINT_WIDTH[view.breakpoint],
   });
   const hidePins = useHidePins(view.surface.kind === "live");
-
   const { surface } = view;
+  useLiveSquiggy({
+    projectId: project.id,
+    fallback: liveApplies ? liveFallbackReason(live, guest) : null,
+    route: surface.kind === "live" ? surface.route : null,
+    breakpoint: view.breakpoint,
+    comments: data.comments,
+    anchors: tracking.anchors,
+  });
+
   const saveScreenshot: ScreenshotHandler = async (image) => {
     const referenceUrl = source.kind === "url" ? source.url : source.referenceUrl;
     const pageId = surface.kind === "page" ? surface.page.id : null;
