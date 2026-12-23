@@ -23,7 +23,7 @@ import { useCommentMatch } from "./comment-matches";
 import { canMove, commentRights } from "./comment-rights";
 import { replyVisibility, showsReplyBox, useCommentThreads } from "./comment-threads";
 import { PlacementChip } from "./PlacementChip";
-import { popoverSide, visibleBounds, type PopoverSide } from "./popover-side";
+import { clipsOf, popoverSide, visibleBounds, type PopoverSide } from "./popover-side";
 import { PriorityChip } from "./PriorityChip";
 import { ReactionBar } from "./ReactionBar";
 import { replyClosedNote } from "./reply-rights";
@@ -114,20 +114,6 @@ function sameSide(a: PopoverSide, b: PopoverSide): boolean {
     a.shift === b.shift &&
     a.room === b.room
   );
-}
-
-/**
- * Every box that clips the pins' layer, nearest first: those marked `data-pin-bounds` (the
- * stage's scroller, below the page strip; a website's frame, which can be narrower).
- */
-function clipsOf(node: HTMLElement): DOMRect[] {
-  const clips: DOMRect[] = [];
-  let clip = node.closest("[data-pin-bounds]");
-  while (clip) {
-    clips.push(clip.getBoundingClientRect());
-    clip = clip.parentElement?.closest("[data-pin-bounds]") ?? null;
-  }
-  return clips;
 }
 
 /**

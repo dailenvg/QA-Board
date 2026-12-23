@@ -5,7 +5,7 @@ import type { ReactNode, Ref, RefObject } from "react";
 import type { PinNumber } from "@/lib/store/pin-numbers";
 import type { Comment, CommentPriority } from "@/lib/store/types";
 import { CommentOverlay } from "./CommentOverlay";
-import { Composer } from "./Composer";
+import { DraftComposer } from "./DraftComposer";
 import { Pin } from "./Pin";
 import type { MentionPick } from "./mention-picks";
 import { PinGhost } from "./PinGhost";
@@ -149,26 +149,18 @@ export function CanvasLayer({
         ) : null}
       </AnimatePresence>
       <AnimatePresence>{draft || lift ? null : popover}</AnimatePresence>
-      <AnimatePresence>
-        {draft && !moving ? (
-          // Keyed by the draft: a click while the last composer fades out mounts a fresh one
-          // (its own state and focus) instead of reviving the leaving one. A retry keeps the draft.
-          <div key={draft.commentId}>
-            <Composer
-              draft={draft}
-              authorName={authorName}
-              textareaRef={composerRef}
-              onChange={onDraftChange}
-              onAuthorChange={onDraftAuthorChange}
-              onPriorityChange={onDraftPriorityChange}
-              onTeamOnlyChange={onDraftTeamOnlyChange}
-              onMentionPicksChange={onDraftMentionPicksChange}
-              onSubmit={onDraftSubmit}
-              onCancel={onDraftCancel}
-            />
-          </div>
-        ) : null}
-      </AnimatePresence>
+      <DraftComposer
+        draft={moving ? null : draft}
+        authorName={authorName}
+        composerRef={composerRef}
+        onDraftChange={onDraftChange}
+        onDraftAuthorChange={onDraftAuthorChange}
+        onDraftPriorityChange={onDraftPriorityChange}
+        onDraftTeamOnlyChange={onDraftTeamOnlyChange}
+        onDraftMentionPicksChange={onDraftMentionPicksChange}
+        onDraftSubmit={onDraftSubmit}
+        onDraftCancel={onDraftCancel}
+      />
     </div>
   );
 }

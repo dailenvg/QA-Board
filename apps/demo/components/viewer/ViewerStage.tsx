@@ -26,7 +26,7 @@ interface ViewerStageProps {
   frame: FrameCheck;
   overlay: ReactNode;
   imageRef: Ref<HTMLImageElement>;
-  /** An image surface finished loading, so its pins are on screen. */
+  /** An image surface finished loading, so its pins are on screen; or the live site's layer came. */
   onReady: () => void;
   capture: CaptureState;
   onCapture: () => void;
@@ -42,6 +42,8 @@ interface ViewerStageProps {
   live: LiveFrame | null;
   /** The breakpoint's width, which the live site renders at. */
   liveWidth: number;
+  /** Comment mode: the live frame leaves the Tab order (`LiveStage`). */
+  commenting: boolean;
 }
 
 /** "page 2 of 3" on projects with several pages, else null. */
@@ -74,6 +76,7 @@ export function ViewerStage({
   onScreenshot,
   live,
   liveWidth,
+  commenting,
 }: ViewerStageProps) {
   const reduce = useReducedMotion();
   const { source } = project;
@@ -129,6 +132,8 @@ export function ViewerStage({
             width={liveWidth}
             projectName={project.name}
             hidden={surface.kind !== "live"}
+            commenting={commenting}
+            onShown={onReady}
             overlay={surface.kind === "live" ? overlay : null}
           />
         ) : null}

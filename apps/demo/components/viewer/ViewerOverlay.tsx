@@ -5,6 +5,8 @@ import type { PinNumber } from "@/lib/store/pin-numbers";
 import type { Comment } from "@/lib/store/types";
 import { CanvasLayer } from "./CanvasLayer";
 import { CommentContexts } from "./CommentContexts";
+import { LiveCommentOverlay } from "./LiveCommentOverlay";
+import { LiveDraft } from "./LiveDraft";
 import { LivePins } from "./LivePins";
 import { canMove, type CommentViewer } from "./comment-rights";
 import type { CommentMatches } from "./comment-search";
@@ -36,7 +38,10 @@ interface ViewerOverlayProps {
   /** The comment whose popover is open, and that popover's element id. */
   openComment: Comment | null;
   popoverId: string;
-  /** The draft, when it's on the surface on stage. */
+  /**
+   * The draft, when it's on the surface on stage. One kept because live websites are off (W54)
+   * has its composer off the stage (`useDraftComposer`'s `kept`), and no pin on a snapshot.
+   */
   stageDraft: Draft | null;
   authorName: string | null;
   composerRef: RefObject<HTMLTextAreaElement | null>;
@@ -50,7 +55,7 @@ interface ViewerOverlayProps {
   matches: CommentMatches | null;
   reactions: ReactionActionsValue;
   /** Placing, editing and posting the draft (`useDraftComposer`). */
-  layer: ReturnType<typeof useDraftComposer>;
+  layer: ReturnType<typeof useDraftComposer>["layer"];
   pinMove: ReturnType<typeof usePinMove>;
   select: ReturnType<typeof useViewerSelection>["select"];
   openPin: ReturnType<typeof useViewerSelection>["openPin"];
@@ -66,14 +71,17 @@ interface ViewerOverlayProps {
   copyLink: Handlers["copyLink"];
   /**
    * The live site on the stage: the overlay draws its pins' markers in the page, and the popover
-   * goes where it reports them (`LivePins`). Null on every other surface.
+   * goes where it reports them (`LivePins`); in Comment mode, the keyboard's crosshair over it
+   * (`LiveCommentOverlay`) and the draft's pin and composer (`LiveDraft`). Null on every other
+   * surface.
    */
   live: { tracking: LiveTracking; hidden: boolean; route: string; focusBar: () => void } | null;
 }
 
 /**
  * What's drawn over the stage: the pins, the draft's composer, a pin lifted to move, and the
- * open pin's popover. On the live site, the markers' looks and their popover (`LivePins`).
+ * open pin's popover. On the live site, the markers' looks and their popover (`LivePins`), the
+ * crosshair in Comment mode, and the draft.
  */
 export function ViewerOverlay({
   pins,
@@ -149,21 +157,43 @@ export function ViewerOverlay({
     ) : null;
 
   if (live) {
+    const { onPlace: _onPlace, ...composer } = layer;
     return (
-      <LivePins
-        pins={pins}
-        numbers={numbers}
-        tracking={live.tracking}
-        hidden={live.hidden}
-        route={live.route}
-        focusBar={live.focusBar}
-        popoverId={popoverId}
-        selectedId={selectedId}
-        openId={openComment?.id ?? null}
-        onPick={openPin}
-        onLeave={closeQuietly}
-        popover={popoverAt}
-      />
+      <>
+        <LivePins
+          pins={pins}
+          numbers={numbers}
+          tracking={live.tracking}
+          draft={stageDraft}
+          hidden={live.hidden}
+          route={live.route}
+          focusBar={live.focusBar}
+          popoverId={popoverId}
+          selectedId={selectedId}
+          openId={openComment?.id ?? null}
+          onPick={openPin}
+          onLeave={closeQuietly}
+          popover={popoverAt}
+        />
+        {mode === "comment" ? (
+          <LiveCommentOverlay
+            ref={overlayRef}
+            frame={live.tracking.frame}
+            pinless={live.tracking.frame.pinless}
+            onExit={() => chooseMode("browse")}
+            focusAfter={live.focusBar}
+          />
+        ) : null}
+        <LiveDraft
+          {...composer}
+          route={live.route}
+          reports={live.tracking.reports}
+          reveal={live.tracking.reveal}
+          draft={stageDraft}
+          authorName={authorName}
+          composerRef={composerRef}
+        />
+      </>
     );
   }
 
@@ -176,7 +206,7 @@ export function ViewerOverlay({
       openId={openComment?.id ?? null}
       popoverId={popoverId}
       popover={openComment ? popoverAt(openComment) : null}
-      draft={stageDraft}
+      draft={stageDraft?.liveOff ? null : stageDraft}
       authorName={authorName}
       composerRef={composerRef}
       overlayRef={overlayRef}

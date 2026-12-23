@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Comment } from "@/lib/store/types";
+import { LIVE } from "@/test/live-fixture";
 import { canMove, commentRights } from "./comment-rights";
 
 const TEAM: Comment = {
@@ -126,5 +127,9 @@ describe("canMove (D41, D42)", () => {
   it("never moves a website comment from before snapshots", () => {
     expect(canMove(MINE, owner)).toBe(false);
     expect(canMove(CLIENT, owner)).toBe(false);
+  });
+  it("never moves a pin on the live site: its element holds it (Move hidden, 4b-2)", () => {
+    expect(canMove({ ...MINE, live: LIVE }, owner)).toBe(false);
+    expect(canMove({ ...MINE, live: LIVE }, member)).toBe(false);
   });
 });

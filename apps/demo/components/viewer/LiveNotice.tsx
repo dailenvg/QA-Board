@@ -14,7 +14,10 @@ export type LiveNoticeLine =
   | { kind: "refused"; line: string; retry: boolean }
   /** W21: a re-mint failed. */
   | { kind: "ended" }
-  /** W60: the page loaded, but without the overlay, so its pins can't show; the snapshot is offered. */
+  /**
+   * W60: the page loaded, but without the overlay, so pins can't show or be placed on it; the
+   * snapshot is offered.
+   */
   | { kind: "pinless" };
 
 interface LiveNoticeProps {

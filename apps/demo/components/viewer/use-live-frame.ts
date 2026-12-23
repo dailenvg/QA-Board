@@ -45,6 +45,15 @@ export type LiveTrack = Extract<
   { type: "ready" | "navigating" | "pins" | "pin-select" }
 >;
 
+/**
+ * What the overlay says while a comment is placed on the live site (`useLiveComment`): the
+ * keyboard crosshair's readout, a pin placed, and the viewport captured for its crop.
+ */
+export type LivePlacing = Extract<
+  FrameMessage,
+  { type: "probe-result" | "pin-placed" | "capture-result" }
+>;
+
 interface LiveFrameState {
   phase: LivePhase;
   /** What the frame loads: the ticket's origin and a route. Null until there's a ticket. */
@@ -144,6 +153,7 @@ export function useLiveFrame({
   const asking = useRef<AbortController | null>(null);
   const relays = useRef(new Set<(relay: LiveRelay) => void>());
   const trackers = useRef(new Set<(message: LiveTrack) => void>());
+  const placers = useRef(new Set<(message: LivePlacing) => void>());
   /** The page loaded now is one of the proxy's interstitials, which has no overlay. */
   const interstitial = useRef(false);
   const handshake = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -331,8 +341,7 @@ export function useLiveFrame({
           overlayReady.current = true;
           clearTimeout(handshake.current);
           setState((current) => (current.pinless ? { ...current, pinless: false } : current));
-          // Live is Browse only until live pins can be placed (D50).
-          post({ type: "mode", mode: "browse" });
+          // The overlay starts in Browse; `useLiveComment` tells it the mode, hearing this too.
           loaded();
           trackers.current.forEach((listen) => listen(message));
           return;
@@ -347,6 +356,11 @@ export function useLiveFrame({
         case "pins":
         case "pin-select":
           trackers.current.forEach((listen) => listen(message));
+          return;
+        case "probe-result":
+        case "pin-placed":
+        case "capture-result":
+          placers.current.forEach((listen) => listen(message));
           return;
         case "proxy-error":
           interstitial.current = true;
@@ -375,7 +389,7 @@ export function useLiveFrame({
           return;
       }
     },
-    [report, loadRoute, loaded, opener, post, remint],
+    [report, loadRoute, loaded, opener, remint],
   );
 
   // The session starts the first time the live site is wanted, and stays.
@@ -455,6 +469,14 @@ export function useLiveFrame({
     };
   }, []);
 
+  /** Hears a comment being placed in the page (`LivePlacing`); returns the way to stop. */
+  const listenPlacing = useCallback((listener: (message: LivePlacing) => void) => {
+    placers.current.add(listener);
+    return () => {
+      placers.current.delete(listener);
+    };
+  }, []);
+
   /** Reload (W27): the page again, or after W21 a new ticket on the same page. */
   const reload = useCallback(() => {
     if (!state.src) {
@@ -516,6 +538,7 @@ export function useLiveFrame({
     retry,
     listen,
     listenPins,
+    listenPlacing,
   };
 }
 

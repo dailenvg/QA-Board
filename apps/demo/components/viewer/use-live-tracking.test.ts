@@ -57,6 +57,8 @@ function overlay(message: LiveTrack) {
   act(() => listener?.(message));
 }
 
+const VIEWPORT = { width: 1440, height: 900 };
+
 const comment = (id: string): Comment => ({
   id,
   projectId: "p",
@@ -132,14 +134,14 @@ describe("useLiveTracking", () => {
     };
     act(() => {
       tracking.mark(markers);
-      tracking.fit(0.5);
+      tracking.fit(0.5, VIEWPORT);
     });
     expect(posted).toEqual([]);
     overlay({ type: "ready" });
     expect(posted).toEqual([{ type: "pins", pins: [] }, markers, { type: "scale", scale: 0.5 }]);
     act(() => {
       tracking.mark({ ...markers });
-      tracking.fit(0.5);
+      tracking.fit(0.5, VIEWPORT);
     });
     expect(posted).toHaveLength(3);
     act(() => tracking.mark({ ...markers, hidden: true }));
@@ -208,5 +210,70 @@ describe("useLiveTracking", () => {
     expect(posted.at(-1)).toEqual({ type: "reveal", id: "b" });
     act(() => tracking.reveal("a"));
     expect(posted.at(-1)).toEqual({ type: "reveal", id: "a" });
+  });
+
+  it("keeps a revealed pin clear of what covers the frame's bottom (a docked composer)", () => {
+    render();
+    overlay({ type: "ready" });
+    act(() => tracking.track([comment("a")]));
+    act(() => tracking.reveal("a", 240));
+    expect(posted.at(-1)).toEqual({ type: "reveal", id: "a", bottomInset: 240 });
+  });
+
+  it("tracks a draft's anchor with the pins, never as a marker that can be picked (U32)", () => {
+    render();
+    const picked: string[] = [];
+    act(() => {
+      tracking.onPick((id) => picked.push(id));
+    });
+    overlay({ type: "ready" });
+    const draft = { id: "draft-1", anchor: comment("x").live!.anchor };
+    act(() => tracking.track([comment("a")], draft));
+    const sent = posted.at(-1) as Extract<ParentMessage, { type: "pins" }>;
+    expect(sent.pins[0]).toEqual({ id: "a", anchor: comment("a").live!.anchor });
+    expect(sent.pins[1]?.anchor).toEqual(draft.anchor);
+    overlay({ type: "pin-select", id: sent.pins[1]!.id });
+    overlay({ type: "pin-select", id: "a" });
+    expect(picked).toEqual(["a"]);
+  });
+
+  it("never tells the page a draft's id: the frame knows it by one of its own, per placement", () => {
+    render();
+    overlay({ type: "ready" });
+    act(() => tracking.fit(0.5, VIEWPORT));
+    const anchor = comment("x").live!.anchor;
+    const inFrame = () => (posted.at(-1) as Extract<ParentMessage, { type: "pins" }>).pins[0]!.id;
+    act(() => tracking.track([], { id: "comment-to-be", anchor }));
+    const first = inFrame();
+    expect(first).toMatch(/^draft-/);
+    expect(first).not.toContain("comment-to-be");
+
+    // Its reports, its reveal and where it is now are the draft's, under the draft's id.
+    overlay({ type: "pins", pins: [{ id: first, x: 720, y: 450, state: "attached" }] });
+    expect(tracking.reports.get("comment-to-be")?.id).toBe("comment-to-be");
+    expect(tracking.pointOf("comment-to-be")).toEqual({ x: 50, y: 50 });
+    act(() => tracking.reveal("comment-to-be"));
+    expect(posted.at(-1)).toEqual({ type: "reveal", id: first });
+
+    // Placed again, it's another id to the page.
+    act(() => tracking.track([], { id: "another", anchor }));
+    expect(inFrame()).toMatch(/^draft-/);
+    expect(inFrame()).not.toBe(first);
+  });
+
+  it("says where a drawn pin is now, in % of the frame, and nothing for one that isn't", () => {
+    render();
+    act(() => tracking.fit(0.5, VIEWPORT));
+    overlay({
+      type: "pins",
+      pins: [
+        { id: "a", x: 720, y: 450, state: "attached" },
+        { id: "b", x: 0, y: 0, state: "missing" },
+      ],
+    });
+    expect(tracking.pointOf("a")).toEqual({ x: 50, y: 50 });
+    expect(tracking.pointOf("b")).toBeNull();
+    expect(tracking.pointOf("c")).toBeNull();
+    expect(tracking.frameViewport()).toEqual(VIEWPORT);
   });
 });

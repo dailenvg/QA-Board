@@ -7,6 +7,7 @@ import { BREAKPOINT_WIDTH } from "@/lib/store/breakpoints";
 import { pagesOf } from "@/lib/store/pages";
 import type { CommentCounts } from "@/lib/store/status";
 import type { Comment, Project } from "@/lib/store/types";
+import { DraftComposer, type DraftComposerProps } from "./DraftComposer";
 import { PageStrip } from "./PageStrip";
 import { PinMoveBar } from "./PinMoveBar";
 import { SnapshotBar, SnapshotNotes } from "./SnapshotBar";
@@ -15,12 +16,7 @@ import { StageZoom } from "./StageZoom";
 import type { ScreenshotHandler } from "./types";
 import type { HidePins } from "./use-hide-pins";
 import type { usePinMove } from "./use-pin-move";
-import {
-  LIVE_IN_COMMENT_MODE,
-  liveNoticeLine,
-  useLivePages,
-  type useViewerLive,
-} from "./use-viewer-live";
+import { liveNoticeLine, useLivePages, type useViewerLive } from "./use-viewer-live";
 import type { ViewerPage } from "./use-viewer-page";
 import type { useViewerSurface } from "./use-viewer-surface";
 import { ViewerStage } from "./ViewerStage";
@@ -47,6 +43,11 @@ interface ViewerStageAreaProps {
   imageRef: RefObject<HTMLImageElement | null>;
   /** The pins and the open pin's popover, over the stage. */
   overlay: ReactNode;
+  /**
+   * A kept draft's composer (W54), in the corner: drawn here, off the stage, it stays mounted
+   * with focus in it as the stage changes from the live site to the snapshot.
+   */
+  kept: DraftComposerProps;
   /** An image surface finished loading, so its pins are on screen. */
   onReady: () => void;
   onBrowse: () => void;
@@ -77,6 +78,7 @@ export function ViewerStageArea({
   canvasAreaRef,
   imageRef,
   overlay,
+  kept,
   onReady,
   onBrowse,
   onScreenshot,
@@ -113,7 +115,6 @@ export function ViewerStageArea({
           barRef={barRef}
           shown={surface.kind === "live" ? "live" : "snapshot"}
           onPick={live.choose}
-          liveUnavailable={mode === "comment" ? LIVE_IN_COMMENT_MODE : null}
           live={
             surface.kind === "live"
               ? {
@@ -154,7 +155,7 @@ export function ViewerStageArea({
           }
           onBackToLive={surface.kind === "snapshot" ? live.backToLive : null}
           pinsStatus={hidePins.status}
-          notice={liveNoticeLine(live, mode)}
+          notice={liveNoticeLine(live)}
           retrying={live.frame.retrying}
           onRetry={live.frame.retry}
           onUseSnapshot={live.chooseSnapshot}
@@ -199,8 +200,10 @@ export function ViewerStageArea({
             onScreenshot={onScreenshot}
             live={live ? live.frame : null}
             liveWidth={BREAKPOINT_WIDTH[breakpoint]}
+            commenting={mode === "comment"}
           />
         </main>
+        <DraftComposer {...kept} />
         <AnimatePresence>
           {moving ? (
             <PinMoveBar

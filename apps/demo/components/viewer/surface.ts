@@ -77,13 +77,13 @@ export interface SurfaceTarget {
 }
 
 /**
- * Websites: the site in Browse mode, a snapshot in Comment mode (the viewed
- * one, else the latest). With live websites off, the site is its own frame.
- * With them on (`live`), it's the live site when it was picked and can show,
- * and the snapshot otherwise: the snapshot is the only fallback, never the
- * plain frame (D39). Comment mode stays on the snapshot until live pins can be
- * placed (D50). Page projects: the page, unless an older snapshot from the
- * project's website days is being viewed.
+ * Websites: with live websites off, the site's own frame in Browse mode and
+ * a snapshot in Comment mode (the viewed one, else the latest). With them on
+ * (`live`), it's the live site in either mode when it was picked and can
+ * show (D50 lifted: pins are placed on it), and the snapshot otherwise: the
+ * snapshot is the only fallback, never the plain frame (D39). Page projects:
+ * the page, unless an older snapshot from the project's website days is
+ * being viewed.
  */
 export function stageSurface(
   source: StageSource,
@@ -96,7 +96,7 @@ export function stageSurface(
     return viewed ? { kind: "snapshot", snapshot: viewed } : { kind: "page", page: source.page };
   }
   if (live) {
-    const showsLive = mode === "browse" && live.pick === "live" && live.usable && !viewed;
+    const showsLive = live.pick === "live" && live.usable && !viewed;
     return showsLive
       ? { kind: "live", route: live.route }
       : { kind: "snapshot", snapshot: viewed ?? latest };

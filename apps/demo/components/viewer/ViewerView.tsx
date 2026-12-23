@@ -359,14 +359,13 @@ export function ViewerView({
   if (liftedId && !pins.some((comment) => comment.id === liftedId)) pinMove.release();
   /** A pin is lifted: the viewer's own shortcuts wait until it's down. */
   const lifting = pinMove.lift !== null;
-  const stageDraft = draft?.surfaceKey === stageKey ? draft : null;
 
   const changeTab = (next: CommentTab) => {
     if (next !== tab) setOpenId(null);
     setTab(next);
   };
 
-  const layer = useDraftComposer({
+  const { stageDraft, layer, kept } = useDraftComposer({
     data,
     projectId: project.id,
     backend,
@@ -375,7 +374,6 @@ export function ViewerView({
     locked,
     draft,
     setDraft,
-    stageDraft,
     surface,
     stageKey,
     stageKeyRef,
@@ -393,6 +391,7 @@ export function ViewerView({
     setReaction,
     search,
     returnFocusToCanvas,
+    live: liveApplies ? { tracking, breakpoint, commenting: mode === "comment" } : null,
   });
 
   // Locking ends Comment mode, unless a draft is open: its text stays on screen to copy.
@@ -654,6 +653,7 @@ export function ViewerView({
           canvasAreaRef={canvasAreaRef}
           imageRef={imageRef}
           overlay={overlay}
+          kept={kept}
           onReady={() => setStageVersion((value) => value + 1)}
           onBrowse={() => chooseMode("browse")}
           onScreenshot={owner ? saveScreenshot : null}

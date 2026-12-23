@@ -31,8 +31,6 @@ interface StageBarProps {
   /** What the stage shows: the live site, or the snapshot (picked, or the fallback). */
   shown: SurfacePick;
   onPick: (pick: SurfacePick) => void;
-  /** Why Live site can't be picked now; null when it can. */
-  liveUnavailable: string | null;
   /** Back, Forward, the route menu and Reload, on the live site; null on the snapshot. */
   live: LiveControls | null;
   /** The snapshot's own controls (`SnapshotBar`, embedded), on the snapshot. */
@@ -62,7 +60,6 @@ interface StageBarProps {
 export function StageBar({
   shown,
   onPick,
-  liveUnavailable,
   live,
   snapshot,
   snapshotNotes,
@@ -93,7 +90,7 @@ export function StageBar({
         switch stays level with the first row when the snapshot's notes stack under it.
       */}
       <div ref={barRef} role="group" aria-label="Site" className="flex min-w-0 items-start gap-2">
-        <SurfaceSwitch value={shown} onChange={onPick} liveUnavailable={liveUnavailable} />
+        <SurfaceSwitch value={shown} onChange={onPick} />
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={live ? "live" : "snapshot"}
