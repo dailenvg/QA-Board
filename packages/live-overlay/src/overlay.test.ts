@@ -99,6 +99,19 @@ describe("the overlay in the viewer's frame", () => {
     ]);
   });
 
+  it("clears the crosshair's outline when its parent says the crosshair left", () => {
+    const { win, send } = framed();
+    const attach = vi.spyOn(win.HTMLElement.prototype, "attachShadow");
+    send({ type: "mode", mode: "comment" });
+    send({ type: "probe-at", x: 50, y: 20 });
+    const results = attach.mock.results;
+    const shadow = results[results.length - 1]?.value as ShadowRoot;
+    const ring = shadow.firstElementChild as HTMLElement;
+    expect(ring.style.opacity).toBe("1");
+    send({ type: "probe-clear" });
+    expect(ring.style.opacity).toBe("0");
+  });
+
   it("follows a safe route from its parent and refuses the rest (B3)", () => {
     const { win, send } = framed();
     const assign = vi.spyOn(win.location, "assign").mockImplementation(() => undefined);

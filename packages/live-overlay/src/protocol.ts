@@ -113,16 +113,25 @@ export type ParentMessage =
   /** Focus back on a marker, once its popover in the parent has closed from the keyboard. */
   | { type: "focus-pin"; id: string }
   | { type: "probe-at"; x: number; y: number }
+  /** The crosshair left (its layer lost focus, or went): the outline goes too. */
+  | { type: "probe-clear" }
   | { type: "place-at"; x: number; y: number }
   /** `direction` 1 is down, -1 up; only `page` reads it. */
   | { type: "scroll"; unit: ScrollUnit; direction: 1 | -1 }
-  | { type: "reveal"; id: string }
+  /**
+   * Scrolls a tracked pin's element into view. `bottomInset`: CSS px at the bottom of the frame
+   * that something of the parent's covers (a phone's docked composer); the element is centred in
+   * what's left above it.
+   */
+  | { type: "reveal"; id: string; bottomInset?: number }
   | { type: "navigate"; route: string }
   | { type: "navigate"; step: HistoryStep }
   | { type: "capture" };
 
 /** Caps both sides hold messages to. */
 export const LIMITS = {
+  /** `reveal`'s `bottomInset`, in CSS px: `MAX_COORDINATE` in apps/demo/lib/live/messages.ts. */
+  maxInset: 1_000_000,
   /** `MAX_ROUTE_LENGTH` in apps/demo/lib/live/comment-live.ts. */
   routeLength: 2048,
   /** `MAX_SELECTOR_LENGTH` in comment-live.ts. */

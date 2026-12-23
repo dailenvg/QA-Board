@@ -6,10 +6,12 @@ import type { Outline } from "./outline";
  * and submit handling is held back: those events are stopped in the capture
  * phase on the window, before the page sees them, and their defaults (links,
  * focus, text selection, form posts) prevented. A tap places a pin where it
- * lands: a click that came less than `TAP_SLOP_PX` from its pointerdown and
- * within `TAP_MS`. Touch events and scrolling are left alone, so the page
+ * lands: a click that came less than `TAP_SLOP_PX` from its pointerdown, on
+ * screen (the parent scales the frame, `setScale`), and within `TAP_MS`. Touch events and scrolling are left alone, so the page
  * still scrolls natively. Hovering outlines the element under the pointer,
- * and the cursor is a crosshair everywhere.
+ * and the cursor is a crosshair everywhere. The overlay's own markers (`own`)
+ * are left to themselves: pressing one opens its comment, as a pin does on
+ * a snapshot in Comment mode.
  */
 
 export const TAP_SLOP_PX = 10;
@@ -22,6 +24,8 @@ const CURSOR_CSS = "*,*::before,*::after{cursor:crosshair!important}";
 
 export interface CommentMode {
   set: (on: boolean) => void;
+  /** The frame's scale in the parent, so a tap's slop is measured on screen. */
+  setScale: (scale: number) => void;
   isOn: () => boolean;
 }
 
@@ -31,7 +35,7 @@ interface Press {
   at: number;
 }
 
-/** The element an event is really on: the page's, never the overlay's. */
+/** The element an event is on, as the page sees it: a marker's is its layer's host. */
 function targetOf(event: Event): Element | null {
   const target = event.target;
   return target && (target as Node).nodeType === 1 ? (target as Element) : null;
@@ -41,6 +45,7 @@ export function createCommentMode(
   win: Window,
   outline: Outline,
   place: (element: Element, point: Point) => void,
+  own: () => Element | null = () => null,
   now: () => number = () => win.performance.now(),
 ): CommentMode {
   const doc = win.document;
@@ -48,16 +53,23 @@ export function createCommentMode(
   /** The last pointerdown; "cancelled" once the browser took the gesture for a scroll. */
   let press: Press | "cancelled" | null = null;
   let cursor: HTMLStyleElement | null = null;
+  let scale = 1;
 
   const isTap = (event: MouseEvent) => {
     if (press === "cancelled") return false;
     if (!press) return true;
-    const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y);
+    const moved = Math.hypot(event.clientX - press.x, event.clientY - press.y) * scale;
     return moved < TAP_SLOP_PX && now() - press.at < TAP_MS;
   };
 
+  /** On one of the overlay's markers, which handle their own presses. */
+  const onMarker = (event: Event) => {
+    const layer = own();
+    return layer !== null && targetOf(event) === layer;
+  };
+
   const hold = (event: Event) => {
-    if (!on) return;
+    if (!on || onMarker(event)) return;
     event.stopImmediatePropagation();
     event.preventDefault();
     const mouse = event as MouseEvent;
@@ -76,9 +88,11 @@ export function createCommentMode(
   const hover = (event: PointerEvent) => {
     if (!on || event.pointerType === "touch") return;
     const element = targetOf(event);
-    if (!element) return;
-    const box = element.getBoundingClientRect();
-    outline.show({ x: box.left, y: box.top, width: box.width, height: box.height });
+    if (!element || onMarker(event)) {
+      outline.hide();
+      return;
+    }
+    outline.follow(element);
   };
 
   const leave = (event: MouseEvent) => {
@@ -105,6 +119,9 @@ export function createCommentMode(
         cursor = null;
         outline.hide();
       }
+    },
+    setScale: (next) => {
+      scale = next;
     },
     isOn: () => on,
   };

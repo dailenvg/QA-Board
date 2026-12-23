@@ -2,8 +2,8 @@ import type { Point } from "./geometry";
 import { MAX_SCREENSHOT_BYTES } from "./types";
 
 export interface ScreenshotOptions {
-  /** Node to leave out of the capture (the widget host). */
-  exclude: Element;
+  /** Node, or nodes, to leave out of the capture (the widget host). */
+  exclude: Element | readonly Element[];
   /** Optional pin location (viewport coordinates) to mark on the image. */
   marker?: Point | null;
   maxBytes?: number;
@@ -47,8 +47,9 @@ function pageBackground(doc: Document): string {
   return "#ffffff";
 }
 
-async function renderViewport(exclude: Element): Promise<HTMLCanvasElement> {
+async function renderViewport(exclude: Element | readonly Element[]): Promise<HTMLCanvasElement> {
   const { toCanvas } = await import("html-to-image");
+  const left = new Set<Node>(Array.isArray(exclude) ? exclude : [exclude as Element]);
   const doc = document;
   return toCanvas(doc.documentElement, {
     width: window.innerWidth,
@@ -60,7 +61,7 @@ async function renderViewport(exclude: Element): Promise<HTMLCanvasElement> {
       transform: `translate(${-window.scrollX}px, ${-window.scrollY}px)`,
       transformOrigin: "top left",
     },
-    filter: (node) => node !== exclude,
+    filter: (node) => !left.has(node),
   });
 }
 

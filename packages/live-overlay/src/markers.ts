@@ -12,7 +12,8 @@ import { nativeAccessor, nativeMethod, type Native } from "./shim/lock";
  * in document coordinates in a closed shadow root, on a host that takes no pointer
  * events (only the markers do), so the site's CSS can't reach them. Each is
  * counter-scaled to 32 px on screen (S6) however far the parent scales the
- * frame. Attached pins are drawn, covered ones dashed; hidden, missing and
+ * frame; in Comment mode its hit area grows to 44 px around it, as a pin's
+ * does over a snapshot. Attached pins are drawn, covered ones dashed; hidden, missing and
  * pending ones aren't, but a selected missing one shows a dashed ghost where
  * it was placed in the viewport. Markers that come in together stagger in,
  * fade out as they go, and Hide pins fades the lot (U36); reduced motion
@@ -25,6 +26,8 @@ import { nativeAccessor, nativeMethod, type Native } from "./shim/lock";
 
 /** A marker and its hit area on screen, in px (S6, Browse). */
 export const MARKER_SIZE = 32;
+/** A marker's hit area on screen in Comment mode, in px (S6): the marker drawn stays 32. */
+export const COMMENT_HIT_SIZE = 44;
 const HOST_TAG = "squint-live-pins";
 const HOST_STYLE = [
   "all:initial",
@@ -60,6 +63,8 @@ export interface Markers {
   /** The tracker's latest report: where each pin is, and its state. */
   place: (reports: PinReport[]) => void;
   setScale: (scale: number) => void;
+  /** Comment mode on or off: the markers' hit area grows to `COMMENT_HIT_SIZE` while it's on. */
+  setMode: (comment: boolean) => void;
   /**
    * Focus on a shown marker (its popover closed from the keyboard, or an edge pill revealed it).
    * False when it didn't take it: no such marker, not shown, or Hide pins.
@@ -81,7 +86,10 @@ interface Layer {
   active: () => Element | null;
 }
 
-/** The markers' stylesheet: `.l` the layer (`.h` hidden), `.v` shown, `.s` selected, `.d` dashed, `.g` ghost. */
+/**
+ * The markers' stylesheet: `.l` the layer (`.h` hidden, `.c` Comment mode), `.v` shown,
+ * `.s` selected, `.d` dashed, `.g` ghost.
+ */
 function stylesheet(): string {
   const { band, halo, highlight, focus } = PIN_TOKENS;
   const ease = `cubic-bezier(${OVERLAY_MOTION.easeOut.join(",")})`;
@@ -97,6 +105,7 @@ function stylesheet(): string {
       `font:700 12px/1.3 system-ui,-apple-system,"Segoe UI",sans-serif;` +
       `box-shadow:${line},0 0 0 2px ${halo},${lift};opacity:0;transition:${fade},scale ${OVERLAY_MOTION.microMs}ms ${ease}}`,
     "button.v{opacity:1}",
+    `.l.c button::before{content:"";position:absolute;inset:${(MARKER_SIZE - COMMENT_HIT_SIZE) / 2}px}`,
     "button.x{display:none}",
     `button.s{scale:1.15;outline:3px solid ${highlight};outline-offset:2px;box-shadow:${line},0 0 0 2px ${halo},0 0 0 7px ${band},${lift}}`,
     // Grown on hover only where there's real hover, as the app's pins (a tap would leave it
@@ -346,6 +355,9 @@ export function createMarkers(win: Window & typeof globalThis, post: Post): Mark
     setScale: (next) => {
       scale = next;
       render();
+    },
+    setMode: (comment) => {
+      layer.classList.toggle("c", comment);
     },
     focus: (id) => {
       const marker = markers.get(id);
