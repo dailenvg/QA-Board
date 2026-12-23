@@ -35,6 +35,7 @@ import { CardReplyBox } from "./CardReplyBox";
 import { isScreenshotPending } from "./screenshot-pending";
 import { ScreenshotPending } from "./ScreenshotPending";
 import { TeamOnlyMark } from "./TeamOnlyMark";
+import { placementNote } from "./pin-label";
 import type { Placement } from "./surface";
 import { assignItemsOf, useAssignee } from "./use-assignee";
 import { threadSummary } from "./thread-summary";
@@ -51,7 +52,7 @@ export interface CommentCardActions {
   onResolve: (id: string) => void;
   onReopen: (id: string) => void;
   onDelete: (comment: Comment) => void;
-  /** The team's "Get info" (browser details) in the card's More menu; guests get none. */
+  /** The team's "Get info" (the Details dialog) in the card's More menu; guests get none. */
   onGetInfo?: (comment: Comment) => void;
   /** The team's Priority choices in the card's More menu (D10); guests get none. */
   onSetPriority?: (comment: Comment, priority: CommentPriority | null) => void;
@@ -230,6 +231,7 @@ export function CommentCard({
     .filter(Boolean)
     .join(" ");
   const resolved = comment.status === "resolved";
+  const where = placementNote(placement);
   const actions = canModerate || canEdit || Boolean(onGetInfo) || Boolean(onCopyLink);
   const summaryShown = summary !== null && !editing;
   // Without the action row (no action to offer), this keeps the card's bottom inset at 16px. The summary
@@ -371,6 +373,8 @@ export function CommentCard({
                   <span className="sr-only">, </span>
                   {relativeTime(comment.createdAt, now)}
                 </time>
+                {/* Live pin on another page, element gone or hidden: in the name only (W26). */}
+                {where ? <span className="sr-only">{where}</span> : null}
               </span>
             </button>
             <p id={bodyId} className="mt-2 text-body break-words whitespace-pre-wrap text-ink-2">

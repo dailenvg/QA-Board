@@ -5,16 +5,18 @@ import type { PinNumber } from "@/lib/store/pin-numbers";
 import type { Comment } from "@/lib/store/types";
 import { CanvasLayer } from "./CanvasLayer";
 import { CommentContexts } from "./CommentContexts";
+import { LivePins } from "./LivePins";
 import { canMove, type CommentViewer } from "./comment-rights";
 import type { CommentMatches } from "./comment-search";
 import { PinPopover } from "./PinPopover";
 import type { ReactionActionsValue } from "./reaction-context";
 import type { Placement } from "./surface";
-import type { Draft, ViewerMode } from "./types";
+import type { Draft, PinPoint, ViewerMode } from "./types";
 import type { useCommentActions } from "./use-comment-actions";
 import type { useCommentHandlers } from "./use-comment-handlers";
 import type { useDraftComposer } from "./use-draft-composer";
 import type { useGetInfo } from "./use-get-info";
+import type { LiveTracking } from "./use-live-tracking";
 import type { usePinMove } from "./use-pin-move";
 import type { useTeamOnlyChange } from "./use-team-only-change";
 import type { useViewerSelection } from "./use-viewer-selection";
@@ -51,6 +53,7 @@ interface ViewerOverlayProps {
   layer: ReturnType<typeof useDraftComposer>;
   pinMove: ReturnType<typeof usePinMove>;
   select: ReturnType<typeof useViewerSelection>["select"];
+  openPin: ReturnType<typeof useViewerSelection>["openPin"];
   closePopover: ReturnType<typeof useViewerSelection>["closePopover"];
   chooseMode: (mode: ViewerMode) => void;
   resolveFromPopover: Handlers["resolveFromPopover"];
@@ -61,11 +64,16 @@ interface ViewerOverlayProps {
   startMove: Handlers["startMove"];
   assigning: Pick<Handlers["assigning"], "assignToMe" | "open">;
   copyLink: Handlers["copyLink"];
+  /**
+   * The live site on the stage: the overlay draws its pins' markers in the page, and the popover
+   * goes where it reports them (`LivePins`). Null on every other surface.
+   */
+  live: { tracking: LiveTracking; hidden: boolean; route: string; focusBar: () => void } | null;
 }
 
 /**
  * What's drawn over the stage: the pins, the draft's composer, a pin lifted to move, and the
- * open pin's popover.
+ * open pin's popover. On the live site, the markers' looks and their popover (`LivePins`).
  */
 export function ViewerOverlay({
   pins,
@@ -89,6 +97,7 @@ export function ViewerOverlay({
   layer,
   pinMove,
   select,
+  openPin,
   closePopover,
   chooseMode,
   resolveFromPopover,
@@ -99,41 +108,64 @@ export function ViewerOverlay({
   startMove,
   assigning,
   copyLink,
+  live,
 }: ViewerOverlayProps) {
+  const closeQuietly = () => closePopover(false);
   // The threads reach the popover and the cards through context (U1); a review link's guest reads them.
-  const popover = openComment ? (
-    <CommentContexts
-      key={openComment.id}
-      threads={replyThreads.value}
-      matches={matches}
-      reactions={reactions}
-    >
-      <PinPopover
-        id={popoverId}
-        comment={openComment}
-        number={numberOf(openComment.id)}
-        placement={placements.get(openComment.id) ?? null}
-        now={now}
-        canModerate={owner}
-        onResolve={resolveFromPopover}
-        onReopen={commentActions.reopen}
-        onGetInfo={owner ? () => getInfo(openComment) : undefined}
-        onSetPriority={
-          owner ? (priority) => setPriority(openComment, priority, "popover") : undefined
-        }
-        onSetTeamOnly={
-          owner ? (teamOnly) => teamOnlyChange.setComment(openComment, teamOnly) : undefined
-        }
-        onMove={owner ? () => startMove(openComment, "popover") : undefined}
-        onAssignToMe={
-          owner ? (comment, you) => assigning.assignToMe(comment, you, "popover") : undefined
-        }
-        onAssign={owner ? (comment) => assigning.open(comment, "popover") : undefined}
-        onCopyLink={() => copyLink(openComment)}
-        onClose={closePopover}
+  const popoverAt = (at: PinPoint) =>
+    openComment ? (
+      <CommentContexts
+        key={openComment.id}
+        threads={replyThreads.value}
+        matches={matches}
+        reactions={reactions}
+      >
+        <PinPopover
+          id={popoverId}
+          comment={openComment}
+          number={numberOf(openComment.id)}
+          placement={placements.get(openComment.id) ?? null}
+          at={at}
+          now={now}
+          canModerate={owner}
+          onResolve={resolveFromPopover}
+          onReopen={commentActions.reopen}
+          onGetInfo={owner ? () => getInfo(openComment) : undefined}
+          onSetPriority={
+            owner ? (priority) => setPriority(openComment, priority, "popover") : undefined
+          }
+          onSetTeamOnly={
+            owner ? (teamOnly) => teamOnlyChange.setComment(openComment, teamOnly) : undefined
+          }
+          onMove={owner ? () => startMove(openComment, "popover") : undefined}
+          onAssignToMe={
+            owner ? (comment, you) => assigning.assignToMe(comment, you, "popover") : undefined
+          }
+          onAssign={owner ? (comment) => assigning.open(comment, "popover") : undefined}
+          onCopyLink={() => copyLink(openComment)}
+          onClose={closePopover}
+        />
+      </CommentContexts>
+    ) : null;
+
+  if (live) {
+    return (
+      <LivePins
+        pins={pins}
+        numbers={numbers}
+        tracking={live.tracking}
+        hidden={live.hidden}
+        route={live.route}
+        focusBar={live.focusBar}
+        popoverId={popoverId}
+        selectedId={selectedId}
+        openId={openComment?.id ?? null}
+        onPick={openPin}
+        onLeave={closeQuietly}
+        popover={popoverAt}
       />
-    </CommentContexts>
-  ) : null;
+    );
+  }
 
   return (
     <CanvasLayer
@@ -143,7 +175,7 @@ export function ViewerOverlay({
       selectedId={selectedId}
       openId={openComment?.id ?? null}
       popoverId={popoverId}
-      popover={popover}
+      popover={openComment ? popoverAt(openComment) : null}
       draft={stageDraft}
       authorName={authorName}
       composerRef={composerRef}

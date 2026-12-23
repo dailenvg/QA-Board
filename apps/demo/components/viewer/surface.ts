@@ -1,4 +1,7 @@
+import type { AnchorState } from "@pinpoint/live-overlay/protocol";
+import { sameRoute } from "@/lib/live/comment-live";
 import type { Comment, Page, ProjectSource, Snapshot } from "@/lib/store/types";
+import { liveKey } from "./live-pins";
 import type { ViewerMode } from "./types";
 
 type SourceKind = ProjectSource["kind"];
@@ -41,7 +44,27 @@ export type Placement =
   | { kind: "frame"; listOnly?: true }
   | { kind: "earlier"; at: number }
   /** Its snapshot is no longer in the saved data. */
-  | { kind: "missing" };
+  | { kind: "missing" }
+  /** Placed on the latest snapshot, while the live site is on the stage (W59). */
+  | { kind: "snapshot" }
+  /** Placed on the live site, on another page than the one on the stage (W10). */
+  | { kind: "route"; route: string }
+  /** On the live site's page on the stage, but its element isn't there (W9). */
+  | { kind: "not-found" }
+  /** On the live site's page on the stage, but its element is hidden (W41). */
+  | { kind: "hidden" };
+
+/** What's on the stage, for the chips that say where a comment's pin is (M7). */
+export interface PlacementStage {
+  /** Live websites are on for this website project: legacy frame pins are listed only (U34). */
+  liveOn: boolean;
+  /** The live site's page, while the live site is on the stage; null otherwise. */
+  liveRoute: string | null;
+  /** Where the live site's pins stand against their elements, by comment id (D33). */
+  anchors: ReadonlyMap<string, AnchorState>;
+}
+
+export const NO_LIVE_STAGE: PlacementStage = { liveOn: false, liveRoute: null, anchors: new Map() };
 
 /** Viewer state that shows a comment's own surface. */
 export interface SurfaceTarget {
@@ -49,6 +72,8 @@ export interface SurfaceTarget {
   viewedSnapshotId: string | null;
   /** The page to show; null leaves the page as it is. */
   pageId: string | null;
+  /** The live site's page to show, for a comment placed on it. */
+  route?: string;
 }
 
 /**
@@ -82,37 +107,55 @@ export function stageSurface(
 
 export function surfaceKey(surface: Surface): string {
   if (surface.kind === "snapshot") return `snapshot:${surface.snapshot?.id ?? "none"}`;
+  if (surface.kind === "live") return liveKey(surface.route);
   return surface.kind === "page" ? `page:${surface.page.id}` : surface.kind;
 }
 
 /**
  * Key of the surface a comment's pin is drawn on. A live comment's is its
- * route's (`live:<route>`), which no stage has until live pins are drawn
- * (4b-1): it never lands on the plain frame or the live stage at a fixed spot.
+ * route's (`liveKey`): it's pinned only while the live site shows that page,
+ * where the overlay puts it on its element, never on the plain frame.
  */
 export function commentSurfaceKey(comment: Comment): string {
-  if (comment.live) return `live:${comment.live.route}`;
+  if (comment.live) return liveKey(comment.live.route);
   if (comment.snapshotId) return `snapshot:${comment.snapshotId}`;
   return comment.pageId ? `page:${comment.pageId}` : "frame";
 }
 
-/** `liveOn`: live websites are on for the workspace, so a legacy frame pin shows in the list only. */
+/**
+ * Where a comment's pin is, when the stage can't show it as it is (M7): on
+ * another page of the live site, its element gone or hidden there, on the
+ * snapshot while the live site is on the stage, an earlier or missing
+ * snapshot, or a legacy frame. Null when the stage shows it.
+ */
 export function placementOf(
   comment: Comment,
   kind: SourceKind,
   snapshots: ReadonlyMap<string, Snapshot>,
   latestId: string | null,
-  liveOn = false,
+  stage: PlacementStage = NO_LIVE_STAGE,
 ): Placement | null {
-  if (comment.live) return null;
+  if (comment.live) return livePlacement(comment, comment.live.route, stage);
   if (!comment.snapshotId) {
     if (kind !== "url") return null;
-    return liveOn ? { kind: "frame", listOnly: true } : { kind: "frame" };
+    return stage.liveOn ? { kind: "frame", listOnly: true } : { kind: "frame" };
   }
   const snapshot = snapshots.get(comment.snapshotId);
   if (!snapshot) return { kind: "missing" };
-  if (kind === "url" && snapshot.id === latestId) return null;
+  if (kind === "url" && snapshot.id === latestId) {
+    return stage.liveRoute === null ? null : { kind: "snapshot" };
+  }
   return { kind: "earlier", at: snapshot.createdAt };
+}
+
+/** A live comment's chip: its page when another is on the stage, else its element's state. */
+function livePlacement(comment: Comment, route: string, stage: PlacementStage): Placement | null {
+  if (stage.liveRoute === null || !sameRoute(route, stage.liveRoute)) {
+    return { kind: "route", route };
+  }
+  const state = stage.anchors.get(comment.id);
+  if (state === "missing") return { kind: "not-found" };
+  return state === "hidden" ? { kind: "hidden" } : null;
 }
 
 /** How to bring a comment's surface onto the stage, or null when it can't be shown. */
@@ -122,6 +165,9 @@ export function surfaceTargetOf(
   snapshots: ReadonlyMap<string, Snapshot>,
   latestId: string | null,
 ): SurfaceTarget | null {
+  if (comment.live) {
+    return { mode: "browse", viewedSnapshotId: null, pageId: null, route: comment.live.route };
+  }
   if (!comment.snapshotId) {
     return {
       mode: kind === "url" ? "browse" : null,

@@ -19,7 +19,10 @@ interface ViewerStageProps {
   project: Project;
   surface: Surface;
   latest: Snapshot | null;
-  /** A website's frame check, for the live frame's stage. */
+  /**
+   * A website's frame check, for the plain frame's stage: with live websites off, whether the
+   * site can be framed at all. Unused with them on, where the live site takes the frame's place.
+   */
   frame: FrameCheck;
   overlay: ReactNode;
   imageRef: Ref<HTMLImageElement>;
@@ -51,8 +54,9 @@ function pageLabel(project: Project, pageId: string): string | null {
 /**
  * The canvas for the current surface. A website's live frame stays mounted
  * under its snapshot, so going back to Browse doesn't reload the site. With
- * live websites on, that's the live site (once its session starts); there's
- * no plain frame and no pins on it until live pins arrive (4b-1).
+ * live websites on, that's the live site (once its session starts), with its
+ * pins' popover and edge markers over it while it's on the stage; there's no
+ * plain frame.
  */
 export function ViewerStage({
   project,
@@ -125,6 +129,7 @@ export function ViewerStage({
             width={liveWidth}
             projectName={project.name}
             hidden={surface.kind !== "live"}
+            overlay={surface.kind === "live" ? overlay : null}
           />
         ) : null}
         {snapshotStage}

@@ -34,6 +34,13 @@ interface ViewerSelectionOptions {
   stageVersion: number;
   pendCanvasFocus: (on: boolean) => void;
   returnFocusToCanvas: () => void;
+  /** Scrolls the live site to a live comment's pin, rather than the stage (U7). */
+  revealLive: (id: string) => void;
+  /**
+   * Hands focus back to a live comment's marker, in the live site; false when it isn't one
+   * there (D14).
+   */
+  focusLivePin: (id: string) => boolean;
 }
 
 /**
@@ -56,6 +63,8 @@ export function useViewerSelection({
   stageVersion,
   pendCanvasFocus,
   returnFocusToCanvas,
+  revealLive,
+  focusLivePin,
 }: ViewerSelectionOptions) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** The pin whose comment popover is open. */
@@ -84,6 +93,13 @@ export function useViewerSelection({
         card.scrollIntoView({ block: "nearest", behavior: "auto" });
       }
     }
+    // A live pin is in the site, which scrolls itself; the stage never does (U7).
+    const live = comments.some((entry) => entry.id === scrollRequest.id && entry.live);
+    if (scrollRequest.target === "pin" && live) {
+      handledScroll.current = scrollRequest.nonce;
+      revealLive(scrollRequest.id);
+      return;
+    }
     const behavior: ScrollBehavior = reduce ? "auto" : "smooth";
     const selector =
       scrollRequest.target === "pin"
@@ -97,7 +113,7 @@ export function useViewerSelection({
     if (scrollRequest.focusPin && element instanceof HTMLElement) {
       element.focus({ preventScroll: true });
     }
-  }, [scrollRequest, reduce, stageVersion, listRef]);
+  }, [scrollRequest, reduce, stageVersion, listRef, comments, revealLive]);
 
   /** `alsoCard`: a comment link's, so the list shows the card too (`ScrollRequest`). */
   const select = (id: string, from: "pin" | "card", alsoCard = false) => {
@@ -159,7 +175,20 @@ export function useViewerSelection({
     if (!returnFocus || !id) return;
     const pin = document.querySelector<HTMLElement>(`[data-pin-id="${CSS.escape(id)}"]`);
     if (pin) pin.focus({ preventScroll: true });
-    else returnFocusToCanvas();
+    else if (!focusLivePin(id)) returnFocusToCanvas();
+  };
+
+  /**
+   * A live pin's marker, picked in the site (D14): its popover opens, whatever the last render
+   * thought was open, since leaving the viewer for the frame has already closed it.
+   */
+  const openPin = (id: string) => {
+    const comment = comments.find((entry) => entry.id === id);
+    if (!comment) return;
+    setSelectedId(id);
+    setOpenId(id);
+    if (comment.status === "resolved") setTab("resolved");
+    setScrollRequest({ id, target: "card", nonce: Date.now() });
   };
 
   /**
@@ -191,6 +220,7 @@ export function useViewerSelection({
     selectInList,
     forget,
     closePopover,
+    openPin,
     showNames,
   };
 }

@@ -1,6 +1,7 @@
 import type { Comment, Reply, SquintData } from "@/lib/store/types";
 import { useDialogState } from "@/lib/use-dialog-state";
 import type { InfoSubject } from "./GetInfoDialog";
+import { liveInfoRows } from "./live-pin-copy";
 
 /** Browser details open on a comment or a reply, by its id, so they close once it's gone. */
 type Inspected = { kind: "comment" | "reply"; id: string; subject: InfoSubject };
@@ -45,6 +46,7 @@ export function useGetInfo({ data, projectId, numbers, numberOf }: GetInfoOption
       subject: {
         ...infoOf(comment),
         caption: `Comment ${numberOf(comment.id)} by ${comment.author}`,
+        ...(comment.live ? { placed: liveInfoRows(comment.live) } : {}),
       },
     });
   const getReplyInfo = (reply: Reply) =>

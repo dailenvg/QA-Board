@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useFrameCheck } from "@/lib/frame-check/use-frame-check";
+import { BREAKPOINT_WIDTH } from "@/lib/store/breakpoints";
 import type { Project, SquintData } from "@/lib/store/types";
 import { useIsClient } from "@/lib/use-is-client";
 import type { ViewerBackend } from "@/lib/viewer-backend/backend";
@@ -7,6 +8,8 @@ import type { ToastInput } from "../ui/ToastProvider";
 import { rememberedMode } from "./mode-memory";
 import { openingMode } from "./opening-mode";
 import type { Draft, ScreenshotHandler } from "./types";
+import { useHidePins } from "./use-hide-pins";
+import { useLiveTracking } from "./use-live-tracking";
 import { useViewerLive } from "./use-viewer-live";
 import type { ViewerPage } from "./use-viewer-page";
 import { useViewerSurface } from "./use-viewer-surface";
@@ -29,7 +32,8 @@ interface ViewerStageOptions {
 
 /**
  * What's on the stage: a website's live site (with live websites on) or its
- * frame check, the opening mode, and the surface (`useViewerSurface`). The
+ * frame check, the opening mode, and the surface (`useViewerSurface`); on the
+ * live site, its pins' reports (`useLiveTracking`) and Hide pins. The
  * remembered mode, the surface pick and a phone's breakpoint are read after
  * hydration, and no live session is minted before it.
  */
@@ -79,7 +83,13 @@ export function useViewerStage({
       snapshotId: draft?.snapshotId ?? null,
     },
     live.state,
+    live,
   );
+  const tracking = useLiveTracking({
+    frame: live.frame,
+    width: BREAKPOINT_WIDTH[view.breakpoint],
+  });
+  const hidePins = useHidePins(view.surface.kind === "live");
 
   const { surface } = view;
   const saveScreenshot: ScreenshotHandler = async (image) => {
@@ -90,5 +100,5 @@ export function useViewerStage({
     return result.ok ? null : result.error;
   };
 
-  return { live, liveApplies, frame, view, saveScreenshot };
+  return { live, liveApplies, frame, view, saveScreenshot, tracking, hidePins };
 }

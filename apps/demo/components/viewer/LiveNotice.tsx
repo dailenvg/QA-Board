@@ -13,7 +13,9 @@ export type LiveNoticeLine =
   /** W7 or W25: why the live site can't show, with Retry live when it may next time. */
   | { kind: "refused"; line: string; retry: boolean }
   /** W21: a re-mint failed. */
-  | { kind: "ended" };
+  | { kind: "ended" }
+  /** W60: the page loaded, but without the overlay, so its pins can't show; the snapshot is offered. */
+  | { kind: "pinless" };
 
 interface LiveNoticeProps {
   notice: LiveNoticeLine | null;
@@ -69,13 +71,14 @@ export function LiveNotice({
   );
 }
 
-/** A refusal or an ended session is a problem; a slow load or a hint only informs. */
+/** A slow load only informs; anything else is a problem. */
 function iconOf(notice: LiveNoticeLine): IconName {
-  return notice.kind === "refused" || notice.kind === "ended" ? "alert" : "info";
+  return notice.kind === "slow" ? "info" : "alert";
 }
 
 function lineOf(notice: LiveNoticeLine): string {
   if (notice.kind === "slow") return LIVE_COPY.slow;
+  if (notice.kind === "pinless") return LIVE_COPY.pinless;
   if (notice.kind === "ended") return LIVE_COPY.ended;
   return notice.line;
 }
@@ -89,7 +92,7 @@ function NoticeAction({
   onUseSnapshot,
   onReload,
 }: { notice: LiveNoticeLine } & Omit<LiveNoticeProps, "notice">) {
-  if (notice.kind === "slow") {
+  if (notice.kind === "slow" || notice.kind === "pinless") {
     return (
       <Button variant="secondary" size="sm" onClick={onUseSnapshot}>
         {LIVE_COPY.useSnapshot}

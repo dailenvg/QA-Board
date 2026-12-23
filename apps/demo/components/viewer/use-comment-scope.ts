@@ -1,4 +1,6 @@
+import type { AnchorState } from "@pinpoint/live-overlay/protocol";
 import { useMemo } from "react";
+import { sameRoute } from "@/lib/live/comment-live";
 import {
   activeByBreakpoint,
   breakpointOfComment,
@@ -12,7 +14,8 @@ import { countComments } from "@/lib/store/status";
 import type { Comment, Project, Reply, Snapshot, SquintData } from "@/lib/store/types";
 import type { BreakpointScope } from "./BreakpointFilter";
 import { bySearch, narrowComments, searchComments } from "./comment-search";
-import type { PageScope } from "./PageFilter";
+import { liveKey } from "./live-pins";
+import type { PageFilterScope, PageScope } from "./PageFilter";
 import { peopleShows } from "./people-view";
 import { sortComments, type CommentView } from "./priority-view";
 import { commentSurfaceKey, pinInSurface, placementOf } from "./surface";
@@ -45,11 +48,18 @@ interface CommentScopeOptions {
   needle: string;
   /** Live websites are on for this website project: legacy frame pins are listed only (U34). */
   liveOn: boolean;
+  /** The live site's page, while it's on the stage; null otherwise. */
+  liveRoute: string | null;
+  /** Where the live site's pins stand against their elements, by comment id (D33). */
+  anchors: ReadonlyMap<string, AnchorState>;
 }
 
+/** Where a website comment sits, for telling the live site's pages apart: its page, or elsewhere. */
+const placeOf = (comment: Comment) => (comment.live ? liveKey(comment.live.route) : "elsewhere");
+
 /**
- * Which comments show, and where: the scope the page or breakpoint filter leaves, what the
- * search, the People, priority and Reactions filters then hide, the list in its sort order, the
+ * Which comments show, and where: the scope the page (an image project's, or the live site's,
+ * U4) or breakpoint filter leaves, what the search, the People, priority and Reactions filters then hide, the list in its sort order, the
  * pins on the stage, and the counts that go with them. Derived only: it changes no state, so the
  * search reset (an empty project has nothing to search) stays with the state's owner.
  */
@@ -71,6 +81,8 @@ export function useCommentScope({
   repliesByComment,
   needle,
   liveOn,
+  liveRoute,
+  anchors,
 }: CommentScopeOptions) {
   const { source } = project;
   const priorityFilter = commentView.filter;
@@ -93,16 +105,41 @@ export function useCommentScope({
     [website, comments, snapshots],
   );
   const allBreakpoints = severalBreakpoints && breakpointScope === "all";
+  /** "This page / All pages" for the live site's pages, offered while comments sit on several. */
+  const severalRoutes = useMemo(
+    () => liveRoute !== null && new Set(comments.map(placeOf)).size > 1,
+    [liveRoute, comments],
+  );
+  const pageFilter: PageFilterScope | null = severalPages
+    ? { spoken: `page ${pages.number}`, title: `Page ${pages.number}` }
+    : severalRoutes && liveRoute !== null
+      ? { spoken: liveRoute, title: liveRoute }
+      : null;
   /**
    * On websites the comments at the current breakpoint, or all of them ("All breakpoints");
    * on page projects all of them, or those on the page shown ("This page").
    */
   const scoped = useMemo(() => {
-    if (website) return allBreakpoints ? comments : onBreakpoint;
+    if (website) {
+      const shown = allBreakpoints ? comments : onBreakpoint;
+      return severalRoutes && liveRoute !== null && pageScope === "page"
+        ? shown.filter((comment) => comment.live && sameRoute(comment.live.route, liveRoute))
+        : shown;
+    }
     return severalPages && pageScope === "page"
       ? comments.filter((comment) => comment.pageId === pageId)
       : comments;
-  }, [website, allBreakpoints, comments, onBreakpoint, severalPages, pageScope, pageId]);
+  }, [
+    website,
+    allBreakpoints,
+    comments,
+    onBreakpoint,
+    severalRoutes,
+    liveRoute,
+    severalPages,
+    pageScope,
+    pageId,
+  ]);
   /** What the search finds among every comment and its replies, by id; null without a search. */
   const matches = useMemo(
     () => searchComments(comments, (id) => repliesByComment.get(id), needle),
@@ -154,10 +191,11 @@ export function useCommentScope({
         comments.map((comment) => {
           const at = website ? breakpointOfComment(comment, snapshots) : breakpoint;
           const latestId = latestOf(at)?.id ?? null;
-          return [comment.id, placementOf(comment, source.kind, snapshots, latestId, liveOn)];
+          const stage = { liveOn, liveRoute, anchors };
+          return [comment.id, placementOf(comment, source.kind, snapshots, latestId, stage)];
         }),
       ),
-    [comments, website, source.kind, snapshots, breakpoint, latestOf, liveOn],
+    [comments, website, source.kind, snapshots, breakpoint, latestOf, liveOn, liveRoute, anchors],
   );
   /** Pins in surface px, so each card's thumbnail can centre on its own. */
   const cropPins = useMemo(() => {
@@ -176,6 +214,7 @@ export function useCommentScope({
 
   return {
     severalPages,
+    pageFilter,
     severalBreakpoints,
     scoped,
     matches,

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, createElement, createRef } from "react";
+import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { LiveFrame, LiveRelay } from "./use-live-frame";
@@ -13,13 +13,16 @@ let relay: (message: LiveRelay) => void;
 let field: HTMLInputElement;
 /** Stands in for the iframe (happy-dom won't load one): focusable, and what `frameOf` gives. */
 let frame: HTMLIFrameElement;
+/** The StageBar, with its first stop. */
+let bar: HTMLDivElement;
 
 function Harness({ live }: { live: LiveFrame }) {
   useLiveFocus({
     live,
     showing: true,
-    barRef: createRef<HTMLElement>(),
+    barRef: { current: bar },
     onToggleMode: () => {},
+    onToggleHide: () => {},
     closePopover: () => {},
   });
   return null;
@@ -31,7 +34,9 @@ beforeEach(() => {
   field = document.createElement("input");
   frame = document.createElement("div") as unknown as HTMLIFrameElement;
   frame.tabIndex = -1;
-  document.body.append(container, field, frame);
+  bar = document.createElement("div");
+  bar.append(document.createElement("button"));
+  document.body.append(container, field, frame, bar);
   const live = {
     listen: (listener: (message: LiveRelay) => void) => {
       relay = listener;
@@ -83,5 +88,19 @@ describe("the focus guard, in the viewer", () => {
       vi.advanceTimersByTime(FOCUS_GUARD_WAIT_MS);
     });
     expect(document.activeElement).toBe(frame);
+  });
+});
+
+describe("a marker that couldn't take focus, in the viewer", () => {
+  it("puts focus on the StageBar rather than leave it on the empty frame", () => {
+    frame.focus();
+    act(() => relay({ type: "focus-missed" }));
+    expect(document.activeElement).toBe(bar.querySelector("button"));
+  });
+
+  it("leaves focus alone once it has gone elsewhere", () => {
+    field.focus();
+    act(() => relay({ type: "focus-missed" }));
+    expect(document.activeElement).toBe(field);
   });
 });

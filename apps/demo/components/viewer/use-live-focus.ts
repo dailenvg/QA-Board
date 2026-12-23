@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
 import { isTyping } from "@/lib/use-shortcut";
 import type { LiveFrame, LiveRelay } from "./use-live-frame";
 
@@ -50,6 +50,8 @@ interface LiveFocusOptions {
   barRef: RefObject<HTMLElement | null>;
   /** The relayed C: Browse and Comment, as the C shortcut switches them. */
   onToggleMode: () => void;
+  /** The relayed H: Hide pins, as the H shortcut toggles it (U36). */
+  onToggleHide: () => void;
   closePopover: () => void;
 }
 
@@ -59,19 +61,21 @@ interface LiveFocusOptions {
  * would stay open over it: the window's blur while the frame takes focus
  * closes them, with the overlay's relayed pointerdown as a backup. The focus
  * guard gives a text field its focus back when the page takes it unasked.
- * Escape inside the frame lands on the StageBar; C switches mode as it does
- * outside.
+ * Escape inside the frame lands on the StageBar; C switches mode and H hides
+ * pins as they do outside. `focusBar` puts focus on the StageBar's first stop, for focus
+ * with nowhere else to go, as when the overlay finds no marker to focus (`focus-missed`).
  */
 export function useLiveFocus({
   live,
   showing,
   barRef,
   onToggleMode,
+  onToggleHide,
   closePopover,
 }: LiveFocusOptions) {
-  const handlers = useRef({ onToggleMode, closePopover });
+  const handlers = useRef({ onToggleMode, onToggleHide, closePopover });
   useEffect(() => {
-    handlers.current = { onToggleMode, closePopover };
+    handlers.current = { onToggleMode, onToggleHide, closePopover };
   });
   const lastPointer = useRef(-Infinity);
   const lastTab = useRef(-Infinity);
@@ -80,10 +84,18 @@ export function useLiveFocus({
   /** The viewer's last focused element, for the guard to return to. */
   const lastFocused = useRef<HTMLElement | null>(null);
   const { listen, frameOf } = live;
+  const focusBar = useCallback(() => {
+    barRef.current?.querySelector<HTMLElement>('[tabindex="0"], button:not([tabindex])')?.focus();
+  }, [barRef]);
 
   useEffect(() => {
     if (!showing) return;
     return listen((relay: LiveRelay) => {
+      if (relay.type === "focus-missed") {
+        // Still on the frame, with no marker taking it: the StageBar rather than the frame.
+        if (document.activeElement === frameOf()) focusBar();
+        return;
+      }
       if (relay.type === "pointerdown") {
         lastPointer.current = performance.now();
         closeOverlays(handlers.current.closePopover);
@@ -95,14 +107,14 @@ export function useLiveFocus({
         return;
       }
       if (relay.key === "Escape") {
-        barRef.current
-          ?.querySelector<HTMLElement>('[tabindex="0"], button:not([tabindex])')
-          ?.focus();
+        focusBar();
       } else if (relay.key === "C") {
         handlers.current.onToggleMode();
+      } else {
+        handlers.current.onToggleHide();
       }
     });
-  }, [showing, listen, barRef, frameOf]);
+  }, [showing, listen, focusBar, frameOf]);
 
   useEffect(() => {
     if (!showing) return;
@@ -145,4 +157,6 @@ export function useLiveFocus({
       window.removeEventListener("blur", onBlur);
     };
   }, [showing, frameOf]);
+
+  return { focusBar };
 }

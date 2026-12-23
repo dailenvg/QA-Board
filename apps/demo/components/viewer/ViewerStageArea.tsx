@@ -13,6 +13,7 @@ import { SnapshotBar, SnapshotNotes } from "./SnapshotBar";
 import { StageBar } from "./StageBar";
 import { StageZoom } from "./StageZoom";
 import type { ScreenshotHandler } from "./types";
+import type { HidePins } from "./use-hide-pins";
 import type { usePinMove } from "./use-pin-move";
 import {
   LIVE_IN_COMMENT_MODE,
@@ -33,7 +34,10 @@ interface ViewerStageAreaProps {
   /** Each page's comment counts, for the page strip. */
   perPage: ReadonlyMap<string, CommentCounts>;
   view: ReturnType<typeof useViewerSurface>;
-  /** A website's frame check, for the live frame's stage. */
+  /**
+   * A website's frame check, for the plain frame's stage: with live websites off, whether the
+   * site can be framed at all. Unused with them on, where the live site takes the frame's place.
+   */
   frame: FrameCheck;
   /** The live website, with live websites on for this website; null otherwise. */
   live: ReturnType<typeof useViewerLive> | null;
@@ -48,12 +52,17 @@ interface ViewerStageAreaProps {
   onBrowse: () => void;
   onScreenshot: ScreenshotHandler | null;
   pinMove: ReturnType<typeof usePinMove>;
+  /** Hide pins on the live site (U36). */
+  hidePins: HidePins;
 }
 
 /**
  * The stage's column: the page strip, the bar over the stage with live
  * websites on (Live site or Snapshot, and each one's controls), and the stage
- * itself under its zoom, with the bar for a pin in move mode.
+ * itself under its zoom, with the bar for a pin in move mode. With live
+ * websites on, the stage holds the live site's frame (zoom hidden, the site
+ * scrolling inside it) or the snapshot; with them off, the site's own frame in
+ * Browse, after its frame check.
  */
 export function ViewerStageArea({
   project,
@@ -72,6 +81,7 @@ export function ViewerStageArea({
   onBrowse,
   onScreenshot,
   pinMove,
+  hidePins,
 }: ViewerStageAreaProps) {
   const { mode, surface, breakpoint } = view;
   const website = project.source.kind === "url";
@@ -114,6 +124,8 @@ export function ViewerStageArea({
                   onNavigate: live.frame.navigate,
                   onReload: live.frame.reload,
                   reloading: live.frame.reloading,
+                  pinsHidden: hidePins.hidden,
+                  onTogglePins: hidePins.toggle,
                 }
               : null
           }
@@ -140,10 +152,12 @@ export function ViewerStageArea({
               />
             ) : null
           }
+          onBackToLive={surface.kind === "snapshot" ? live.backToLive : null}
+          pinsStatus={hidePins.status}
           notice={liveNoticeLine(live, mode)}
           retrying={live.frame.retrying}
           onRetry={live.frame.retry}
-          onUseSnapshot={live.useSnapshot}
+          onUseSnapshot={live.chooseSnapshot}
           onReloadAfterEnd={live.frame.reload}
           reloadingAfterEnd={live.frame.reloading}
         />

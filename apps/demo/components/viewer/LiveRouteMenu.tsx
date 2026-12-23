@@ -1,6 +1,7 @@
 "use client";
 
 import { Icon } from "../ui/Icon";
+import { LIVE_PIN_COPY } from "./live-pin-copy";
 import { Menu, type MenuItem } from "../ui/Menu";
 
 /** A page of the live site, with the comments placed on it. */
@@ -17,6 +18,8 @@ interface LiveRouteMenuProps {
   onNavigate: (route: string) => void;
   /** Phones: Forward is in this menu, not in the bar (U23). Null on wider screens. */
   forward: { route: string | null; onForward: () => void } | null;
+  /** Phones: Hide pins is in this menu too (U36, W57). Null on wider screens. */
+  hidePins?: { hidden: boolean; onToggle: () => void } | null;
 }
 
 const TRIGGER =
@@ -29,12 +32,16 @@ function commentCount(count: number): string {
   return count === 1 ? "1 comment" : `${count} comments`;
 }
 
-/** The menu's items: Forward on phones, then the pages with comments (none: see `NO_PAGES`). */
+/**
+ * The menu's items: Forward and Hide pins on phones, then the pages with comments (none: see
+ * `NO_PAGES`).
+ */
 export function liveRouteItems(
   route: string,
   pages: readonly LivePage[],
   onNavigate: (route: string) => void,
   forward: LiveRouteMenuProps["forward"],
+  hidePins: LiveRouteMenuProps["hidePins"] = null,
 ): MenuItem[] {
   const items: MenuItem[] = [];
   if (forward) {
@@ -44,6 +51,14 @@ export function liveRouteItems(
       icon: "chevronRight",
       disabled: forward.route === null,
       onSelect: forward.onForward,
+    });
+  }
+  if (hidePins) {
+    items.push({
+      id: "hide-pins",
+      label: hidePins.hidden ? LIVE_PIN_COPY.show : LIVE_PIN_COPY.hide,
+      icon: hidePins.hidden ? "eye" : "eyeSlash",
+      onSelect: hidePins.onToggle,
     });
   }
   for (const page of pages) {
@@ -64,11 +79,18 @@ export function liveRouteItems(
  * The StageBar's address (U9, W38): the frame's page, read-only, never the
  * live host. Long routes are cut from the start, so the end of the path (the
  * page itself) stays in view; the full route is in the name. It opens the
- * pages with comments, and on phones Forward too. With no pages, it says so:
- * under Forward on a phone, else as the trigger's reason (a menu needs an item).
+ * pages with comments, and on phones Forward and Hide pins too. With no pages,
+ * it says so: under those two on a phone, else as the trigger's reason (a menu
+ * needs an item).
  */
-export function LiveRouteMenu({ route, pages, onNavigate, forward }: LiveRouteMenuProps) {
-  const items = liveRouteItems(route, pages, onNavigate, forward);
+export function LiveRouteMenu({
+  route,
+  pages,
+  onNavigate,
+  forward,
+  hidePins = null,
+}: LiveRouteMenuProps) {
+  const items = liveRouteItems(route, pages, onNavigate, forward, hidePins);
   const empty = pages.length === 0;
   return (
     <Menu

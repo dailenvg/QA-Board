@@ -11,7 +11,14 @@ import {
 import { snapshotsFor } from "@/lib/store/snapshots";
 import type { Comment, Project, Snapshot, SquintData } from "@/lib/store/types";
 import { shownCaptureState } from "./shown-capture-state";
-import { stageSurface, surfaceTargetOf, type LiveState, type StageSource } from "./surface";
+import {
+  stageSurface,
+  surfaceTargetOf,
+  type LiveState,
+  type StageSource,
+  type SurfacePick,
+  type SurfaceTarget,
+} from "./surface";
 import type { ViewerMode } from "./types";
 import type { ViewerPage } from "./use-viewer-page";
 
@@ -23,13 +30,22 @@ function phoneScreen(): boolean {
   return window.matchMedia("(max-width: 639px)").matches;
 }
 
+/** What a card's comment can ask of the live site (`useViewerLive`). */
+export interface LiveSurfaceControls {
+  /** Shows the live site or the snapshot for now, not remembered (W36). */
+  showForNow: (pick: SurfacePick) => void;
+  /** Takes the live site to a comment's page. */
+  showRoute: (route: string) => void;
+}
+
 /**
  * Mode, breakpoint, the snapshot being viewed, and snapshot capture for one
  * project. Websites are reviewed per breakpoint: each has its own latest
  * snapshot, captured at that breakpoint's width. Leaving Comment mode on a
  * website returns to the latest snapshot next time. Page projects show the
  * page `pages` says, which a comment's card can change. With live websites
- * on (`live`), Browse shows the live site while it can (`stageSurface`).
+ * on (`live`), Browse shows the live site while it can (`stageSurface`), and a
+ * card from the other surface shows that one for now (`liveControls`).
  */
 export function useViewerSurface(
   project: Project,
@@ -43,6 +59,7 @@ export function useViewerSurface(
   initial: { mode: ViewerMode | null; snapshotId: string | null },
   /** The website's live session, with live websites on for its workspace; null otherwise. */
   live: LiveState | null = null,
+  liveControls: LiveSurfaceControls | null = null,
 ) {
   const kind = project.source.kind;
   const [decided, setDecided] = useState<ViewerMode | null>(initial.mode);
@@ -119,10 +136,28 @@ export function useViewerSurface(
     capture(BREAKPOINT_WIDTH[breakpoint]);
   }, [capture, breakpoint]);
 
+  /**
+   * With live websites on, the live site and the snapshot are picked apart from the mode (D19):
+   * a live comment shows its page on the live site, and a latest-snapshot comment picked while
+   * the live site is on the stage shows the snapshot, both for now, the mode kept for the latter.
+   */
+  const liveTarget = (target: SurfaceTarget): SurfaceTarget => {
+    if (!live || !liveControls) return target;
+    if (target.route) {
+      liveControls.showForNow("live");
+      liveControls.showRoute(target.route);
+      return target;
+    }
+    if (surface.kind !== "live" || target.viewedSnapshotId) return target;
+    liveControls.showForNow("snapshot");
+    return { ...target, mode: null };
+  };
+
   const showSurfaceOf = (comment: Comment) => {
     const at = kind === "url" ? breakpointOfComment(comment, snapshots) : breakpoint;
-    const target = surfaceTargetOf(comment, kind, snapshots, latestOf(at)?.id ?? null);
-    if (!target) return;
+    const found = surfaceTargetOf(comment, kind, snapshots, latestOf(at)?.id ?? null);
+    if (!found) return;
+    const target = liveTarget(found);
     if (target.mode) setDecided(target.mode);
     if (target.pageId) pages.selectPage(target.pageId);
     setBreakpointState(at);

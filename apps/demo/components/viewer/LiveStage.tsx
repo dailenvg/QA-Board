@@ -1,10 +1,11 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { LIVE_COPY } from "@/lib/live/live-outcome";
 import { duration, ease } from "@/lib/motion";
 import { Skeleton } from "../ui/Skeleton";
+import { LiveFitContext, type LiveFit } from "./live-fit";
 import type { LiveFrame } from "./use-live-frame";
 
 /**
@@ -22,6 +23,11 @@ interface LiveStageProps {
   projectName: string;
   /** Another surface is on the stage: the frame stays loaded, out of sight and the Tab order. */
   hidden: boolean;
+  /**
+   * What the viewer keeps over the frame's box (`LivePins`): the edge markers and the open pin's
+   * popover. Null while it's hidden.
+   */
+  overlay: ReactNode;
 }
 
 interface Fit {
@@ -59,9 +65,13 @@ function useFit(width: number) {
  * The live site on the stage (M2): an iframe at the breakpoint's real width,
  * scaled down to fit and centred, as tall as the stage. Switching breakpoint
  * only resizes it, so the page and its state stay. A skip link leads past it
- * (U27); a skeleton covers it until the page says it's there.
+ * (U27); a skeleton covers it until the page says it's there. The pins'
+ * markers are in the page (the overlay's); what the viewer keeps of them, the
+ * edge markers and the popover, goes over the frame's box, unclipped, so a
+ * popover can reach past a narrow breakpoint, and learns the frame's scale and
+ * viewport from `LiveFitContext`.
  */
-export function LiveStage({ live, width, projectName, hidden }: LiveStageProps) {
+export function LiveStage({ live, width, projectName, hidden, overlay }: LiveStageProps) {
   const reduce = useReducedMotion();
   const { src, load, attachFrame, onFrameLoad, loading } = live;
   const [ref, fit] = useFit(width);
@@ -70,6 +80,11 @@ export function LiveStage({ live, width, projectName, hidden }: LiveStageProps) 
   const shownWidth = width * fit.scale;
   const left = Math.max(0, (fit.width - shownWidth) / 2);
   const narrower = shownWidth < fit.width;
+  const frameHeight = fit.scale > 0 ? fit.height / fit.scale : fit.height;
+  const shown: LiveFit = useMemo(
+    () => ({ scale: fit.scale, viewport: { width, height: frameHeight } }),
+    [fit.scale, width, frameHeight],
+  );
 
   return (
     <div
@@ -108,10 +123,18 @@ export function LiveStage({ live, width, projectName, hidden }: LiveStageProps) 
             className="origin-top-left border-0 bg-card"
             style={{
               width,
-              height: fit.scale > 0 ? fit.height / fit.scale : fit.height,
+              height: frameHeight,
               transform: fit.scale === 1 ? undefined : `scale(${fit.scale})`,
             }}
           />
+        </div>
+      ) : null}
+      {src && overlay ? (
+        <div
+          className="pointer-events-none absolute top-0"
+          style={{ left, width: shownWidth, height: fit.height }}
+        >
+          <LiveFitContext value={shown}>{overlay}</LiveFitContext>
         </div>
       ) : null}
       <span ref={afterRef} id={afterId} tabIndex={-1} className="sr-only" />
