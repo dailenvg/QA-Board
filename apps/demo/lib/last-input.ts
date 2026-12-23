@@ -4,7 +4,9 @@ let last: Input = "keyboard";
 
 if (typeof document !== "undefined") {
   document.addEventListener("keydown", () => (last = "keyboard"), true);
-  document.addEventListener("pointerdown", () => (last = "pointer"), true);
+  // Only a real press: motion's press gesture and `closeOverlays` dispatch their own
+  // pointerdowns, and motion does so for Enter on a focused button.
+  document.addEventListener("pointerdown", (event) => event.isTrusted && (last = "pointer"), true);
 }
 
 /**
