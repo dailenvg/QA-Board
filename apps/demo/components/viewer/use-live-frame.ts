@@ -19,6 +19,8 @@ export const LIVE_BUDGET_MS = 20_000;
 export const LIVE_SLOW_MS = 5_000;
 /** A second expiry this soon after a quiet re-mint ends the session (W21) rather than looping. */
 export const REMINT_GAP_MS = 10_000;
+/** How long after the frame's load the overlay may still say `ready` before pins are given up (W60). */
+export const HANDSHAKE_GRACE_MS = 1_000;
 
 /**
  * Where the live session is. `loading`: a ticket or the page is on its way,
@@ -28,7 +30,20 @@ export const REMINT_GAP_MS = 10_000;
 export type LivePhase = "idle" | "loading" | "showing" | "refused" | "ended";
 
 /** What the overlay relays from inside the frame, for the viewer's focus and keys. */
-export type LiveRelay = { type: "key"; key: RelayedKey } | { type: "pointerdown" };
+export type LiveRelay =
+  | { type: "key"; key: RelayedKey }
+  | { type: "pointerdown" }
+  /** The overlay couldn't put focus on a marker (`focus-pin`), so it's on the empty frame. */
+  | { type: "focus-missed" };
+
+/**
+ * What the overlay says about its page and the pins on it, and a marker picked in it, for the
+ * live pins (`useLiveTracking`).
+ */
+export type LiveTrack = Extract<
+  FrameMessage,
+  { type: "ready" | "navigating" | "pins" | "pin-select" }
+>;
 
 interface LiveFrameState {
   phase: LivePhase;
@@ -45,6 +60,8 @@ interface LiveFrameState {
   retrying: boolean;
   /** Live websites were turned off while this session ran: the snapshot stays (S11). */
   turnedOff: boolean;
+  /** The page loaded, but the overlay never said it was there: no pins on it (W60). */
+  pinless: boolean;
 }
 
 const IDLE: LiveFrameState = {
@@ -56,6 +73,7 @@ const IDLE: LiveFrameState = {
   reloading: false,
   retrying: false,
   turnedOff: false,
+  pinless: false,
 };
 
 export interface LiveFrameOptions {
@@ -125,6 +143,10 @@ export function useLiveFrame({
   const lastRemint = useRef(-Infinity);
   const asking = useRef<AbortController | null>(null);
   const relays = useRef(new Set<(relay: LiveRelay) => void>());
+  const trackers = useRef(new Set<(message: LiveTrack) => void>());
+  /** The page loaded now is one of the proxy's interstitials, which has no overlay. */
+  const interstitial = useRef(false);
+  const handshake = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latest = useRef({ state, route: history.route, on, guest, mint, toast, now });
   useEffect(() => {
     latest.current = { state, route: history.route, on, guest, mint, toast, now };
@@ -140,6 +162,7 @@ export function useLiveFrame({
       // Retry live keeps the line it answers, so its `Retrying…` shows beside it.
       reason: patch.retrying ? current.reason : null,
       slow: false,
+      pinless: false,
       ...patch,
     }));
   }, []);
@@ -272,6 +295,20 @@ export function useLiveFrame({
     );
   }, []);
 
+  /**
+   * The iframe loaded a page. Pins need the overlay to have said `ready` on it: an interstitial
+   * has none, and any other page without one gets W60 after a grace for the message to arrive.
+   */
+  const frameLoaded = useCallback(() => {
+    loaded();
+    clearTimeout(handshake.current);
+    if (overlayReady.current || interstitial.current) return;
+    handshake.current = setTimeout(() => {
+      if (overlayReady.current || interstitial.current) return;
+      setState((current) => (current.src ? { ...current, pinless: true } : current));
+    }, HANDSHAKE_GRACE_MS);
+  }, [loaded]);
+
   const post = useCallback((message: ParentMessage) => {
     const { src } = latest.current.state;
     if (!src) return false;
@@ -292,17 +329,27 @@ export function useLiveFrame({
       switch (message.type) {
         case "ready":
           overlayReady.current = true;
+          clearTimeout(handshake.current);
+          setState((current) => (current.pinless ? { ...current, pinless: false } : current));
           // Live is Browse only until live pins can be placed (D50).
           post({ type: "mode", mode: "browse" });
           loaded();
+          trackers.current.forEach((listen) => listen(message));
           return;
         case "route":
           report(message.route);
           return;
         case "navigating":
           overlayReady.current = false;
+          interstitial.current = false;
+          trackers.current.forEach((listen) => listen(message));
+          return;
+        case "pins":
+        case "pin-select":
+          trackers.current.forEach((listen) => listen(message));
           return;
         case "proxy-error":
+          interstitial.current = true;
           // Ended is sticky: only the member's Reload leaves it, so a page can't force a mint.
           if (latest.current.state.phase === "ended") return;
           if (message.reason === "session-expired" || message.reason === "retry") remint();
@@ -319,6 +366,7 @@ export function useLiveFrame({
         }
         case "key":
         case "pointerdown":
+        case "focus-missed":
           relays.current.forEach((listen) =>
             listen(message.type === "key" ? { type: "key", key: message.key } : message),
           );
@@ -336,7 +384,13 @@ export function useLiveFrame({
     if (startWhen) start();
   }, [startWhen, start]);
 
-  useEffect(() => () => asking.current?.abort(), []);
+  useEffect(
+    () => () => {
+      asking.current?.abort();
+      clearTimeout(handshake.current);
+    },
+    [],
+  );
 
   // Turned off mid-session (S11): the snapshot, and a toast that says why.
   const wasOn = useRef(on);
@@ -393,6 +447,14 @@ export function useLiveFrame({
     };
   }, []);
 
+  /** Hears the page's readiness and its pins' reports (`LiveTrack`); returns the way to stop. */
+  const listenPins = useCallback((listener: (message: LiveTrack) => void) => {
+    trackers.current.add(listener);
+    return () => {
+      trackers.current.delete(listener);
+    };
+  }, []);
+
   /** Reload (W27): the page again, or after W21 a new ticket on the same page. */
   const reload = useCallback(() => {
     if (!state.src) {
@@ -438,17 +500,22 @@ export function useLiveFrame({
     ended: state.phase === "ended",
     /** Live websites were turned off while this session ran (W53 said so). */
     turnedOff: state.turnedOff,
+    /** The page on show has no overlay, so no pins (W60). */
+    pinless: state.pinless && state.phase === "showing",
     notice,
     route: history.route,
     back: history.back,
     forward: history.forward,
     attachFrame,
     frameOf,
-    onFrameLoad: loaded,
+    onFrameLoad: frameLoaded,
     navigate,
+    /** Sends the overlay a message, on the ticket's origin only; false when it can't go. */
+    post,
     reload,
     retry,
     listen,
+    listenPins,
   };
 }
 

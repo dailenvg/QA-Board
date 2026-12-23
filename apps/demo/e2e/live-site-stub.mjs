@@ -6,7 +6,8 @@
 // headers it received, so a spec can prove the browser's Cookie never arrives. /app is a
 // single-page app (client-side routes, a fetch), /bust tries to leave the viewer's frame,
 // /links has a link to a new tab and nothing else, and /down drops every connection, as a site
-// that's down does.
+// that's down does. /pins is a tall page for live pins, whose button `window.stubPins` can hide,
+// cover, remove and restore; /pins/two is the page its link leads to.
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 
@@ -74,6 +75,43 @@ try { window.open("https://example.com/popup"); } catch (error) {}
 document.documentElement.dataset.asked = "open";
 `;
 
+/**
+ * Toggles for the live pins spec: the target button hidden, covered by another element, removed,
+ * or back as it was. Called from the spec in the frame.
+ */
+const PINS_SCRIPT = `
+const target = document.getElementById("target");
+const slot = target.parentElement;
+const cover = document.createElement("div");
+cover.id = "cover";
+cover.style.cssText = "position:absolute;inset:0;background:#fde68a";
+const restore = () => {
+  target.style.display = "";
+  cover.remove();
+  if (!target.isConnected) slot.append(target);
+};
+window.stubPins = {
+  hide: () => { restore(); target.style.display = "none"; },
+  cover: () => { restore(); slot.append(cover); },
+  remove: () => { restore(); target.remove(); },
+  restore,
+};
+`;
+
+/** A page taller than the frame: the target in view, a line far down, and a link to /pins/two. */
+const pins = () =>
+  page(
+    "Pins",
+    '<a id="two" href="/pins/two">Page two</a>' +
+      '<div style="position:relative;margin-top:200px;width:240px;height:48px">' +
+      '<button id="target" style="width:240px;height:48px">Start free trial</button></div>' +
+      '<p id="tablet-only" style="margin-top:80px">Only placed on at Tablet</p>' +
+      '<p id="track" style="margin-top:1400px;height:40px">Scroll track</p>' +
+      '<p id="far" style="margin-top:1400px">Far below</p>' +
+      '<div style="height:1200px"></div>' +
+      `<script>${PINS_SCRIPT}</script>`,
+  );
+
 const routes = {
   "/health": (_request, response) => response.end("ok"),
   "/": (_request, response) => html(response, 200, page("Live stub", "")),
@@ -127,6 +165,9 @@ const routes = {
       200,
       page("Links", '<a id="tab" target="_blank" href="https://example.com/tab">New tab</a>'),
     ),
+  "/pins": (_request, response) => html(response, 200, pins()),
+  "/pins/two": (_request, response) =>
+    html(response, 200, page("Pins two", '<h2 id="second">Second page</h2>')),
   "/down": (request) => request.socket.destroy(),
   "/api/items": (_request, response) => {
     response.writeHead(200, { "content-type": "application/json" });

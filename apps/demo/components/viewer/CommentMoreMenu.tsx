@@ -19,7 +19,7 @@ interface CommentMoreMenuProps {
   priority: CommentPriority | null;
   /** Sets or clears (null) the comment's priority (any member, D10). */
   onSetPriority: (priority: CommentPriority | null) => void;
-  /** Opens "Browser details" for the comment (`GetInfoDialog`). */
+  /** Opens "Details" for the comment (`GetInfoDialog`). */
   onGetInfo: () => void;
   /**
    * "Move pin" (U13): puts its pin in move mode, for its team author or the owner, on a pin

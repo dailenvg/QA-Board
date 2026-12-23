@@ -1,3 +1,4 @@
+import type { AnchorState } from "@pinpoint/live-overlay/protocol";
 import { describe, expect, it } from "vitest";
 import type { Comment, Page, Snapshot } from "@/lib/store/types";
 import {
@@ -44,6 +45,25 @@ const comment = (snapshotId?: string, pageId?: string): Comment => ({
   ...(pageId ? { pageId } : {}),
 });
 
+/** A comment placed on the live site, on `route`. */
+const placedLive = (route: string): Comment => ({
+  ...comment(),
+  id: "live-1",
+  live: {
+    route,
+    anchor: { selector: "#buy", xPct: 50, yPct: 50, viewportXPct: 10, viewportYPct: 10 },
+    viewport: { width: 1440, height: 900 },
+    breakpoint: "desktop",
+  },
+});
+
+/** Live websites on, with the live site on `route` (null: the snapshot on the stage). */
+const liveStage = (route: string | null, state?: AnchorState) => ({
+  liveOn: true,
+  liveRoute: route,
+  anchors: new Map<string, AnchorState>(state ? [["live-1", state]] : []),
+});
+
 describe("stageSurface", () => {
   it("shows the live frame in Browse and a snapshot in Comment mode for websites", () => {
     expect(stageSurface(URL_STAGE, "browse", null, latest)).toEqual({ kind: "frame" });
@@ -81,7 +101,7 @@ describe("stageSurface with live websites on", () => {
       route: "/pricing",
     });
     expect(surfaceKey(stageSurface(URL_STAGE, "browse", null, latest, live("live", true)))).toBe(
-      "live",
+      "live:/pricing",
     );
   });
 
@@ -142,28 +162,67 @@ describe("comment placement", () => {
     expect(placementOf(comment("gone"), "url", snapshots, "new")).toEqual({ kind: "missing" });
   });
 
-  it("lists legacy frame pins only with live websites on, and never puts live pins anywhere yet", () => {
-    expect(placementOf(comment(), "url", snapshots, "new", true)).toEqual({
+  it("lists legacy frame pins only with live websites on", () => {
+    expect(placementOf(comment(), "url", snapshots, "new", liveStage(null))).toEqual({
       kind: "frame",
       listOnly: true,
     });
-    const placedLive: Comment = {
-      ...comment(),
-      live: {
-        route: "/pricing",
-        anchor: {
-          selector: "#buy",
-          xPct: 50,
-          yPct: 50,
-          viewportXPct: 10,
-          viewportYPct: 10,
-        },
-        viewport: { width: 1440, height: 900 },
-        breakpoint: "desktop",
-      },
-    };
-    expect(placementOf(placedLive, "url", snapshots, "new", true)).toBeNull();
-    expect(commentSurfaceKey(placedLive)).toBe("live:/pricing");
+  });
+
+  it("pins a live comment on its page only, whatever trailing slash or campaign tags it has", () => {
+    expect(commentSurfaceKey(placedLive("/pricing"))).toBe("live:/pricing");
+    expect(commentSurfaceKey(placedLive("/pricing/?utm_source=mail"))).toBe(
+      surfaceKey({ kind: "live", route: "/pricing" }),
+    );
+    expect(commentSurfaceKey(placedLive("/about"))).not.toBe(
+      surfaceKey({ kind: "live", route: "/pricing" }),
+    );
+  });
+
+  describe("chips per stage (M7)", () => {
+    it("names a live comment's page whenever that page isn't on the stage", () => {
+      const onAbout = placedLive("/about");
+      expect(placementOf(onAbout, "url", snapshots, "new", liveStage("/pricing"))).toEqual({
+        kind: "route",
+        route: "/about",
+      });
+      // The snapshot on the stage: every live comment says where it is.
+      expect(placementOf(placedLive("/pricing"), "url", snapshots, "new", liveStage(null))).toEqual(
+        { kind: "route", route: "/pricing" },
+      );
+    });
+
+    it("says nothing for a live pin on the stage's page, unless its element is hidden or gone", () => {
+      const pin = placedLive("/pricing");
+      const at = (state?: AnchorState) =>
+        placementOf(pin, "url", snapshots, "new", liveStage("/pricing/", state));
+      expect(at()).toBeNull();
+      expect(at("pending")).toBeNull();
+      expect(at("attached")).toBeNull();
+      expect(at("occluded")).toBeNull();
+      expect(at("hidden")).toEqual({ kind: "hidden" });
+      expect(at("missing")).toEqual({ kind: "not-found" });
+    });
+
+    it("marks latest-snapshot comments Snapshot only while the live site is on the stage (W59)", () => {
+      expect(placementOf(comment("new"), "url", snapshots, "new", liveStage("/"))).toEqual({
+        kind: "snapshot",
+      });
+      expect(placementOf(comment("new"), "url", snapshots, "new", liveStage(null))).toBeNull();
+      expect(placementOf(comment("old"), "url", snapshots, "new", liveStage("/"))).toEqual({
+        kind: "earlier",
+        at: 1,
+      });
+    });
+  });
+
+  it("brings a live comment's page to the live site, in Browse", () => {
+    expect(surfaceTargetOf(placedLive("/about"), "url", snapshots, "new")).toEqual({
+      mode: "browse",
+      viewedSnapshotId: null,
+      pageId: null,
+      route: "/about",
+    });
   });
 
   it("knows how to bring each comment's surface on stage", () => {

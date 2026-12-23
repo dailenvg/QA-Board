@@ -2,6 +2,7 @@ import {
   isSafeRoute,
   LIMITS,
   type LiveAnchor,
+  type MarkerLook,
   type ParentMessage,
   type PinRequest,
 } from "./protocol";
@@ -57,6 +58,44 @@ function isPinRequest(value: unknown): value is PinRequest {
   return isRecord(value) && isText(value.id, LIMITS.idLength) && isAnchor(value.anchor);
 }
 
+const HEX = /^#[0-9a-f]{6}$/i;
+
+function isColor(value: unknown): value is string {
+  return typeof value === "string" && HEX.test(value);
+}
+
+function isMarker(value: unknown): value is MarkerLook {
+  return (
+    isRecord(value) &&
+    isText(value.id, LIMITS.idLength) &&
+    isText(value.number, LIMITS.numberLength) &&
+    isText(value.label, LIMITS.markerLabelLength) &&
+    isColor(value.fill) &&
+    isColor(value.ink) &&
+    (value.line === undefined || isColor(value.line)) &&
+    (value.dot === undefined || isColor(value.dot)) &&
+    (value.lock === undefined || value.lock === true)
+  );
+}
+
+function isIdOrNull(value: unknown): value is string | null {
+  return value === null || isText(value, LIMITS.idLength);
+}
+
+/** Only the fields a marker has, so nothing else the message carried goes any further. */
+function markerOf({ id, number, label, fill, ink, line, dot, lock }: MarkerLook): MarkerLook {
+  return {
+    id,
+    number,
+    label,
+    fill,
+    ink,
+    ...(line ? { line } : {}),
+    ...(dot ? { dot } : {}),
+    ...(lock ? { lock } : {}),
+  };
+}
+
 function point(data: Fields): { x: number; y: number } | null {
   return isNumber(data.x) && isNumber(data.y) ? { x: data.x, y: data.y } : null;
 }
@@ -79,6 +118,15 @@ const PARSERS: Record<string, (data: Fields) => ParentMessage | null> = {
     Array.isArray(pins) && pins.length <= LIMITS.pins && pins.every(isPinRequest)
       ? { type: "pins", pins }
       : null,
+  markers: ({ markers, selected, expanded, hidden }) =>
+    Array.isArray(markers) &&
+    markers.length <= LIMITS.pins &&
+    markers.every(isMarker) &&
+    isIdOrNull(selected) &&
+    isIdOrNull(expanded) &&
+    typeof hidden === "boolean"
+      ? { type: "markers", markers: markers.map(markerOf), selected, expanded, hidden }
+      : null,
   "probe-at": (data) => {
     const at = point(data);
     return at && { type: "probe-at", ...at };
@@ -92,6 +140,7 @@ const PARSERS: Record<string, (data: Fields) => ParentMessage | null> = {
       ? { type: "scroll", unit, direction }
       : null,
   reveal: ({ id }) => (isText(id, LIMITS.idLength) ? { type: "reveal", id } : null),
+  "focus-pin": ({ id }) => (isText(id, LIMITS.idLength) ? { type: "focus-pin", id } : null),
   navigate,
   capture: () => ({ type: "capture" }),
 };

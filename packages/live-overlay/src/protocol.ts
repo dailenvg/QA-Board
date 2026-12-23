@@ -39,6 +39,28 @@ export interface PinReport {
   state: AnchorState;
 }
 
+/**
+ * A pin's marker, drawn in the frame on its element (D14's fallback): the parent's own pin, as
+ * data, so the page's scroll carries it with no lag. Colors are `#rrggbb`; `number` and
+ * `label` are only ever text.
+ */
+export interface MarkerLook {
+  id: string;
+  /** The number shown ("4", "T1"). */
+  number: string;
+  /** The marker's short accessible name ("Comment 3, covered"), not the parent's full pin name. */
+  label: string;
+  fill: string;
+  /** The number's color. */
+  ink: string;
+  /** The edge line a resolved pin has. */
+  line?: string;
+  /** The priority's corner dot. */
+  dot?: string;
+  /** Team only: the lock badge. */
+  lock?: true;
+}
+
 /** Keys the overlay relays from inside the frame (S3). */
 export type RelayedKey = "C" | "Escape" | "H";
 
@@ -48,8 +70,10 @@ export type OverlayMessage =
   | { type: "route"; route: string }
   | { type: "navigating" }
   | { type: "pins"; pins: PinReport[] }
-  /** How far the page scrolled since the last report, in CSS px (down is positive). */
-  | { type: "scroll"; dy: number }
+  /** A marker was clicked or pressed: one of the ids the parent sent in `markers`. */
+  | { type: "pin-select"; id: string }
+  /** `focus-pin` found no marker to focus: focus is on the frame, with nothing in it. */
+  | { type: "focus-missed" }
   | { type: "probe-result"; label: string; rect: Rect }
   | { type: "probe-result"; none: true }
   | { type: "pin-placed"; anchor: LiveAnchor; route: string; viewport: Viewport }
@@ -75,6 +99,19 @@ export type ParentMessage =
   | { type: "mode"; mode: Mode }
   | { type: "scale"; scale: number }
   | { type: "pins"; pins: PinRequest[] }
+  /**
+   * How the tracked pins' markers look, which one is selected and whose popover is open, and
+   * Hide pins (U36). Only the pins with a marker here are drawn.
+   */
+  | {
+      type: "markers";
+      markers: MarkerLook[];
+      selected: string | null;
+      expanded: string | null;
+      hidden: boolean;
+    }
+  /** Focus back on a marker, once its popover in the parent has closed from the keyboard. */
+  | { type: "focus-pin"; id: string }
   | { type: "probe-at"; x: number; y: number }
   | { type: "place-at"; x: number; y: number }
   /** `direction` 1 is down, -1 up; only `page` reads it. */
@@ -95,6 +132,9 @@ export const LIMITS = {
   /** Pins tracked at once. */
   pins: 500,
   idLength: 64,
+  /** A marker's number ("T12") and its accessible name ("Comment T12, element not found"). */
+  numberLength: 8,
+  markerLabelLength: 64,
   urlLength: 2048,
   /** The largest scale the parent may send: the frame is only ever shrunk to fit (D31). */
   maxScale: 4,

@@ -8,6 +8,7 @@ import { useMediaQuery } from "@/lib/use-media-query";
 import { Button } from "../ui/Button";
 import { Icon, type IconName } from "../ui/Icon";
 import { LiveNotice, type LiveNoticeLine } from "./LiveNotice";
+import { LIVE_PIN_COPY } from "./live-pin-copy";
 import { LiveRouteMenu, type LivePage } from "./LiveRouteMenu";
 import type { SurfacePick } from "./surface";
 import { SurfaceSwitch } from "./SurfaceSwitch";
@@ -21,6 +22,9 @@ export interface LiveControls {
   onNavigate: (route: string) => void;
   onReload: () => void;
   reloading: boolean;
+  /** Hide pins is on (U36, W57). */
+  pinsHidden: boolean;
+  onTogglePins: () => void;
 }
 
 interface StageBarProps {
@@ -35,6 +39,10 @@ interface StageBarProps {
   snapshot: ReactNode;
   /** The snapshot's capture notes (`SnapshotNotes`, embedded): a full-width row under the controls. */
   snapshotNotes: ReactNode;
+  /** "Back to live site" (W36), while a card put the snapshot on the stage for now; else null. */
+  onBackToLive: (() => void) | null;
+  /** What the last Hide pins toggle did (W57), said politely; empty before the first. */
+  pinsStatus: string;
   notice: LiveNoticeLine | null;
   retrying: boolean;
   onRetry: () => void;
@@ -58,6 +66,8 @@ export function StageBar({
   live,
   snapshot,
   snapshotNotes,
+  onBackToLive,
+  pinsStatus,
   notice,
   retrying,
   onRetry,
@@ -91,14 +101,44 @@ export function StageBar({
             initial="hidden"
             animate="visible"
             exit="exit"
-            className="flex min-w-0 flex-1 items-center gap-2"
+            // On phones the snapshot's row wraps: Back to live site takes a row of its own under
+            // the snapshot's controls, so neither is squeezed beside the switch (no short label).
+            className={`flex min-w-0 flex-1 items-center gap-2 ${live ? "" : "max-sm:flex-wrap"}`}
           >
-            {live ? <LiveBarControls live={live} phone={phone} /> : snapshot}
+            {live ? (
+              <LiveBarControls live={live} phone={phone} />
+            ) : (
+              <>
+                {snapshot}
+                {onBackToLive ? (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="shrink-0 max-sm:w-full"
+                    data-testid="back-to-live"
+                    onClick={(event) => {
+                      // The button leaves with the snapshot's controls: focus goes to Live site
+                      // in the switch, now picked, rather than falling to the page (WCAG 2.4.3).
+                      const liveOption = event.currentTarget
+                        .closest('[role="group"]')
+                        ?.querySelector<HTMLElement>('[data-testid="surface-live"]');
+                      onBackToLive();
+                      liveOption?.focus();
+                    }}
+                  >
+                    {LIVE_COPY.backToLive}
+                  </Button>
+                ) : null}
+              </>
+            )}
           </motion.div>
         </AnimatePresence>
       </div>
       {/* Empty (and hidden) unless the last capture failed or got only part of the page. */}
       <div className="flex flex-col gap-2 px-1 pt-2 empty:hidden">{snapshotNotes}</div>
+      <p role="status" className="sr-only" data-testid="pins-status">
+        {pinsStatus}
+      </p>
       <LiveNotice
         notice={notice}
         retrying={retrying}
@@ -141,6 +181,7 @@ function LiveBarControls({ live, phone }: { live: LiveControls; phone: boolean }
               }
             : null
         }
+        hidePins={phone ? { hidden: live.pinsHidden, onToggle: live.onTogglePins } : null}
       />
       <BarButton
         icon="refresh"
@@ -149,6 +190,18 @@ function LiveBarControls({ live, phone }: { live: LiveControls; phone: boolean }
         busy={live.reloading}
         onClick={live.reloading ? null : live.onReload}
       />
+      {phone ? null : (
+        <BarButton
+          icon={live.pinsHidden ? "eye" : "eyeSlash"}
+          label={live.pinsHidden ? LIVE_PIN_COPY.show : LIVE_PIN_COPY.hide}
+          title={live.pinsHidden ? LIVE_PIN_COPY.showTip : LIVE_PIN_COPY.hideTip}
+          // The label says what a press does (Hide / Show), so no aria-pressed as well: a
+          // toggle whose name changes reads twice ("Show pins, pressed"). The H is spoken here.
+          keyShortcuts="H"
+          testId="hide-pins"
+          onClick={live.onTogglePins}
+        />
+      )}
     </>
   );
 }
@@ -157,6 +210,10 @@ interface BarButtonProps {
   icon: IconName;
   /** Name and tooltip alike (W27, W37). */
   label: string;
+  /** A tooltip that adds the shortcut (W57); the label otherwise. */
+  title?: string;
+  /** Its shortcut, for assistive tech (`aria-keyshortcuts`); the tooltip shows it to the eye. */
+  keyShortcuts?: string;
   testId: string;
   /** Null: unavailable (aria-disabled, so focus stays on it). */
   onClick: (() => void) | null;
@@ -164,7 +221,15 @@ interface BarButtonProps {
 }
 
 /** An icon button in the bar, 44 px square; Reload's icon turns while it loads. */
-function BarButton({ icon, label, testId, onClick, busy = false }: BarButtonProps) {
+function BarButton({
+  icon,
+  label,
+  title = label,
+  keyShortcuts,
+  testId,
+  onClick,
+  busy = false,
+}: BarButtonProps) {
   const reduce = useReducedMotion();
   const spinning = busy && !reduce;
   return (
@@ -172,7 +237,8 @@ function BarButton({ icon, label, testId, onClick, busy = false }: BarButtonProp
       variant="ghost"
       size="icon"
       aria-label={label}
-      title={label}
+      aria-keyshortcuts={keyShortcuts}
+      title={title}
       // Busy (Reload's `Reloading…`) stays at full strength; unavailable (Back at the start) dims.
       busy={busy}
       aria-disabled={onClick === null || undefined}

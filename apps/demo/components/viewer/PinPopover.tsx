@@ -33,7 +33,9 @@ import { ReplySlot } from "./ReplySlot";
 import { TeamOnlyMark } from "./TeamOnlyMark";
 import { assignItemsOf, useAssignee } from "./use-assignee";
 import { useOverflowing } from "./use-overflowing";
+import { missingNote } from "./live-pin-copy";
 import type { Placement } from "./surface";
+import type { PinPoint } from "./types";
 
 interface PinPopoverProps {
   /** DOM id, referenced by the pin's `aria-controls`. */
@@ -42,12 +44,17 @@ interface PinPopoverProps {
   /** Its pin number as shown: "4", or "T1" for a team-only comment (D13). */
   number: string;
   placement: Placement | null;
+  /**
+   * Where its pin is, in %: for a live pin, the spot the overlay last reported, in % of the
+   * frame and kept on the stage (M4), which the popover follows. The comment's own spot by default.
+   */
+  at?: PinPoint;
   now: number;
   /** The owner only: shows Resolve or Reopen, and marks client comments. */
   canModerate: boolean;
   onResolve: (id: string) => void;
   onReopen: (id: string) => void;
-  /** The team's "Get info" (browser details) in the More menu; guests get none. */
+  /** The team's "Get info" (the Details dialog) in the More menu; guests get none. */
   onGetInfo?: () => void;
   /** The team's Priority choices in the More menu (D10); guests get none. */
   onSetPriority?: (priority: CommentPriority | null) => void;
@@ -91,7 +98,7 @@ const TRANSLATE = {
 } as const;
 
 /** A first guess from the pin's position, refined once the popover can be measured. */
-function guess({ x, y }: Comment): PopoverSide {
+function guess({ x, y }: PinPoint): PopoverSide {
   return {
     horizontal: x > 60 ? "left" : "right",
     vertical: y > 55 ? "up" : "down",
@@ -127,7 +134,7 @@ function clipsOf(node: HTMLElement): DOMRect[] {
  * Where the popover goes beside its pin (`popoverSide`), inside what the stage shows. Its height
  * as drawn, capped or not: once capped to the larger room, the other side can't hold it either.
  */
-function measure(node: HTMLElement, { x, y }: Comment): PopoverSide | null {
+function measure(node: HTMLElement, { x, y }: PinPoint): PopoverSide | null {
   const layer = node.parentElement?.getBoundingClientRect();
   if (!layer || layer.width === 0) return null;
   const bounds = visibleBounds(clipsOf(node), {
@@ -158,6 +165,7 @@ export function PinPopover({
   comment,
   number,
   placement,
+  at = comment,
   now,
   canModerate,
   onResolve,
@@ -175,7 +183,7 @@ export function PinPopover({
   const variants = usePopVariants();
   const present = useIsPresent();
   const ref = useRef<HTMLDivElement>(null);
-  const [side, setSide] = useState<PopoverSide>(() => guess(comment));
+  const [side, setSide] = useState<PopoverSide>(() => guess(at));
   const titleId = useId();
   const bodyId = useId();
   const editedId = useId();
@@ -190,6 +198,7 @@ export function PinPopover({
   const { boxRef, contentRef, overflowing, contentHeight } = useOverflowing();
   // Docked, the reply box sits at the bottom of the screen, where a phone's keyboard opens.
   useDockAboveKeyboard(ref, docked, DOCKED_MAX);
+  const { x: atX, y: atY } = at;
   const onCloseRef = useRef(onClose);
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -201,7 +210,7 @@ export function PinPopover({
     const node = ref.current;
     if (docked || !node) return;
     const update = () => {
-      const measured = measure(node, comment);
+      const measured = measure(node, { x: atX, y: atY });
       if (measured) setSide((current) => (sameSide(current, measured) ? current : measured));
     };
     let frame = 0;
@@ -225,7 +234,7 @@ export function PinPopover({
       window.removeEventListener("resize", schedule);
       growth.disconnect();
     };
-  }, [docked, comment]);
+  }, [docked, comment, atX, atY]);
 
   useEffect(() => {
     ref.current?.focus({ preventScroll: true });
@@ -283,6 +292,7 @@ export function PinPopover({
         comment.editedAt ? editedId : null,
         comment.priority ? priorityId : null,
         assigneeLine(assignee.person) ? assigneeId : null,
+        placement?.kind === "not-found" ? placementId : null,
       ]
         .filter(Boolean)
         .join(" ")}
@@ -297,8 +307,8 @@ export function PinPopover({
         docked
           ? undefined
           : ({
-              left: `${comment.x}%`,
-              top: `${comment.y}%`,
+              left: `${atX}%`,
+              top: `${atY}%`,
               translate: `calc(${TRANSLATE[side.horizontal]} + ${side.shift}px) ${TRANSLATE[side.vertical]}`,
               transformOrigin: origin,
               "--popover-room": side.room === null ? undefined : `${side.room}px`,
@@ -381,7 +391,14 @@ export function PinPopover({
           <CommentEdited id={editedId} editedAt={comment.editedAt} now={now} />
           <PriorityChip id={priorityId} priority={comment.priority} className="self-start" />
           <AssigneeChip id={assigneeId} assignee={assignee.person} className="self-start" />
-          {placement ? <PlacementChip id={placementId} placement={placement} now={now} /> : null}
+          {placement?.kind === "not-found" ? (
+            // W47a: rather than the chip, which says less.
+            <p id={placementId} data-testid="missing-note" className="text-meta text-muted">
+              {missingNote(comment.live?.anchor.label, Boolean(comment.crop))}
+            </p>
+          ) : placement ? (
+            <PlacementChip id={placementId} placement={placement} now={now} />
+          ) : null}
           <ReactionBar
             target={{ commentId: comment.id }}
             reactions={comment.reactions}

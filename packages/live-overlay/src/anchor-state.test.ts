@@ -50,6 +50,20 @@ describe("readAnchor (D33)", () => {
     expect(read().state).toBe("occluded");
   });
 
+  it("looks past the overlay's own markers, which sit on every pin's spot (D14)", () => {
+    const markers = document.createElement("squint-live-pins");
+    top = markers;
+    let under: Element[] = [markers, cta];
+    // Every browser has it; happy-dom doesn't.
+    Object.defineProperty(document, "elementsFromPoint", {
+      configurable: true,
+      value: () => under,
+    });
+    expect(readAnchor(ANCHOR, VIEWPORT, true, document, markers).state).toBe("attached");
+    under = [markers, cover, cta];
+    expect(readAnchor(ANCHOR, VIEWPORT, true, document, markers).state).toBe("occluded");
+  });
+
   it("is attached, not occluded, when its spot is scrolled out of view", () => {
     measured.mockReturnValue(box(100, -500, 200, 50));
     top = null;

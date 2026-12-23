@@ -22,6 +22,8 @@ export interface InfoSubject {
   fromClient?: true;
   /** Under the title: "Comment 3 by Ana", "Reply by Ben". */
   caption: string;
+  /** Where a comment on the live site was placed (W22, W48): shown first, browser details or not. */
+  placed?: readonly InfoRow[];
 }
 
 interface GetInfoDialogProps {
@@ -64,15 +66,18 @@ function InfoList({ rows }: { rows: readonly InfoRow[] }) {
 /**
  * "Get info" for the team: the browser a comment or a reply was posted from,
  * in words (`describeClientInfo`), with "Copy details" for a bug report.
- * Comments from before Squint kept them say so. Never shown to guests.
+ * Comments from before Squint kept them say so. A comment on the live site
+ * also says where it was placed, details or not (U24, F9). Never shown to guests.
  */
 export function GetInfoDialog({ open, subject, onClose }: GetInfoDialogProps) {
   const toast = useToast();
   const emptyId = useId();
   const info = subject?.clientInfo;
-  const rows = subject
+  const placed = subject?.placed ?? [];
+  const browser = subject
     ? describeClientInfo(info, subject.fromClient ? "review-link" : "squint")
     : null;
+  const rows = browser ? [...placed, ...browser] : null;
 
   const copyDetails = async () => {
     if (!rows || !info) return;
@@ -88,13 +93,25 @@ export function GetInfoDialog({ open, subject, onClose }: GetInfoDialogProps) {
     <Dialog
       open={open}
       onClose={onClose}
-      title="Browser details"
+      title="Details"
       description={subject?.caption}
       size="sm"
       testId="get-info-dialog"
     >
       {rows ? (
         <InfoList rows={rows} />
+      ) : placed.length > 0 ? (
+        // F9: the live rows stand; "Not recorded" is about the browser only.
+        <div className="flex flex-col gap-4">
+          <InfoList rows={placed} />
+          <p
+            id={emptyId}
+            data-testid="browser-details-empty"
+            className="text-body text-pretty text-ink-2"
+          >
+            {NOT_RECORDED}
+          </p>
+        </div>
       ) : (
         // Line art as in the other small surfaces' empty states (search, Send to ClickUp).
         <div className="flex flex-col items-center gap-3 py-2 text-center">

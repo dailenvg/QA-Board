@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LIVE_COPY, type LiveTicketOutcome } from "@/lib/live/live-outcome";
 import type { ToastInput } from "../ui/ToastProvider";
 import {
+  HANDSHAKE_GRACE_MS,
   LIVE_BUDGET_MS,
   LIVE_SLOW_MS,
   REMINT_GAP_MS,
@@ -289,5 +290,64 @@ describe("useLiveFrame", () => {
     expect(toasts[0]?.message).toBe(LIVE_COPY.offline);
     expect(toasts[0]?.action?.label).toBe("Retry");
     expect(live.notice).toBeNull();
+  });
+
+  describe("a page with no overlay (W60)", () => {
+    it("says pins can't show once the page loads without `ready`, and drops it when one comes", async () => {
+      render({ projectId: newProject(), mint: () => Promise.resolve(ticket(A)) });
+      await settle();
+      vi.useFakeTimers();
+      act(() => live.onFrameLoad());
+      expect(live.phase).toBe("showing");
+      act(() => {
+        vi.advanceTimersByTime(HANDSHAKE_GRACE_MS - 1);
+      });
+      expect(live.pinless).toBe(false);
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(live.pinless).toBe(true);
+      fromFrame({ type: "ready" }, A);
+      expect(live.pinless).toBe(false);
+    });
+
+    it("waits out the grace for a `ready` that comes just after the load", async () => {
+      render({ projectId: newProject(), mint: () => Promise.resolve(ticket(A)) });
+      await settle();
+      vi.useFakeTimers();
+      act(() => live.onFrameLoad());
+      fromFrame({ type: "ready" }, A);
+      act(() => {
+        vi.advanceTimersByTime(HANDSHAKE_GRACE_MS);
+      });
+      expect(live.pinless).toBe(false);
+    });
+
+    it("never says it of an interstitial, which explains itself", async () => {
+      render({ projectId: newProject(), mint: () => Promise.resolve(ticket(A)) });
+      await settle();
+      vi.useFakeTimers();
+      act(() => live.onFrameLoad());
+      fromFrame({ type: "proxy-error", reason: "too-large" }, A);
+      act(() => {
+        vi.advanceTimersByTime(HANDSHAKE_GRACE_MS);
+      });
+      expect(live.pinless).toBe(false);
+    });
+  });
+
+  it("hands the page's pin messages to the live pins, and nothing else", async () => {
+    render({ projectId: newProject(), mint: () => Promise.resolve(ticket(A)) });
+    await settle();
+    const heard: string[] = [];
+    act(() => {
+      live.listenPins((message) => heard.push(message.type));
+    });
+    fromFrame({ type: "ready" }, A);
+    fromFrame({ type: "pins", pins: [{ id: "c1", x: 1, y: 2, state: "attached" }] }, A);
+    fromFrame({ type: "pin-select", id: "c1" }, A);
+    fromFrame({ type: "route", route: "/x" }, A);
+    fromFrame({ type: "navigating" }, A);
+    expect(heard).toEqual(["ready", "pins", "pin-select", "navigating"]);
   });
 });

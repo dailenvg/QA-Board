@@ -10,14 +10,13 @@ import {
   type EmptyIntent,
   type NarrowedEmpty,
 } from "./comment-search-copy";
-import type { PageScope } from "./PageFilter";
+import type { PageFilterScope, PageScope } from "./PageFilter";
 import { filteredOutState } from "./filtered-out-state";
 import type { PeopleFilter } from "./people-view";
 import type { CommentView } from "./priority-view";
 import type { ReactionFilter } from "./reaction-view";
 import type { CommentTab } from "./types";
 import { useSettledAnnouncement, type useCommentSearch } from "./use-comment-search";
-import type { ViewerPage } from "./use-viewer-page";
 
 interface ListNarrowingOptions {
   tab: CommentTab;
@@ -35,8 +34,8 @@ interface ListNarrowingOptions {
   searched: readonly Comment[];
   listed: readonly Comment[];
   listedCounts: CommentCounts;
-  pages: ViewerPage;
-  severalPages: boolean;
+  /** "This page / All pages", where comments are on several pages; null otherwise. */
+  pageFilter: PageFilterScope | null;
   severalBreakpoints: boolean;
   pageScope: PageScope;
   breakpointScope: BreakpointScope;
@@ -65,8 +64,7 @@ export function useListNarrowing({
   searched,
   listed,
   listedCounts,
-  pages,
-  severalPages,
+  pageFilter,
   severalBreakpoints,
   pageScope,
   breakpointScope,
@@ -115,8 +113,8 @@ export function useListNarrowing({
   const listedSummary = listed.length === 1 ? "1 comment" : `${listed.length} comments`;
   /** Where the scope filters narrow the list to, as the live region says it; null for all. */
   const listedWhere =
-    severalPages && pageScope === "page"
-      ? ` on page ${pages.number}`
+    pageFilter && pageScope === "page"
+      ? ` on ${pageFilter.spoken}`
       : severalBreakpoints && breakpointScope === "breakpoint"
         ? ` on ${BREAKPOINT_LABEL[breakpoint]}`
         : null;

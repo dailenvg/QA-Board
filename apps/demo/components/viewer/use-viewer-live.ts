@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { sameRoute } from "@/lib/live/comment-live";
 import type { Comment } from "@/lib/store/types";
 import { useIsClient } from "@/lib/use-is-client";
 import type { ViewerBackend } from "@/lib/viewer-backend/backend";
@@ -26,8 +27,9 @@ interface ViewerLiveOptions {
 
 /**
  * The viewer's live website: the person's surface pick (remembered only when
- * they pick it, D19), the live session, and what the stage needs from both
- * (`LiveState`). Null `state` with live websites off for the project.
+ * they pick it, D19), a pick for now (a card from the other surface, W36), the
+ * live session, and what the stage needs from both (`LiveState`). Null `state`
+ * with live websites off for the project.
  */
 export function useViewerLive({ projectId, on, scope, guest, backend, toast }: ViewerLiveOptions) {
   // Storage is read after hydration, so the server's render and the first client one agree;
@@ -35,7 +37,12 @@ export function useViewerLive({ projectId, on, scope, guest, backend, toast }: V
   const hydrated = useIsClient();
   const [stored] = useState(() => rememberedSurface(scope));
   const [chosen, setChosen] = useState<SurfacePick | null>(null);
-  const pick: SurfacePick = chosen ?? (hydrated ? stored : null) ?? "live";
+  /** A card's surface, shown for now and never remembered (W36); null for the pick itself. */
+  const [forNow, setForNow] = useState<SurfacePick | null>(null);
+  const picked: SurfacePick = chosen ?? (hydrated ? stored : null) ?? "live";
+  const pick = forNow ?? picked;
+  /** A page to show once the session has one: a live card picked before it started. */
+  const pendingRoute = useRef<string | null>(null);
   const frame = useLiveFrame({
     projectId,
     on,
@@ -48,11 +55,27 @@ export function useViewerLive({ projectId, on, scope, guest, backend, toast }: V
     ? { pick, usable: frame.usable, route: frame.route }
     : null;
 
+  const { phase, navigate } = frame;
+  useEffect(() => {
+    const route = pendingRoute.current;
+    if (phase !== "showing" || route === null) return;
+    pendingRoute.current = null;
+    navigate(route);
+  }, [phase, navigate]);
+
   /** A pick from the switch: remembered. Live site again after a fallback also retries it. */
   const choose = (next: SurfacePick) => {
     rememberSurface(scope, next);
+    setForNow(null);
     setChosen(next);
     if (next === "live" && frame.started && !frame.usable) frame.retry();
+  };
+
+  /** A card's comment is on `route`: the live site goes there, now or once it has loaded. */
+  const showRoute = (route: string) => {
+    if (sameRoute(route, frame.route) && frame.src) return;
+    if (frame.src) navigate(route);
+    else pendingRoute.current = route;
   };
 
   return {
@@ -60,8 +83,16 @@ export function useViewerLive({ projectId, on, scope, guest, backend, toast }: V
     pick,
     state,
     choose,
-    /** Use snapshot, from the slow line (W40): for now, not remembered. */
-    useSnapshot: () => setChosen("snapshot"),
+    /** A card's surface for now, not remembered (W36). */
+    showForNow: (next: SurfacePick) => setForNow(next === picked ? null : next),
+    /** "Back to live site" (W36), while a card put the snapshot on the stage for now. */
+    backToLive: forNow === "snapshot" ? () => setForNow(null) : null,
+    showRoute,
+    /** Use snapshot, from the slow line (W40) or the pinless one (W60): for now, not remembered. */
+    chooseSnapshot: () => {
+      setForNow(null);
+      setChosen("snapshot");
+    },
   };
 }
 
@@ -74,6 +105,7 @@ export function liveNoticeLine(
   if (live.pick !== "live" || mode !== "browse" || frame.turnedOff) return null;
   if (frame.ended) return { kind: "ended" };
   if (frame.notice) return { kind: "refused", ...frame.notice };
+  if (frame.pinless) return { kind: "pinless" };
   return frame.slow ? { kind: "slow" } : null;
 }
 

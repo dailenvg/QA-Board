@@ -8,6 +8,7 @@ import { createOutline } from "./outline";
 import { acceptsFrom, parseParentMessage } from "./parent-messages";
 import { pinPlaced } from "./place";
 import { trackPins } from "./pins";
+import { createMarkers } from "./markers";
 import { createPost } from "./post";
 import { elementAt, probe, scrollPage } from "./probe";
 import type { ParentMessage } from "./protocol";
@@ -18,7 +19,7 @@ import type { Shim } from "./shim";
 
 /**
  * The overlay proper, for a page framed by the app's viewer: reports
- * (route, readiness, pins), Comment mode, the keyboard crosshair, key and
+ * (route, readiness, pins), the pins' markers (D14), Comment mode, the keyboard crosshair, key and
  * new-tab relays, and the parent's commands. It talks only to
  * `window.parent`, on the app's origin, in both directions (§4.10).
  * Listeners go on in a fixed order: the pointerdown relay before Comment
@@ -38,7 +39,12 @@ export function startOverlay(
 
   // Pins wait for the page to settle, and the page has settled when its pins' elements hold still.
   let settle: Settle | null = null;
-  const tracker = trackPins(win, post, () => settle?.isSettled() ?? false);
+  // Made now, before the page's own scripts run, so none of them can reach its root.
+  const markers = createMarkers(win, post);
+  const tracker = trackPins(win, post, () => settle?.isSettled() ?? false, {
+    onReport: markers.place,
+    own: markers.host,
+  });
   settle = watchSettle(
     win,
     () => pageSignature(win, tracker.rects()),
@@ -73,9 +79,16 @@ export function startOverlay(
         return;
       case "scale":
         outline.setScale(message.scale);
+        markers.setScale(message.scale);
         return;
       case "pins":
         tracker.setPins(message.pins);
+        return;
+      case "markers":
+        markers.set(message);
+        return;
+      case "focus-pin":
+        if (!markers.focus(message.id)) post({ type: "focus-missed" });
         return;
       case "probe-at":
         if (comment.isOn()) probe(win.document, message, outline, post);

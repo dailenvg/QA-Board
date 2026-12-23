@@ -7,7 +7,7 @@ import type { Breakpoint } from "@/lib/store/breakpoints";
 import { BreakpointFilter, type BreakpointScope } from "./BreakpointFilter";
 import { CommentFilterSummary } from "./CommentFilterSummary";
 import { CommentSearchField } from "./CommentSearchField";
-import { PageFilter, type PageScope } from "./PageFilter";
+import { PageFilter, type PageFilterScope, type PageScope } from "./PageFilter";
 
 interface CommentsPanelContentProps {
   docked: boolean;
@@ -27,10 +27,10 @@ interface CommentsPanelContentProps {
   onShowAll: () => void;
   /** Shown above the comment list on wide screens, such as what a client can do on a shared link. */
   panelNotice?: ReactNode;
-  severalPages: boolean;
+  /** "This page / All pages", where comments are on several pages; null otherwise. */
+  pageFilter: PageFilterScope | null;
   pageScope: PageScope;
   onPageScope: (scope: PageScope) => void;
-  pageNumber: number;
   severalBreakpoints: boolean;
   breakpointScope: BreakpointScope;
   onBreakpointScope: (scope: BreakpointScope) => void;
@@ -57,10 +57,9 @@ export function CommentsPanelContent({
   total,
   onShowAll,
   panelNotice,
-  severalPages,
+  pageFilter,
   pageScope,
   onPageScope,
-  pageNumber,
   severalBreakpoints,
   breakpointScope,
   onBreakpointScope,
@@ -118,8 +117,8 @@ export function CommentsPanelContent({
         className="flex min-h-0 flex-1 flex-col gap-3"
       >
         {panelNotice && !docked ? panelNotice : null}
-        {severalPages ? (
-          <PageFilter value={pageScope} onChange={onPageScope} number={pageNumber} />
+        {pageFilter ? (
+          <PageFilter value={pageScope} onChange={onPageScope} title={pageFilter.title} />
         ) : null}
         {severalBreakpoints ? (
           <BreakpointFilter

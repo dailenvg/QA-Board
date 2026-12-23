@@ -6,11 +6,11 @@ import type { PinReport, PinRequest } from "./protocol";
 /**
  * Tracks the parent's pins in the page (M4, D14): a full report
  * (`pins [{id, x, y, state}]`) at most once a frame, and only when something
- * moved or changed state; and `scroll {dy}` the moment the page scrolls, so
- * the parent can move its pins before the next full report. Watches only
- * while there are pins: scrolling (the page's and any scroller inside it),
- * resizing, DOM changes, and a slow poll for what moves without an event
- * (CSS animations, sticky headers).
+ * moved or changed state, to the parent and to `onReport` (the markers drawn
+ * in the page). Watches only while there are pins: scrolling (the page's and
+ * any scroller inside it), resizing, DOM changes, and a slow poll for what
+ * moves without an event (CSS animations, sticky headers). `own` is the
+ * overlay's marker layer, which the covered check looks past.
  */
 
 /** How often positions are checked with no event to prompt it. */
@@ -29,20 +29,26 @@ function reportOf(pin: PinRequest, reading: AnchorReading): PinReport {
   return { id: pin.id, x: reading.x, y: reading.y, state: reading.state };
 }
 
+export interface TrackOptions {
+  onReport?: (reports: PinReport[]) => void;
+  own?: () => Element | null;
+}
+
 export function trackPins(
   win: Window & typeof globalThis,
   post: Post,
   isSettled: () => boolean,
+  { onReport, own }: TrackOptions = {},
 ): PinTracker {
   let pins: PinRequest[] = [];
   let lastSignature = "";
-  let lastScrollY = win.scrollY;
   let poll: number | null = null;
   const doc = win.document;
 
   const readAll = () => {
     const viewport = viewportSize(win);
-    return pins.map((pin) => readAnchor(pin.anchor, viewport, isSettled(), doc));
+    const layer = own?.() ?? null;
+    return pins.map((pin) => readAnchor(pin.anchor, viewport, isSettled(), doc, layer));
   };
 
   const report = () => {
@@ -65,27 +71,17 @@ export function trackPins(
       pins.map((pin) => pin.id).join(",");
     if (signature === lastSignature) return;
     lastSignature = signature;
-    post({
-      type: "pins",
-      pins: pins.map((pin, index) => reportOf(pin, readings[index] as AnchorReading)),
-    });
+    const reports = pins.map((pin, index) => reportOf(pin, readings[index] as AnchorReading));
+    onReport?.(reports);
+    post({ type: "pins", pins: reports });
   };
 
   const scheduler = createFrameScheduler(report);
   const schedule = () => scheduler.schedule();
-  const onScroll = (event: Event) => {
-    if (event.target === doc || event.target === win) {
-      const dy = win.scrollY - lastScrollY;
-      lastScrollY = win.scrollY;
-      if (dy !== 0) post({ type: "scroll", dy });
-    }
-    schedule();
-  };
   const mutations = new win.MutationObserver(schedule);
 
   const watch = () => {
-    lastScrollY = win.scrollY;
-    win.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    win.addEventListener("scroll", schedule, { capture: true, passive: true });
     win.addEventListener("resize", schedule);
     win.visualViewport?.addEventListener("resize", schedule);
     mutations.observe(doc, {
@@ -97,7 +93,7 @@ export function trackPins(
     poll = win.setInterval(schedule, POLL_MS);
   };
   const unwatch = () => {
-    win.removeEventListener("scroll", onScroll, { capture: true });
+    win.removeEventListener("scroll", schedule, { capture: true });
     win.removeEventListener("resize", schedule);
     win.visualViewport?.removeEventListener("resize", schedule);
     mutations.disconnect();

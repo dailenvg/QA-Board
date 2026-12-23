@@ -2,7 +2,6 @@
 
 import { useReducedMotion } from "motion/react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
 import { RESOLVED_HOP } from "../brand/mascot/moods";
 import { BREAKPOINT_LABEL } from "@/lib/store/breakpoints";
 import { projectComments } from "@/lib/store/actions";
@@ -13,7 +12,6 @@ import { useDialogState } from "@/lib/use-dialog-state";
 import { useElementBottom } from "@/lib/use-element-bottom";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useNow } from "@/lib/use-now";
-import { useShortcut } from "@/lib/use-shortcut";
 import { useTimedFlag } from "@/lib/use-timed-flag";
 import { useToast } from "../ui/ToastProvider";
 import { useViewerBackend } from "@/lib/viewer-backend/backend";
@@ -47,6 +45,7 @@ import { useViewerDraft } from "./use-viewer-draft";
 import { useViewerPage } from "./use-viewer-page";
 import { useViewerModes } from "./use-viewer-modes";
 import { useViewerSelection } from "./use-viewer-selection";
+import { useViewerShortcuts } from "./use-viewer-shortcuts";
 import { useViewerStage } from "./use-viewer-stage";
 import { useViewerThreads } from "./use-viewer-threads";
 import { ViewerDialogs } from "./ViewerDialogs";
@@ -140,7 +139,7 @@ export function ViewerView({
   const { source } = project;
   const website = source.kind === "url";
   const locked = Boolean(commentLocked);
-  const { live, liveApplies, frame, view, saveScreenshot } = useViewerStage({
+  const { live, liveApplies, frame, view, saveScreenshot, tracking, hidePins } = useViewerStage({
     project,
     data,
     pages,
@@ -231,6 +230,7 @@ export function ViewerView({
   if (!searchable && search.query) search.setQuery("");
   const {
     severalPages,
+    pageFilter,
     severalBreakpoints,
     scoped,
     matches,
@@ -269,6 +269,8 @@ export function ViewerView({
     repliesByComment: replyThreads.byComment,
     needle: search.needle,
     liveOn: liveApplies,
+    liveRoute: surface.kind === "live" ? surface.route : null,
+    anchors: tracking.anchors,
   });
   const { pendCanvasFocus, focusPanelHeading, returnFocusToCanvas } = useCanvasFocus({
     mode,
@@ -294,6 +296,7 @@ export function ViewerView({
     selectInList,
     forget,
     closePopover,
+    openPin,
     showNames,
   } = useViewerSelection({
     comments,
@@ -308,6 +311,8 @@ export function ViewerView({
     stageVersion,
     pendCanvasFocus,
     returnFocusToCanvas,
+    revealLive: tracking.reveal,
+    focusLivePin: tracking.focusPin,
   });
   const { openedOnSnapshot, setMode, chooseMode, setBreakpoint } = useViewerModes({
     view,
@@ -318,13 +323,14 @@ export function ViewerView({
   });
   const openComment = pins.find((comment) => comment.id === openId) ?? null;
   const stageBarRef = useRef<HTMLDivElement>(null);
-  useLiveFocus({
+  const { focusBar } = useLiveFocus({
     live: live.frame,
     showing: surface.kind === "live",
     barRef: stageBarRef,
     onToggleMode: () => {
       if (!locked) chooseMode(mode === "comment" ? "browse" : "comment");
     },
+    onToggleHide: hidePins.toggle,
     // Focus is in the frame: it stays there.
     closePopover: () => closePopover(false),
   });
@@ -396,31 +402,17 @@ export function ViewerView({
     if (locked && !draft) setMode("browse");
   }
 
-  useShortcut(
-    "c",
-    () => chooseMode(mode === "comment" ? "browse" : "comment"),
-    !locked && !lifting,
-  );
-  // The open popover, and a lifted pin, take Escape first.
-  useShortcut(
-    "escape",
-    () => chooseMode("browse"),
-    mode === "comment" && !stageDraft && !openComment && !lifting,
-  );
-
-  /**
-   * `/` focuses the search field and selects its text (U6). On a phone it opens the comments
-   * sheet first, synchronously, so the field is there to take focus. Not while a menu is open:
-   * menus close only on Escape, Tab, a choice or a click away, so Sort and filter's would stay
-   * open over the field and hide what's typed (WCAG 2.4.11).
-   */
-  const focusSearch = () => {
-    if (document.querySelector('[role="menu"]')) return;
-    if (docked) flushSync(() => setSheetOpen(true));
-    searchRef.current?.focus();
-    searchRef.current?.select();
-  };
-  useShortcut("/", focusSearch, searchable && !lifting);
+  useViewerShortcuts({
+    mode,
+    chooseMode,
+    locked,
+    lifting,
+    escapeTaken: Boolean(stageDraft || openComment),
+    searchable,
+    docked,
+    setSheetOpen,
+    searchRef,
+  });
 
   // A `?comment=` link, followed once now that the data is here (D15, D16).
   useCommentLink({
@@ -527,6 +519,7 @@ export function ViewerView({
       layer={layer}
       pinMove={pinMove}
       select={select}
+      openPin={openPin}
       closePopover={closePopover}
       chooseMode={chooseMode}
       resolveFromPopover={resolveFromPopover}
@@ -537,6 +530,11 @@ export function ViewerView({
       startMove={startMove}
       assigning={assigning}
       copyLink={copyLink}
+      live={
+        surface.kind === "live"
+          ? { tracking, hidden: hidePins.hidden, route: surface.route, focusBar }
+          : null
+      }
     />
   );
 
@@ -562,8 +560,7 @@ export function ViewerView({
     searched,
     listed,
     listedCounts,
-    pages,
-    severalPages,
+    pageFilter,
     severalBreakpoints,
     pageScope,
     breakpointScope,
@@ -661,6 +658,7 @@ export function ViewerView({
           onBrowse={() => chooseMode("browse")}
           onScreenshot={owner ? saveScreenshot : null}
           pinMove={pinMove}
+          hidePins={hidePins}
         />
         <CommentsPanel
           docked={docked}
@@ -694,10 +692,9 @@ export function ViewerView({
             total={scopedCounts[tab]}
             onShowAll={() => showAll("field")}
             panelNotice={panelNotice}
-            severalPages={severalPages}
+            pageFilter={pageFilter}
             pageScope={pageScope}
             onPageScope={setPageScope}
-            pageNumber={pages.number}
             severalBreakpoints={severalBreakpoints}
             breakpointScope={breakpointScope}
             onBreakpointScope={setBreakpointScope}

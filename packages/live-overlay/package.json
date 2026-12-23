@@ -8,6 +8,7 @@
   "exports": {
     "./protocol": "./src/protocol.ts",
     "./motion": "./src/motion.ts",
+    "./pin-tokens": "./src/pin-tokens.ts",
     "./package.json": "./package.json"
   },
   "scripts": {

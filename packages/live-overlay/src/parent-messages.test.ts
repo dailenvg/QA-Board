@@ -5,6 +5,21 @@ import { LIMITS } from "./protocol";
 const APP = "https://squintreview.app";
 const parent = {} as Window;
 const ANCHOR = { selector: "#cta", xPct: 10, yPct: 20, viewportXPct: 30, viewportYPct: 40 };
+const MARKER = {
+  id: "c1",
+  number: "T1",
+  label: "Comment T1",
+  fill: "#7d3cff",
+  ink: "#ffffff",
+};
+const markers = (marker: object, view: object = {}) => ({
+  type: "markers",
+  markers: [{ ...MARKER, ...marker }],
+  selected: null,
+  expanded: null,
+  hidden: false,
+  ...view,
+});
 
 function event(origin: string, source: unknown, isTrusted = true): MessageEvent {
   return { origin, source, isTrusted } as MessageEvent;
@@ -42,9 +57,12 @@ describe("parseParentMessage", () => {
     { type: "place-at", x: 10, y: 20 },
     { type: "scroll", unit: "page", direction: -1 },
     { type: "reveal", id: "c1" },
+    { type: "focus-pin", id: "c1" },
     { type: "navigate", route: "/pricing" },
     { type: "navigate", step: "back" },
     { type: "capture" },
+    markers({}),
+    markers({ line: "#004132", dot: "#bd001d", lock: true }, { selected: "c1", expanded: "c1" }),
   ])("takes $type", (message) => {
     expect(parseParentMessage(message)).toEqual(message);
   });
@@ -54,6 +72,11 @@ describe("parseParentMessage", () => {
       type: "mode",
       mode: "browse",
     });
+  });
+
+  it("keeps only the fields a marker has", () => {
+    const parsed = parseParentMessage(markers({ style: "x", onclick: "y" }));
+    expect(parsed).toEqual(markers({}));
   });
 
   it.each([
@@ -69,6 +92,13 @@ describe("parseParentMessage", () => {
     ["an unsafe route", { type: "navigate", route: "//evil.example/x" }],
     ["an unknown step", { type: "navigate", step: "home" }],
     ["an empty id", { type: "reveal", id: "" }],
+    ["a focus with no id", { type: "focus-pin" }],
+    ["a color that isn't #rrggbb", markers({ fill: "red;background:url(x)" })],
+    ["a short color", markers({ ink: "#fff" })],
+    ["a lock that isn't true", markers({ lock: false })],
+    ["an empty number", markers({ number: "" })],
+    ["no Hide pins", markers({}, { hidden: "no" })],
+    ["a selected id that isn't text", markers({}, { selected: 1 })],
   ])("drops %s", (_case, message) => {
     expect(parseParentMessage(message)).toBeNull();
   });
@@ -88,6 +118,9 @@ describe("parseParentMessage", () => {
       { type: "pins", pins: [{ id: "c", anchor: { ...ANCHOR, label: "a".repeat(121) } }] },
     ],
     ["a long route", { type: "navigate", route: `/${"a".repeat(LIMITS.routeLength)}` }],
+    ["a long number", markers({ number: "1".repeat(LIMITS.numberLength + 1) })],
+    ["a long marker label", markers({ label: "a".repeat(LIMITS.markerLabelLength + 1) })],
+    ["too many markers", { ...markers({}), markers: Array(LIMITS.pins + 1).fill(MARKER) }],
     ["a percent past 100", { type: "pins", pins: [{ id: "c", anchor: { ...ANCHOR, xPct: 101 } }] }],
   ])("drops oversize fields: %s", (_case, message) => {
     expect(parseParentMessage(message)).toBeNull();

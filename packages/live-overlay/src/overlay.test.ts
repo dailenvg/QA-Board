@@ -70,6 +70,12 @@ describe("the overlay in the viewer's frame", () => {
     expect(posted().some((message) => message.type === "pin-placed")).toBe(false);
   });
 
+  it("tells the parent when `focus-pin` finds no marker to focus", () => {
+    const { send, posted } = framed();
+    send({ type: "focus-pin", id: "c1" });
+    expect(posted()).toContainEqual({ type: "focus-missed" });
+  });
+
   it("ignores a message the page dispatches itself, whatever its source and origin", () => {
     const { parent, send, posted, click } = framed();
     send({ type: "mode", mode: "comment" }, APP, parent, false);

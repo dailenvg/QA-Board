@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { proxyErrorReason, type InterstitialKind } from "../live-proxy/interstitial";
 import {
   MAX_LIVE_PINS,
+  MAX_MARKER_LABEL_LENGTH,
   overlayMessageSchema,
   parentMessageSchema,
   PROXY_ERROR_REASONS,
@@ -85,7 +86,8 @@ describe("overlayMessageSchema", () => {
     { type: "settled" },
     { type: "navigating" },
     { type: "pins", pins: [{ id: "c1", x: 10, y: -20, state: "occluded" }] },
-    { type: "scroll", dy: -120 },
+    { type: "pin-select", id: "c1" },
+    { type: "focus-missed" },
     { type: "probe-result", label: 'button "Go"', rect: { x: 1, y: 2, width: 3, height: 4 } },
     { type: "probe-result", none: true },
     {
@@ -132,8 +134,12 @@ describe("overlayMessageSchema", () => {
       "a long pin id",
       { type: "pins", pins: [{ id: "c".repeat(65), x: 0, y: 0, state: "attached" }] },
     ],
-    ["an endless coordinate", { type: "scroll", dy: Infinity }],
-    ["a huge coordinate", { type: "scroll", dy: 1e9 }],
+    [
+      "an endless coordinate",
+      { type: "pins", pins: [{ id: "c", x: Infinity, y: 0, state: "attached" }] },
+    ],
+    ["a huge coordinate", { type: "pins", pins: [{ id: "c", x: 1e9, y: 0, state: "attached" }] }],
+    ["a long picked id", { type: "pin-select", id: "c".repeat(65) }],
     [
       "a long label",
       { type: "probe-result", label: "a".repeat(481), rect: { x: 0, y: 0, width: 0, height: 0 } },
@@ -162,6 +168,7 @@ describe("overlayMessageSchema", () => {
     ["an unsafe route", { type: "route", route: "//evil.example/x" }],
     ["a new tab that isn't on the web", { type: "open", url: "javascript:alert(1)" }],
     ["an unknown key", { type: "key", key: "Delete" }],
+    ["a scroll, which markers in the page made needless (D14)", { type: "scroll", dy: -120 }],
     ["an unknown state", { type: "pins", pins: [{ id: "c", x: 0, y: 0, state: "gone" }] }],
     [
       "a viewport no breakpoint has",
@@ -173,6 +180,21 @@ describe("overlayMessageSchema", () => {
   });
 });
 
+const MARKER = {
+  id: "c1",
+  number: "3",
+  label: "Comment 3",
+  fill: "#e03b9d",
+  ink: "#fdfdfd",
+};
+const MARKERS = {
+  type: "markers",
+  markers: [MARKER],
+  selected: null,
+  expanded: null,
+  hidden: false,
+};
+
 describe("parentMessageSchema", () => {
   it.each([
     { type: "mode", mode: "comment" },
@@ -182,9 +204,18 @@ describe("parentMessageSchema", () => {
     { type: "place-at", x: 10, y: 20 },
     { type: "scroll", unit: "end", direction: 1 },
     { type: "reveal", id: "c1" },
+    { type: "focus-pin", id: "c1" },
     { type: "navigate", route: "/pricing" },
     { type: "navigate", step: "reload" },
     { type: "capture" },
+    { ...MARKERS },
+    {
+      ...MARKERS,
+      markers: [{ ...MARKER, line: "#004132", dot: "#bd001d", lock: true }],
+      selected: "c1",
+      expanded: "c1",
+      hidden: true,
+    },
   ])("takes $type", (message) => {
     expect(parentMessageSchema.parse(message)).toEqual(message);
   });
@@ -197,6 +228,13 @@ describe("parentMessageSchema", () => {
       { type: "pins", pins: Array(MAX_LIVE_PINS + 1).fill({ id: "c", anchor: ANCHOR }) },
     ],
     ["a bad direction", { type: "scroll", unit: "page", direction: 0 }],
+    ["a marker color that isn't #rrggbb", { ...MARKERS, markers: [{ ...MARKER, fill: "red" }] }],
+    [
+      "a long marker label",
+      { ...MARKERS, markers: [{ ...MARKER, label: "a".repeat(MAX_MARKER_LABEL_LENGTH + 1) }] },
+    ],
+    ["a long marker number", { ...MARKERS, markers: [{ ...MARKER, number: "123456789" }] }],
+    ["markers with no Hide pins", { ...MARKERS, hidden: undefined }],
   ])("refuses %s", (_case, message) => {
     expect(parentMessageSchema.safeParse(message).success).toBe(false);
   });

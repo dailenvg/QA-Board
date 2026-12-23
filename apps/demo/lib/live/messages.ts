@@ -23,6 +23,9 @@ import {
 /** Pins the parent tracks at once, and ids it may name. */
 export const MAX_LIVE_PINS = 500;
 export const MAX_PIN_ID_LENGTH = 64;
+/** A marker's number ("T12") and its accessible name, "Comment T12, element not found" (D14). */
+export const MAX_MARKER_NUMBER_LENGTH = 8;
+export const MAX_MARKER_LABEL_LENGTH = 64;
 /** A new tab's address (M10). */
 export const MAX_OPEN_URL_LENGTH = 2048;
 /** Raw label text read before it's cleaned: room for surrogate pairs and marks that get dropped. */
@@ -50,6 +53,17 @@ const anchor = liveAnchorSchema.extend({
 });
 const rect = z.object({ x: coordinate, y: coordinate, width: size, height: size });
 const anchorState = z.enum(["pending", "attached", "hidden", "occluded", "missing"]);
+const color = z.string().regex(/^#[0-9a-f]{6}$/i);
+const markerLook = z.object({
+  id: pinId,
+  number: z.string().min(1).max(MAX_MARKER_NUMBER_LENGTH),
+  label: z.string().min(1).max(MAX_MARKER_LABEL_LENGTH),
+  fill: color,
+  ink: color,
+  line: color.optional(),
+  dot: color.optional(),
+  lock: z.literal(true).optional(),
+});
 
 function isWebUrl(value: string): boolean {
   try {
@@ -74,7 +88,8 @@ export const overlayMessageSchema = z.union([
       .array(z.object({ id: pinId, x: coordinate, y: coordinate, state: anchorState }))
       .max(MAX_LIVE_PINS),
   }),
-  message("scroll", { dy: coordinate }),
+  message("pin-select", { id: pinId }),
+  message("focus-missed", {}),
   message("probe-result", { label: rawLabel.transform(cleanLabel), rect }),
   message("probe-result", { none: z.literal(true) }),
   message("pin-placed", {
@@ -112,6 +127,12 @@ export const parentMessageSchema = z.union([
   message("pins", {
     pins: z.array(z.object({ id: pinId, anchor: liveAnchorSchema })).max(MAX_LIVE_PINS),
   }),
+  message("markers", {
+    markers: z.array(markerLook).max(MAX_LIVE_PINS),
+    selected: pinId.nullable(),
+    expanded: pinId.nullable(),
+    hidden: z.boolean(),
+  }),
   message("probe-at", { x: coordinate, y: coordinate }),
   message("place-at", { x: coordinate, y: coordinate }),
   message("scroll", {
@@ -119,6 +140,7 @@ export const parentMessageSchema = z.union([
     direction: z.union([z.literal(1), z.literal(-1)]),
   }),
   message("reveal", { id: pinId }),
+  message("focus-pin", { id: pinId }),
   message("navigate", { route: liveRouteSchema }),
   message("navigate", { step: z.enum(["back", "forward", "reload"]) }),
   message("capture", {}),

@@ -34,9 +34,22 @@ function inViewport(x: number, y: number, viewport: Size): boolean {
   return x >= 0 && y >= 0 && x < viewport.width && y < viewport.height;
 }
 
-/** Whether something other than `element` (or what's inside it) is on top at the point. */
-function isCovered(element: Element, x: number, y: number, doc: Document): boolean {
+/** What's on top at the point, looking past `own` (the overlay's markers, on top of every pin). */
+function topAt(doc: Document, x: number, y: number, own: Element | null): Element | null {
   const top = doc.elementFromPoint(x, y);
+  if (!own || top !== own) return top;
+  return doc.elementsFromPoint(x, y).find((element) => element !== own) ?? null;
+}
+
+/** Whether something other than `element` (or what's inside it) is on top at the point. */
+function isCovered(
+  element: Element,
+  x: number,
+  y: number,
+  doc: Document,
+  own: Element | null,
+): boolean {
+  const top = topAt(doc, x, y, own);
   return top !== null && top !== element && !element.contains(top);
 }
 
@@ -45,6 +58,7 @@ export function readAnchor(
   viewport: Size,
   settled: boolean,
   doc: Document = document,
+  own: Element | null = null,
 ): AnchorReading {
   const element = resolveSelector(anchor.selector, doc);
   const { x, y } = resolveAnchor(anchor, viewport, doc);
@@ -52,6 +66,6 @@ export function readAnchor(
   if (!settled) return { state: "pending", x, y, rect };
   if (!element || !rect) return { state: "missing", x, y, rect };
   if (!isRendered(element, rect)) return { state: "hidden", x, y, rect };
-  const covered = inViewport(x, y, viewport) && isCovered(element, x, y, doc);
+  const covered = inViewport(x, y, viewport) && isCovered(element, x, y, doc, own);
   return { state: covered ? "occluded" : "attached", x, y, rect };
 }

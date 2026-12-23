@@ -7,10 +7,15 @@ import { relativeTime } from "@/lib/relative-time";
 import { Icon, type IconName } from "../ui/Icon";
 import type { Placement } from "./surface";
 
-function copyFor(
-  placement: Placement,
-  now: number,
-): { icon: IconName; label: string; hint: string } {
+interface ChipCopy {
+  icon: IconName;
+  label: string;
+  hint: string;
+  /** A route after the label: cut from the start, so the page itself stays in view. */
+  route?: string;
+}
+
+function copyFor(placement: Placement, now: number): ChipCopy {
   switch (placement.kind) {
     case "frame":
       return {
@@ -32,6 +37,35 @@ function copyFor(
         icon: "alert",
         label: "Snapshot unavailable",
         hint: "The snapshot this pin was placed on isn't available anymore.",
+      };
+    // W59.
+    case "snapshot":
+      return {
+        icon: "camera",
+        label: "Snapshot",
+        hint: "Placed on the latest snapshot. Select the comment to see it there.",
+      };
+    // W10.
+    case "route":
+      return {
+        icon: "globe",
+        label: "On",
+        hint: `Placed on ${placement.route}. Select the comment to go to that page.`,
+        route: placement.route,
+      };
+    // W9.
+    case "not-found":
+      return {
+        icon: "alert",
+        label: "Element not found",
+        hint: "Squint can't find the element this pin was placed on. The page may have changed since.",
+      };
+    // W41.
+    case "hidden":
+      return {
+        icon: "eyeSlash",
+        label: "Element hidden",
+        hint: "The element this pin is on is hidden right now, for example inside a closed menu. Open it on the site to see the pin.",
       };
   }
 }
@@ -68,7 +102,17 @@ export function PlacementChip({
       >
         <span className="inline-flex max-w-full items-center gap-2 rounded-pill bg-seg px-3 py-1 text-label font-semibold text-ink-2 transition-colors group-hover/chip:bg-hover group-active/chip:bg-line group-focus-visible/chip:ring-2 group-focus-visible/chip:ring-focus">
           <Icon name={copy.icon} className="size-3.5 shrink-0" />
-          <span className="truncate">{copy.label}</span>
+          {copy.route ? (
+            <span className="flex min-w-0">
+              <span className="shrink-0 whitespace-pre">{copy.label} </span>
+              {/* Cut from the start: right-to-left overflow, with the route kept left-to-right. */}
+              <span className="min-w-0 truncate [direction:rtl]">
+                <bdi dir="ltr">{copy.route}</bdi>
+              </span>
+            </span>
+          ) : (
+            <span className="truncate">{copy.label}</span>
+          )}
           <Icon name={open ? "chevronUp" : "chevronDown"} className="size-3.5 shrink-0" />
         </span>
       </button>
