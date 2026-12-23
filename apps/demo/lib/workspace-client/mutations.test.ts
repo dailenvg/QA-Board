@@ -283,6 +283,19 @@ describe("writesFor", () => {
     expect(refusalMessage(restore, 422, { error: "live-off" }, CONTEXT)).toBe(SAVE_FAILED);
   });
 
+  it("places a live pin again with its new place alone (W47b)", () => {
+    const live: Comment["live"] = {
+      route: "/pricing",
+      anchor: { selector: "#plans", xPct: 10, yPct: 50, viewportXPct: 20, viewportYPct: 30 },
+      viewport: { width: 1440, height: 900 },
+      breakpoint: "desktop",
+    };
+    expect(writes({ type: "comment/place-again", id: "c1", live, at: 9 })).toEqual([
+      { method: "PATCH", path: "/projects/p1/comments/c1", body: { live } },
+    ]);
+    expect(writes({ type: "comment/place-again", id: "gone", live, at: 9 })).toEqual([]);
+  });
+
   it("sends a comment without its project id, and accepts a re-added one as done", () => {
     const [write] = writes({ type: "comment/restore", comment: { ...comment, id: "c2" } });
     expect(write).toEqual({

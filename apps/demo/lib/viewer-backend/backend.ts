@@ -136,6 +136,12 @@ export interface ViewerBackend {
     to: { x: number; y: number },
     cropPin?: { x: number; y: number },
   ): Promise<Result>;
+  /**
+   * The team's: places a live pin again on the element `live` names (W47b, D18), its team
+   * author's or, for the owner, anyone's. Resolves once the server has it; a refusal is rolled
+   * back. Guests never place pins again.
+   */
+  placeCommentAgain(id: string, live: CommentLive): Promise<Result>;
   deleteComment(id: string): Result;
   /** Undo for `deleteComment`, with the comment's replies when they're all the member's own (D25). */
   restoreComment(comment: Comment, replies?: Reply[]): Result;

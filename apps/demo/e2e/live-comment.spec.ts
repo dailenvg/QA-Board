@@ -1,5 +1,7 @@
 import type { Page, Response } from "@playwright/test";
 import type { CommentLive } from "../lib/live/comment-live";
+import { BREAKPOINT_WIDTH, type Breakpoint } from "../lib/store/breakpoints";
+import { asApp } from "./as-app";
 import { LIVE_STUB_URL } from "./e2e-env";
 import {
   clickAfterResize,
@@ -14,20 +16,36 @@ import {
 import { settleWrites } from "./settle-writes";
 import { hideComments, mockCapture, shareWorkspaceProject, showComments } from "./squint-fixtures";
 import { expect, test } from "./test";
-import { setLiveWebsites } from "./workspace-db";
+import { toast } from "./toast";
+import { e2eWorkspaceId, setLiveWebsites } from "./workspace-db";
 
 /**
- * Members commenting on the live site (M5 PR 4b-2a): a pin placed in the page by pointer, tap
+ * Members commenting on the live site (M5 PR 4b-2): a pin placed in the page by pointer, tap
  * or the keyboard's crosshair, sent with a screenshot of the frame's viewport, and back on its
- * element after a scroll, a reload and a breakpoint switch. The stub's /pins page
- * (`e2e/live-site-stub.mjs`) is taller than the frame and links to /pins/two.
+ * element after a scroll, a reload and a breakpoint switch; a pin whose element went, placed
+ * again (W47b); a `?comment=` link to a comment on another page (S12). The stub's /pins page
+ * (`e2e/live-site-stub.mjs`) is taller than the frame, links to /pins/two, and its button can
+ * be removed (`window.stubPins`).
  */
 
 const PROJECT = "Live comment";
 const AUTHOR = "Olga Owner";
 
-/** Opens a live-on project on the stub's `path`. */
-async function openLive(page: Page, path = "/pins") {
+/** A comment already on the live site, posted through the API before the viewer opens. */
+interface Seed {
+  id: string;
+  body: string;
+  selector: string;
+  route?: string;
+  /** Where it's listed: a phone opens the live site at Mobile (S13). */
+  breakpoint?: Breakpoint;
+}
+
+/**
+ * Opens a live-on project on the stub's `path`, with `seeds` placed on the live site, at
+ * `query` (a `?comment=` link).
+ */
+async function openLive(page: Page, path = "/pins", seeds: readonly Seed[] = [], query = "") {
   await mockCapture(page);
   await mintApart(page);
   await openShadowRoots(page);
@@ -38,7 +56,27 @@ async function openLive(page: Page, path = "/pins") {
     undefined,
     `${LIVE_STUB_URL}${path}`,
   );
-  await page.goto(`/p/${projectId}`);
+  const api = `/api/w/${await e2eWorkspaceId()}/projects/${projectId}/comments`;
+  for (const seed of seeds) {
+    const live: CommentLive = {
+      route: seed.route ?? "/pins",
+      anchor: {
+        selector: seed.selector,
+        xPct: 10,
+        yPct: 50,
+        viewportXPct: 10,
+        viewportYPct: 30,
+        label: 'button "Start free trial"',
+      },
+      viewport: { width: BREAKPOINT_WIDTH[seed.breakpoint ?? "desktop"], height: 900 },
+      breakpoint: seed.breakpoint ?? "desktop",
+    };
+    const posted = await asApp(page.request).post(api, {
+      data: { id: seed.id, x: 10, y: 30, body: seed.body, author: AUTHOR, live },
+    });
+    expect(posted.status()).toBe(201);
+  }
+  await page.goto(`/p/${projectId}${query}`);
   await siteShown(page);
   return projectId;
 }
@@ -176,26 +214,7 @@ test.describe("on a desktop", () => {
     const layer = page.getByTestId("live-comment-overlay");
     await expect(layer).toBeFocused();
     await expect(page.getByTestId("live-frame")).toHaveAttribute("tabindex", "-1");
-    // Steps the crosshair from the middle of the frame to the trial button (Shift: 10%, else 2%).
-    const want = await liveFrame(page)
-      .locator("#target")
-      .evaluate((element) => {
-        const rect = element.getBoundingClientRect();
-        return {
-          x: ((rect.left + rect.width / 2) / window.innerWidth) * 100,
-          y: ((rect.top + rect.height / 2) / window.innerHeight) * 100,
-        };
-      });
-    for (const [delta, back, forth] of [
-      [want.x - 50, "ArrowLeft", "ArrowRight"],
-      [want.y - 50, "ArrowUp", "ArrowDown"],
-    ] as const) {
-      const key = delta < 0 ? back : forth;
-      const big = Math.floor(Math.abs(delta) / 10);
-      const small = Math.round((Math.abs(delta) - big * 10) / 2);
-      for (let step = 0; step < big; step += 1) await page.keyboard.press(`Shift+${key}`);
-      for (let step = 0; step < small; step += 1) await page.keyboard.press(key);
-    }
+    await steerTo(page, "#target");
     await expect(page.getByTestId("live-probe-readout")).toHaveText('button "Start free trial"');
     await page.keyboard.press("Enter");
     // The composer asks the e2e owner's name first, then the words, one Tab apart.
@@ -307,6 +326,180 @@ test.describe("on a desktop", () => {
   });
 });
 
+/** One of the stub's toggles for its button (`window.stubPins`), run in the frame. */
+async function stubPins(page: Page, action: "remove" | "restore") {
+  await liveFrame(page)
+    .locator("html")
+    .evaluate((_root, name) => {
+      (window as unknown as { stubPins: Record<string, () => void> }).stubPins[name]?.();
+    }, action);
+}
+
+/** Steps the crosshair from the middle of the frame onto `selector` (Shift: 10%, else 2%). */
+async function steerTo(page: Page, selector: string) {
+  const want = await liveFrame(page)
+    .locator(selector)
+    .evaluate((element) => {
+      const rect = element.getBoundingClientRect();
+      return {
+        x: ((rect.left + rect.width / 2) / window.innerWidth) * 100,
+        y: ((rect.top + rect.height / 2) / window.innerHeight) * 100,
+      };
+    });
+  for (const [delta, back, forth] of [
+    [want.x - 50, "ArrowLeft", "ArrowRight"],
+    [want.y - 50, "ArrowUp", "ArrowDown"],
+  ] as const) {
+    const key = delta < 0 ? back : forth;
+    const big = Math.floor(Math.abs(delta) / 10);
+    const small = Math.round((Math.abs(delta) - big * 10) / 2);
+    for (let step = 0; step < big; step += 1) await page.keyboard.press(`Shift+${key}`);
+    for (let step = 0; step < small; step += 1) await page.keyboard.press(key);
+  }
+}
+
+/** The PATCH that places a pin again, as the server answered it. */
+function placedAgain(page: Page): Promise<Response> {
+  return page.waitForResponse(
+    (response) =>
+      response.request().method() === "PATCH" &&
+      /\/comments\/c-target$/.test(new URL(response.url()).pathname),
+  );
+}
+
+const TARGET: Seed = { id: "c-target", body: "Make the trial button bigger.", selector: "#target" };
+
+/**
+ * The seeded pin with its element removed, selected: its ghost's popover says why, with Place
+ * again. `tap`: on a phone, the ghost is tapped, with the comments sheet out of the way.
+ */
+async function missingPinOpen(page: Page, tap = false) {
+  await openLive(page, "/pins", [{ ...TARGET, breakpoint: tap ? "mobile" : "desktop" }]);
+  await expect(marker(page, "c-target")).toBeVisible();
+  await stubPins(page, "remove");
+  await showComments(page);
+  const chip = card(page, "trial button").getByTestId("placement-chip");
+  await expect(chip).toHaveText("Element not found");
+  await card(page, "trial button").locator("[data-card-select]").click();
+  await expect(marker(page, "c-target")).toHaveAttribute("data-look", "ghost");
+  if (tap) await hideComments(page);
+  const ghost = await onScreen(page, '[data-pin-id="c-target"]');
+  if (tap) await page.touchscreen.tap(ghost.x, ghost.y);
+  else await page.mouse.click(ghost.x, ghost.y);
+  await expect(page.getByTestId("missing-note")).toBeVisible();
+  return page.getByRole("button", { name: "Place again" });
+}
+
+test.describe("placing a pin again (W47b)", () => {
+  test.skip(({ isMobile }) => isMobile, "The phone taps: its own test below.");
+
+  test("a pin whose element went is placed again by pointer, and follows its new element", async ({
+    page,
+  }) => {
+    const button = await missingPinOpen(page);
+    await button.click();
+    const line = "Click where this comment belongs, or press Escape to cancel.";
+    await expect(page.getByTestId("place-again-status")).toHaveText(line);
+    await expect(page.getByTestId("place-again-bar")).toContainText(line);
+    await expect(page.getByTestId("pin-popover")).toHaveCount(0);
+    const answer = placedAgain(page);
+    await clickInFrame(page, "#tablet-only");
+    const response = await answer;
+    expect(response.status()).toBe(200);
+    const comment = (await response.json()) as { live: CommentLive; body: string };
+    expect(comment.body).toBe("Make the trial button bigger.");
+    expect(comment.live.anchor.selector).toContain("tablet-only");
+    await expect(toast(page, "Pin 1 placed again")).toBeVisible();
+    await expect(page.getByTestId("place-again-status")).toHaveText("");
+    await expect(page.getByTestId("place-again-bar")).toHaveCount(0);
+    await expect(marker(page, "c-target")).not.toHaveAttribute("data-look", "ghost");
+    await expectMarkerOn(page, "c-target", "#tablet-only");
+    await expect(card(page, "trial button").getByTestId("placement-chip")).toHaveCount(0);
+
+    // Back on its new element after a reload.
+    await settleWrites(page);
+    await page.reload();
+    await siteShown(page);
+    await expectMarkerOn(page, "c-target", "#tablet-only");
+  });
+
+  test("the keyboard starts placing with the crosshair, and Escape gives focus back", async ({
+    page,
+  }) => {
+    const button = await missingPinOpen(page);
+    await button.focus();
+    await page.keyboard.press("Enter");
+    const layer = page.getByTestId("live-comment-overlay");
+    await expect(layer).toBeFocused();
+    await expect(page.getByTestId("crosshair")).toBeVisible();
+    await expect(page.getByTestId("live-frame")).toHaveAttribute("tabindex", "-1");
+    // W45 says Escape leaves Comment mode: not while placing again, where it cancels.
+    await expect(layer).not.toHaveAttribute("aria-describedby", /.+/);
+    await expect(layer).not.toContainText("Escape leaves Comment mode");
+    // Every element focus lands on after Escape, to check it goes straight back to Place again.
+    await page.evaluate(() => {
+      const landed: string[] = [];
+      (window as unknown as { landed: string[] }).landed = landed;
+      document.addEventListener("focusin", (event) => {
+        const target = event.target as HTMLElement;
+        landed.push(target.closest('[data-testid="stage-bar"]') ? "stage-bar" : target.tagName);
+      });
+    });
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("place-again-status")).toHaveText("");
+    await expect(layer).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Place again" })).toBeFocused();
+    expect(await page.evaluate(() => (window as unknown as { landed: string[] }).landed)).toEqual([
+      "BUTTON",
+    ]);
+    await expect(marker(page, "c-target")).toHaveAttribute("data-look", "ghost");
+  });
+
+  test("the keyboard places it again with the crosshair, and focus ends on its popover", async ({
+    page,
+  }) => {
+    const button = await missingPinOpen(page);
+    await button.focus();
+    await page.keyboard.press("Enter");
+    await expect(page.getByTestId("live-comment-overlay")).toBeFocused();
+    await steerTo(page, "#tablet-only");
+    await expect(page.getByTestId("live-probe-readout")).not.toHaveText("");
+    const answer = placedAgain(page);
+    await page.keyboard.press("Enter");
+    const placed = (await (await answer).json()) as { live: CommentLive };
+    expect(placed.live.anchor.selector).toContain("tablet-only");
+    await expect(toast(page, "Pin 1 placed again")).toBeVisible();
+    await expect(page.getByTestId("live-comment-overlay")).toHaveCount(0);
+    await expectMarkerOn(page, "c-target", "#tablet-only");
+    await expect(page.getByTestId("pin-popover")).toBeFocused();
+  });
+});
+
+test.describe("a ?comment= link to a live comment (S12)", () => {
+  test.skip(({ isMobile }) => isMobile, "Desktop is enough: the link works the same.");
+
+  test("takes the site to the comment's page, then opens its pin", async ({ page }) => {
+    await openLive(
+      page,
+      "/pins",
+      [
+        {
+          id: "c-second",
+          body: "Retitle the second page.",
+          selector: "#second",
+          route: "/pins/two",
+        },
+      ],
+      "?comment=c-second",
+    );
+    await expect(page.getByTestId("live-route-text")).toHaveText("/pins/two");
+    await expect(marker(page, "c-second")).toBeVisible();
+    await expect(page.getByTestId("pin-popover")).toContainText("Retitle the second page.");
+    await expect(page.getByTestId("link-opening-status")).toHaveText("");
+    await expect(page).not.toHaveURL(/comment=/);
+  });
+});
+
 test("on a phone, a tap places a pin and a swipe still scrolls the site", async ({
   page,
   isMobile,
@@ -340,4 +533,26 @@ test("on a phone, a tap places a pin and a swipe still scrolls the site", async 
   const comment = await postFromComposer(page, "Bigger on phones.");
   expect(comment.live).toMatchObject({ route: "/pins", breakpoint: "mobile" });
   expect(comment.live.anchor.selector).toContain("target");
+});
+
+test("on a phone, a tap places a missing pin again", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Pixel 7's touch.");
+  const button = await missingPinOpen(page, true);
+  await button.tap();
+  const bar = page.getByTestId("place-again-bar");
+  await expect(bar).toBeVisible();
+  // A phone has no Escape: the bar's Cancel stops, and focus goes back to Place again.
+  await bar.getByRole("button", { name: "Cancel" }).tap();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByTestId("place-again-status")).toHaveText("");
+  await expect(button).toBeFocused();
+  await button.tap();
+  await expect(bar).toBeVisible();
+  const answer = placedAgain(page);
+  // The heading: the stage is short on a phone, and the bar covers its bottom.
+  const at = await onScreen(page, "h1");
+  await page.touchscreen.tap(at.x, at.y);
+  expect((await answer).status()).toBe(200);
+  await expect(toast(page, "Pin 1 placed again")).toBeVisible();
+  await expect(marker(page, "c-target")).not.toHaveAttribute("data-look", "ghost");
 });

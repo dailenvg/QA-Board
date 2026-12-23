@@ -524,6 +524,8 @@ export function useLiveFrame({
     turnedOff: state.turnedOff,
     /** The page on show has no overlay, so no pins (W60). */
     pinless: state.pinless && state.phase === "showing",
+    /** Why it can't show, for the notice row (`notice`, null for a silent fallback); else null. */
+    reason: state.reason,
     notice,
     route: history.route,
     back: history.back,

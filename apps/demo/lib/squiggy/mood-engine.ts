@@ -53,6 +53,9 @@ export const REACTION_MOOD: Record<SquiggyEventType, Mood> = {
   "reaction-added": "happy",
   "reaction-removed": "idle",
   "reactions-arrived": "happy",
+  "live-fallback": "thinking",
+  "live-pins-lost": "searching",
+  "site-access-saved": "happy",
 };
 
 /** The folder holding the most active comments (directly, not in its subfolders). */
@@ -194,6 +197,19 @@ export function isCommentReactionEvent(event: SquiggyEvent): boolean {
     event.type === "reaction-added" ||
     event.type === "reaction-removed" ||
     event.type === "reactions-arrived"
+  );
+}
+
+/**
+ * Whether the viewer's own Squiggy (the comments panel's, `PanelHeading`) plays the event: comment
+ * reactions, and what happens on the live site (D28, S19).
+ */
+export function isViewerEvent(event: SquiggyEvent): boolean {
+  return (
+    isCommentReactionEvent(event) ||
+    event.type === "live-fallback" ||
+    event.type === "live-pins-lost" ||
+    event.type === "site-access-saved"
   );
 }
 

@@ -24,7 +24,7 @@ let hear: ((message: LivePlacing) => void) | null;
 let frameNode: HTMLIFrameElement;
 let layerRef: RefObject<HTMLDivElement | null>;
 
-function render(focusAfter?: () => void, pinless = false) {
+function render(focusAfter?: () => void, pinless = false, placingAgain = false) {
   act(() =>
     root.render(
       createElement(
@@ -44,6 +44,7 @@ function render(focusAfter?: () => void, pinless = false) {
           onExit,
           focusAfter,
           pinless,
+          placingAgain,
           ref: layerRef,
         }),
       ),
@@ -99,6 +100,14 @@ describe("LiveCommentOverlay (M3, D34)", () => {
     expect(help?.textContent).toMatch(/^Click or tap an element on the site to comment on it\./);
     expect(crosshair()?.style.left).toBe("50%");
     expect(crosshair()?.style.top).toBe("50%");
+  });
+
+  it("gives no W45 while a pin is placed again, whose Escape cancels (W47b)", () => {
+    render(undefined, false, true);
+    expect(layer().hasAttribute("aria-describedby")).toBe(false);
+    expect(container.textContent).not.toMatch(/Escape leaves Comment mode/);
+    render();
+    expect(document.getElementById(layer().getAttribute("aria-describedby")!)).not.toBeNull();
   });
 
   it("asks what's under the crosshair once it rests, in the frame's CSS px", () => {

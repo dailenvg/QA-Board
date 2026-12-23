@@ -242,6 +242,12 @@ export const commentPatchSchema = z
      */
     cropPin: surfacePoint.optional(),
     /**
+     * Where a live pin goes when it's placed again (W47b, D18): its new route, anchor, viewport
+     * and breakpoint, checked as a new live comment's are. Its team author or the owner places
+     * it, always on its own (`replaceLiveAnchor`).
+     */
+    live: commentLiveSchema.optional(),
+    /**
      * Who the new words mention (`mentionsSchema`): only with `body`, since mentions belong to the
      * words, which are the author's alone. Sent only when the set changes.
      */
@@ -274,6 +280,11 @@ export const commentPatchSchema = z
         ? cropPin === undefined
         : Object.values(rest).every((value) => value === undefined),
     { message: "A pin moves on its own" },
+  )
+  .refine(
+    ({ live, ...rest }) =>
+      live === undefined || Object.values(rest).every((value) => value === undefined),
+    { message: "A pin is placed again on its own" },
   )
   .refine(
     ({ assignee, restore: _restore, ...rest }) =>

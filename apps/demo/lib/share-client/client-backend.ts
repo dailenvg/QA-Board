@@ -411,6 +411,7 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
     setCommentTeamOnly: () => Promise.resolve(ownerOnly()),
     // Guests never move pins, not even their own (D41).
     moveComment: () => Promise.resolve(ownerOnly()),
+    placeCommentAgain: () => Promise.resolve(ownerOnly()),
     /**
      * Only with the key this browser got when posting it. A refusal for good
      * reads the link again, which the open editor outlasts (its card stays

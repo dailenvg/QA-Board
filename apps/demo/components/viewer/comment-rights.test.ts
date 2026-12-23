@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Comment } from "@/lib/store/types";
 import { LIVE } from "@/test/live-fixture";
-import { canMove, commentRights } from "./comment-rights";
+import { canMove, canPlaceAgain, commentRights } from "./comment-rights";
 
 const TEAM: Comment = {
   id: "c-1",
@@ -131,5 +131,26 @@ describe("canMove (D41, D42)", () => {
   it("never moves a pin on the live site: its element holds it (Move hidden, 4b-2)", () => {
     expect(canMove({ ...MINE, live: LIVE }, owner)).toBe(false);
     expect(canMove({ ...MINE, live: LIVE }, member)).toBe(false);
+  });
+});
+
+describe("canPlaceAgain (W47b, D18)", () => {
+  const onLive = (comment: Comment): Comment => ({ ...comment, live: LIVE });
+
+  it("lets a live comment's team author place it again, and the owner anyone's", () => {
+    expect(canPlaceAgain(onLive(MINE), member)).toBe(true);
+    expect(canPlaceAgain(onLive(TEAM), owner)).toBe(true);
+    expect(canPlaceAgain(onLive(CLIENT), owner)).toBe(true);
+  });
+
+  it("never lets another member, or a guest, even on their own", () => {
+    expect(canPlaceAgain(onLive(TEAM), member)).toBe(false);
+    expect(canPlaceAgain(onLive(CLIENT), member)).toBe(false);
+    expect(canPlaceAgain(onLive(MINE), guest)).toBe(false);
+  });
+
+  it("never places a pin that isn't on the live site", () => {
+    expect(canPlaceAgain({ ...MINE, pageId: "page-1" }, owner)).toBe(false);
+    expect(canPlaceAgain(MINE, owner)).toBe(false);
   });
 });

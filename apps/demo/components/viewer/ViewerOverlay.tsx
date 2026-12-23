@@ -8,7 +8,7 @@ import { CommentContexts } from "./CommentContexts";
 import { LiveCommentOverlay } from "./LiveCommentOverlay";
 import { LiveDraft } from "./LiveDraft";
 import { LivePins } from "./LivePins";
-import { canMove, type CommentViewer } from "./comment-rights";
+import { canMove, canPlaceAgain, type CommentViewer } from "./comment-rights";
 import type { CommentMatches } from "./comment-search";
 import { PinPopover } from "./PinPopover";
 import type { ReactionActionsValue } from "./reaction-context";
@@ -20,6 +20,7 @@ import type { useDraftComposer } from "./use-draft-composer";
 import type { useGetInfo } from "./use-get-info";
 import type { LiveTracking } from "./use-live-tracking";
 import type { usePinMove } from "./use-pin-move";
+import type { PlaceAgain } from "./use-place-again";
 import type { useTeamOnlyChange } from "./use-team-only-change";
 import type { useViewerSelection } from "./use-viewer-selection";
 import type { useViewerThreads } from "./use-viewer-threads";
@@ -76,12 +77,17 @@ interface ViewerOverlayProps {
    * surface.
    */
   live: { tracking: LiveTracking; hidden: boolean; route: string; focusBar: () => void } | null;
+  /**
+   * A missing live pin's Place again (W47b): while placing, the crosshair is over the site in
+   * either mode, and the popover steps aside so the whole page can be clicked.
+   */
+  placeAgain: Pick<PlaceAgain, "placing" | "keepsLayer" | "start" | "cancel">;
 }
 
 /**
  * What's drawn over the stage: the pins, the draft's composer, a pin lifted to move, and the
  * open pin's popover. On the live site, the markers' looks and their popover (`LivePins`), the
- * crosshair in Comment mode, and the draft.
+ * crosshair in Comment mode or while a pin is placed again, and the draft.
  */
 export function ViewerOverlay({
   pins,
@@ -117,6 +123,7 @@ export function ViewerOverlay({
   assigning,
   copyLink,
   live,
+  placeAgain,
 }: ViewerOverlayProps) {
   const closeQuietly = () => closePopover(false);
   // The threads reach the popover and the cards through context (U1); a review link's guest reads them.
@@ -146,6 +153,11 @@ export function ViewerOverlay({
             owner ? (teamOnly) => teamOnlyChange.setComment(openComment, teamOnly) : undefined
           }
           onMove={owner ? () => startMove(openComment, "popover") : undefined}
+          onPlaceAgain={
+            live && canPlaceAgain(openComment, viewer)
+              ? () => placeAgain.start(openComment)
+              : undefined
+          }
           onAssignToMe={
             owner ? (comment, you) => assigning.assignToMe(comment, you, "popover") : undefined
           }
@@ -158,6 +170,7 @@ export function ViewerOverlay({
 
   if (live) {
     const { onPlace: _onPlace, ...composer } = layer;
+    const placing = placeAgain.placing !== null;
     return (
       <>
         <LivePins
@@ -173,14 +186,15 @@ export function ViewerOverlay({
           openId={openComment?.id ?? null}
           onPick={openPin}
           onLeave={closeQuietly}
-          popover={popoverAt}
+          popover={(at) => (placing ? null : popoverAt(at))}
         />
-        {mode === "comment" ? (
+        {mode === "comment" || placeAgain.keepsLayer ? (
           <LiveCommentOverlay
             ref={overlayRef}
             frame={live.tracking.frame}
             pinless={live.tracking.frame.pinless}
-            onExit={() => chooseMode("browse")}
+            placingAgain={placeAgain.keepsLayer}
+            onExit={placeAgain.keepsLayer ? placeAgain.cancel : () => chooseMode("browse")}
             focusAfter={live.focusBar}
           />
         ) : null}

@@ -83,6 +83,7 @@ function tracking(y: number | undefined): LiveTracking {
     onPick: () => () => undefined,
     focusPin,
     pointOf: () => null,
+    shows: () => false,
     frameViewport: () => VIEWPORT,
   };
 }

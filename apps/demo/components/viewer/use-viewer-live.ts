@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { sameRoute } from "@/lib/live/comment-live";
 import type { Comment } from "@/lib/store/types";
 import { useIsClient } from "@/lib/use-is-client";
 import type { ViewerBackend } from "@/lib/viewer-backend/backend";
 import type { ToastInput } from "../ui/ToastProvider";
+import type { LiveLanding } from "./comment-link-plan";
 import type { LiveNoticeLine } from "./LiveNotice";
 import type { LivePage } from "./LiveRouteMenu";
 import { rememberedSurface, rememberSurface } from "./mode-memory";
@@ -51,13 +52,27 @@ export function useViewerLive({ projectId, on, scope, guest, backend, toast }: V
     ? { pick, usable: frame.usable, route: frame.route }
     : null;
 
-  const { phase, navigate } = frame;
+  const { phase, navigate, route: shownRoute } = frame;
+  /** The page a card last took the site to, and the page the site was on then (`landing`). */
+  const [asked, setAsked] = useState<{ route: string; from: string } | null>(null);
+  const goTo = useCallback(
+    (route: string, from: string) => {
+      setAsked({ route, from });
+      navigate(route);
+    },
+    [navigate],
+  );
   useEffect(() => {
     const route = pendingRoute.current;
     if (phase !== "showing" || route === null) return;
     pendingRoute.current = null;
-    navigate(route);
-  }, [phase, navigate]);
+    // The site may have opened on that page already (a link to a comment on the project's own).
+    if (!sameRoute(route, shownRoute)) goTo(route, shownRoute);
+  }, [phase, goTo, shownRoute]);
+  // The site reports each page it loads before saying ready, so the first other page it
+  // reports after a card asked is where it landed.
+  const landing: LiveLanding | null =
+    asked && !sameRoute(shownRoute, asked.from) ? { asked: asked.route, landed: shownRoute } : null;
 
   /** A pick from the switch: remembered. Live site again after a fallback also retries it. */
   const choose = (next: SurfacePick) => {
@@ -70,7 +85,7 @@ export function useViewerLive({ projectId, on, scope, guest, backend, toast }: V
   /** A card's comment is on `route`: the live site goes there, now or once it has loaded. */
   const showRoute = (route: string) => {
     if (sameRoute(route, frame.route) && frame.src) return;
-    if (frame.src) navigate(route);
+    if (frame.src) goTo(route, frame.route);
     else pendingRoute.current = route;
   };
 
@@ -84,6 +99,8 @@ export function useViewerLive({ projectId, on, scope, guest, backend, toast }: V
     /** "Back to live site" (W36), while a card put the snapshot on the stage for now. */
     backToLive: forNow === "snapshot" ? () => setForNow(null) : null,
     showRoute,
+    /** Where the site landed after a card last took it to a page (S12), null until it has. */
+    landing,
     /** Use snapshot, from the slow line (W40) or the pinless one (W60): for now, not remembered. */
     chooseSnapshot: () => {
       setForNow(null);
@@ -100,6 +117,22 @@ export function liveNoticeLine(live: ReturnType<typeof useViewerLive>): LiveNoti
   if (frame.notice) return { kind: "refused", ...frame.notice };
   if (frame.pinless) return { kind: "pinless" };
   return frame.slow ? { kind: "slow" } : null;
+}
+
+/**
+ * A fallback from the live site the person can see, by reason, for Squiggy (D28): a notice
+ * line's (W7, W21), or live websites turned off, which a member's toast says (W53). Null for a
+ * silent fallback, or none.
+ */
+export function liveFallbackReason(
+  live: ReturnType<typeof useViewerLive>,
+  guest: boolean,
+): string | null {
+  const { frame } = live;
+  if (frame.turnedOff) return guest ? null : "off";
+  const line = liveNoticeLine(live);
+  if (line?.kind === "ended") return "ended";
+  return line?.kind === "refused" ? frame.reason : null;
 }
 
 /** The live site's pages with active comments, most first (W38). */

@@ -54,6 +54,11 @@ interface LiveCommentOverlayProps {
    * says why nothing can be placed.
    */
   pinless: boolean;
+  /**
+   * A live pin is being placed again (W47b): Escape cancels that rather than leaving Comment
+   * mode, so W45, which says otherwise, isn't given. The placing line (`PlaceAgainBar`) says it.
+   */
+  placingAgain?: boolean;
   onExit: () => void;
   /**
    * Where focus goes when the layer leaves while it has it (Escape, C, a relayed C), rather than
@@ -80,6 +85,7 @@ interface LiveCommentOverlayProps {
 export function LiveCommentOverlay({
   frame,
   pinless,
+  placingAgain = false,
   onExit,
   focusAfter,
   ref,
@@ -170,7 +176,7 @@ export function LiveCommentOverlay({
       role="application"
       tabIndex={0}
       aria-label={LIVE_COMMENT_COPY.canvas}
-      aria-describedby={helpId}
+      aria-describedby={placingAgain ? undefined : helpId}
       data-testid="live-comment-overlay"
       onKeyDown={onKeyDown}
       onFocus={() => {
@@ -187,9 +193,11 @@ export function LiveCommentOverlay({
       // Its ring follows the frame's rounded corners (`LiveStage`).
       className="pointer-events-none absolute inset-0 rounded-[inherit] focus-visible:outline-none"
     >
-      <span id={helpId} className="sr-only">
-        {LIVE_COMMENT_COPY.help}
-      </span>
+      {placingAgain ? null : (
+        <span id={helpId} className="sr-only">
+          {LIVE_COMMENT_COPY.help}
+        </span>
+      )}
       <span
         aria-hidden="true"
         className="absolute inset-0 rounded-[inherit] ring-2 ring-brand/60 ring-inset"

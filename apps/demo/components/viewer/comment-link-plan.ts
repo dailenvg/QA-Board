@@ -1,3 +1,4 @@
+import { sameRoute } from "@/lib/live/comment-live";
 import type { Comment } from "@/lib/store/types";
 import { showsPriority, type PriorityFilter } from "./priority-view";
 import { showsReaction, type ReactionFilter } from "./reaction-view";
@@ -72,4 +73,75 @@ export function planCommentLink(
     showAllScope: keepStage && !view.scoped.some((entry) => entry.id === id),
     keepStage,
   };
+}
+
+/** How long a link to a live comment waits for its pin to attach before the card takes over (S12). */
+export const LIVE_LINK_WAIT_MS = 8_000;
+
+/**
+ * Where the live site landed the last time a card took it to a page: the page `asked` for, and
+ * the page it `landed` on, as it reported it. They differ when the site redirected.
+ */
+export interface LiveLanding {
+  asked: string;
+  landed: string;
+}
+
+/**
+ * The live site as a comment link finds it: whether it can show now, whether a comment's pin is
+ * drawn on its element (attached, or covered) and in view, where its popover can open, and
+ * where the site landed (`LiveLanding`), null until it has after a card asked.
+ */
+export interface LinkedLive {
+  available: boolean;
+  pinShown: (id: string) => boolean;
+  landing: LiveLanding | null;
+}
+
+/**
+ * How a link opens a comment placed on the live site (S12): `wait` for its pin while the live
+ * site goes to its page (selecting the card takes it there, with no navigation when it's
+ * already on that page); `card`, its card and chip at once, with the live site unavailable.
+ * Null for a comment on any other surface.
+ */
+export function liveLinkStart(
+  comment: Pick<Comment, "live">,
+  live: Pick<LinkedLive, "available"> | null,
+): "wait" | "card" | null {
+  if (!comment.live) return null;
+  return live?.available ? "wait" : "card";
+}
+
+/**
+ * Whether the live site, taken to `route`, landed on another page: a redirect, where the
+ * comment's pin isn't listed, so it can't attach. Never remapped (S12).
+ */
+export function redirectedFrom(route: string, landing: LiveLanding | null): boolean {
+  return landing !== null && sameRoute(landing.asked, route) && !sameRoute(landing.landed, route);
+}
+
+interface LiveLinkProgress {
+  /** The pin is shown (`LinkedLive.pinShown`). */
+  shown: boolean;
+  /** Ms since the wait began. */
+  elapsed: number;
+  available: boolean;
+  /** The site landed elsewhere than the comment's page (`redirectedFrom`). */
+  redirected: boolean;
+}
+
+/**
+ * Where a link's wait for a live pin stands: `open` once the pin is shown; `give-up`, when its
+ * card and chip take over (W9, W10), once the site stops being available or has redirected away
+ * from the comment's page, or after `LIVE_LINK_WAIT_MS` without the pin; `wait` until then. A
+ * site already on the comment's page, or still on its way there, waits.
+ */
+export function liveLinkStep({
+  shown,
+  elapsed,
+  available,
+  redirected,
+}: LiveLinkProgress): "open" | "wait" | "give-up" {
+  if (shown) return "open";
+  return available && !redirected && elapsed < LIVE_LINK_WAIT_MS ? "wait" : "give-up";
 }

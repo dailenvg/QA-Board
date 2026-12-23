@@ -26,6 +26,7 @@ vi.mock("../store/actions", () => ({
   editReply: vi.fn(),
   hasProject: mocks.hasProject,
   moveComment: vi.fn(),
+  placeCommentAgain: vi.fn(),
   replaceWithImage: vi.fn(),
   restoreComment: vi.fn(),
   restoreReply: vi.fn(),

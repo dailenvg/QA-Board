@@ -8,7 +8,9 @@ import type { ReactionId } from "../reactions/reaction-set";
  * emits `imported` when it brought something new into the workspace, `partial`
  * when some of it was left behind. Comment reactions: the viewer's own toggle
  * (`reaction-added`, `reaction-removed`), guests' reactions an owner's pull brings in
- * (`reaction-added`), and others' new reactions the Overview sees (`reactions-arrived`).
+ * (`reaction-added`), and others' new reactions the Overview sees (`reactions-arrived`). The
+ * viewer's live site (D28, `live-signals.ts`): a fallback the viewer can see (`live-fallback`),
+ * pins whose elements are gone (`live-pins-lost`), and site access saved (`site-access-saved`).
  */
 export type SquiggyEvent =
   | { type: "signed-in"; first: boolean }
@@ -30,6 +32,12 @@ export type SquiggyEvent =
   | { type: "reaction-added"; reaction: ReactionId }
   /** The viewer took back one of their own comment reactions. */
   | { type: "reaction-removed" }
+  /** The live site fell back where the viewer can see it: once per visit per reason (D28). */
+  | { type: "live-fallback" }
+  /** A live pin's element is gone from its page: once per page (D28). */
+  | { type: "live-pins-lost" }
+  /** Site access saved for a live website, once its dialog has closed (D28). */
+  | { type: "site-access-saved" }
   /**
    * Others' new reactions, the first time this browser sees them on the Overview
    * (`use-reaction-sighting.ts`): `count` of the most common `reaction` on one comment or reply,

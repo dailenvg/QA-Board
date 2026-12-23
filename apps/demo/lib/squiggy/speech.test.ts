@@ -108,6 +108,12 @@ describe("reactionSpeech", () => {
     expect(reactionSpeech({ type: "reaction-removed" })).toBeNull();
   });
 
+  it("has no line for the live site's events: the mood is all (W29)", () => {
+    expect(reactionSpeech({ type: "live-fallback" })).toBeNull();
+    expect(reactionSpeech({ type: "live-pins-lost" })).toBeNull();
+    expect(reactionSpeech({ type: "site-access-saved" })).toBeNull();
+  });
+
   it("mentions Undo only for deletes that have one", () => {
     expect(reactionSpeech({ type: "item-deleted", item: "project" })).toEqual({
       kind: "just-deleted",

@@ -276,4 +276,21 @@ describe("useLiveTracking", () => {
     expect(tracking.pointOf("c")).toBeNull();
     expect(tracking.frameViewport()).toEqual(VIEWPORT);
   });
+
+  it("says a pin shows only while it's drawn on its element and in view (S12)", () => {
+    render();
+    act(() => tracking.fit(0.5, VIEWPORT));
+    overlay({
+      type: "pins",
+      pins: [
+        { id: "a", x: 720, y: 450, state: "occluded" },
+        { id: "b", x: 720, y: 450, state: "missing" },
+        { id: "c", x: 720, y: 2000, state: "attached" },
+      ],
+    });
+    expect(tracking.shows("a")).toBe(true);
+    expect(tracking.shows("b")).toBe(false);
+    expect(tracking.shows("c")).toBe(false);
+    expect(tracking.shows("d")).toBe(false);
+  });
 });

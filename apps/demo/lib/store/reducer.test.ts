@@ -220,6 +220,38 @@ describe("snapshots in the reducer", () => {
     );
   });
 
+  it("places a live pin again, its crop kept, never on another surface, never marked edited", () => {
+    const rect = { x: 0, y: 0, width: 1440, height: 900 };
+    const live: NonNullable<Comment["live"]> = {
+      route: "/pricing",
+      anchor: { selector: "#cta", xPct: 10, yPct: 50, viewportXPct: 20, viewportYPct: 30 },
+      viewport: { width: 1440, height: 900 },
+      breakpoint: "desktop",
+    };
+    const again = {
+      ...live,
+      route: "/pricing/",
+      anchor: { ...live.anchor, selector: "#plans", viewportXPct: 55, viewportYPct: 12 },
+    };
+    const data = legacy();
+    const { pageId: _page, snapshotId: _snapshot, ...base } = data.comments[0]!;
+    const start: SquintData = {
+      ...data,
+      comments: [...data.comments, { ...base, id: "live", live, crop: { blobKey: "crop", rect } }],
+    };
+    const placed = reduce(start, { type: "comment/place-again", id: "live", live: again, at: 40 });
+    const comment = placed.comments.find((entry) => entry.id === "live");
+    expect(comment).toMatchObject({ x: 55, y: 12, live: again, updatedAt: 40, crop: { rect } });
+    expect(comment).not.toHaveProperty("editedAt");
+    // A comment on a page, or one that isn't here, stays as it is.
+    expect(reduce(start, { type: "comment/place-again", id: "c1", live: again, at: 40 })).toBe(
+      start,
+    );
+    expect(reduce(start, { type: "comment/place-again", id: "gone", live: again, at: 40 })).toBe(
+      start,
+    );
+  });
+
   it("keeps a team comment to the team and back, never a client's, and never marks it edited", () => {
     const hidden = reduce(legacy(), {
       type: "comment/set-team-only",

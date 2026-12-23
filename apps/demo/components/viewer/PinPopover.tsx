@@ -34,6 +34,7 @@ import { TeamOnlyMark } from "./TeamOnlyMark";
 import { assignItemsOf, useAssignee } from "./use-assignee";
 import { useOverflowing } from "./use-overflowing";
 import { missingNote } from "./live-pin-copy";
+import { PLACE_AGAIN_COPY } from "./place-again-copy";
 import type { Placement } from "./surface";
 import type { PinPoint } from "./types";
 
@@ -65,6 +66,11 @@ interface PinPopoverProps {
   onSetTeamOnly?: (teamOnly: boolean) => void;
   /** The team's "Move pin" in the More menu (U13), where the member may (`canMove`); guests get none. */
   onMove?: () => void;
+  /**
+   * "Place again" under a missing live pin's note (W47b), where the member may
+   * (`canPlaceAgain`); none otherwise.
+   */
+  onPlaceAgain?: () => void;
   /** The team's "Assign to me" in the More menu (U18); guests get none. */
   onAssignToMe?: (comment: Comment, you: string) => void;
   /** The team's "Assign…" / "Reassign…" in the More menu, opening AssignDialog; guests get none. */
@@ -160,6 +166,7 @@ export function PinPopover({
   onSetPriority,
   onSetTeamOnly,
   onMove,
+  onPlaceAgain,
   onAssignToMe,
   onAssign,
   onCopyLink,
@@ -384,6 +391,18 @@ export function PinPopover({
             </p>
           ) : placement ? (
             <PlacementChip id={placementId} placement={placement} now={now} />
+          ) : null}
+          {placement?.kind === "not-found" && onPlaceAgain ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              data-place-again={comment.id}
+              className="self-start"
+              onClick={onPlaceAgain}
+            >
+              <Icon name="pointer" className="size-4" />
+              {PLACE_AGAIN_COPY.button}
+            </Button>
           ) : null}
           <ReactionBar
             target={{ commentId: comment.id }}

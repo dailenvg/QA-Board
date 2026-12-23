@@ -91,3 +91,16 @@ export function canMove(
   if (!viewer.team || !isMovable(comment)) return false;
   return comment.mine === true || viewer.moderator;
 }
+
+/**
+ * Whether `viewer` may place `comment`'s live pin again (W47b, D18): the same people as a move,
+ * its team author or the owner on any comment, but only for a comment placed on the live site.
+ * Never a guest.
+ */
+export function canPlaceAgain(
+  comment: Comment,
+  viewer: Pick<CommentViewer, "team" | "moderator">,
+): boolean {
+  if (!viewer.team || !comment.live) return false;
+  return comment.mine === true || viewer.moderator;
+}

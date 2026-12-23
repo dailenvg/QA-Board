@@ -621,6 +621,67 @@ export async function moveComment(
 }
 
 /**
+ * Places a live pin again (W47b, D18): the comment placed on the live site gets a new route,
+ * anchor, viewport and breakpoint (`live`), and its pin's place (`x`, `y`) becomes the anchor's
+ * spot in the viewport. The same rights as `moveComment`: its team author's, or for the owner
+ * (`canModerate`) anyone's. `not-found` (a 404) for anyone else, as for a comment that isn't
+ * there or isn't on the live site. Everything else stays: its id, words, status, thread and
+ * crop, which still shows what was there. Audited as a move (`comment.moved`), from and to the
+ * pin's place in the viewport, under the row's lock. Never an edit: `edited_at` stays;
+ * `updated_at` moves. Callers check that live websites are on first (`takesLiveComments`).
+ */
+export async function replaceLiveAnchor(
+  db: Database,
+  target: { workspaceId: string; projectId: string; id: string },
+  live: CommentLive,
+  now: number,
+  actor: CommentActor,
+): Promise<QueryResult<Comment>> {
+  const { workspaceId, projectId, id } = target;
+  const to = { x: live.anchor.viewportXPct, y: live.anchor.viewportYPct };
+  return db.transaction(async (tx) => {
+    const { rows } = await tx.query<MovedRow>(
+      `WITH prior AS (
+         SELECT comment.x, comment.y FROM comments AS comment
+         JOIN projects AS project ON project.id = comment.project_id
+         WHERE project.workspace_id = $1 AND project.id = $2 AND project.deleted_at IS NULL
+           AND comment.id = $3 AND comment.live IS NOT NULL
+           AND ($5::boolean OR (comment.origin = 'team' AND comment.author_user_id = $4::uuid))
+         FOR UPDATE OF comment)
+       UPDATE comments AS comment SET live = $6::jsonb, x = $7, y = $8, updated_at = $9
+       FROM prior WHERE comment.project_id = $2 AND comment.id = $3
+       RETURNING ${COLUMNS}, prior.x AS from_x, prior.y AS from_y`,
+      [
+        workspaceId,
+        projectId,
+        id,
+        actor.userId,
+        actor.canModerate,
+        JSON.stringify(live),
+        to.x,
+        to.y,
+        toDate(now),
+      ],
+    );
+    const row = rows[0];
+    if (!row) return refuse("not-found");
+    await audit(
+      tx,
+      {
+        actorUserId: actor.userId,
+        workspaceId,
+        action: "comment.moved",
+        target: { type: "project", id: projectId },
+        fields: ["position"],
+        meta: { comment: id, from: { x: row.from_x, y: row.from_y }, to },
+      },
+      now,
+    );
+    return done(toComment(row, workspaceId, actor.userId));
+  });
+}
+
+/**
  * Assigns a comment to the active member of the workspace whose person key is `assignee`, or
  * leaves it unassigned (null): any member, on any comment of a live project, a client's and a
  * team-only one included (D27). One transaction in §6's "Assign" order: the workspace's members
