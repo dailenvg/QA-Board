@@ -95,7 +95,7 @@ describe("stageSurface with live websites on", () => {
     route: "/pricing",
   });
 
-  it("shows the live site in Browse only when it was picked and can show", () => {
+  it("shows the live site only when it was picked and can show", () => {
     expect(stageSurface(URL_STAGE, "browse", null, latest, live("live", true))).toEqual({
       kind: "live",
       route: "/pricing",
@@ -118,8 +118,12 @@ describe("stageSurface with live websites on", () => {
     });
   });
 
-  it("keeps Comment mode on the snapshot until live pins can be placed (D50)", () => {
+  it("shows the live site in Comment mode too, now live pins can be placed (D50 lifted)", () => {
     expect(stageSurface(URL_STAGE, "comment", null, latest, live("live", true))).toEqual({
+      kind: "live",
+      route: "/pricing",
+    });
+    expect(stageSurface(URL_STAGE, "comment", null, latest, live("snapshot", true))).toEqual({
       kind: "snapshot",
       snapshot: latest,
     });

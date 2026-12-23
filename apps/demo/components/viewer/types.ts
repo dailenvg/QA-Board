@@ -1,3 +1,4 @@
+import type { CommentLive } from "@/lib/live/comment-live";
 import type { ImageUpload } from "@/lib/store/actions";
 import type { CommentPriority } from "@/lib/store/types";
 import type { ReadyCrop } from "@/lib/viewer-backend/backend";
@@ -26,6 +27,16 @@ export interface Draft extends PinPoint {
   snapshotId: string | null;
   /** The page the draft pin was placed on (page projects, when not on a snapshot). */
   pageId: string | null;
+  /**
+   * Where on the live site it was placed: its page, element, viewport and breakpoint. Its
+   * `surfaceKey` is the page's (`liveKey`), so it waits there while another page shows (U32).
+   */
+  live?: CommentLive;
+  /**
+   * Live websites were off when it was sent (422 `live-off`, D43): it can't be sent as it is, so
+   * it stays, wherever the stage is now, for its text to be copied.
+   */
+  liveOff?: true;
   /** The comment's id, fixed when the pin is placed, so a retry can't post it twice. */
   commentId: string;
   /** Sending is under way, and which step it's on. */

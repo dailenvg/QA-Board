@@ -20,6 +20,7 @@ const STATUS: Record<Refusal, number> = {
   "no-limit": 422,
   "needs-extension": 422,
   "not-a-member": 422,
+  "live-off": 422,
   quota: 413,
   "too-large": 413,
   "wrong-kind": 415,

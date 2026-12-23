@@ -201,9 +201,11 @@ describe("parentMessageSchema", () => {
     { type: "scale", scale: 0.42 },
     { type: "pins", pins: [{ id: "c1", anchor: ANCHOR }] },
     { type: "probe-at", x: 10, y: 20 },
+    { type: "probe-clear" },
     { type: "place-at", x: 10, y: 20 },
     { type: "scroll", unit: "end", direction: 1 },
     { type: "reveal", id: "c1" },
+    { type: "reveal", id: "c1", bottomInset: 320 },
     { type: "focus-pin", id: "c1" },
     { type: "navigate", route: "/pricing" },
     { type: "navigate", step: "reload" },
@@ -223,6 +225,7 @@ describe("parentMessageSchema", () => {
   it.each([
     ["a route that leaves the site", { type: "navigate", route: "https://evil.example/" }],
     ["a zero scale", { type: "scale", scale: 0 }],
+    ["a negative reveal inset", { type: "reveal", id: "c1", bottomInset: -5 }],
     [
       "too many pins",
       { type: "pins", pins: Array(MAX_LIVE_PINS + 1).fill({ id: "c", anchor: ANCHOR }) },

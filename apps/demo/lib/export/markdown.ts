@@ -1,4 +1,5 @@
 import { REACTION_IDS, REACTION_LABEL } from "../reactions/reaction-set";
+import { BREAKPOINT_LABEL } from "../store/breakpoints";
 import { distinctPageName } from "../store/pages";
 import { PRIORITY_LABEL } from "../store/priority";
 import { fencedText, inlineCode, inlineText } from "./escape";
@@ -132,6 +133,10 @@ function locationLine(
   source: ExportSource,
 ): string {
   const at = `${percent(location.xPercent)} from the left, ${percent(location.yPercent)} from the top`;
+  if (location.live) {
+    const { viewport, breakpoint } = location.live;
+    return `${at} of the browser window on the live site, ${viewport.width} px wide (${BREAKPOINT_LABEL[breakpoint]})`;
+  }
   if (location.surface === "frame") {
     return `${at} of the visible browser window (placed before snapshots; may not match the page if it was scrolled)`;
   }
@@ -146,6 +151,11 @@ function locationLine(
     : "";
   const surface = location.page ? `page ${location.page.number}` : `the ${location.surface}`;
   return `${at} of ${surface}${px}${size}${taken}`;
+}
+
+/** W19: the element a pin on the live site is on, when Squint read a label for it. */
+function elementLines({ live }: ExportLocation): string[] {
+  return live?.element ? [`- **Element:** ${inlineText(live.element)}`] : [];
 }
 
 /**
@@ -290,6 +300,7 @@ function commentSection(
     `- **Author:** ${inlineText(comment.author)}`,
     `- **Created:** ${iso(comment.createdAt)}${edited}`,
     `- **Location:** ${locationLine(comment.location, snapshot, source)}`,
+    ...elementLines(comment.location),
     ...pageLines(comment, source, options),
     screenshotLine(comment, options),
     ...snapshotLine(snapshot, options),

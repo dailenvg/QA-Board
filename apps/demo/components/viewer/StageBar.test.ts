@@ -19,7 +19,6 @@ function renderSnapshotBar(onBackToLive: () => void) {
       createElement(StageBar, {
         shown: "snapshot",
         onPick: vi.fn(),
-        liveUnavailable: null,
         live: null,
         snapshot: null,
         snapshotNotes: null,

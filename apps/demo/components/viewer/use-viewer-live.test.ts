@@ -143,6 +143,6 @@ describe("a card's surface for now (W36)", () => {
   it("says nothing in the notice row while the stage shows a snapshot for now", () => {
     mount();
     act(() => live.showForNow("snapshot"));
-    expect(liveNoticeLine(live, "browse")).toBeNull();
+    expect(liveNoticeLine(live)).toBeNull();
   });
 });

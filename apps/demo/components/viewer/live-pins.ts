@@ -107,3 +107,18 @@ export function edgeMarkers(pins: readonly LivePin[]): EdgeMarkers {
 export function clampToStage({ x, y }: PinPoint): PinPoint {
   return { x: Math.min(100, Math.max(0, x)), y: Math.min(100, Math.max(0, y)) };
 }
+
+/**
+ * Where a draft placed on the live site is drawn (U32): where the overlay last reported it, as
+ * it follows its element, or where it was placed until the overlay has. Null while its element
+ * is gone or out of the page's layout (no pin, as for a comment's).
+ */
+export function draftPoint(
+  placed: PinPoint,
+  report: PinReport | undefined,
+  viewport: FrameViewport,
+): PinPoint | null {
+  if (!report || viewport.width <= 0 || viewport.height <= 0) return placed;
+  if (!isDrawn(report.state)) return null;
+  return { x: (report.x / viewport.width) * 100, y: (report.y / viewport.height) * 100 };
+}

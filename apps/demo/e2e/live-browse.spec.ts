@@ -1,6 +1,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { LIVE_STUB_URL } from "./e2e-env";
+import { clickAfterResize, LANDED_MS } from "./live-fixtures";
 import { mockCapture, mockFrameCheck, shareWorkspaceProject } from "./squint-fixtures";
 import { expect, test } from "./test";
 import { settleWrites } from "./settle-writes";
@@ -36,7 +37,8 @@ function liveFrame(page: Page) {
 /**
  * Tablet's 768 px fits the desktop stage unscaled. Playwright aims its clicks without the
  * frame's scale, so tests that click inside the site switch to it first (the browser itself
- * hit-tests a scaled frame correctly). It's the same frame, so nothing reloads.
+ * hit-tests a scaled frame correctly). It's the same frame, so nothing reloads. A click just
+ * after goes through `clickAfterResize`.
  */
 async function unscaled(page: Page) {
   await page.getByTestId("breakpoint-tablet").click();
@@ -102,8 +104,10 @@ test.describe("on a desktop", () => {
   }) => {
     await openLive(page);
     await unscaled(page);
-    await liveFrame(page).getByRole("link", { name: "Pricing" }).click();
-    await expect(routeText(page)).toHaveText("/app/pricing");
+    await clickAfterResize(
+      () => liveFrame(page).getByRole("link", { name: "Pricing" }).click(),
+      () => expect(routeText(page)).toHaveText("/app/pricing", { timeout: LANDED_MS }),
+    );
     await expect(liveFrame(page).getByRole("heading", { name: "App /app/pricing" })).toBeVisible();
 
     await page.getByTestId("live-back").click();
@@ -138,23 +142,20 @@ test.describe("on a desktop", () => {
     await expect(field).toHaveValue("kept");
   });
 
-  test("Comment mode shows the snapshot until live pins arrive, and Browse brings the site back", async ({
+  test("Comment mode keeps the live site, with the crosshair layer in place of the frame's Tab stop", async ({
     page,
   }) => {
     await openLive(page);
     await expect(liveFrame(page).getByRole("heading", { name: "App /app" })).toBeVisible();
     await page.getByTestId("mode-comment").click();
-    await expect(page.getByTestId("canvas-area")).toHaveAttribute("data-surface", "snapshot");
-    await expect(page.getByTestId("surface-live")).toHaveAttribute("aria-disabled", "true");
-    // Touch has no tooltip: a tap shows why. (Forced: Playwright won't click an aria-disabled
-    // control, though a person can.)
-    await page.getByTestId("surface-live").click({ force: true });
-    await expect(page.getByTestId("surface-live-reason")).toHaveText(
-      "Switch to Browse to see the live site.",
-    );
-    await expect(page.getByTestId("stage-bar").getByTestId("snapshot-bar")).toBeVisible();
-    await page.getByTestId("mode-browse").click();
     await expect(page.getByTestId("canvas-area")).toHaveAttribute("data-surface", "live");
+    await expect(page.getByTestId("surface-live")).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByTestId("surface-live")).not.toHaveAttribute("aria-disabled", "true");
+    await expect(page.getByTestId("live-frame")).toHaveAttribute("tabindex", "-1");
+    await expect(page.getByTestId("live-comment-overlay")).toBeFocused();
+    await page.getByTestId("mode-browse").click();
+    await expect(page.getByTestId("live-comment-overlay")).toHaveCount(0);
+    await expect(page.getByTestId("live-frame")).not.toHaveAttribute("tabindex", "-1");
   });
 
   test("a remembered Snapshot pick and Comment mode reopen as they were, with no hydration error", async ({
@@ -205,7 +206,10 @@ test.describe("on a desktop", () => {
     expect(landed).toEqual({ inStage: true, frame: false, skip: false });
 
     await unscaled(page);
-    await liveFrame(page).getByRole("heading", { name: "App /app" }).click();
+    await clickAfterResize(
+      () => liveFrame(page).getByRole("heading", { name: "App /app" }).click(),
+      () => expect(page.getByTestId("live-frame")).toBeFocused({ timeout: LANDED_MS }),
+    );
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("surface-live")).toBeFocused();
   });
@@ -249,9 +253,11 @@ test.describe("on a desktop", () => {
     await openLive(page, "/links");
     await expect(liveFrame(page).getByRole("heading", { name: "Links" })).toBeVisible();
     await unscaled(page);
-    const tab = context.waitForEvent("page");
-    await liveFrame(page).locator("#tab").click();
-    await expect(await tab).toHaveURL("https://example.com/tab");
+    await clickAfterResize(
+      () => liveFrame(page).locator("#tab").click(),
+      () => expect.poll(() => opened.length, { timeout: LANDED_MS }).toBe(1),
+    );
+    await expect(opened[0]!).toHaveURL("https://example.com/tab");
     await expect(page.getByTestId("stage-bar")).toBeVisible();
     // Exactly one tab, on the site's own address: never a ticket host.
     expect(opened.map((popup) => popup.url())).toEqual(["https://example.com/tab"]);

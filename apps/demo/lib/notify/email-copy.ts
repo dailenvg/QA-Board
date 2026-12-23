@@ -142,6 +142,9 @@ export const cropAlt = (number: number) => `Screenshot at comment ${number}`;
 /** A website comment placed before snapshots, as the viewer's placement chip names it. */
 export const LIVE_PAGE = "Live page";
 
+/** W34: a comment placed on the live site, by its breakpoint and page: "Desktop on /pricing". */
+export const livePlace = (breakpoint: string, route: string) => `${breakpoint} on ${route}`;
+
 /** A website comment whose snapshot is gone, as the viewer's placement chip names it. */
 export const SNAPSHOT_UNAVAILABLE = "Snapshot unavailable";
 

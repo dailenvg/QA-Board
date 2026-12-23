@@ -8,6 +8,7 @@ import type {
   ExportAudience,
   ExportComment,
   ExportDocument,
+  ExportLive,
   ExportLocation,
   ExportPage,
   ExportReactions,
@@ -71,13 +72,31 @@ function sizeOf(page: ExportPage | undefined): { width: number; height: number }
   return page?.width && page.height ? { width: page.width, height: page.height } : null;
 }
 
+/** A pin on the live site (W19): its page, breakpoint, window and element. */
+function liveOf({ live }: Comment): ExportLive | null {
+  return live
+    ? {
+        route: live.route,
+        breakpoint: live.breakpoint,
+        viewport: { width: live.viewport.width, height: live.viewport.height },
+        element: live.anchor.label ?? null,
+      }
+    : null;
+}
+
+function surfaceOf(comment: Comment): ExportLocation["surface"] {
+  if (comment.live) return "live";
+  return comment.snapshotId ? "snapshot" : comment.pageId ? "page" : "frame";
+}
+
 function locate(
   comment: Comment,
   snapshot: Snapshot | undefined,
   page: ExportPage | undefined,
 ): ExportLocation {
-  const surface = comment.snapshotId ? "snapshot" : comment.pageId ? "page" : "frame";
-  const size = surface === "snapshot" ? (snapshot ?? null) : sizeOf(page);
+  const surface = surfaceOf(comment);
+  const live = liveOf(comment);
+  const size = live ? live.viewport : surface === "snapshot" ? (snapshot ?? null) : sizeOf(page);
   return {
     surface,
     snapshotId: comment.snapshotId ?? null,
@@ -88,13 +107,24 @@ function locate(
     y: size ? round((comment.y / 100) * size.height) : null,
     surfaceWidth: size?.width ?? null,
     surfaceHeight: size?.height ?? null,
+    live,
   };
 }
 
-function pageUrl(project: Project, snapshot: Snapshot | undefined): string | null {
+/** The site's address for a pin on it: its own page's on the live site (W19). */
+function liveUrl(site: string, route: string): string {
+  try {
+    return `${new URL(site).origin}${route}`;
+  } catch {
+    return site;
+  }
+}
+
+function pageUrl(project: Project, comment: Comment, snapshot: Snapshot | undefined) {
   if (snapshot) return snapshot.sourceUrl;
   const { source } = project;
-  return source.kind === "url" ? source.url : (source.referenceUrl ?? null);
+  if (source.kind !== "url") return source.referenceUrl ?? null;
+  return comment.live ? liveUrl(source.url, comment.live.route) : source.url;
 }
 
 function exportSource(project: Project, pages: ExportPage[]): ExportSource {
@@ -254,7 +284,7 @@ export function buildExportDocument({
       updatedAt: comment.updatedAt,
       resolvedAt: comment.resolvedAt ?? null,
       location: locate(comment, snapshot, page),
-      pageUrl: pageUrl(project, snapshot),
+      pageUrl: pageUrl(project, comment, snapshot),
       screenshot:
         comment.crop && cropType !== undefined
           ? {

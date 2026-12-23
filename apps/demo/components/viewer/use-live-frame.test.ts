@@ -126,15 +126,32 @@ describe("useLiveFrame", () => {
     expect(mint).toHaveBeenCalledTimes(1);
   });
 
-  it("lifts the skeleton on `ready` and tells the overlay it's in Browse, on the ticket's origin", async () => {
+  it("lifts the skeleton on `ready`, and posts to the overlay on the ticket's origin", async () => {
     render({ projectId: newProject(), mint: () => Promise.resolve(ticket(A)) });
     await settle();
     expect(live.loading).toBe(true);
-    const post = frame.postMessage;
     fromFrame({ type: "ready" }, A);
     expect(live.loading).toBe(false);
     expect(live.phase).toBe("showing");
-    expect(post).toHaveBeenCalledWith({ type: "mode", mode: "browse" }, A);
+    // The mode is `useLiveComment`'s to send: the overlay starts in Browse.
+    expect(frame.postMessage).not.toHaveBeenCalled();
+    act(() => {
+      live.post({ type: "mode", mode: "comment" });
+    });
+    expect(frame.postMessage).toHaveBeenCalledWith({ type: "mode", mode: "comment" }, A);
+  });
+
+  it("hands a comment's placing messages to their listeners, and nothing else", async () => {
+    render({ projectId: newProject(), mint: () => Promise.resolve(ticket(A)) });
+    await settle();
+    const heard: string[] = [];
+    const stop = live.listenPlacing((message) => heard.push(message.type));
+    fromFrame({ type: "ready" }, A);
+    fromFrame({ type: "probe-result", none: true }, A);
+    fromFrame({ type: "capture-result", failed: true }, A);
+    stop();
+    fromFrame({ type: "probe-result", none: true }, A);
+    expect(heard).toEqual(["probe-result", "capture-result"]);
   });
 
   it("ignores messages from another origin or another window", async () => {

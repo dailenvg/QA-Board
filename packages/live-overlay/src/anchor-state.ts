@@ -1,4 +1,5 @@
 import { resolveAnchor, resolveSelector, type Size } from "@pinpoint/widget/core";
+import { topAt } from "./hit";
 import type { AnchorState, LiveAnchor } from "./protocol";
 
 /**
@@ -32,13 +33,6 @@ function isRendered(element: Element, rect: DOMRect): boolean {
 
 function inViewport(x: number, y: number, viewport: Size): boolean {
   return x >= 0 && y >= 0 && x < viewport.width && y < viewport.height;
-}
-
-/** What's on top at the point, looking past `own` (the overlay's markers, on top of every pin). */
-function topAt(doc: Document, x: number, y: number, own: Element | null): Element | null {
-  const top = doc.elementFromPoint(x, y);
-  if (!own || top !== own) return top;
-  return doc.elementsFromPoint(x, y).find((element) => element !== own) ?? null;
 }
 
 /** Whether something other than `element` (or what's inside it) is on top at the point. */

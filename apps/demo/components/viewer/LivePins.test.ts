@@ -7,6 +7,7 @@ import type { PinNumber } from "@/lib/store/pin-numbers";
 import type { Comment } from "@/lib/store/types";
 import { LiveFitContext } from "./live-fit";
 import { LivePins } from "./LivePins";
+import type { Draft } from "./types";
 import type { LiveTracking } from "./use-live-tracking";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -38,7 +39,25 @@ interface Scene {
   y?: number;
   hidden?: boolean;
   openId?: string | null;
+  draft?: Draft | null;
 }
+
+const ANCHOR = { selector: "#buy", xPct: 50, yPct: 50, viewportXPct: 30, viewportYPct: 40 };
+
+/** A draft placed on `route` of the live site. */
+const draftOn = (route: string): Draft => ({
+  x: 30,
+  y: 40,
+  body: "",
+  surfaceKey: `live:${route}`,
+  snapshotId: null,
+  pageId: null,
+  live: { route, anchor: ANCHOR, viewport: { width: 1000, height: 500 }, breakpoint: "desktop" },
+  commentId: "d1",
+  sending: false,
+  error: null,
+  crop: null,
+});
 
 let container: HTMLDivElement;
 let root: Root;
@@ -46,25 +65,29 @@ let reveal: Mock<(id: string) => void>;
 let focusPin: Mock<(id: string) => boolean>;
 let focusBar: Mock<() => void>;
 let onLeave: Mock<() => void>;
+let track: Mock<LiveTracking["track"]>;
 
 function tracking(y: number | undefined): LiveTracking {
   const reports = new Map<string, PinReport>(
     y === undefined ? [] : [["c1", { id: "c1", x: 100, y, state: "attached" }]],
   );
   return {
+    frame: {} as LiveTracking["frame"],
     reports,
     anchors: new Map([...reports].map(([id, report]) => [id, report.state])),
     resizing: false,
-    track: vi.fn(),
+    track,
     mark: vi.fn(),
     fit: vi.fn(),
     reveal,
     onPick: () => () => undefined,
     focusPin,
+    pointOf: () => null,
+    frameViewport: () => VIEWPORT,
   };
 }
 
-function render({ route = "/", y, hidden = false, openId = null }: Scene = {}) {
+function render({ route = "/", y, hidden = false, openId = null, draft = null }: Scene = {}) {
   act(() =>
     root.render(
       createElement(
@@ -74,6 +97,7 @@ function render({ route = "/", y, hidden = false, openId = null }: Scene = {}) {
           pins: [PIN],
           numbers: NUMBERS,
           tracking: tracking(y),
+          draft,
           hidden,
           route,
           focusBar,
@@ -102,6 +126,7 @@ beforeEach(() => {
   focusPin = vi.fn<(id: string) => boolean>(() => true);
   focusBar = vi.fn<() => void>();
   onLeave = vi.fn<() => void>();
+  track = vi.fn<LiveTracking["track"]>();
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -181,5 +206,18 @@ describe("LivePins: focus (WCAG 2.4.3)", () => {
     render({ y: -200, openId: "c1" });
     expect(focusPin).not.toHaveBeenCalled();
     expect(focusBar).not.toHaveBeenCalled();
+  });
+});
+
+describe("LivePins: a draft placed on the page (U32)", () => {
+  it("is tracked with the pins on its own page, and keeps the popover closed", () => {
+    render({ route: "/pricing", y: 100, openId: "c1", draft: draftOn("/pricing") });
+    expect(track).toHaveBeenLastCalledWith([PIN], { id: "d1", anchor: ANCHOR });
+    expect(byTestId("in-popover")).toBeNull();
+  });
+
+  it("isn't tracked on another page, where it has nothing to follow", () => {
+    render({ route: "/", draft: draftOn("/pricing") });
+    expect(track).toHaveBeenLastCalledWith([PIN], null);
   });
 });

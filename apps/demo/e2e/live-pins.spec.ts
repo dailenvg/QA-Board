@@ -2,6 +2,14 @@ import type { Page } from "@playwright/test";
 import type { Breakpoint } from "../lib/store/breakpoints";
 import { asApp } from "./as-app";
 import { LIVE_STUB_URL } from "./e2e-env";
+import {
+  frameOnScreen,
+  liveFrame,
+  marker,
+  mintApart,
+  openShadowRoots,
+  scrollFrameTo,
+} from "./live-fixtures";
 import { mockCapture, shareWorkspaceProject, showComments } from "./squint-fixtures";
 import { expect, test } from "./test";
 import { e2eWorkspaceId, setLiveWebsites } from "./workspace-db";
@@ -34,36 +42,6 @@ interface Seed {
  * overlay's covered check (the element at that spot) finds the element itself.
  */
 const SPOT = { xPct: 10, yPct: 50 };
-
-/**
- * Mints are limited per client address (30 a minute). This spec opens the live site often, so its
- * mints come from a documentation-range address of their own, as `shareWorkspaceProject`'s shares
- * do, and leave the budget of the specs after it alone.
- */
-async function mintApart(page: Page) {
-  const address = `198.51.100.${Math.floor(Math.random() * 250) + 1}`;
-  await page.route("**/api/w/*/projects/*/live", (route) =>
-    route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": address } }),
-  );
-}
-
-/**
- * The overlay keeps its markers in a closed shadow root, which Playwright can't look into. For
- * the tests only, every shadow root opens, so locators reach them; the overlay is otherwise
- * as it ships.
- */
-async function openShadowRoots(page: Page) {
-  await page.addInitScript(() => {
-    const { prototype } = Element;
-    const attach = Object.getOwnPropertyDescriptor(prototype, "attachShadow")?.value as (
-      this: Element,
-      init: ShadowRootInit,
-    ) => ShadowRoot;
-    prototype.attachShadow = function (this: Element, init: ShadowRootInit) {
-      return attach.call(this, { ...init, mode: "open" });
-    };
-  });
-}
 
 /** Opens a live-on project on the stub's `path`, with `seeds` placed on the live site. */
 async function openWithPins(page: Page, seeds: readonly Seed[], path = "/pins") {
@@ -101,15 +79,6 @@ async function openWithPins(page: Page, seeds: readonly Seed[], path = "/pins") 
   await showComments(page);
 }
 
-function liveFrame(page: Page) {
-  return page.frameLocator('[data-testid="live-frame"]');
-}
-
-/** A pin's marker, drawn by the overlay in the live site. */
-function marker(page: Page, id: string) {
-  return liveFrame(page).locator(`[data-pin-id="${id}"]`);
-}
-
 function card(page: Page, body: string) {
   return page.getByTestId("comment-card").filter({ hasText: body });
 }
@@ -121,13 +90,6 @@ async function stubPins(page: Page, action: "hide" | "cover" | "remove" | "resto
     .evaluate((_root, name) => {
       (window as unknown as { stubPins: Record<string, () => void> }).stubPins[name]?.();
     }, action);
-}
-
-/** Scrolls the live site's own window to `y`, in its CSS px. */
-async function scrollFrameTo(page: Page, y: number) {
-  await liveFrame(page)
-    .locator("html")
-    .evaluate((_root, top) => window.scrollTo(0, top), y);
 }
 
 /** Where a pin's spot (`SPOT`) in `selector` is in the frame's viewport. */
@@ -158,14 +120,6 @@ async function expectTipAt(page: Page, id: string, selector: string) {
       return Math.max(Math.abs(at.x - want.x), Math.abs(at.y - want.y));
     })
     .toBeLessThan(1);
-}
-
-/** The frame on screen: its top-left corner and its scale. */
-function frameOnScreen(page: Page) {
-  return page.getByTestId("live-frame").evaluate((element) => {
-    const box = element.getBoundingClientRect();
-    return { x: box.left, y: box.top, scale: box.width / (element as HTMLElement).offsetWidth };
-  });
 }
 
 /**

@@ -33,11 +33,6 @@ interface SegmentedControlProps<T extends string> {
   /** Null selects nothing yet, such as a choice that's still being worked out. */
   value: T | null;
   onChange: (value: T) => void;
-  /**
-   * A disabled option was clicked or tapped, so its reason can be shown: touch has no
-   * tooltip (Menu's `disabledReason` does the same for its trigger).
-   */
-  onDisabledPress?: (value: T) => void;
   label: string;
   /** Ids of text that explains the group (a hint, an error), read when focus enters it. */
   describedBy?: string;
@@ -101,7 +96,6 @@ export function SegmentedControl<T extends string>({
   options,
   value,
   onChange,
-  onDisabledPress,
   label,
   describedBy,
   layoutId,
@@ -160,7 +154,6 @@ export function SegmentedControl<T extends string>({
             data-testid={option.testId}
             onClick={() => {
               if (!disabled) onChange(option.value);
-              else onDisabledPress?.(option.value);
             }}
             onKeyDown={(event) => group.onKeyDown(event, index)}
             // The focus ring is drawn inside the option, so a scrolling parent can't clip it.

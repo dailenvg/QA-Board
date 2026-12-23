@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Comment } from "@/lib/store/types";
 import {
   clampToStage,
+  draftPoint,
   edgeMarkers,
   inView,
   isDrawn,
@@ -136,5 +137,28 @@ describe("clampToStage", () => {
   it("keeps a popover's point on the stage when its pin has gone past an edge (M4)", () => {
     expect(clampToStage({ x: -5, y: 130 })).toEqual({ x: 0, y: 100 });
     expect(clampToStage({ x: 40, y: 60 })).toEqual({ x: 40, y: 60 });
+  });
+});
+
+describe("draftPoint (U32)", () => {
+  const placed = { x: 30, y: 40 };
+
+  it("stays where it was placed until the overlay reports it", () => {
+    expect(draftPoint(placed, undefined, VIEWPORT)).toEqual(placed);
+    expect(draftPoint(placed, report("d", 100, 100), { width: 0, height: 0 })).toEqual(placed);
+  });
+
+  it("follows its element as reported, covered or not, past the edges too", () => {
+    expect(draftPoint(placed, report("d", 500, 100), VIEWPORT)).toEqual({ x: 50, y: 20 });
+    expect(draftPoint(placed, report("d", 100, -50, "occluded"), VIEWPORT)).toEqual({
+      x: 10,
+      y: -10,
+    });
+  });
+
+  it("isn't drawn while its element is gone, hidden or the page is settling", () => {
+    expect(draftPoint(placed, report("d", 1, 1, "missing"), VIEWPORT)).toBeNull();
+    expect(draftPoint(placed, report("d", 1, 1, "hidden"), VIEWPORT)).toBeNull();
+    expect(draftPoint(placed, report("d", 1, 1, "pending"), VIEWPORT)).toBeNull();
   });
 });

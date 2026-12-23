@@ -176,6 +176,7 @@ describe("toJson", () => {
       y: 90,
       surfaceWidth: 1600,
       surfaceHeight: 900,
+      live: null,
     });
   });
 });

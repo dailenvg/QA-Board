@@ -20,7 +20,8 @@ import type { Shim } from "./shim";
 /**
  * The overlay proper, for a page framed by the app's viewer: reports
  * (route, readiness, pins), the pins' markers (D14), Comment mode, the keyboard crosshair, key and
- * new-tab relays, and the parent's commands. It talks only to
+ * new-tab relays, and the parent's commands. Placing and probing look past the markers to the
+ * page under them, and a capture leaves out everything of the overlay's own. It talks only to
  * `window.parent`, on the app's origin, in both directions (§4.10).
  * Listeners go on in a fixed order: the pointerdown relay before Comment
  * mode (which stops the page's events), Comment mode before the new-tab
@@ -69,17 +70,19 @@ export function startOverlay(
     const current = route.current();
     if (current) post(pinPlaced(win, element, point, current));
   };
-  const comment = createCommentMode(win, outline, place);
+  const comment = createCommentMode(win, outline, place, markers.host);
   interceptNewTabs(win, post, config.upstreamOrigin);
 
   const handle = (message: ParentMessage) => {
     switch (message.type) {
       case "mode":
         comment.set(message.mode === "comment");
+        markers.setMode(message.mode === "comment");
         return;
       case "scale":
         outline.setScale(message.scale);
         markers.setScale(message.scale);
+        comment.setScale(message.scale);
         return;
       case "pins":
         tracker.setPins(message.pins);
@@ -90,11 +93,14 @@ export function startOverlay(
       case "focus-pin":
         if (!markers.focus(message.id)) post({ type: "focus-missed" });
         return;
+      case "probe-clear":
+        outline.hide();
+        return;
       case "probe-at":
-        if (comment.isOn()) probe(win.document, message, outline, post);
+        if (comment.isOn()) probe(win.document, message, outline, post, markers.host());
         return;
       case "place-at": {
-        const element = comment.isOn() ? elementAt(win.document, message) : null;
+        const element = comment.isOn() ? elementAt(win.document, message, markers.host()) : null;
         if (element) place(element, message);
         return;
       }
@@ -103,7 +109,7 @@ export function startOverlay(
         return;
       case "reveal": {
         const pin = tracker.find(message.id);
-        if (pin) revealAnchor(win, pin.anchor);
+        if (pin) revealAnchor(win, pin.anchor, message.bottomInset);
         return;
       }
       case "navigate":
@@ -111,8 +117,9 @@ export function startOverlay(
         else stepHistory(win, message.step);
         return;
       case "capture": {
-        // Before the outline's first use there's nothing of the overlay's on the page to leave out.
-        const exclude = outline.host() ?? win.document.createElement("template");
+        // The outline has no host before its first use, and then nothing to leave out.
+        const outlineHost = outline.host();
+        const exclude = outlineHost ? [outlineHost, markers.host()] : [markers.host()];
         void captureFrame(exclude).then(post);
         return;
       }

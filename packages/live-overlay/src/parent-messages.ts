@@ -96,6 +96,11 @@ function markerOf({ id, number, label, fill, ink, line, dot, lock }: MarkerLook)
   };
 }
 
+/** A height the parent covers at the frame's bottom, in CSS px: never negative, never absurd. */
+function isInset(value: unknown): value is number {
+  return isNumber(value) && value >= 0 && value <= LIMITS.maxInset;
+}
+
 function point(data: Fields): { x: number; y: number } | null {
   return isNumber(data.x) && isNumber(data.y) ? { x: data.x, y: data.y } : null;
 }
@@ -139,7 +144,12 @@ const PARSERS: Record<string, (data: Fields) => ParentMessage | null> = {
     (unit === "page" || unit === "home" || unit === "end") && (direction === 1 || direction === -1)
       ? { type: "scroll", unit, direction }
       : null,
-  reveal: ({ id }) => (isText(id, LIMITS.idLength) ? { type: "reveal", id } : null),
+  "probe-clear": () => ({ type: "probe-clear" }),
+  reveal: ({ id, bottomInset }) => {
+    if (!isText(id, LIMITS.idLength)) return null;
+    if (bottomInset === undefined) return { type: "reveal", id };
+    return isInset(bottomInset) ? { type: "reveal", id, bottomInset } : null;
+  },
   "focus-pin": ({ id }) => (isText(id, LIMITS.idLength) ? { type: "focus-pin", id } : null),
   navigate,
   capture: () => ({ type: "capture" }),

@@ -5,6 +5,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -23,14 +24,24 @@ import { FIELD_CLASS } from "../ui/field-styles";
 import { Switch } from "../ui/Switch";
 import type { MentionPick } from "./mention-picks";
 import { MentionPicker } from "./MentionPicker";
+import { ComposerSendNote } from "./ComposerSendNote";
+import { CopyDraftText } from "./CopyDraftText";
+import { clipsOf, composerOffset, visibleBounds, type ComposerOffset } from "./popover-side";
 import { PriorityField } from "./PriorityField";
 import { composerKey } from "./send-key";
-import type { Draft } from "./types";
+import type { Draft, PinPoint } from "./types";
 import { useMentionPeople } from "./use-mention-people";
 import { useMentionQuery } from "./use-mention-query";
 
 interface ComposerProps {
   draft: Draft;
+  /** Where its pin is now, when that isn't where it was placed: a live draft follows its element. */
+  at?: PinPoint;
+  /**
+   * Its pin isn't on the stage (a draft kept because live websites are off, W54): it stands in
+   * the corner, the docked composer's place on phones, with no pin to point at.
+   */
+  floating?: boolean;
   authorName: string | null;
   textareaRef: RefObject<HTMLTextAreaElement | null>;
   onChange: (body: string) => void;
@@ -47,6 +58,8 @@ interface ComposerProps {
   onMentionPicksChange?: (picks: MentionPick[]) => void;
   onSubmit: (body: string, author: string) => void;
   onCancel: () => void;
+  /** Docked to the bottom (phones): its box once open, so a live draft's element is kept above. */
+  onDock?: (box: DOMRect) => void;
 }
 
 const NAME_MISSING = "Add your name so others know who commented.";
@@ -72,11 +85,83 @@ function sendLabel({ sending, error }: Draft): string {
   return error ? "Retry" : "Post";
 }
 
-/** Popover placement: flip left near the right edge and upward near the bottom. */
-function placement({ x, y }: Draft): string {
+/** A first guess from the pin's position, refined once the composer can be measured. */
+function placement({ x, y }: PinPoint): string {
   const horizontal = x > 60 ? "calc(-100% - 0.5rem)" : "2.75rem";
   const vertical = y > 55 ? "calc(-100% + 0.5rem)" : "-2.25rem";
   return `${horizontal} ${vertical}`;
+}
+
+/**
+ * Where the composer goes beside its pin inside what the stage shows (`composerOffset`). Its
+ * height is its form's and padding, so a mention list hanging past it, or its own cap, never
+ * changes the answer.
+ */
+function measure(node: HTMLElement, form: HTMLElement, { x, y }: PinPoint): ComposerOffset | null {
+  const layer = node.offsetParent?.getBoundingClientRect();
+  if (!layer || layer.width === 0) return null;
+  const bounds = visibleBounds(clipsOf(node), {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
+  const anchor = {
+    x: layer.left + (layer.width * x) / 100,
+    y: layer.top + (layer.height * y) / 100,
+  };
+  const style = window.getComputedStyle(node);
+  const height = form.offsetHeight + parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+  return composerOffset(bounds, anchor, { width: node.offsetWidth, height });
+}
+
+function sameOffset(a: ComposerOffset, b: ComposerOffset): boolean {
+  return a.x === b.x && a.y === b.y && a.room === b.room && a.capped === b.capped;
+}
+
+/**
+ * Keeps the composer beside its pin and inside the stage, its Post in view: before paint, and
+ * again (once a frame at most) as the stage scrolls, the window resizes, the form grows (an
+ * error, the name field) or the pin moves (a live draft follows its element). Null while docked
+ * or floating, or until measured.
+ */
+function useComposerOffset(
+  nodeRef: RefObject<HTMLElement | null>,
+  formRef: RefObject<HTMLElement | null>,
+  anchored: boolean,
+  { x, y }: PinPoint,
+): ComposerOffset | null {
+  const [offset, setOffset] = useState<ComposerOffset | null>(null);
+  useLayoutEffect(() => {
+    const node = nodeRef.current;
+    const form = formRef.current;
+    if (!anchored || !node || !form) return;
+    const update = () => {
+      const measured = measure(node, form, { x, y });
+      if (measured) {
+        setOffset((current) => (current && sameOffset(current, measured) ? current : measured));
+      }
+    };
+    let frame = 0;
+    const schedule = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        update();
+      });
+    };
+    update();
+    const stage = node.closest("main");
+    stage?.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    const growth = new ResizeObserver(schedule);
+    growth.observe(form);
+    return () => {
+      cancelAnimationFrame(frame);
+      stage?.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      growth.disconnect();
+    };
+  }, [nodeRef, formRef, anchored, x, y]);
+  return anchored ? offset : null;
 }
 
 /**
@@ -87,6 +172,8 @@ function placement({ x, y }: Draft): string {
  */
 export function Composer({
   draft,
+  at = draft,
+  floating = false,
   authorName,
   textareaRef,
   onChange,
@@ -96,13 +183,29 @@ export function Composer({
   onMentionPicksChange,
   onSubmit,
   onCancel,
+  onDock,
 }: ComposerProps) {
   const docked = !useMediaQuery("(min-width: 640px)");
   const variants = usePopVariants();
   const present = useIsPresent();
   const dockRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
+  const copyRef = useRef<HTMLButtonElement>(null);
   // Docked, the composer sits at the bottom of the screen, where a phone's keyboard opens.
   useDockAboveKeyboard(dockRef, docked, DOCKED_MAX);
+  useEffect(() => {
+    if (!docked || !onDock) return;
+    // After its first frame, once it's laid out where it docks.
+    const frame = requestAnimationFrame(() => {
+      if (dockRef.current) onDock(dockRef.current.getBoundingClientRect());
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [docked, onDock]);
+  // Beside its pin, it's kept on the stage: the live site's stage never scrolls to reveal it.
+  const offset = useComposerOffset(dockRef, formRef, !docked && !floating, at);
+  const capped = offset?.capped === true;
+  // A composer that scrolls would clip the mention list: it opens fixed, above the composer.
+  const scrolls = docked || floating || capped;
   // A composer fading out can outlive the next one's mount: it only clears the ref if it still holds its own.
   const attachTextarea = useCallback(
     (node: HTMLTextAreaElement | null) => {
@@ -123,6 +226,7 @@ export function Composer({
   const errorId = useId();
   const sendErrorId = useId();
   const cancelHintId = useId();
+  const keysId = useId();
   const teamOnlyId = useId();
   const teamOnlyLabelId = useId();
   const teamOnly = draft.teamOnly === true;
@@ -158,6 +262,11 @@ export function Composer({
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
     if (draft.sending) return;
+    // A kept draft can't be posted (W54): Enter takes focus to what it offers instead.
+    if (draft.liveOff) {
+      copyRef.current?.focus();
+      return;
+    }
     if (!author.trim()) {
       setEditingName(true);
       setError({ field: "name", message: NAME_MISSING });
@@ -201,17 +310,32 @@ export function Composer({
       exit="exit"
       onClick={(event) => event.stopPropagation()}
       style={
-        docked
+        docked || floating
           ? undefined
-          : { left: `${draft.x}%`, top: `${draft.y}%`, translate: placement(draft) }
+          : {
+              left: `${at.x}%`,
+              top: `${at.y}%`,
+              translate: offset ? `${offset.x}px ${offset.y}px` : placement(at),
+              maxHeight: capped ? offset?.room : undefined,
+              // It pops from the side its pin is on.
+              transformOrigin: offset ? `${offset.x < 0 ? "right" : "left"} top` : undefined,
+            }
       }
       className={`z-40 rounded-card bg-panel ${present ? "pointer-events-auto" : "pointer-events-none"} p-4 shadow-pop ring-1 ring-line ${
         docked
           ? "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain"
-          : "absolute w-76"
+          : floating
+            ? "fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-2rem)] w-76 overflow-y-auto overscroll-contain"
+            : `absolute w-76 ${capped ? "overflow-y-auto overscroll-contain" : ""}`
       }`}
     >
-      <form onSubmit={submit} noValidate className="flex flex-col gap-3" onKeyDown={onKeyDown}>
+      <form
+        ref={formRef}
+        onSubmit={submit}
+        noValidate
+        className="flex flex-col gap-3"
+        onKeyDown={onKeyDown}
+      >
         <h2 id={titleId} className="text-body font-bold">
           {onTeamOnlyChange && teamOnly ? "New team-only comment" : "New comment"}
         </h2>
@@ -274,7 +398,8 @@ export function Composer({
               readOnly={sending}
               placeholder="What should change here?"
               aria-invalid={bodyError ? true : undefined}
-              aria-describedby={errorId}
+              // The keys line is read with the field wherever it's shown (not docked, not kept).
+              aria-describedby={docked || draft.liveOff ? errorId : `${errorId} ${keysId}`}
               {...mention.fieldProps}
               onChange={(event) => {
                 onChange(event.target.value);
@@ -288,14 +413,17 @@ export function Composer({
               <MentionPicker
                 picker={mention.picker}
                 anchorRef={anchorRef}
-                dockRef={docked ? dockRef : undefined}
+                dockRef={scrolls ? dockRef : undefined}
               />
             ) : null}
           </div>
           <FieldError id={errorId} message={bodyError} />
-          <p className="mt-2 hidden text-label text-muted sm:block">
-            Enter to post · Shift+Enter for a new line
-          </p>
+          {/* A kept draft can't be posted (W54): Enter moves to Copy text, so no hint. */}
+          {draft.liveOff ? null : (
+            <p id={keysId} className="mt-2 hidden text-label text-muted sm:block">
+              Enter to post · Shift+Enter for a new line
+            </p>
+          )}
         </div>
         <PriorityField
           value={draft.priority}
@@ -353,17 +481,15 @@ export function Composer({
             </motion.p>
           ) : null}
         </AnimatePresence>
-        {draft.error ? (
-          <p
-            id={sendErrorId}
-            role="alert"
-            data-testid="composer-send-error"
-            className="flex items-start gap-2 rounded-field bg-danger-soft px-3 py-2 text-meta font-semibold text-danger"
-          >
-            <Icon name="alert" className="mt-0.5 size-4 shrink-0" />
-            {draft.error}
-          </p>
-        ) : null}
+        <AnimatePresence initial={false} mode="wait">
+          {draft.liveOff || draft.error ? (
+            <ComposerSendNote
+              key={draft.liveOff ? "kept" : "error"}
+              draft={draft}
+              id={sendErrorId}
+            />
+          ) : null}
+        </AnimatePresence>
         <div className="flex items-center justify-end gap-2">
           {/*
            * Wraps rather than squeezing Send into a two-line pill if a busy label such as
@@ -389,17 +515,22 @@ export function Composer({
                 Wait for the comment to finish posting.
               </span>
             ) : null}
-            {/* aria-disabled, not disabled: focus stays put, so Retry is right here on failure. */}
-            <Button
-              type="submit"
-              size="sm"
-              className="whitespace-nowrap"
-              aria-disabled={sending || undefined}
-              aria-busy={sending || undefined}
-              aria-describedby={draft.error ? sendErrorId : undefined}
-            >
-              {sendLabel(draft)}
-            </Button>
+            {/* A draft that can't be sent as it is offers its text instead (W54). */}
+            {draft.liveOff ? (
+              <CopyDraftText ref={copyRef} text={draft.body} describedBy={sendErrorId} />
+            ) : (
+              // aria-disabled, not disabled: focus stays put, so Retry is right here on failure.
+              <Button
+                type="submit"
+                size="sm"
+                className="whitespace-nowrap"
+                aria-disabled={sending || undefined}
+                aria-busy={sending || undefined}
+                aria-describedby={draft.error ? sendErrorId : undefined}
+              >
+                {sendLabel(draft)}
+              </Button>
+            )}
           </div>
         </div>
       </form>

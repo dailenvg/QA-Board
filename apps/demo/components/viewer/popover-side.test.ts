@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { popoverSide, visibleBounds, type Edges } from "./popover-side";
+import { composerOffset, popoverSide, visibleBounds, type Edges } from "./popover-side";
 
 const VIEWPORT = { width: 1280, height: 720 };
 /** The stage's scroller on a two-page project: below the page strip, beside the comments. */
@@ -94,5 +94,42 @@ describe("popoverSide", () => {
       vertical: "down",
       room: 0,
     });
+  });
+});
+
+describe("composerOffset", () => {
+  const bounds = visibleBounds([STAGE], VIEWPORT);
+  const COMPOSER = { width: 304, height: 440 };
+
+  it("sits right of the pin, level with its head, where it fits", () => {
+    expect(composerOffset(bounds, { x: 200, y: 280 }, COMPOSER)).toEqual({
+      x: 44,
+      y: -36,
+      room: 696 - (280 - 36),
+      capped: false,
+    });
+  });
+
+  it("slides up just enough to keep its bottom (Post) inside the stage", () => {
+    // Level with the pin's head (364) it would end at 804, past the stage's 696.
+    const offset = composerOffset(bounds, { x: 200, y: 400 }, COMPOSER);
+    expect(400 + offset.y + COMPOSER.height).toBe(bounds.bottom);
+    expect(offset.capped).toBe(false);
+  });
+
+  it("never slides so far that its bottom leaves the pin", () => {
+    const offset = composerOffset(bounds, { x: 200, y: 690 }, { width: 304, height: 300 });
+    expect(690 + offset.y + 300).toBe(690 + 8);
+  });
+
+  it("opens left of a pin near the stage's right edge", () => {
+    expect(composerOffset(bounds, { x: 700, y: 400 }, COMPOSER).x).toBe(-8 - 304);
+  });
+
+  it("is capped to the stage, its top in view, on a stage shorter than it", () => {
+    const short: Edges = { top: 200, right: 1000, bottom: 500, left: 0 };
+    const offset = composerOffset(short, { x: 100, y: 350 }, COMPOSER);
+    expect(350 + offset.y).toBe(200);
+    expect(offset).toMatchObject({ room: 300, capped: true });
   });
 });

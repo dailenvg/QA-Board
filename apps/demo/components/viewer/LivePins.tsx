@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { normaliseRoute, sameRoute } from "@/lib/live/comment-live";
 import type { PinNumber } from "@/lib/store/pin-numbers";
 import type { Comment } from "@/lib/store/types";
@@ -14,10 +14,11 @@ import {
   edgeMarkers,
   inView,
   isDrawn,
+  liveKey,
   mergeReports,
   type EdgeMarkers,
 } from "./live-pins";
-import type { PinPoint } from "./types";
+import type { Draft, PinPoint } from "./types";
 import { useLivePinFocus } from "./use-live-pin-focus";
 import type { LiveTracking } from "./use-live-tracking";
 
@@ -32,6 +33,11 @@ interface LivePinsProps {
   pins: readonly Comment[];
   numbers: ReadonlyMap<string, PinNumber>;
   tracking: LiveTracking;
+  /**
+   * The draft on the stage: one placed on this page is tracked with the pins, and no popover
+   * opens while it's being written.
+   */
+  draft: Draft | null;
   /** Hide pins is on (U36): no markers, the site in full view. */
   hidden: boolean;
   /** The live site's page, as the overlay reported it. */
@@ -57,12 +63,14 @@ interface LivePinsProps {
  * frame it keeps what the parent owns: the edge markers for pins past the top or bottom, the
  * open pin's popover where the overlay last reported its pin, and which page it is (W39). The
  * popover closes when its pin scrolls out of view or its element goes; a selected pin whose
- * element is gone keeps its popover by its ghost.
+ * element is gone keeps its popover by its ghost. A draft placed on the page is tracked too, so
+ * its pin follows its element (`LiveDraft` draws it).
  */
 export function LivePins({
   pins,
   numbers,
   tracking,
+  draft,
   hidden,
   route,
   focusBar,
@@ -77,13 +85,20 @@ export function LivePins({
   const { track, mark, fit: fitTo, reveal, reports, resizing, focusPin } = tracking;
   const { onPick: hearPicks } = tracking;
 
+  const draftId = draft?.commentId;
+  // Only on the page it was placed on: a kept draft from another page has nothing here to follow.
+  const draftAnchor = draft?.surfaceKey === liveKey(route) ? draft.live?.anchor : undefined;
+  const drafted = useMemo(
+    () => (draftId && draftAnchor ? { id: draftId, anchor: draftAnchor } : null),
+    [draftId, draftAnchor],
+  );
   useEffect(() => {
-    track(pins);
-  }, [pins, track]);
+    track(pins, drafted);
+  }, [pins, drafted, track]);
   useEffect(() => () => track([]), [track]);
   useEffect(() => {
-    fitTo(fit.scale);
-  }, [fit.scale, fitTo]);
+    fitTo(fit.scale, fit.viewport);
+  }, [fit.scale, fit.viewport, fitTo]);
   useEffect(() => hearPicks(onPick), [hearPicks, onPick]);
 
   const live = mergeReports(pins, reports, fit.viewport);
@@ -148,7 +163,9 @@ export function LivePins({
         markers={hidden ? NO_EDGE_MARKERS : edgeMarkers(live)}
         onReveal={revealPin}
       />
-      <AnimatePresence>{open && !hidden ? popover(clampToStage(open.at)) : null}</AnimatePresence>
+      <AnimatePresence>
+        {open && !hidden && !draft ? popover(clampToStage(open.at)) : null}
+      </AnimatePresence>
     </div>
   );
 }

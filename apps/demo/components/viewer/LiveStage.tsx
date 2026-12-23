@@ -24,10 +24,20 @@ interface LiveStageProps {
   /** Another surface is on the stage: the frame stays loaded, out of sight and the Tab order. */
   hidden: boolean;
   /**
+   * Comment mode (M3, D34): the frame leaves the Tab order, so focus stays in the viewer, on its
+   * crosshair layer; a click or tap in the page still places a pin there.
+   */
+  commenting: boolean;
+  /**
    * What the viewer keeps over the frame's box (`LivePins`): the edge markers and the open pin's
    * popover. Null while it's hidden.
    */
   overlay: ReactNode;
+  /**
+   * What's drawn over the frame came on the stage (a first page, or back from another surface):
+   * a focus that waited for Comment mode's crosshair layer can land now (`useCanvasFocus`).
+   */
+  onShown: () => void;
 }
 
 interface Fit {
@@ -71,7 +81,15 @@ function useFit(width: number) {
  * popover can reach past a narrow breakpoint, and learns the frame's scale and
  * viewport from `LiveFitContext`.
  */
-export function LiveStage({ live, width, projectName, hidden, overlay }: LiveStageProps) {
+export function LiveStage({
+  live,
+  width,
+  projectName,
+  hidden,
+  commenting,
+  overlay,
+  onShown,
+}: LiveStageProps) {
   const reduce = useReducedMotion();
   const { src, load, attachFrame, onFrameLoad, loading } = live;
   const [ref, fit] = useFit(width);
@@ -81,6 +99,14 @@ export function LiveStage({ live, width, projectName, hidden, overlay }: LiveSta
   const left = Math.max(0, (fit.width - shownWidth) / 2);
   const narrower = shownWidth < fit.width;
   const frameHeight = fit.scale > 0 ? fit.height / fit.scale : fit.height;
+  const drawnOver = Boolean(src && overlay);
+  const latestShown = useRef(onShown);
+  useEffect(() => {
+    latestShown.current = onShown;
+  });
+  useEffect(() => {
+    if (drawnOver) latestShown.current();
+  }, [drawnOver]);
   const shown: LiveFit = useMemo(
     () => ({ scale: fit.scale, viewport: { width, height: frameHeight } }),
     [fit.scale, width, frameHeight],
@@ -119,6 +145,7 @@ export function LiveStage({ live, width, projectName, hidden, overlay }: LiveSta
             sandbox={LIVE_SANDBOX}
             referrerPolicy="no-referrer"
             data-testid="live-frame"
+            tabIndex={commenting ? -1 : undefined}
             onLoad={onFrameLoad}
             className="origin-top-left border-0 bg-card"
             style={{
@@ -129,9 +156,10 @@ export function LiveStage({ live, width, projectName, hidden, overlay }: LiveSta
           />
         </div>
       ) : null}
-      {src && overlay ? (
+      {drawnOver ? (
         <div
-          className="pointer-events-none absolute top-0"
+          // Rounded as the frame (or, full width, the stage) is, so Comment mode's ring fits it.
+          className="pointer-events-none absolute top-0 rounded-panel"
           style={{ left, width: shownWidth, height: fit.height }}
         >
           <LiveFitContext value={shown}>{overlay}</LiveFitContext>
@@ -157,7 +185,9 @@ export function LiveStage({ live, width, projectName, hidden, overlay }: LiveSta
                 ease: ease.out,
               },
             }}
-            className="absolute inset-0 flex flex-col gap-3 bg-card p-6"
+            // Only a picture of what's coming: it never takes the clicks meant for the site, as it
+            // fades out over the page that's already there.
+            className="pointer-events-none absolute inset-0 flex flex-col gap-3 bg-card p-6"
           >
             <Skeleton className="h-10 w-full" />
             <Skeleton className="h-48 w-full" />

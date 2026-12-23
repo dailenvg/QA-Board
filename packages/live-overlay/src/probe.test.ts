@@ -5,7 +5,7 @@ import { openPage, type TestPage } from "./test/page";
 
 let page: TestPage;
 let posted: OverlayMessage[];
-const outline = { show: vi.fn(), hide: vi.fn(), setScale: vi.fn(), host: () => null };
+const outline = { follow: vi.fn(), hide: vi.fn(), setScale: vi.fn(), host: () => null };
 
 beforeEach(() => {
   page = openPage(undefined, '<button id="cta">Start free trial</button>');
@@ -24,7 +24,7 @@ describe("probe (M3)", () => {
     probe(page.doc, { x: 15, y: 25 }, outline, (message) => posted.push(message));
     const rect = { x: 10, y: 20, width: 30, height: 40 };
     expect(posted).toEqual([{ type: "probe-result", label: 'button "Start free trial"', rect }]);
-    expect(outline.show).toHaveBeenCalledWith(rect);
+    expect(outline.follow).toHaveBeenCalledWith(cta);
   });
 
   it("answers none where there's nothing but the page's root", () => {
@@ -33,6 +33,24 @@ describe("probe (M3)", () => {
     expect(posted).toEqual([{ type: "probe-result", none: true }]);
     expect(outline.hide).toHaveBeenCalled();
     expect(elementAt(page.doc, { x: 5, y: 5 })).toBeNull();
+  });
+
+  it("looks past the overlay's markers to the page's element under them", () => {
+    const cta = page.doc.getElementById("cta") as HTMLElement;
+    const markers = page.doc.createElement("squint-live-pins");
+    page.doc.documentElement.append(markers);
+    vi.spyOn(page.doc, "elementFromPoint").mockReturnValue(markers);
+    // happy-dom has no elementsFromPoint.
+    Object.defineProperty(page.doc, "elementsFromPoint", {
+      configurable: true,
+      value: () => [markers, cta, page.doc.body],
+    });
+    vi.spyOn(cta, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ width: 10 }));
+    expect(elementAt(page.doc, { x: 15, y: 25 }, markers)).toBe(cta);
+    probe(page.doc, { x: 15, y: 25 }, outline, (message) => posted.push(message), markers);
+    expect(posted).toEqual([
+      expect.objectContaining({ type: "probe-result", label: 'button "Start free trial"' }),
+    ]);
   });
 });
 

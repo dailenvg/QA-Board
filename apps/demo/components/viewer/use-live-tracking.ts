@@ -1,7 +1,9 @@
 import type { ParentMessage, PinReport, PinRequest } from "@pinpoint/live-overlay/protocol";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { newId } from "@/lib/store/id";
 import type { Comment } from "@/lib/store/types";
-import { pinRequests } from "./live-pins";
+import { isDrawn, pinRequests, type FrameViewport } from "./live-pins";
+import type { PinPoint } from "./types";
 import type { LiveFrame, LiveTrack } from "./use-live-frame";
 
 /** With no report after a breakpoint change (no pins moved), the markers come back anyway. */
@@ -28,7 +30,12 @@ interface LiveTrackingOptions {
  * runs from a breakpoint change to the next report (the markers fade, U12). `track`, `mark` and
  * `fit` send the pins, their markers and the frame's scale, each when it's changed and all of
  * them again whenever a new page says `ready`. `reveal` scrolls the site to a pin (U7), once
- * it's tracked. `onPick` hears a marker picked in the page, only ever one of the pins sent.
+ * it's tracked. `onPick` hears a marker picked in the page, only ever one of the comments'
+ * pins sent. A draft placed on the live site is tracked too (U32), with no marker: the
+ * viewer draws it, and `pointOf` says where it is now, for its crop. The page never learns the
+ * draft's id, the comment's to be: the frame tracks it under an id of its own, new for each
+ * placement, and its reports come back under the draft's. `frame` is the session they're
+ * tracked in, for what else talks to its overlay.
  */
 export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
   const [reports, setReports] = useState(NO_REPORTS);
@@ -39,14 +46,23 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
     setResizing(true);
   }
   const requested = useRef<PinRequest[]>([]);
+  /** The comments' pins among `requested`: the only ones a marker can be picked for. */
+  const pickable = useRef(new Set<string>());
   const requestedKey = useRef("");
+  const lastReports = useRef(NO_REPORTS);
+  /** The frame's viewport as shown, in CSS px, for turning reports into % of it. */
+  const viewport = useRef<FrameViewport>({ width: 0, height: 0 });
   const marked = useRef<{ message: MarkersMessage; key: string } | null>(null);
   const scale = useRef<number | null>(null);
   /** The overlay said `ready` on the page loaded now. */
   const ready = useRef(false);
-  const revealing = useRef<{ id: string; at: number } | null>(null);
+  const revealing = useRef<{ id: string; at: number; bottomInset: number } | null>(null);
   const picks = useRef(new Set<(id: string) => void>());
+  /** The draft tracked now, and the id the frame knows it by. */
+  const drafted = useRef<{ id: string; inFrame: string } | null>(null);
   const { post, listenPins, frameOf } = frame;
+  const toFrame = (id: string) => (drafted.current?.id === id ? drafted.current.inFrame : id);
+  const fromFrame = (id: string) => (drafted.current?.inFrame === id ? drafted.current.id : id);
 
   const send = useCallback(
     (message: ParentMessage | null) => {
@@ -62,9 +78,11 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
       revealing.current = null;
       return;
     }
-    if (!requested.current.some((pin) => pin.id === wanted.id)) return;
+    const id = toFrame(wanted.id);
+    if (!requested.current.some((pin) => pin.id === id)) return;
     revealing.current = null;
-    post({ type: "reveal", id: wanted.id });
+    const { bottomInset } = wanted;
+    post(bottomInset > 0 ? { type: "reveal", id, bottomInset } : { type: "reveal", id });
   }, [post]);
 
   useEffect(
@@ -80,15 +98,24 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
             return;
           case "navigating":
             ready.current = false;
+            lastReports.current = NO_REPORTS;
             setReports(NO_REPORTS);
             return;
-          case "pins":
-            setReports(new Map(message.pins.map((pin) => [pin.id, pin])));
+          case "pins": {
+            const next = new Map(
+              message.pins.map((pin) => {
+                const id = fromFrame(pin.id);
+                return [id, { ...pin, id }];
+              }),
+            );
+            lastReports.current = next;
+            setReports(next);
             setResizing(false);
             return;
+          }
           case "pin-select":
             // The page shares the overlay's origin and can post anything: only a pin sent counts.
-            if (!requested.current.some((pin) => pin.id === message.id)) return;
+            if (!pickable.current.has(message.id)) return;
             picks.current.forEach((pick) => pick(message.id));
             return;
         }
@@ -102,14 +129,19 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
     return () => clearTimeout(timer);
   }, [resizing]);
 
-  /** Asks the overlay to track these pins (the stage's), when they've changed. */
+  /** Asks the overlay to track these pins (the stage's) and the draft's, when they've changed. */
   const track = useCallback(
-    (pins: readonly Comment[]) => {
-      const next = pinRequests(pins);
-      const key = next.map((pin) => pin.id).join(" ");
+    (pins: readonly Comment[], draft: PinRequest | null = null) => {
+      const comments = pinRequests(pins);
+      if (draft && drafted.current?.id !== draft.id) {
+        drafted.current = { id: draft.id, inFrame: `draft-${newId()}` };
+      }
+      const next = draft ? [...comments, { ...draft, id: toFrame(draft.id) }] : comments;
+      const key = JSON.stringify(next);
       if (key === requestedKey.current) return;
       requestedKey.current = key;
       requested.current = next;
+      pickable.current = new Set(comments.map((pin) => pin.id));
       send({ type: "pins", pins: next });
       flushReveal();
     },
@@ -127,9 +159,13 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
     [send],
   );
 
-  /** The frame's scale on the stage, which the markers undo to stay 32 px on screen. */
+  /**
+   * The frame's scale on the stage, which the markers undo to stay 32 px on screen, and its
+   * viewport in CSS px.
+   */
   const fit = useCallback(
-    (next: number) => {
+    (next: number, shown: FrameViewport) => {
+      viewport.current = shown;
       if (next <= 0 || next === scale.current) return;
       scale.current = next;
       send({ type: "scale", scale: next });
@@ -137,10 +173,14 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
     [send],
   );
 
-  /** Scrolls the site to a comment's pin (U7): now, or once a page that tracks it is ready. */
+  /**
+   * Scrolls the site to a tracked pin (U7), a comment's or the draft's: now, or once a page that
+   * tracks it is ready. `bottomInset`: the frame's CSS px covered at its bottom (a phone's
+   * docked composer), which the pin is kept above.
+   */
   const reveal = useCallback(
-    (id: string) => {
-      revealing.current = { id, at: performance.now() };
+    (id: string, bottomInset = 0) => {
+      revealing.current = { id, at: performance.now(), bottomInset };
       flushReveal();
     },
     [flushReveal],
@@ -163,6 +203,17 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
     [frameOf, post],
   );
 
+  /** Where a tracked pin is now, in % of the frame, while it's drawn on its element; else null. */
+  const pointOf = useCallback((id: string): PinPoint | null => {
+    const report = lastReports.current.get(id);
+    const { width, height } = viewport.current;
+    if (!report || !isDrawn(report.state) || width <= 0 || height <= 0) return null;
+    return { x: (report.x / width) * 100, y: (report.y / height) * 100 };
+  }, []);
+
+  /** The frame's viewport as last shown, in CSS px. */
+  const frameViewport = useCallback(() => viewport.current, []);
+
   /** Hears the markers picked in the page; returns the way to stop. */
   const onPick = useCallback((pick: (id: string) => void) => {
     picks.current.add(pick);
@@ -176,7 +227,21 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
     [reports],
   );
 
-  return { reports, anchors, resizing, track, mark, fit, reveal, onPick, focusPin };
+  return {
+    /** The live session the pins are tracked in. */
+    frame,
+    reports,
+    anchors,
+    resizing,
+    track,
+    mark,
+    fit,
+    reveal,
+    onPick,
+    focusPin,
+    pointOf,
+    frameViewport,
+  };
 }
 
 export type LiveTracking = ReturnType<typeof useLiveTracking>;

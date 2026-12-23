@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { IMAGE_EXPORT, PAGES_EXPORT, REACTIONS_EXPORT, URL_EXPORT } from "@/test/export-fixture";
+import {
+  IMAGE_EXPORT,
+  LIVE_EXPORT,
+  PAGES_EXPORT,
+  REACTIONS_EXPORT,
+  URL_EXPORT,
+} from "@/test/export-fixture";
 import { buildExportDocument } from "./build-document";
 
 describe("buildExportDocument", () => {
@@ -26,8 +32,33 @@ describe("buildExportDocument", () => {
       y: 3020,
       surfaceWidth: 1280,
       surfaceHeight: 4000,
+      live: null,
     });
     expect(latest?.pageUrl).toBe("https://acme.example/pricing?plan=pro");
+  });
+
+  it("locates a pin on the live site by its page, breakpoint, window and element (W19)", () => {
+    const live = buildExportDocument(LIVE_EXPORT).comments.find(
+      (comment) => comment.id === "aaaa1111-legacy",
+    );
+    expect(live?.location).toEqual({
+      surface: "live",
+      snapshotId: null,
+      page: null,
+      xPercent: 10,
+      yPercent: 20,
+      x: 77,
+      y: 205,
+      surfaceWidth: 768,
+      surfaceHeight: 1024,
+      live: {
+        route: "/pricing?plan=pro#faq",
+        breakpoint: "tablet",
+        viewport: { width: 768, height: 1024 },
+        element: "Pro *plan*",
+      },
+    });
+    expect(live?.pageUrl).toBe("https://acme.example/pricing?plan=pro#faq");
   });
 
   it("links screenshots that are stored, and only the snapshots comments use", () => {

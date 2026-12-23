@@ -1,4 +1,5 @@
 import type { ClientInfo } from "../client-info/schema";
+import type { CommentLive } from "../live/comment-live";
 import { pageImageKey } from "../blob-store/keys";
 import { emitSquiggy, ownReactionEvent } from "../squiggy/events";
 import { cleanLabel } from "./archive";
@@ -388,6 +389,8 @@ export function addComment(input: {
   author: string;
   snapshotId?: string;
   pageId?: string;
+  /** Placed on the live site (069): never with `snapshotId` or `pageId`. */
+  live?: CommentLive;
   priority?: CommentPriority;
   clientInfo?: ClientInfo;
   /** Kept to the team (057): never on a review link. */
@@ -410,6 +413,7 @@ export function addComment(input: {
     updatedAt: now,
     ...(input.snapshotId ? { snapshotId: input.snapshotId } : {}),
     ...(input.pageId ? { pageId: input.pageId } : {}),
+    ...(input.live ? { live: input.live } : {}),
     ...(input.priority ? { priority: input.priority } : {}),
     ...(input.clientInfo ? { clientInfo: input.clientInfo } : {}),
     ...(input.teamOnly ? { teamOnly: true as const } : {}),

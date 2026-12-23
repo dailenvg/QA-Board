@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createMarkers, MARKER_SIZE, type Markers } from "./markers";
+import { COMMENT_HIT_SIZE, createMarkers, MARKER_SIZE, type Markers } from "./markers";
 import { OVERLAY_MOTION } from "./motion";
 import type { MarkerLook, OverlayMessage, PinReport } from "./protocol";
 import { openPage, type TestPage } from "./test/page";
@@ -71,6 +71,17 @@ describe("the markers (D14)", () => {
     expect(host.getAttribute("style")).toContain("pointer-events:none!important");
     expect(host.getAttribute("style")).toContain("z-index:2147483647!important");
     expect(root.querySelector("style")?.textContent).toContain("pointer-events:auto");
+  });
+
+  it("grow their hit area to 44 px in Comment mode, the marker drawn kept at 32", () => {
+    const css = root.querySelector("style")?.textContent ?? "";
+    const inset = (MARKER_SIZE - COMMENT_HIT_SIZE) / 2;
+    expect(css).toContain(`.l.c button::before{content:"";position:absolute;inset:${inset}px}`);
+    const layer = root.querySelector(".l") as HTMLElement;
+    markers.setMode(true);
+    expect(layer.classList.contains("c")).toBe(true);
+    markers.setMode(false);
+    expect(layer.classList.contains("c")).toBe(false);
   });
 
   it("grows on hover only where there's real hover, and gives under a press", () => {

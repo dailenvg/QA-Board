@@ -7,6 +7,7 @@ import { clientActivity } from "./activity";
 import { storageSummary } from "./blobs";
 import { listComments } from "./comments";
 import { listFolders } from "./folders";
+import { liveProxyOf } from "./live-flag";
 import { listProjects } from "./projects";
 import { attachReactions, listReactions } from "./reactions";
 import { listReplies } from "./replies";
@@ -79,15 +80,6 @@ async function brandOf(db: Queryable, workspaceId: string) {
       logoKey: row?.logo_key ?? null,
     }),
   };
-}
-
-/** Whether live websites are on for the workspace (069). */
-async function liveProxyOf(db: Queryable, workspaceId: string): Promise<boolean> {
-  const { rows } = await db.query<{ live_proxy_enabled: boolean }>(
-    "SELECT live_proxy_enabled FROM workspaces WHERE id = $1",
-    [workspaceId],
-  );
-  return rows[0]?.live_proxy_enabled === true;
 }
 
 /** The workspace owner's name, for "Ask {Owner}"; null until they give one. */

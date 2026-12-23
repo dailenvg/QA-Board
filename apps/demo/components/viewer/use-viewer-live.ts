@@ -8,11 +8,7 @@ import type { LiveNoticeLine } from "./LiveNotice";
 import type { LivePage } from "./LiveRouteMenu";
 import { rememberedSurface, rememberSurface } from "./mode-memory";
 import type { LiveState, SurfacePick } from "./surface";
-import type { ViewerMode } from "./types";
 import { useLiveFrame } from "./use-live-frame";
-
-/** Why Live site can't be picked in Comment mode, until live pins can be placed (D50). */
-export const LIVE_IN_COMMENT_MODE = "Switch to Browse to see the live site.";
 
 interface ViewerLiveOptions {
   projectId: string;
@@ -96,13 +92,10 @@ export function useViewerLive({ projectId, on, scope, guest, backend, toast }: V
   };
 }
 
-/** The notice row's line: only while the live site is picked in Browse. */
-export function liveNoticeLine(
-  live: ReturnType<typeof useViewerLive>,
-  mode: ViewerMode,
-): LiveNoticeLine | null {
+/** The notice row's line: only while the live site is picked, in either mode. */
+export function liveNoticeLine(live: ReturnType<typeof useViewerLive>): LiveNoticeLine | null {
   const { frame } = live;
-  if (live.pick !== "live" || mode !== "browse" || frame.turnedOff) return null;
+  if (live.pick !== "live" || frame.turnedOff) return null;
   if (frame.ended) return { kind: "ended" };
   if (frame.notice) return { kind: "refused", ...frame.notice };
   if (frame.pinless) return { kind: "pinless" };
