@@ -338,7 +338,7 @@ test("Get info shows the browser a comment was posted from, kept through Undo an
   await postComment(page, "The footer wraps.", { x: 100, y: 80 }, "Ana");
   await showComments(page);
   const card = onlyCommentCard(page);
-  const dialog = page.getByRole("dialog", { name: "Browser details" });
+  const dialog = page.getByRole("dialog", { name: "Details", exact: true });
 
   const expectDetails = async () => {
     await expect(dialog).toContainText("Comment 1 by Ana");
@@ -560,7 +560,7 @@ test("a client's comment opens its More menu inside the list, and says its detai
   expect(await list.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
 
   await menu.getByRole("menuitem", { name: "Get info" }).click();
-  const dialog = page.getByRole("dialog", { name: "Browser details" });
+  const dialog = page.getByRole("dialog", { name: "Details", exact: true });
   await expect(dialog).toContainText("Comment 1 by Cleo");
   await expect(dialog.getByTestId("browser-details-empty")).toHaveText(
     "Not recorded. This was posted before Squint kept browser details.",
