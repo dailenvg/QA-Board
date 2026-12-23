@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ASSIGNED_EXPORT,
   IMAGE_EXPORT,
+  LIVE_EXPORT,
   PAGES_EXPORT,
   REACTIONS_EXPORT,
   URL_EXPORT,
@@ -32,6 +33,24 @@ function structure(markdown: string): string[] {
 describe("toMarkdown", () => {
   it("matches the reviewed example", async () => {
     await expect(zipMarkdown).toMatchFileSnapshot("__snapshots__/comments.example.md.snap");
+  });
+
+  it("places a pin on the live site by its window, breakpoint, element and address (W19)", () => {
+    const live = toMarkdown(buildExportDocument(LIVE_EXPORT), { withFiles: true });
+    expect(live).toContain(
+      [
+        "- **Location:** 10% from the left, 20% from the top of the browser window on the live site, 768 px wide (Tablet)",
+        "- **Element:** Pro \\*plan\\*",
+        "- **Page:** `https://acme.example/pricing?plan=pro#faq`",
+      ].join("\n"),
+    );
+    // Without a label, no Element line.
+    expect(live).toContain(
+      [
+        "- **Location:** 50% from the left, 25% from the top of the browser window on the live site, 768 px wide (Tablet)",
+        "- **Page:** `https://acme.example/`",
+      ].join("\n"),
+    );
   });
 
   it("says who a comment is assigned to under its heading, in the team's export only", async () => {

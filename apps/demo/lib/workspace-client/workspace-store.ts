@@ -34,9 +34,10 @@ export type Result<T = undefined> =
   /**
    * `notAllowed`: the switch the server refused it for (turned off since the page loaded).
    * `linked`: the project already has another review link (409 `linked`): another tab or
-   * browser made one first.
+   * browser made one first. `liveOff`: a comment placed on the live site, refused because live
+   * websites are off for the workspace (422 `live-off`, D43).
    */
-  | { ok: false; error: string; notAllowed?: SwitchPermission; linked?: true };
+  | { ok: false; error: string; notAllowed?: SwitchPermission; linked?: true; liveOff?: true };
 
 /** Why the workspace can't be shown: the session ended, or the workspace is gone for this user. */
 export type WorkspaceFailure = "signed-out" | "gone";
@@ -177,6 +178,7 @@ async function run(target: Connection, job: Job): Promise<Result> {
     const error = refusalMessage(job.action, result.status, result.body, askContext());
     const notAllowed = notAllowedPermission(result.status, result.body);
     const linked = result.status === 409 && result.error === "linked";
+    const liveOff = result.status === 422 && result.error === "live-off";
     // The read after the rollback brings this tab the switches (and another tab's link) as they
     // are now.
     rollBack(job);
@@ -184,6 +186,7 @@ async function run(target: Connection, job: Job): Promise<Result> {
     if (!linked) emitSquiggy({ type: "save-failed" });
     if (!job.quiet) notice(error);
     if (notAllowed) return { ok: false, error, notAllowed };
+    if (liveOff) return { ok: false, error, liveOff: true };
     return linked ? { ok: false, error, linked: true } : { ok: false, error };
   }
   if (job.writes.length > 0) {

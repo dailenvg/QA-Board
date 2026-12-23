@@ -3,6 +3,7 @@ import { reduce, type Action } from "../store/reducer";
 import type { Comment, Project, Reply, SquintData } from "../store/types";
 import {
   HAS_CLIENT_REPLIES,
+  LIVE_OFF,
   NOT_A_MEMBER,
   passwordRefusal,
   refusalMessage,
@@ -260,6 +261,26 @@ describe("writesFor", () => {
       const [write] = writes({ type: "comment/restore", comment: restored });
       expect(write?.body).toMatchObject({ id: "c2", priority: restored.priority });
     }
+  });
+
+  it("posts a comment placed on the live site with where it is, and says why live-off refused it", () => {
+    const live: Comment["live"] = {
+      route: "/pricing",
+      anchor: { selector: "#cta", xPct: 10, yPct: 50, viewportXPct: 20, viewportYPct: 30 },
+      viewport: { width: 1440, height: 900 },
+      breakpoint: "desktop",
+    };
+    const add: Action = { type: "comment/add", comment: { ...comment, id: "c-live", live } };
+    const [write] = writes(add);
+    expect(write?.body).toMatchObject({ id: "c-live", live });
+    expect(refusalMessage(add, 422, { error: "live-off" }, CONTEXT)).toBe(LIVE_OFF);
+    expect(refusalMessage(add, 422, { error: "unknown-surface" }, CONTEXT)).not.toBe(LIVE_OFF);
+    // An Undo putting it back while they're off is refused as any other save (CD).
+    const restore: Action = {
+      type: "comment/restore",
+      comment: { ...comment, id: "c-live", live },
+    };
+    expect(refusalMessage(restore, 422, { error: "live-off" }, CONTEXT)).toBe(SAVE_FAILED);
   });
 
   it("sends a comment without its project id, and accepts a re-added one as done", () => {

@@ -6,10 +6,11 @@ import { ACCOUNT_NOTIFICATIONS_HREF, projectHref } from "../routes";
 import { brandColor } from "../share/brand";
 import type { Queryable } from "../share/migrate";
 import type { SharedComment, SharedReply, SharedSource } from "../share/types";
+import { normaliseRoute } from "../live/comment-live";
 import { BREAKPOINT_LABEL, breakpointOf } from "../store/breakpoints";
 import { cropPath } from "./crop-url";
 import type { NotifyItem, NotifyMessage, NotifySignOff } from "./email";
-import { LIVE_PAGE, pageName, SNAPSHOT_UNAVAILABLE } from "./email-copy";
+import { LIVE_PAGE, livePlace, pageName, SNAPSHOT_UNAVAILABLE } from "./email-copy";
 import type { NotifyDeps } from "./notify-deps";
 import type { GuestItemKind } from "./outbox";
 
@@ -95,12 +96,20 @@ async function linkRows(tx: Queryable, shareId: string, items: readonly OutboxIt
 }
 
 /**
- * Where the comment sits, as the viewer names it: its snapshot's breakpoint,
- * or its page among several. A website's comment with no snapshot was placed
- * on the live page, before snapshots, and one whose snapshot is gone says so,
- * as the viewer's placement chip does (`placementOf`, `PlacementChip`).
+ * Where the comment sits, as the viewer names it: on the live site, its
+ * breakpoint and page (W34, D47); else its snapshot's breakpoint, or its page
+ * among several. A website's comment with none of these was placed on the
+ * live page, before snapshots, and one whose snapshot is gone says so, as the
+ * viewer's placement chip does (`placementOf`, `PlacementChip`).
  */
-function placeOf(comment: SharedComment, rows: LinkRows): string | null {
+export function placeOf(
+  comment: SharedComment,
+  rows: Pick<LinkRows, "source" | "widths">,
+): string | null {
+  if (comment.live) {
+    const { breakpoint, route } = comment.live;
+    return livePlace(BREAKPOINT_LABEL[breakpoint], normaliseRoute(route));
+  }
   const width = comment.snapshotId ? rows.widths.get(comment.snapshotId) : undefined;
   if (width !== undefined) return BREAKPOINT_LABEL[breakpointOf(width)];
   if (rows.source?.kind !== "pages") return comment.snapshotId ? SNAPSHOT_UNAVAILABLE : LIVE_PAGE;

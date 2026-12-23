@@ -40,6 +40,12 @@ export const SAVE_FAILED =
  */
 export const NOT_A_MEMBER =
   "Couldn't change the assignee. That person isn't in this workspace any more.";
+/**
+ * W20 (member): a comment placed on the live site, refused because live websites were turned off
+ * for the workspace since (422 `live-off`, D43). The composer keeps its text to copy (W54).
+ */
+export const LIVE_OFF =
+  "Your comment wasn't sent: live websites are off for this workspace. Copy your text to keep it.";
 /** A comment a client has replied to can't be team only (409 `has-client-replies`, D10). */
 export const HAS_CLIENT_REPLIES =
   "A client replied to this comment, so it can't be team only. Add a team-only reply instead.";
@@ -480,6 +486,11 @@ export function passwordRefusal(
     : "The password didn't save. Check your connection and try again.";
 }
 
+/** The `error` a refusal's body names, if any. */
+function errorOf(body: unknown): unknown {
+  return typeof body === "object" && body !== null ? (body as { error?: unknown }).error : null;
+}
+
 /**
  * What to tell the person when the server refused `action` with `status` (0:
  * no answer) and `body`: for a switch the owner turned off since the page
@@ -502,6 +513,9 @@ export function refusalMessage(
   }
   if (action.type === "comment/set-team-only" && status === 409) return HAS_CLIENT_REPLIES;
   if (action.type === "comment/set-assignee" && status === 422) return NOT_A_MEMBER;
+  if (action.type === "comment/add" && status === 422 && errorOf(body) === "live-off") {
+    return LIVE_OFF;
+  }
   const gone = status === 404 || status === 422;
   if (!gone) return SAVE_FAILED;
   if (action.type.startsWith("folder/")) return FOLDER_GONE;

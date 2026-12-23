@@ -30,3 +30,24 @@ export function planCommentCrop(
     pin,
   });
 }
+
+/** A bitmap's size in px: a capture of the live site's viewport. */
+export interface BitmapSize {
+  width: number;
+  height: number;
+}
+
+/**
+ * A live comment's crop (D17, S18): the live frame's viewport, captured when
+ * the comment is sent, is all the commenter could see, so the plan takes the
+ * whole bitmap and marks the pin where it is now (`pin`, % of the viewport).
+ * The bitmap may be scaled down from the viewport to fit its size budget; the
+ * plan is in its px either way.
+ */
+export function planViewportCrop(
+  bitmap: BitmapSize,
+  pin: { x: number; y: number },
+): CropPlan | null {
+  const whole = { left: 0, top: 0, width: bitmap.width, height: bitmap.height };
+  return planCrop({ image: whole, view: whole, natural: bitmap, pin });
+}

@@ -29,6 +29,9 @@ import type { ExportDocument } from "./types";
  *   Love it, Agree, Hmm, Wow, Looks good, Dislike), each `{ count, actors }`, its actors
  *   oldest first as `{ name, team }` (`team` true for someone on the team), in both
  *   audiences (empty for none); each reply has its own.
+ *   `location.surface` "live" for a comment on the live site, with `location.live`: its
+ *   `route`, `breakpoint`, the `viewport` it was placed in, and `element`, the element's
+ *   label as Squint read it from the page, or null.
  *   In team exports only (`audience` "team"; a client's has neither key): each
  *   comment's `assignee`, the current name of the member it's assigned to, or
  *   null; and its `mentions`, the current names of the members its words

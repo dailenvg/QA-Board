@@ -10,11 +10,13 @@ import {
   URL_PROJECT,
   type Seat,
 } from "@/test/workspace-fixture";
+import { LIVE } from "@/test/live-fixture";
 import { call } from "@/test/workspace-routes";
 import type { Database } from "../db/database";
 import { inlineBackend } from "../share/blob-backend";
 import { createPostgresStore } from "../share/postgres-store";
 import { createShare } from "../share/service";
+import { LIVE_OFF } from "./mutations";
 import { deleteFolder, listFolders } from "../workspace/folders";
 import { addComment } from "../workspace/comments";
 import { ARCHIVE_GRACE_MS } from "../workspace/limits";
@@ -311,6 +313,19 @@ describe("the workspace store", () => {
 
     await store.refreshWorkspace();
     expect(data().comments[0]).toMatchObject({ pageId: page?.id, x: 12, y: 40 });
+  });
+
+  it("rolls back a live-site comment refused as live-off, and marks it for the composer (F5)", async () => {
+    const { store, actions, notices, data } = await connected(async (db, id) => {
+      await createProject(db, id, URL_PROJECT("p1"), 1);
+    });
+    const pin = { projectId: "p1", x: 30, y: 40, body: "Price", author: "Ana", live: LIVE };
+    const added = await actions.addComment({ id: "c-live", ...pin });
+    expect(added).toEqual({ ok: false, error: LIVE_OFF, liveOff: true });
+    expect(data().comments).toEqual([]);
+    await store.whenSaved();
+    // Quiet: the composer keeps the draft and says so itself (W20, W54).
+    expect(notices).toEqual([]);
   });
 
   it("archives at once with its deletion date, saves it, and unarchives the same way", async () => {

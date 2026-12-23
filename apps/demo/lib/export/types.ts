@@ -1,9 +1,10 @@
 import type { ClientInfo } from "../client-info/schema";
 import type { ReactionId } from "../reactions/reaction-set";
+import type { Breakpoint } from "../store/breakpoints";
 import type { CommentPriority, CommentStatus, PageOrigin, Rect } from "../store/types";
 
 /** What a pin's percentages are relative to. */
-export type ExportSurface = "snapshot" | "page" | "frame";
+export type ExportSurface = "snapshot" | "page" | "frame" | "live";
 
 /** Why a snapshot or page image isn't in the ZIP. */
 export type OmittedReason = "too-large" | "unavailable";
@@ -15,6 +16,17 @@ export interface ExportPageRef {
   name: string;
 }
 
+/** Where on the live site a pin was placed (W19). */
+export interface ExportLive {
+  /** The page's path on the site, with its query and hash. */
+  route: string;
+  breakpoint: Breakpoint;
+  /** The browser window it was placed in, in CSS px. */
+  viewport: { width: number; height: number };
+  /** The element's label, as Squint read it from the page; null without one. */
+  element: string | null;
+}
+
 export interface ExportLocation {
   surface: ExportSurface;
   snapshotId: string | null;
@@ -22,11 +34,16 @@ export interface ExportLocation {
   page: ExportPageRef | null;
   xPercent: number;
   yPercent: number;
-  /** Snapshot page px or page px; null on the live frame, or a page whose size isn't known. */
+  /**
+   * Snapshot page px, page px, or the live site's window px; null on the plain frame, or a page
+   * whose size isn't known.
+   */
   x: number | null;
   y: number | null;
   surfaceWidth: number | null;
   surfaceHeight: number | null;
+  /** Set when `surface` is "live". */
+  live: ExportLive | null;
 }
 
 /** Someone who reacted, as an export names them: no keys, no "you", whoever the export is for. */

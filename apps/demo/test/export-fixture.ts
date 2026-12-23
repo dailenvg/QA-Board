@@ -1,5 +1,6 @@
 import type { ExportInput } from "@/lib/export/build-document";
 import type { Comment, Project, Reply, Snapshot } from "@/lib/store/types";
+import { LIVE } from "./live-fixture";
 
 const T0 = Date.UTC(2026, 9, 24, 9, 0, 0);
 
@@ -128,6 +129,27 @@ export const URL_EXPORT: ExportInput = {
     pages: new Map(),
   },
   exportedAt: EXPORTED_AT,
+};
+
+/** `comment` placed on the live site instead, at `route`, on an element labelled `label`. */
+function onLive({ snapshotId: _snapshot, ...comment }: Comment, route: string, label?: string) {
+  const { label: _label, ...anchor } = LIVE.anchor;
+  return { ...comment, live: { ...LIVE, route, anchor: label ? { ...anchor, label } : anchor } };
+}
+
+/**
+ * `URL_EXPORT` with its two oldest comments placed on the live site (W19): one on an element
+ * whose label has Markdown in it, one on an element without a label.
+ */
+export const LIVE_EXPORT: ExportInput = {
+  ...URL_EXPORT,
+  comments: URL_COMMENTS.map((comment) =>
+    comment.id === "aaaa1111-legacy"
+      ? onLive(comment, "/pricing?plan=pro#faq", "Pro *plan*")
+      : comment.id === "bbbb2222-old"
+        ? onLive(comment, "/")
+        : comment,
+  ),
 };
 
 /**

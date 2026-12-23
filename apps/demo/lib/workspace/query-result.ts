@@ -18,7 +18,9 @@ export type Refusal =
   | "not-signed-off"
   | "needs-extension"
   /** An assignee who isn't an active member of the workspace (063). */
-  | "not-a-member";
+  | "not-a-member"
+  /** A comment placed on the live site while live websites are off (D43, F5). */
+  | "live-off";
 
 export type QueryResult<T> = { ok: true; value: T } | { ok: false; reason: Refusal };
 
