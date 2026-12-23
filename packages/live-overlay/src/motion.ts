@@ -2,12 +2,14 @@
  * The overlay's motion: CSS transitions in its shadow DOM, since it runs
  * inside the client's page and can't load Framer Motion. That's the recorded
  * deviation D42 (S14). The numbers are lib/motion's (`duration.micro`,
- * `ease.out`), copied; a test in the app checks they still match. Reduced
+ * `ease.out`, `staggerStep`), copied; a test in the app checks they still match. Reduced
  * motion turns every transition off and makes scrolling instant.
  */
 export const OVERLAY_MOTION = {
   microMs: 180,
   easeOut: [0.22, 1, 0.36, 1],
+  /** Between markers coming in together (`staggerStep`). */
+  staggerMs: 60,
 } as const;
 
 export function prefersReducedMotion(win: Window): boolean {

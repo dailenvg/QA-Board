@@ -70,11 +70,18 @@ describe("trackPins (M4)", () => {
     ]);
   });
 
-  it("sends scroll {dy} the moment the page scrolls, ahead of the next report", () => {
-    track().setPins([{ id: "c1", anchor: ANCHOR }]);
+  it("hands each report to the markers too, and nothing more on a scroll alone", () => {
+    const heard: unknown[] = [];
+    trackPins(
+      page.win,
+      (message) => posted.push(message),
+      () => settled,
+      { onReport: (reports) => heard.push(reports) },
+    ).setPins([{ id: "c1", anchor: ANCHOR }]);
+    expect(heard).toEqual([[{ id: "c1", x: 200, y: 125, state: "attached" }]]);
     posted.length = 0;
     scrollTo(120);
-    expect(posted).toEqual([{ type: "scroll", dy: 120 }]);
+    expect(posted).toEqual([]);
   });
 
   it("stops watching once the pins are gone, and says so", () => {
