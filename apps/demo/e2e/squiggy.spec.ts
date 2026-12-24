@@ -44,6 +44,18 @@ function withComments(comments: Comment[]): SquintData {
   return { ...WORKSPACE_SEED, comments, authorName: "Ada" };
 }
 
+/**
+ * Opens the Overview of `WORKSPACE_SEED`, Squiggy idle and the page listening. The server draws
+ * Squiggy idle too, so the mood alone can show before any key, hover or idle minute counts. New
+ * from clients gets its count from an effect of the same hydration (`useVisit` reads the last
+ * visit), and that shows only once all of its effects have run: the listeners are on by then.
+ */
+async function openIdle(page: Page): Promise<void> {
+  await seedWorkspace(page, WORKSPACE_SEED);
+  await expect(page.getByTestId("tile-clients")).toHaveAttribute("data-count", "0");
+  await expect(squiggy(page)).toHaveAttribute("data-mood", "idle");
+}
+
 interface Seen {
   moods: string[];
   lines: string[];
@@ -80,6 +92,12 @@ async function recordSquiggy(page: Page): Promise<() => Promise<Seen>> {
 
 test("an empty workspace sleeps until the first input, then Squiggy wakes up", async ({ page }) => {
   await openOverview(page);
+  // The server draws Squiggy asleep, so first the page has to listen. A story plays once an
+  // effect of the same hydration (`useInView`) has seen it on screen, and React runs all of a
+  // hydration's effects in one go, so Squiggy's input listeners are on by then.
+  const story = page.getByTestId("welcome-story").first();
+  await story.scrollIntoViewIfNeeded();
+  await expect(story).toHaveAttribute("data-playing", "true");
   await expect(squiggy(page)).toHaveAttribute("data-mood", "sleeping");
   await expect(squiggyButton(page, "sleeping")).toBeVisible();
 
@@ -178,8 +196,7 @@ test("creating a project on the Overview: Squiggy listens, hops, then settles", 
 test("New project's shortcut opens the dialog, and Squiggy listens while it's open", async ({
   page,
 }) => {
-  await seedWorkspace(page, WORKSPACE_SEED);
-  await expect(squiggy(page)).toHaveAttribute("data-mood", "idle");
+  await openIdle(page);
   await page.keyboard.press("n");
   const dialog = page.getByRole("dialog", { name: "New project" });
   await expect(dialog).toBeVisible();
@@ -194,8 +211,7 @@ test("hovering New project, in the toolbar or the sidebar, makes Squiggy listen"
   isMobile,
 }) => {
   test.skip(isMobile, "Touch has no hover.");
-  await seedWorkspace(page, WORKSPACE_SEED);
-  await expect(squiggy(page)).toHaveAttribute("data-mood", "idle");
+  await openIdle(page);
 
   // Wide: the toolbar's. Narrower: the sidebar's, once it stacks above the page.
   for (const width of [1280, 800]) {
@@ -210,8 +226,7 @@ test("hovering New project, in the toolbar or the sidebar, makes Squiggy listen"
 
 test("a minute without input puts Squiggy to sleep; any input wakes it", async ({ page }) => {
   await page.clock.install();
-  await seedWorkspace(page, WORKSPACE_SEED);
-  await expect(squiggy(page)).toHaveAttribute("data-mood", "idle");
+  await openIdle(page);
 
   await page.clock.fastForward(60_000);
   await expect(squiggy(page)).toHaveAttribute("data-mood", "sleeping");
