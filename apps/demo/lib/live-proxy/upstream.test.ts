@@ -62,6 +62,7 @@ function deps(limits: Partial<UpstreamDeps["limits"]> = {}): Partial<UpstreamDep
     lookup: viaGuard,
     // Every test origin is http:, so the https agent is never used.
     agents: { "http:": new LocalAgent(), "https:": new https.Agent() },
+    freshAgents: { "http:": new LocalAgent(), "https:": new https.Agent() },
     limits: { ...UPSTREAM_LIMITS, ...limits },
   };
 }
@@ -459,13 +460,14 @@ describe("site access on upstream requests (D20)", () => {
 });
 
 describe("a keep-alive connection that fails as it's reused", () => {
-  type Second = (incoming: IncomingMessage, outgoing: ServerResponse) => void;
+  type Answer = (incoming: IncomingMessage, outgoing: ServerResponse) => void;
 
   /**
    * A site that answers each connection's first request, and hands every later one on the same
-   * connection to `second`; `hits` counts the requests to each path.
+   * connection to `second`; `hits` counts the requests to each path. `first` answers in place of
+   * the first request's "ok".
    */
-  async function reusedSite(second: Second) {
+  async function reusedSite(second: Answer, first: Answer = (_incoming, out) => out.end("ok")) {
     const served = new WeakMap<object, number>();
     const hits = new Map<string, number>();
     const site = http.createServer((incoming, outgoing) => {
@@ -474,7 +476,7 @@ describe("a keep-alive connection that fails as it's reused", () => {
       const count = (served.get(incoming.socket) ?? 0) + 1;
       served.set(incoming.socket, count);
       if (count > 1) second(incoming, outgoing);
-      else outgoing.end("ok");
+      else first(incoming, outgoing);
     });
     await new Promise<void>((resolve) => site.listen(0, "127.0.0.1", resolve));
     const origin = `http://127.0.0.1:${(site.address() as AddressInfo).port}`;
@@ -494,7 +496,7 @@ describe("a keep-alive connection that fails as it's reused", () => {
   }
 
   /** As an idle close looks to the next request: the connection drops, nothing answered. */
-  const dropped: Second = (incoming) => incoming.socket.destroy();
+  const dropped: Answer = (incoming) => incoming.socket.destroy();
 
   /** Rejections nobody handled while `run` ran, and a moment after. */
   async function unhandledDuring(run: () => Promise<void>): Promise<unknown[]> {
@@ -526,10 +528,27 @@ describe("a keep-alive connection that fails as it's reused", () => {
     },
   );
 
+  it.each(["PUT", "DELETE", "POST", "PATCH"])(
+    "sends a %s once, on a new connection, so a stale one can't lose it",
+    async (method) => {
+      const { fetchWith, hits, close } = await reusedSite(dropped);
+      try {
+        expect(await text(await fetchWith("GET", "/first"))).toBe("ok");
+        const body = new Uint8Array([1, 2, 3]);
+        expect(await text(await fetchWith(method, "/second", body))).toBe("ok");
+        // Nor is its own connection kept for the next one.
+        expect(await text(await fetchWith(method, "/third", body))).toBe("ok");
+        expect(hits.get("/second")).toBe(1);
+        expect(hits.get("/third")).toBe(1);
+      } finally {
+        close();
+      }
+    },
+  );
+
   it.each(["PUT", "DELETE", "POST", "PATCH"])("never sends a %s twice", async (method) => {
-    const { fetchWith, hits, close } = await reusedSite(dropped);
+    const { fetchWith, hits, close } = await reusedSite(dropped, dropped);
     try {
-      expect(await text(await fetchWith("GET", "/first"))).toBe("ok");
       const body = new Uint8Array([1, 2, 3]);
       expect(await fetchWith(method, "/second", body)).toEqual({
         kind: "failed",

@@ -102,10 +102,18 @@ export interface UpstreamRequest {
   access?: Readonly<Record<string, string>> | null;
 }
 
+interface UpstreamAgents {
+  "http:": http.Agent;
+  "https:": https.Agent;
+}
+
 /** What the request goes out through; tests swap in stubs, production uses the defaults. */
 export interface UpstreamDeps {
   lookup: LookupFunction;
-  agents: { "http:": http.Agent; "https:": https.Agent };
+  /** Keep connections open and use them again: safe methods only (`SAFE_METHODS`). */
+  agents: UpstreamAgents;
+  /** Open a new connection for each request: every other method. */
+  freshAgents: UpstreamAgents;
   limits: UpstreamLimits;
   /**
    * Playwright only (`liveLocalUpstream`): the one exact origin let past the address and port
@@ -120,6 +128,7 @@ const DEFAULT_DEPS: UpstreamDeps = {
     "http:": new http.Agent({ keepAlive: true }),
     "https:": new https.Agent({ keepAlive: true }),
   },
+  freshAgents: { "http:": new http.Agent(), "https:": new https.Agent() },
   limits: UPSTREAM_LIMITS,
   localOrigin: null,
 };
@@ -210,10 +219,13 @@ interface Hop {
 /** Errors the next request gets on a keep-alive socket the upstream closed while it sat idle. */
 const STALE_SOCKET_ERRORS = new Set(["ECONNRESET", "EPIPE"]);
 /**
- * The only methods retried on a stale socket: safe ones (RFC 9110). PUT and
- * DELETE are idempotent on paper, but many sites' APIs don't treat them so.
+ * The safe methods (RFC 9110): the only ones sent on a pooled socket, and so
+ * the only ones retried when it turns out stale. A form post can't be sent
+ * again, so it never goes out on a connection the upstream may have closed
+ * while this instance was busy or frozen. PUT and DELETE are idempotent on
+ * paper, but many sites' APIs don't treat them so.
  */
-const RETRIED_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
  * Whether `error` looks like a pooled socket's that the upstream closed while
@@ -224,7 +236,7 @@ const RETRIED_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  */
 function isStaleSocket(error: unknown, outgoing: http.ClientRequest, method: string): boolean {
   const code = (error as NodeJS.ErrnoException | null)?.code ?? "";
-  return outgoing.reusedSocket && STALE_SOCKET_ERRORS.has(code) && RETRIED_METHODS.has(method);
+  return outgoing.reusedSocket && STALE_SOCKET_ERRORS.has(code) && SAFE_METHODS.has(method);
 }
 
 /**
@@ -272,7 +284,9 @@ function send(
   const { url, method, body } = hop;
   const headers = hopHeaders(hop, request, deps);
   return new Promise((resolve, reject) => {
-    const transport = url.protocol === "https:" ? https : http;
+    const secure = url.protocol === "https:";
+    const transport = secure ? https : http;
+    const agents = SAFE_METHODS.has(method) ? deps.agents : deps.freshAgents;
     // Once a response is in, a socket error is its body's (`cappedBody`): never a retry.
     let responded = false;
     const outgoing = transport.request(
@@ -281,7 +295,7 @@ function send(
         method,
         headers,
         lookup: deps.lookup,
-        agent: deps.agents[url.protocol === "https:" ? "https:" : "http:"],
+        agent: agents[secure ? "https:" : "http:"],
         signal,
       },
       (response) => {
