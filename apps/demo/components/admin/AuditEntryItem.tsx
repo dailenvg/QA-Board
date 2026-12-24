@@ -25,6 +25,7 @@ function detailLines(details: AuditDetails): string[] {
     ...(details.recipients !== undefined ? [DETAILS.recipients(details.recipients)] : []),
     ...(details.assigned !== undefined ? [DETAILS.assigned(details.assigned)] : []),
     ...(details.moved ? [DETAILS.moved(details.moved.from, details.moved.to)] : []),
+    ...(details.siteAccess ? [DETAILS.siteAccess(details.siteAccess)] : []),
   ];
 }
 

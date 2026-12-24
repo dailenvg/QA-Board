@@ -21,6 +21,7 @@ import type { PlaceAgain } from "./use-place-again";
 import { liveNoticeLine, useLivePages, type useViewerLive } from "./use-viewer-live";
 import type { ViewerPage } from "./use-viewer-page";
 import type { useViewerSurface } from "./use-viewer-surface";
+import { ViewerSiteAccess } from "./ViewerSiteAccess";
 import { ViewerStage } from "./ViewerStage";
 
 interface ViewerStageAreaProps {
@@ -67,7 +68,8 @@ interface ViewerStageAreaProps {
  * itself under its zoom, with the bar for a pin in move mode or a live pin placed again. With live
  * websites on, the stage holds the live site's frame (zoom hidden, the site
  * scrolling inside it) or the snapshot; with them off, the site's own frame in
- * Browse, after its frame check.
+ * Browse, after its frame check. Site access, where it's offered, opens from
+ * the bar and CaptureFailed (`ViewerSiteAccess`).
  */
 export function ViewerStageArea({
   project,
@@ -103,125 +105,132 @@ export function ViewerStageArea({
     lastCapture.status === "failed" || (lastCapture.status === "idle" && lastCapture.partial);
   const scrollInset =
     surface.kind !== "snapshot" || live ? "" : barNotice ? "scroll-pt-40" : "scroll-pt-28";
+  /** Site access was saved or removed (U19): the live site and a failed first capture try again. */
+  const siteAccessChanged = () => {
+    live?.frame.renew();
+    if (lastCapture.status === "failed") view.capture.capture();
+  };
 
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-      {severalPages ? (
-        <PageStrip
-          pages={pagesOf(project)}
-          number={pages.number}
-          counts={perPage}
-          onSelect={pages.selectPage}
-          onStep={pages.step}
-        />
-      ) : null}
-      {live ? (
-        <StageBar
-          barRef={barRef}
-          shown={surface.kind === "live" ? "live" : "snapshot"}
-          onPick={live.choose}
-          live={
-            surface.kind === "live"
-              ? {
-                  route: live.frame.route,
-                  back: live.frame.back,
-                  forward: live.frame.forward,
-                  pages: livePages,
-                  onNavigate: live.frame.navigate,
-                  onReload: live.frame.reload,
-                  reloading: live.frame.reloading,
-                  pinsHidden: hidePins.hidden,
-                  onTogglePins: hidePins.toggle,
-                }
-              : null
-          }
-          snapshot={
-            surface.kind === "snapshot" && surface.snapshot ? (
-              <SnapshotBar
-                embedded
-                snapshot={surface.snapshot}
-                isLatest={surface.snapshot.id === view.latest?.id}
-                onRefresh={view.capture.capture}
-                capture={view.capture.state}
-                onShowLatest={view.showLatest}
-                showLatestLabel="Back to latest"
-                showLatestPhoneLabel="Latest"
-              />
-            ) : null
-          }
-          snapshotNotes={
-            surface.kind === "snapshot" && surface.snapshot ? (
-              <SnapshotNotes
-                embedded
-                capture={view.capture.state}
-                isLatest={surface.snapshot.id === view.latest?.id}
-              />
-            ) : null
-          }
-          onBackToLive={surface.kind === "snapshot" ? live.backToLive : null}
-          pinsStatus={hidePins.status}
-          notice={liveNoticeLine(live)}
-          retrying={live.frame.retrying}
-          onRetry={live.frame.retry}
-          onUseSnapshot={live.chooseSnapshot}
-          onReloadAfterEnd={live.frame.reload}
-          reloadingAfterEnd={live.frame.reloading}
-        />
-      ) : null}
-      <StageZoom
-        scroller={canvasAreaRef}
-        zoomable={surface.kind === "page" || (surface.kind === "snapshot" && !!surface.snapshot)}
-      >
-        {/*
-         * Not a CSS container (see `StageZoom`), so the docked composer and pin popover stay
-         * fixed to the screen. Scroll padding at the bottom keeps scrolled-to pins clear of
-         * the zoom control (its inset plus its height).
-         */}
-        <main
-          id="main"
-          ref={canvasAreaRef}
-          data-testid="canvas-area"
-          data-pin-bounds
-          data-mode={mode}
-          data-surface={surface.kind}
-          // The live site scrolls inside its own frame, so the stage doesn't.
-          className={`relative min-h-0 min-w-0 flex-1 scroll-pb-16 rounded-panel bg-tile sm:scroll-pb-18 ${
-            surface.kind === "live" ? "overflow-hidden" : "overflow-auto"
-          } ${scrollInset}`}
-        >
-          <ViewerStage
-            project={project}
-            surface={surface}
-            latest={view.latest}
-            frame={frame}
-            overlay={overlay}
-            imageRef={imageRef}
-            onReady={onReady}
-            capture={view.capture.state}
-            onCapture={view.capture.capture}
-            frameWidth={website && breakpoint !== "desktop" ? BREAKPOINT_WIDTH[breakpoint] : null}
-            onShowLatest={view.showLatest}
-            onBrowse={onBrowse}
-            onScreenshot={onScreenshot}
-            live={live ? live.frame : null}
-            liveWidth={BREAKPOINT_WIDTH[breakpoint]}
-            commenting={mode === "comment" || placeAgain.placing !== null}
+    <ViewerSiteAccess project={project} onChanged={siteAccessChanged}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
+        {severalPages ? (
+          <PageStrip
+            pages={pagesOf(project)}
+            number={pages.number}
+            counts={perPage}
+            onSelect={pages.selectPage}
+            onStep={pages.step}
           />
-        </main>
-        <DraftComposer {...kept} />
-        <AnimatePresence>
-          {moving ? (
-            <PinMoveBar
-              key="pin-move-bar"
-              number={moving.number}
-              moved={moving.at.x !== moving.from.x || moving.at.y !== moving.from.y}
-              onSave={pinMove.save}
-              onCancel={pinMove.cancel}
+        ) : null}
+        {live ? (
+          <StageBar
+            barRef={barRef}
+            shown={surface.kind === "live" ? "live" : "snapshot"}
+            onPick={live.choose}
+            live={
+              surface.kind === "live"
+                ? {
+                    route: live.frame.route,
+                    back: live.frame.back,
+                    forward: live.frame.forward,
+                    pages: livePages,
+                    onNavigate: live.frame.navigate,
+                    onReload: live.frame.reload,
+                    reloading: live.frame.reloading,
+                    pinsHidden: hidePins.hidden,
+                    onTogglePins: hidePins.toggle,
+                  }
+                : null
+            }
+            snapshot={
+              surface.kind === "snapshot" && surface.snapshot ? (
+                <SnapshotBar
+                  embedded
+                  snapshot={surface.snapshot}
+                  isLatest={surface.snapshot.id === view.latest?.id}
+                  onRefresh={view.capture.capture}
+                  capture={view.capture.state}
+                  onShowLatest={view.showLatest}
+                  showLatestLabel="Back to latest"
+                  showLatestPhoneLabel="Latest"
+                />
+              ) : null
+            }
+            snapshotNotes={
+              surface.kind === "snapshot" && surface.snapshot ? (
+                <SnapshotNotes
+                  embedded
+                  capture={view.capture.state}
+                  isLatest={surface.snapshot.id === view.latest?.id}
+                />
+              ) : null
+            }
+            onBackToLive={surface.kind === "snapshot" ? live.backToLive : null}
+            pinsStatus={hidePins.status}
+            notice={liveNoticeLine(live)}
+            retrying={live.frame.retrying}
+            onRetry={live.frame.retry}
+            onUseSnapshot={live.chooseSnapshot}
+            onReloadAfterEnd={live.frame.reload}
+            reloadingAfterEnd={live.frame.reloading}
+          />
+        ) : null}
+        <StageZoom
+          scroller={canvasAreaRef}
+          zoomable={surface.kind === "page" || (surface.kind === "snapshot" && !!surface.snapshot)}
+        >
+          {/*
+           * Not a CSS container (see `StageZoom`), so the docked composer and pin popover stay
+           * fixed to the screen. Scroll padding at the bottom keeps scrolled-to pins clear of
+           * the zoom control (its inset plus its height).
+           */}
+          <main
+            id="main"
+            ref={canvasAreaRef}
+            data-testid="canvas-area"
+            data-pin-bounds
+            data-mode={mode}
+            data-surface={surface.kind}
+            // The live site scrolls inside its own frame, so the stage doesn't.
+            className={`relative min-h-0 min-w-0 flex-1 scroll-pb-16 rounded-panel bg-tile sm:scroll-pb-18 ${
+              surface.kind === "live" ? "overflow-hidden" : "overflow-auto"
+            } ${scrollInset}`}
+          >
+            <ViewerStage
+              project={project}
+              surface={surface}
+              latest={view.latest}
+              frame={frame}
+              overlay={overlay}
+              imageRef={imageRef}
+              onReady={onReady}
+              capture={view.capture.state}
+              onCapture={view.capture.capture}
+              frameWidth={website && breakpoint !== "desktop" ? BREAKPOINT_WIDTH[breakpoint] : null}
+              onShowLatest={view.showLatest}
+              onBrowse={onBrowse}
+              onScreenshot={onScreenshot}
+              live={live ? live.frame : null}
+              liveWidth={BREAKPOINT_WIDTH[breakpoint]}
+              commenting={mode === "comment" || placeAgain.placing !== null}
             />
-          ) : null}
-        </AnimatePresence>
-        <PlaceAgainBar placing={placeAgain.placing !== null} onCancel={placeAgain.cancel} />
-      </StageZoom>
-    </div>
+          </main>
+          <DraftComposer {...kept} />
+          <AnimatePresence>
+            {moving ? (
+              <PinMoveBar
+                key="pin-move-bar"
+                number={moving.number}
+                moved={moving.at.x !== moving.from.x || moving.at.y !== moving.from.y}
+                onSave={pinMove.save}
+                onCancel={pinMove.cancel}
+              />
+            ) : null}
+          </AnimatePresence>
+          <PlaceAgainBar placing={placeAgain.placing !== null} onCancel={placeAgain.cancel} />
+        </StageZoom>
+      </div>
+    </ViewerSiteAccess>
   );
 }

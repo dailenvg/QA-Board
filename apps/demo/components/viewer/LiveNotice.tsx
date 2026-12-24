@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from "motion/react";
 import { LIVE_COPY } from "@/lib/live/live-outcome";
+import { SITE_ACCESS_COPY } from "@/lib/live/site-access-copy";
 import { useRevealVariants } from "@/lib/motion";
 import { Button } from "../ui/Button";
 import { Icon, type IconName } from "../ui/Icon";
@@ -10,8 +11,11 @@ import { Icon, type IconName } from "../ui/Icon";
 export type LiveNoticeLine =
   /** W40, at 5 s: the load is slow; the snapshot is offered. */
   | { kind: "slow" }
-  /** W7 or W25: why the live site can't show, with Retry live when it may next time. */
-  | { kind: "refused"; line: string; retry: boolean }
+  /**
+   * W7 or W25: why the live site can't show, with Retry live when it may next time. `login`:
+   * it's behind one (W7e), where Add site access may help.
+   */
+  | { kind: "refused"; line: string; retry: boolean; login: boolean }
   /** W21: a re-mint failed. */
   | { kind: "ended" }
   /**
@@ -27,6 +31,8 @@ interface LiveNoticeProps {
   onRetry: () => void;
   onUseSnapshot: () => void;
   onReload: () => void;
+  /** Add site access beside a login (W7e), where it's offered (D37); null: the line alone (F6). */
+  onSiteAccess: (() => void) | null;
 }
 
 /**
@@ -41,6 +47,7 @@ export function LiveNotice({
   onRetry,
   onUseSnapshot,
   onReload,
+  onSiteAccess,
 }: LiveNoticeProps) {
   const variants = useRevealVariants();
   return (
@@ -66,6 +73,7 @@ export function LiveNotice({
               onRetry={onRetry}
               onUseSnapshot={onUseSnapshot}
               onReload={onReload}
+              onSiteAccess={onSiteAccess}
             />
           </motion.div>
         ) : null}
@@ -86,7 +94,10 @@ function lineOf(notice: LiveNoticeLine): string {
   return notice.line;
 }
 
-/** The row's one action: Use snapshot, Retry live or Reload; none for a lasting reason. */
+/**
+ * The row's one action: Use snapshot, Retry live, Reload or Add site access; none for a lasting
+ * reason.
+ */
 function NoticeAction({
   notice,
   retrying,
@@ -94,11 +105,25 @@ function NoticeAction({
   onRetry,
   onUseSnapshot,
   onReload,
+  onSiteAccess,
 }: { notice: LiveNoticeLine } & Omit<LiveNoticeProps, "notice">) {
   if (notice.kind === "slow" || notice.kind === "pinless") {
     return (
       <Button variant="secondary" size="sm" onClick={onUseSnapshot}>
         {LIVE_COPY.useSnapshot}
+      </Button>
+    );
+  }
+  if (notice.kind === "refused" && notice.login && onSiteAccess) {
+    return (
+      <Button
+        variant="secondary"
+        size="sm"
+        busy={retrying}
+        onClick={retrying ? undefined : onSiteAccess}
+        data-testid="live-add-site-access"
+      >
+        {retrying ? LIVE_COPY.retrying : SITE_ACCESS_COPY.add}
       </Button>
     );
   }

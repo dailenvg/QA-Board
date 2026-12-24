@@ -9,6 +9,8 @@ import { projectHref } from "@/lib/routes";
 import { isArchived } from "@/lib/store/archive";
 import type { ProjectSummary } from "@/lib/store/selectors";
 import type { Project, ProjectStage } from "@/lib/store/types";
+import { SITE_ACCESS_COPY } from "@/lib/live/site-access-copy";
+import { useSiteAccessOffer } from "@/lib/workspace-client/use-site-access-offer";
 import { useCan } from "@/lib/workspace-client/use-workspace-access";
 import { shortDate } from "../ui/deletion-when";
 import { Icon } from "../ui/Icon";
@@ -27,6 +29,8 @@ export interface ProjectCardActions {
   onRename: (project: Project) => void;
   onMove: (project: Project) => void;
   onLabel: (project: Project) => void;
+  /** Opens the project's site access (W28): https website projects, for members (D37). */
+  onSiteAccess: (project: Project) => void;
   /** Sets the project's stage, or clears it (null), from the menu's Stage group (U3). */
   onStage: (project: Project, stage: ProjectStage | null) => void;
   /** Archives the project, or unarchives an archived one. */
@@ -43,13 +47,13 @@ interface ProjectCardProps extends ProjectCardActions {
 }
 
 /**
- * The card's menu: its actions, the Stage group after the label, then archiving; Delete only
- * for whoever may move projects to the trash.
+ * The card's menu: its actions, Edit site access after the label where it's offered (W28), the
+ * Stage group, then archiving; Delete only for whoever may move projects to the trash.
  */
 function menuItems(
   project: Project,
-  { canMove, canTrash }: { canMove: boolean; canTrash: boolean },
-  { onRename, onMove, onLabel, onStage, onArchive, onDelete }: ProjectCardActions,
+  { canMove, canTrash, siteAccess }: { canMove: boolean; canTrash: boolean; siteAccess: boolean },
+  { onRename, onMove, onLabel, onSiteAccess, onStage, onArchive, onDelete }: ProjectCardActions,
 ): MenuItem[] {
   const archived = isArchived(project);
   const items: MenuItem[] = [
@@ -65,6 +69,15 @@ function menuItems(
       icon: "tag",
       onSelect: () => onLabel(project),
     },
+    ...(siteAccess
+      ? [
+          {
+            label: SITE_ACCESS_COPY.edit,
+            icon: "lock",
+            onSelect: () => onSiteAccess(project),
+          } satisfies MenuItem,
+        ]
+      : []),
     ...stageMenuItems(project.stage ?? null, (stage) => onStage(project, stage)),
     {
       label: archived ? "Unarchive" : "Archive",
@@ -91,6 +104,7 @@ export function ProjectCard({ summary, canMove, now, offLink, ...actions }: Proj
   const variants = useRevealVariants();
   const pop = usePopVariants();
   const canTrash = useCan("projects.trash");
+  const siteAccess = useSiteAccessOffer(project.source).editable;
   const offLinkId = useId();
   // Dates wait for the browser's clock and locale (`now` is 0 on the server).
   const deletesOn = project.deleteAfter !== undefined && now ? project.deleteAfter : null;
@@ -130,7 +144,7 @@ export function ProjectCard({ summary, canMove, now, offLink, ...actions }: Proj
           className="relative z-10 -mr-1"
           label={`Actions for ${project.name}`}
           testId="project-menu"
-          items={menuItems(project, { canMove, canTrash }, actions)}
+          items={menuItems(project, { canMove, canTrash, siteAccess }, actions)}
         />
       </div>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-2">

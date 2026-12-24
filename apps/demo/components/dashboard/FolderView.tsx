@@ -114,6 +114,7 @@ function FolderContent({ workspace, folder }: { workspace: Workspace; folder: Fo
   const projectRename = useDialogState<Project>();
   const projectMove = useDialogState<Project>();
   const projectLabel = useDialogState<Project>();
+  const projectSiteAccess = useDialogState<Project>();
   const projectDelete = useDialogState<Project>();
 
   const withComments = active.filter((entry) => entry.status === "comments").length;
@@ -241,6 +242,7 @@ function FolderContent({ workspace, folder }: { workspace: Workspace; folder: Fo
             onRename={projectRename.show}
             onMove={projectMove.show}
             onLabel={projectLabel.show}
+            onSiteAccess={projectSiteAccess.show}
             onStage={stage}
             onArchive={archive}
             onDelete={projectDelete.show}
@@ -254,6 +256,7 @@ function FolderContent({ workspace, folder }: { workspace: Workspace; folder: Fo
         rename={projectRename}
         move={projectMove}
         label={projectLabel}
+        siteAccess={projectSiteAccess}
         remove={projectDelete}
         onRename={(project, name) => {
           const result = renameProject(project.id, name);

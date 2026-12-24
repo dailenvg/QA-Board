@@ -202,6 +202,51 @@ describe("useLiveFrame", () => {
     expect(toasts).toEqual([]);
   });
 
+  it("asks for a new ticket on the same page once site access changes (U19)", async () => {
+    const projectId = newProject();
+    const mint = vi
+      .fn<() => Promise<LiveTicketOutcome>>()
+      .mockResolvedValueOnce(ticket(A))
+      .mockResolvedValueOnce(ticket(B));
+    render({ projectId, mint });
+    await settle();
+    fromFrame({ type: "route", route: "/pricing" }, A);
+    fromFrame({ type: "ready" }, A);
+    act(() => live.renew());
+    await settle();
+    expect(mint).toHaveBeenCalledTimes(2);
+    expect(live.src).toBe(`${B}/pricing`);
+  });
+
+  it("retries a login the live site was behind once site access is saved (U19)", async () => {
+    const projectId = newProject();
+    const mint = vi
+      .fn<() => Promise<LiveTicketOutcome>>()
+      .mockResolvedValueOnce({ kind: "refused", reason: "protected" })
+      .mockResolvedValueOnce(ticket(A, "/app"));
+    render({ projectId, mint });
+    await settle();
+    expect(live.reason).toBe("protected");
+    act(() => live.renew());
+    expect(live.retrying).toBe(true);
+    await settle();
+    expect(mint).toHaveBeenCalledTimes(2);
+    expect(live.src).toBe(`${A}/app`);
+    // The login's line stays beside Retrying… until the page is in.
+    expect(live.reason).toBe("protected");
+    fromFrame({ type: "ready" }, A);
+    expect(live.reason).toBeNull();
+    expect(live.notice).toBeNull();
+  });
+
+  it("asks for nothing on a change before the session has started", async () => {
+    const mint = vi.fn(() => Promise.resolve(ticket(A)));
+    render({ projectId: newProject(), mint, wanted: false });
+    act(() => live.renew());
+    await settle();
+    expect(mint).not.toHaveBeenCalled();
+  });
+
   it("ends the session (W21) when a re-mint fails, and Reload asks again", async () => {
     const projectId = newProject();
     const mint = vi
