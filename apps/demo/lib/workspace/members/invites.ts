@@ -6,7 +6,7 @@ import { workspaceFromHeader } from "../../email/from-header";
 import { emailConfigured, type EmailEnv } from "../../email/resend";
 import { brandColor } from "../../share/brand";
 import type { Queryable } from "../../share/migrate";
-import { openSecret } from "../sealed-secrets";
+import { authSecretKey, openSecret } from "../sealed-secrets";
 import { membersOnly } from "../share-invites";
 import { toDate } from "../times";
 import { INVITE_DAYS, type SendMemberInvites } from "./invite-email";
@@ -34,7 +34,7 @@ export function openInviteToken(
   inviteId: string,
   secret: string | undefined,
 ): string {
-  return openSecret(sealed, inviteSecretContext(workspaceId, inviteId), secret);
+  return openSecret(sealed, inviteSecretContext(workspaceId, inviteId), authSecretKey(secret));
 }
 
 /** Where an invite's token is accepted (the join page, from PR 4). */

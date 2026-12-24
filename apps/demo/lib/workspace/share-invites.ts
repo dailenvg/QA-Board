@@ -13,7 +13,7 @@ import type { Queryable } from "../share/migrate";
 import { closure } from "../share/review-state";
 import { effectiveDeadline } from "../share/review-window";
 import { serverKey } from "../share/server-key";
-import { openSecret } from "./sealed-secrets";
+import { authSecretKey, openSecret } from "./sealed-secrets";
 import { linkSecretContext } from "./share-links";
 
 /**
@@ -267,7 +267,11 @@ export async function sendInvites(
     {
       workspace: target,
       openToken: (secret) =>
-        openSecret(target.token_sealed, linkSecretContext(workspaceId, projectId, "token"), secret),
+        openSecret(
+          target.token_sealed,
+          linkSecretContext(workspaceId, projectId, "token"),
+          authSecretKey(secret),
+        ),
       details: (link): InviteDetails => ({
         company: target.company,
         project: target.project_name,

@@ -6,7 +6,7 @@ import { seat, TEST_AUTH_SECRET, type Seat } from "@/test/workspace-fixture";
 import { call } from "@/test/workspace-routes";
 import { insertSession, sessionCookieHeader } from "@/test/sessions-fixture";
 import type { Database } from "../../db/database";
-import { sealSecret } from "../../workspace/sealed-secrets";
+import { authSecretKey, sealSecret } from "../../workspace/sealed-secrets";
 import { escapeMarkdown } from "./message";
 import { clickUpTokenContext, legacyClickUpTokenContext } from "./connections";
 
@@ -106,7 +106,7 @@ async function connect(who: { userId: string; workspaceId: string }) {
       who.userId,
       who.workspaceId,
       TEAM,
-      sealSecret(TOKEN, clickUpTokenContext(who), TEST_AUTH_SECRET),
+      sealSecret(TOKEN, clickUpTokenContext(who), authSecretKey(TEST_AUTH_SECRET)),
     ],
   );
 }
@@ -176,7 +176,7 @@ describe("GET /api/w/<id>/clickup/channels and /people", () => {
     expect(logged).not.toHaveBeenCalled();
     // A token sealed for someone else (or with another AUTH_SECRET) reads as one to reconnect too.
     await db.query("UPDATE user_clickup_connections SET access_token_sealed = $1", [
-      sealSecret(TOKEN, clickUpTokenContext(b), TEST_AUTH_SECRET),
+      sealSecret(TOKEN, clickUpTokenContext(b), authSecretKey(TEST_AUTH_SECRET)),
     ]);
     expect((await people(a)).status).toBe(422);
     expect(JSON.stringify(logged.mock.calls)).not.toContain(TOKEN);
@@ -404,7 +404,11 @@ describe("POST /api/w/<id>/projects/<id>/clickup", () => {
 describe("a token copied from the workspace connection (040)", () => {
   /** `a`'s 039 connection and 040's copy of it, as the migration leaves them. */
   async function copied() {
-    const sealed = sealSecret(TOKEN, legacyClickUpTokenContext(a.workspaceId), TEST_AUTH_SECRET);
+    const sealed = sealSecret(
+      TOKEN,
+      legacyClickUpTokenContext(a.workspaceId),
+      authSecretKey(TEST_AUTH_SECRET),
+    );
     await db.query(
       `INSERT INTO workspace_clickup_connections (workspace_id, clickup_team_id,
          clickup_team_name, clickup_user_id, clickup_username, access_token_sealed, connected_by)

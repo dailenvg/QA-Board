@@ -19,7 +19,7 @@ import {
   type Extension,
 } from "../share/review-window";
 import { secretMatches } from "../share/tokens";
-import { openSecret, sealSecret } from "./sealed-secrets";
+import { authSecretKey, openSecret, sealSecret } from "./sealed-secrets";
 import type { ShareAttach, ShareSettings, ShareSync } from "./schemas";
 import { toDate, toMs, toMsOrNull } from "./times";
 import { done, refuse, type QueryResult } from "./query-result";
@@ -147,11 +147,15 @@ export async function getShareLink(
   const createdAt = Number(row.share_created_at);
   return {
     id: row.share_id,
-    token: openSecret(row.token_sealed, context(workspaceId, projectId, "token"), secret),
+    token: openSecret(
+      row.token_sealed,
+      context(workspaceId, projectId, "token"),
+      authSecretKey(secret),
+    ),
     ownerKey: openSecret(
       row.owner_key_sealed,
       context(workspaceId, projectId, "owner-key"),
-      secret,
+      authSecretKey(secret),
     ),
     createdAt,
     cursor: Number(row.cursor),
@@ -269,8 +273,12 @@ export async function attachShare(
       workspaceId,
       projectId,
       input.shareId,
-      sealSecret(input.token, context(workspaceId, projectId, "token"), secret),
-      sealSecret(input.ownerKey, context(workspaceId, projectId, "owner-key"), secret),
+      sealSecret(input.token, context(workspaceId, projectId, "token"), authSecretKey(secret)),
+      sealSecret(
+        input.ownerKey,
+        context(workspaceId, projectId, "owner-key"),
+        authSecretKey(secret),
+      ),
       input.cursor ?? 0,
       input.lastSyncedAt === undefined ? null : toDate(input.lastSyncedAt),
     ],

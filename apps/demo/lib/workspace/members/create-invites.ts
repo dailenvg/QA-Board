@@ -5,7 +5,7 @@ import { can, type MemberSwitch } from "../../auth/permissions";
 import type { Database } from "../../db/database";
 import type { Queryable } from "../../share/migrate";
 import { createSecret, hashSecret } from "../../share/tokens";
-import { sealSecret } from "../sealed-secrets";
+import { authSecretKey, sealSecret } from "../sealed-secrets";
 import { toDate } from "../times";
 import { claimInviteEmails, type InviteEmailClaim } from "./invite-sends";
 import {
@@ -152,7 +152,7 @@ async function insertInvite(
       actor.workspaceId,
       email,
       hashSecret(token),
-      sealSecret(token, inviteSecretContext(actor.workspaceId, id), secret),
+      sealSecret(token, inviteSecretContext(actor.workspaceId, id), authSecretKey(secret)),
       actor.userId,
       toDate(now),
       toDate(now + INVITE_TTL_MS),
