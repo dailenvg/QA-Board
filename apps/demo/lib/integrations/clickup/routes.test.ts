@@ -6,7 +6,7 @@ import { migratedPglite } from "@/test/pglite";
 import { seat, TEST_AUTH_SECRET, type Seat } from "@/test/workspace-fixture";
 import { insertSession, sessionCookieHeader } from "@/test/sessions-fixture";
 import type { Database } from "../../db/database";
-import { openSecret, sealSecret } from "../../workspace/sealed-secrets";
+import { authSecretKey, openSecret, sealSecret } from "../../workspace/sealed-secrets";
 import { clickUpTokenContext, legacyClickUpTokenContext } from "./connections";
 import { loadClickUpSection } from "./section";
 
@@ -117,7 +117,11 @@ async function legacyConnection(actor: { userId: string; workspaceId: string }) 
      VALUES ($1, '9012', 'Acme Design', '81', 'Ana Ruiz', $2, $3)`,
     [
       actor.workspaceId,
-      sealSecret(TOKEN, legacyClickUpTokenContext(actor.workspaceId), TEST_AUTH_SECRET),
+      sealSecret(
+        TOKEN,
+        legacyClickUpTokenContext(actor.workspaceId),
+        authSecretKey(TEST_AUTH_SECRET),
+      ),
       actor.userId,
     ],
   );
@@ -151,14 +155,16 @@ describe("POST /api/account/integrations/clickup", () => {
     const sealed = row?.access_token_sealed ?? "";
     expect(sealed).not.toContain(TOKEN);
     const mine = { userId: a.userId, workspaceId: a.workspaceId };
-    expect(openSecret(sealed, clickUpTokenContext(mine), TEST_AUTH_SECRET)).toBe(TOKEN);
+    expect(openSecret(sealed, clickUpTokenContext(mine), authSecretKey(TEST_AUTH_SECRET))).toBe(
+      TOKEN,
+    );
     // Sealed to this member in this workspace: no other member, workspace or binding opens it.
     for (const context of [
       clickUpTokenContext({ userId: b.userId, workspaceId: a.workspaceId }),
       clickUpTokenContext({ userId: a.userId, workspaceId: b.workspaceId }),
       legacyClickUpTokenContext(a.workspaceId),
     ]) {
-      expect(() => openSecret(sealed, context, TEST_AUTH_SECRET), context).toThrow();
+      expect(() => openSecret(sealed, context, authSecretKey(TEST_AUTH_SECRET)), context).toThrow();
     }
     expect(await auditActions()).toEqual([
       {

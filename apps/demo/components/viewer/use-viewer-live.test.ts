@@ -274,3 +274,28 @@ describe("liveFallbackReason (D28)", () => {
     expect(liveFallbackReason(live(timeout, "snapshot"), false)).toBeNull();
   });
 });
+
+describe("the notice row's line behind a login (W7e)", () => {
+  const liveWith = (reason: string) =>
+    ({
+      pick: "live",
+      frame: {
+        turnedOff: false,
+        ended: false,
+        notice: { line: "A line.", retry: false },
+        reason,
+        pinless: false,
+        slow: false,
+      },
+    }) as unknown as Parameters<typeof liveNoticeLine>[0];
+
+  it("marks a login, where Add site access may help", () => {
+    expect(liveNoticeLine(liveWith("protected"))).toEqual({
+      kind: "refused",
+      line: "A line.",
+      retry: false,
+      login: true,
+    });
+    expect(liveNoticeLine(liveWith("too-large"))).toMatchObject({ login: false });
+  });
+});

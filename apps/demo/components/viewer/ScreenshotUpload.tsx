@@ -12,10 +12,17 @@ interface ScreenshotUploadProps {
   variant?: ButtonVariant;
   /** Receives the prepared image; resolves to an error message when it couldn't be saved. */
   onImage: ScreenshotHandler;
+  /** Classes for its wrapper, such as `max-sm:items-stretch` for a full-width picker in a stack. */
+  className?: string;
 }
 
 /** Button-styled file picker that prepares (downscales) the image before handing it over. */
-export function ScreenshotUpload({ label, variant = "primary", onImage }: ScreenshotUploadProps) {
+export function ScreenshotUpload({
+  label,
+  variant = "primary",
+  onImage,
+  className = "",
+}: ScreenshotUploadProps) {
   const inputId = useId();
   const errorId = useId();
   const [busy, setBusy] = useState(false);
@@ -38,7 +45,7 @@ export function ScreenshotUpload({ label, variant = "primary", onImage }: Screen
   };
 
   return (
-    <div className="flex flex-col items-center">
+    <div className={`flex flex-col items-center ${className}`}>
       <label
         htmlFor={inputId}
         aria-disabled={busy || undefined}

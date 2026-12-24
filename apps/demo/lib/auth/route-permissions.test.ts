@@ -248,13 +248,29 @@ describe("owner-only routes", () => {
   );
 });
 
+/** The one route a member may be refused for a workspace setting rather than a permission. */
+const SITE_ACCESS_PATH = "/api/w/:workspaceId/projects/:projectId/site-access";
+
+/**
+ * A 401, or a 403 other than site access's `live-off` (D37): that one is the
+ * workspace's live websites being off, not the member's permissions.
+ */
+async function refusedByPermission(path: string, response: Response): Promise<boolean> {
+  if (response.status === 401) return true;
+  if (response.status !== 403) return false;
+  if (path !== SITE_ACCESS_PATH) return true;
+  const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
+  return body?.error !== "live-off";
+}
+
 describe("routes for every member", () => {
   it("let a member with every switch off in, read and write", async () => {
     const member = await memberSeat(db, owner.workspaceId, []);
     const refused: string[] = [];
     for (const { method, path } of EVERY_MEMBER) {
-      const { status } = await hit(method, path, member);
-      if (status === 401 || status === 403) refused.push(`${method} ${path}: ${status}`);
+      const response = await hit(method, path, member);
+      if (await refusedByPermission(path, response))
+        refused.push(`${method} ${path}: ${response.status}`);
     }
     expect(refused).toEqual([]);
   });

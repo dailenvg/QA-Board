@@ -205,6 +205,19 @@ export interface WorkspaceAccess {
 export interface SignedInWorkspace extends WorkspaceIdentity, WorkspaceAccess {
   /** Live websites are on for it (069): only the Squint admin turns them on or off. */
   liveProxy: boolean;
+  /**
+   * Site access can be offered here (D37): live websites on and a usable
+   * `PROJECT_AUTH_KEY`. Each project's own address says whether it's https
+   * (`siteAccessOriginOf`).
+   */
+  siteAccess: boolean;
+  /** A snapshot this server takes uses site access (D38): `siteAccess`, and no capture service. */
+  captureUsesSiteAccess: boolean;
+  /**
+   * Playwright only: the e2e stub's origin (`liveLocalUpstream`), which counts as https for site
+   * access (D20). Null everywhere else.
+   */
+  siteAccessLocalOrigin: string | null;
 }
 
 /**

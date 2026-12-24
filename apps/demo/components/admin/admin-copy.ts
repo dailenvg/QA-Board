@@ -9,6 +9,8 @@ import type { CronTrigger, ExpiryStep } from "@/lib/cron/expiry-steps";
 import type { CRON_SCHEDULE } from "@/lib/cron/schedule";
 import type { PinPosition } from "@/lib/account/audit";
 import type { MemberSwitch } from "@/lib/auth/permissions";
+import { SITE_ACCESS_SECTIONS } from "@/lib/live/site-access-copy";
+import type { SiteAccessKind } from "@/lib/live/site-access-schema";
 import {
   EXTENSION_LABELS,
   REVIEW_WINDOW_LABELS,
@@ -647,6 +649,13 @@ export const ADMIN_COPY = {
     /** "Moved from 12.5%, 40.0% to 30.2%, 41.1%": each to one decimal place. */
     moved: (from: PinPosition, to: PinPosition) =>
       `Moved from ${percent(from.x)}%, ${percent(from.y)}% to ${percent(to.x)}%, ${percent(to.y)}%`,
+    /** "Site access: Vercel protection, custom header" (W4): W16c's names, lower case after the first. */
+    siteAccess: (kinds: readonly SiteAccessKind[]) =>
+      `Site access: ${kinds
+        .map((kind, index) =>
+          index === 0 ? SITE_ACCESS_SECTIONS[kind] : SITE_ACCESS_SECTIONS[kind].toLowerCase(),
+        )
+        .join(", ")}`,
   },
 } as const;
 
@@ -692,6 +701,8 @@ export const ACTION_LABELS: Readonly<Record<string, string>> = {
   "project.deleted": "Deleted project",
   "project.clickup_sent": "Sent project to ClickUp",
   "project.stage_changed": "Changed project stage",
+  "project.site_access_set": "Saved site access",
+  "project.site_access_cleared": "Removed site access",
   "comment.moved": "Moved comment pin",
   "share.settings_changed": "Changed review link settings",
   "share.password_set": "Set review link password",

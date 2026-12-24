@@ -29,4 +29,26 @@ describe("parseCaptureInput", () => {
   ])("rejects %j", (body) => {
     expect(parseCaptureInput(body)).toEqual({ ok: false });
   });
+
+  it("takes the workspace's project it's of, both ids or neither (D38)", () => {
+    const workspaceId = "0b6f4c2e-3a5d-4e8f-9a1b-2c3d4e5f6a7b";
+    expect(
+      parseCaptureInput({ url: "https://example.com", width: 1000, workspaceId, projectId: "p1" }),
+    ).toMatchObject({ ok: true, project: { workspaceId, projectId: "p1" } });
+    expect(parseCaptureInput({ url: "https://example.com", width: 1000 })).toMatchObject({
+      ok: true,
+      project: null,
+    });
+  });
+
+  it.each([
+    { workspaceId: "w1" },
+    { projectId: "p1" },
+    { workspaceId: "w1", projectId: 1 },
+    { workspaceId: "../w1", projectId: "p1" },
+  ])("rejects a project given as %j", (ids) => {
+    expect(parseCaptureInput({ url: "https://example.com", width: 1000, ...ids })).toEqual({
+      ok: false,
+    });
+  });
 });

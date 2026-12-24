@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import type { ReactNode, Ref } from "react";
 import { LIVE_COPY } from "@/lib/live/live-outcome";
+import { SITE_ACCESS_COPY } from "@/lib/live/site-access-copy";
 import { duration, instant, useRevealVariants, useSwapVariants } from "@/lib/motion";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { Button } from "../ui/Button";
@@ -10,6 +11,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { LiveNotice, type LiveNoticeLine } from "./LiveNotice";
 import { LIVE_PIN_COPY } from "./live-pin-copy";
 import { LiveRouteMenu, type LivePage } from "./LiveRouteMenu";
+import { useViewerSiteAccess } from "./site-access-context";
 import type { SurfacePick } from "./surface";
 import { SurfaceSwitch } from "./SurfaceSwitch";
 
@@ -54,8 +56,8 @@ interface StageBarProps {
  * One bar above the stage, in the page flow, never over the site (M1, U25):
  * the Live site / Snapshot switch, then the live site's Back, address and
  * Reload, or the snapshot's own controls in the same spot (U3, N9), and a
- * notice row under them. On phones Back and Reload stay as icons and Forward
- * moves into the address's menu (U23).
+ * notice row under them. On phones Back and Reload stay as icons, and Forward,
+ * Hide pins and the site access lock move into the address's menu (U23).
  */
 export function StageBar({
   shown,
@@ -74,6 +76,11 @@ export function StageBar({
   barRef,
 }: StageBarProps) {
   const phone = useMediaQuery("(max-width: 639px)");
+  // Where site access is offered (D37): the lock on the live site (W28; in the address's menu on
+  // phones) and Add site access beside a login (W7e).
+  const siteAccess = useViewerSiteAccess();
+  const onSiteAccess = siteAccess ? () => siteAccess.open("bar") : null;
+  const onNoticeSiteAccess = siteAccess ? () => siteAccess.open("notice") : null;
   const reveal = useRevealVariants();
   const swap = useSwapVariants();
   return (
@@ -103,7 +110,7 @@ export function StageBar({
             className={`flex min-w-0 flex-1 items-center gap-2 ${live ? "" : "max-sm:flex-wrap"}`}
           >
             {live ? (
-              <LiveBarControls live={live} phone={phone} />
+              <LiveBarControls live={live} phone={phone} onSiteAccess={onSiteAccess} />
             ) : (
               <>
                 {snapshot}
@@ -143,12 +150,19 @@ export function StageBar({
         onRetry={onRetry}
         onUseSnapshot={onUseSnapshot}
         onReload={onReloadAfterEnd}
+        onSiteAccess={onNoticeSiteAccess}
       />
     </motion.div>
   );
 }
 
-function LiveBarControls({ live, phone }: { live: LiveControls; phone: boolean }) {
+interface LiveBarControlsProps {
+  live: LiveControls;
+  phone: boolean;
+  onSiteAccess: (() => void) | null;
+}
+
+function LiveBarControls({ live, phone, onSiteAccess }: LiveBarControlsProps) {
   const reloadLabel = live.reloading ? LIVE_COPY.reloading : LIVE_COPY.reload;
   return (
     <>
@@ -179,6 +193,7 @@ function LiveBarControls({ live, phone }: { live: LiveControls; phone: boolean }
             : null
         }
         hidePins={phone ? { hidden: live.pinsHidden, onToggle: live.onTogglePins } : null}
+        onSiteAccess={phone ? onSiteAccess : null}
       />
       <BarButton
         icon="refresh"
@@ -197,6 +212,14 @@ function LiveBarControls({ live, phone }: { live: LiveControls; phone: boolean }
           keyShortcuts="H"
           testId="hide-pins"
           onClick={live.onTogglePins}
+        />
+      )}
+      {phone || !onSiteAccess ? null : (
+        <BarButton
+          icon="lock"
+          label={SITE_ACCESS_COPY.edit}
+          testId="site-access-lock"
+          onClick={onSiteAccess}
         />
       )}
     </>

@@ -7,6 +7,7 @@ import { PromptDialog } from "../ui/PromptDialog";
 import { LabelDialog } from "./LabelDialog";
 import { MoveProjectDialog } from "./MoveProjectDialog";
 import { ShareLinkWarning } from "./ShareLinkWarning";
+import { SiteAccessDialog } from "./SiteAccessDialog";
 
 interface ProjectDialogsProps {
   folders: readonly Folder[];
@@ -15,6 +16,7 @@ interface ProjectDialogsProps {
   rename: DialogState<Project>;
   move: DialogState<Project>;
   label: DialogState<Project>;
+  siteAccess: DialogState<Project>;
   remove: DialogState<Project>;
   onRename: (project: Project, name: string) => string | null;
   onMove: (project: Project, folderId: string) => void;
@@ -39,13 +41,14 @@ function DeleteSummary({ project }: { project: Project }) {
   );
 }
 
-/** Rename, move, label and delete dialogs for projects. */
+/** Rename, move, label, site access and delete dialogs for projects. */
 export function ProjectDialogs({
   folders,
   labels,
   rename,
   move,
   label,
+  siteAccess,
   remove,
   onRename,
   onMove,
@@ -76,6 +79,11 @@ export function ProjectDialogs({
         labels={labels}
         onClose={label.close}
         onSave={(value) => label.payload && onLabel(label.payload, value)}
+      />
+      <SiteAccessDialog
+        open={siteAccess.open}
+        project={siteAccess.payload}
+        onClose={siteAccess.close}
       />
       <ConfirmDialog
         open={remove.open}

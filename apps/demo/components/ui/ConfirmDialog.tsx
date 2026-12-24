@@ -41,6 +41,8 @@ interface ConfirmDialogProps {
    * first focus either way.
    */
   confirmVariant?: "danger" | "primary";
+  /** Where focus goes as it closes, instead of its opener (`Dialog`'s `returnFocus`). */
+  returnFocus?: () => HTMLElement | null;
 }
 
 /**
@@ -62,11 +64,13 @@ export function ConfirmDialog({
   error = null,
   confirmDisabled = false,
   confirmVariant = "danger",
+  returnFocus,
 }: ConfirmDialogProps) {
   return (
     <Dialog
       open={open}
       onClose={onClose}
+      returnFocus={returnFocus}
       title={title}
       description={description}
       size="sm"

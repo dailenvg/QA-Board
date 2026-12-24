@@ -137,6 +137,58 @@ function loadedBrowser(finalUrl: string, signals: LoginSignals) {
   return { launched, screenshot };
 }
 
+describe("capturePage with site access (D38)", () => {
+  afterEach(() => {
+    mocks.launch.mockReset();
+  });
+
+  /** `loadedBrowser`, with its context's options and routes recorded. */
+  function recordingBrowser() {
+    const { launched } = loadedBrowser("https://example.com/", {
+      ...SIGN_IN,
+      title: "Example",
+      textLength: 8_000,
+    });
+    const real = launched.browser.newContext.bind(launched.browser);
+    const newContext = vi.fn(async (options: Record<string, unknown>) => ({
+      ...(await real(options)),
+      route: vi.fn(() => Promise.resolve()),
+    }));
+    Object.assign(launched.browser, { newContext });
+    mocks.launch.mockResolvedValue(launched);
+    return newContext;
+  }
+
+  it("answers the project's login for its origin only, and routes its headers", async () => {
+    const newContext = recordingBrowser();
+    const access = {
+      origin: "https://example.com",
+      access: {
+        basic: { username: "ana", password: "pw" },
+        vercel: { secret: "s".repeat(32) },
+      },
+    };
+    await capturePage(URL_, 1440, new AbortController().signal, NO_STOP, log, { access });
+    expect(newContext.mock.calls[0]?.[0]).toMatchObject({
+      httpCredentials: { username: "ana", password: "pw", origin: "https://example.com" },
+    });
+    const context = (await newContext.mock.results[0]?.value) as {
+      route: ReturnType<typeof vi.fn>;
+    };
+    expect(context.route).toHaveBeenCalledOnce();
+  });
+
+  it("brings no login or route without site access", async () => {
+    const newContext = recordingBrowser();
+    await capturePage(URL_, 1440, new AbortController().signal, NO_STOP, log);
+    expect(newContext.mock.calls[0]?.[0]).not.toHaveProperty("httpCredentials");
+    const context = (await newContext.mock.results[0]?.value) as {
+      route: ReturnType<typeof vi.fn>;
+    };
+    expect(context.route).not.toHaveBeenCalled();
+  });
+});
+
 describe("capturePage on a login screen", () => {
   afterEach(() => {
     mocks.launch.mockReset();

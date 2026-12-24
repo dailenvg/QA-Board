@@ -27,6 +27,7 @@ import * as label from "@/app/api/w/[workspaceId]/projects/[projectId]/label/rou
 import * as live from "@/app/api/w/[workspaceId]/projects/[projectId]/live/route";
 import * as pages from "@/app/api/w/[workspaceId]/projects/[projectId]/pages/route";
 import * as restore from "@/app/api/w/[workspaceId]/projects/[projectId]/restore/route";
+import * as siteAccess from "@/app/api/w/[workspaceId]/projects/[projectId]/site-access/route";
 import * as stage from "@/app/api/w/[workspaceId]/projects/[projectId]/stage/route";
 import * as abandon from "@/app/api/w/[workspaceId]/projects/[projectId]/abandon/route";
 import * as personAvatar from "@/app/api/w/[workspaceId]/people/[personKey]/avatar/route";
@@ -70,6 +71,7 @@ const ROUTES: Array<[string, Partial<Record<string, unknown>>]> = [
   ["/projects/:projectId/archive", archive],
   ["/projects/:projectId/label", label],
   ["/projects/:projectId/live", live],
+  ["/projects/:projectId/site-access", siteAccess],
   ["/projects/:projectId/stage", stage],
   ["/projects/:projectId/pages", pages],
   ["/projects/:projectId/snapshots", snapshots],

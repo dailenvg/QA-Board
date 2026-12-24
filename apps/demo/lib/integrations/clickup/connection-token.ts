@@ -1,6 +1,6 @@
 import { describeError } from "../../auth/http";
 import type { Database } from "../../db/database";
-import { openSecret, sealSecret } from "../../workspace/sealed-secrets";
+import { authSecretKey, openSecret, sealSecret } from "../../workspace/sealed-secrets";
 import { clickUpTokenContext, legacyClickUpTokenContext, type ClickUpActor } from "./connections";
 
 /** A member's connection, opened to call ClickUp with. Server only: never answered. */
@@ -37,7 +37,7 @@ async function resealCopiedToken(
   token: string,
   secret?: string,
 ): Promise<void> {
-  const resealed = sealSecret(token, clickUpTokenContext(actor), secret);
+  const resealed = sealSecret(token, clickUpTokenContext(actor), authSecretKey(secret));
   await db.transaction(async (tx) => {
     const { rows } = await tx.query(
       `UPDATE user_clickup_connections SET access_token_sealed = $3, sealed_for = 'user'
@@ -86,7 +86,7 @@ export async function openClickUpConnection(
     const context = copied
       ? legacyClickUpTokenContext(actor.workspaceId)
       : clickUpTokenContext(actor);
-    token = openSecret(row.access_token_sealed, context, secret);
+    token = openSecret(row.access_token_sealed, context, authSecretKey(secret));
   } catch (error) {
     console.error(`squint clickup: token unreadable (${describeError(error)})`);
     return "unreadable";

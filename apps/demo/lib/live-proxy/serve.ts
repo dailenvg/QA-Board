@@ -20,6 +20,7 @@ import { proxyRetryAfter } from "./rate-limit";
 import { upstreamRequestHeaders } from "./request-headers";
 import { liveSecurityHeaders, proxyResponseHeaders } from "./response-headers";
 import { refuseServiceWorker } from "./service-worker";
+import { ticketAccess } from "./ticket-access";
 import { resolveTicket, ticketHash, type LiveTicket, type TicketState } from "./tickets";
 import {
   bodyKind,
@@ -46,7 +47,9 @@ import {
  * headers filtered (never its `Cookie` or `Authorization`), its body capped,
  * and no redirect followed (the browser follows them on the ticket host).
  * HTML and CSS come back rewritten, everything else as it was; upstream
- * cookies and framing headers never reach the browser. `/__squint/` is
+ * cookies and framing headers never reach the browser. The project's site
+ * access, when it applies, goes along to its own https origin only
+ * (`ticketAccess`, `fetchUpstream`'s `access`). `/__squint/` is
  * Squint's own: the overlay's script, and a 404 for anything else there.
  * Nothing here logs a ticket's host or label.
  */
@@ -88,16 +91,34 @@ function plain(status: number, appOrigin: string | null, extra: Record<string, s
   return new Response(null, { status, headers });
 }
 
+/** The ticket's state, and the database it was read from (null for none). */
 async function lookUp(
   hash: string,
   now: number,
   given: Queryable | null | undefined,
-): Promise<TicketState | "failed"> {
+): Promise<{ state: TicketState; db: Queryable | null } | "failed"> {
   try {
     const db = given === undefined ? await database() : given;
-    return db ? await resolveTicket(db, hash, now) : null;
+    return { state: db ? await resolveTicket(db, hash, now) : null, db };
   } catch (error) {
     console.error(`squint live: ticket check failed (${describeError(error)})`);
+    return "failed";
+  }
+}
+
+/** The ticket's site access headers (`ticketAccess`), null for none; "failed" when they can't be read. */
+async function accessOf(
+  db: Queryable | null,
+  hash: string,
+  ticket: LiveTicket,
+  now: number,
+  env: LiveEnv,
+): Promise<Record<string, string> | null | "failed"> {
+  if (!db) return null;
+  try {
+    return await ticketAccess(db, hash, ticket, now, env);
+  } catch (error) {
+    console.error(`squint live: site access read failed (${describeError(error)})`);
     return "failed";
   }
 }
@@ -112,6 +133,8 @@ interface Exchange {
   page: InterstitialOptions;
   navigation: boolean;
   deps: Partial<UpstreamDeps>;
+  /** Site access for the upstream origin (`ticketAccess`), never sent anywhere else. */
+  access: Readonly<Record<string, string>> | null;
 }
 
 /**
@@ -134,8 +157,9 @@ export async function serveLive(
   const hash = ticketHash(label);
   const retryAfter = proxyRetryAfter(request.headers, hash, now);
   if (retryAfter !== null) return plain(429, null, { "retry-after": String(retryAfter) });
-  const state = await lookUp(hash, now, options.db);
-  if (state === "failed") return plain(503, null);
+  const looked = await lookUp(hash, now, options.db);
+  if (looked === "failed") return plain(503, null);
+  const { state, db } = looked;
   if (!state) return unknownTicket(request, env, domain.host);
   const { ticket } = state;
   const page = { appOrigin: ticket.appOrigin, guest: ticket.guest, liveDomain: domain.host };
@@ -147,6 +171,8 @@ export async function serveLive(
       overlayAssetResponse(url.pathname, method, ticket.appOrigin) ?? plain(404, ticket.appOrigin)
     );
   }
+  const access = await accessOf(db, hash, ticket, now, env);
+  if (access === "failed") return plain(503, ticket.appOrigin);
   return proxy(`${url.pathname}${url.search}`, {
     request,
     method: request.method.toUpperCase(),
@@ -155,6 +181,7 @@ export async function serveLive(
     page,
     navigation: isNavigation(request.headers),
     deps: { ...liveUpstreamDeps(env), ...options.upstream },
+    access,
   });
 }
 
@@ -197,6 +224,7 @@ async function proxy(rawPath: string, exchange: Exchange): Promise<Response> {
       body,
       maxRedirects: 0,
       signal: request.signal,
+      access: exchange.access,
     },
     exchange.deps,
   );

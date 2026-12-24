@@ -114,7 +114,8 @@ export function liveNoticeLine(live: ReturnType<typeof useViewerLive>): LiveNoti
   const { frame } = live;
   if (live.pick !== "live" || frame.turnedOff) return null;
   if (frame.ended) return { kind: "ended" };
-  if (frame.notice) return { kind: "refused", ...frame.notice };
+  if (frame.notice)
+    return { kind: "refused", ...frame.notice, login: frame.reason === "protected" };
   if (frame.pinless) return { kind: "pinless" };
   return frame.slow ? { kind: "slow" } : null;
 }

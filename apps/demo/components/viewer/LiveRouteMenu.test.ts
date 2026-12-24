@@ -56,4 +56,20 @@ describe("the live route menu's items", () => {
     ready?.onSelect?.();
     expect(onForward).toHaveBeenCalledTimes(1);
   });
+
+  it("lists Edit site access on phones, where it's offered, before the pages (U23, W38)", () => {
+    const onSiteAccess = vi.fn();
+    const items = liveRouteItems(
+      "/",
+      [{ route: "/", count: 1 }],
+      vi.fn(),
+      null,
+      null,
+      onSiteAccess,
+    );
+    expect(items[0]).toMatchObject({ id: "site-access", label: "Edit site access", icon: "lock" });
+    items[0]?.onSelect?.();
+    expect(onSiteAccess).toHaveBeenCalledTimes(1);
+    expect(liveRouteItems("/", [], vi.fn(), null, null, null)).toEqual([]);
+  });
 });

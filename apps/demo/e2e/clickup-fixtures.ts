@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect } from "@playwright/test";
 import { Client } from "pg";
 import { clickUpTokenContext } from "../lib/integrations/clickup/connections";
-import { sealSecret } from "../lib/workspace/sealed-secrets";
+import { authSecretKey, sealSecret } from "../lib/workspace/sealed-secrets";
 import { CLICKUP_STUB_URL, E2E_AUTH_SECRET, e2eDatabaseUrl } from "./e2e-env";
 import { e2eWorkspaceId } from "./workspace-db";
 
@@ -94,7 +94,11 @@ export async function connectClickUp(token: string = CLICKUP_STUB.ONE_WORKSPACE)
       [workspaceId],
     );
     const userId = rows[0]?.user_id ?? "";
-    const sealed = sealSecret(token, clickUpTokenContext({ userId, workspaceId }), E2E_AUTH_SECRET);
+    const sealed = sealSecret(
+      token,
+      clickUpTokenContext({ userId, workspaceId }),
+      authSecretKey(E2E_AUTH_SECRET),
+    );
     await client.query(
       `INSERT INTO user_clickup_connections (user_id, workspace_id, clickup_team_id,
          clickup_team_name, clickup_user_id, clickup_username, access_token_sealed)

@@ -4,7 +4,7 @@ import { entryCount } from "../share/folder-entries";
 import type { FolderInviteDetails } from "../share/invite-copy";
 import type { Queryable } from "../share/migrate";
 import { folderLinkSecretContext } from "./folder-links";
-import { openSecret } from "./sealed-secrets";
+import { authSecretKey, openSecret } from "./sealed-secrets";
 import {
   deliverInvites,
   type DeliveryRefusal,
@@ -122,7 +122,11 @@ export async function sendFolderInvites(
     {
       workspace: target,
       openToken: (secret) =>
-        openSecret(target.token_sealed, folderLinkSecretContext(workspaceId, folderId), secret),
+        openSecret(
+          target.token_sealed,
+          folderLinkSecretContext(workspaceId, folderId),
+          authSecretKey(secret),
+        ),
       details: (link): FolderInviteDetails => ({
         company: target.company,
         folder: target.folder_name,

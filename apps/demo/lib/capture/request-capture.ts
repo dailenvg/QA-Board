@@ -1,3 +1,4 @@
+import type { CaptureProject } from "./input";
 import type { CaptureFailure } from "./messages";
 import { CAPTURE_HEADERS, isCaptureErrorCode } from "./types";
 
@@ -17,18 +18,22 @@ function size(response: Response, header: string): number | null {
   return Number.isInteger(value) && value > 0 ? value : null;
 }
 
-/** Asks `/api/capture` for a full-page image of `url` at `width` CSS px. */
+/**
+ * Asks `/api/capture` for a full-page image of `url` at `width` CSS px; of
+ * `project`, when named, so its site access applies (D38).
+ */
 export async function requestCapture(
   url: string,
   width: number,
   signal: AbortSignal,
+  project: CaptureProject | null = null,
 ): Promise<CaptureResult> {
   let response: Response;
   try {
     response = await fetch("/api/capture", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ url, width }),
+      body: JSON.stringify({ url, width, ...project }),
       signal,
     });
   } catch {

@@ -297,10 +297,18 @@ export function useLiveFrame({
     [loading],
   );
 
+  /** The page is in: a refusal a retry answered is over, so its line goes. */
   const loaded = useCallback(() => {
     setState((current) =>
       current.phase === "loading"
-        ? { ...current, phase: "showing", slow: false, reloading: false, retrying: false }
+        ? {
+            ...current,
+            phase: "showing",
+            reason: null,
+            slow: false,
+            reloading: false,
+            retrying: false,
+          }
         : current,
     );
   }, []);
@@ -498,6 +506,22 @@ export function useLiveFrame({
     else start();
   }, [history.route, loadRoute, start, state.phase, state.src]);
 
+  /**
+   * Site access changed (U19): a new ticket, so the proxy sends what's saved now (it holds a
+   * ticket's access for a while), on the page shown when there is one; a refusal shows as a
+   * first load's would. Nothing before the session has started.
+   */
+  const renew = useCallback(() => {
+    const { phase, src } = latest.current.state;
+    if (phase === "idle") return;
+    forgetTicket(projectId);
+    lastRemint.current = -Infinity;
+    loading({ retrying: phase === "refused" });
+    ask(src ? latest.current.route : null, (outcome) =>
+      settleRefusal(outcome, () => startRef.current()),
+    );
+  }, [ask, loading, projectId, settleRefusal]);
+
   const notice = state.reason ? liveNotice(state.reason, guest) : null;
 
   return {
@@ -538,6 +562,7 @@ export function useLiveFrame({
     post,
     reload,
     retry,
+    renew,
     listen,
     listenPins,
     listenPlacing,

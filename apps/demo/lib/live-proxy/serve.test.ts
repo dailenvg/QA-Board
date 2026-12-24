@@ -6,15 +6,18 @@ import {
   LIVE_TEST_DOMAIN,
   liveEnv,
   liveWorld,
+  setSiteUrl,
   startLiveSite,
   type LiveSite,
   type LiveWorld,
 } from "@/test/live-site-fixture";
 import { TEST_AUTH_SECRET } from "@/test/workspace-fixture";
+import { applySiteAccess, siteAccessTarget } from "../workspace/site-access";
 import { OVERLAY_PATH } from "./overlay-asset";
 import { PAGE_CONFIG_ATTRIBUTE } from "./page-config";
 import { proxyRetryAfter } from "./rate-limit";
 import { serveLive, type ServeOptions } from "./serve";
+import { forgetTicketAccess } from "./ticket-access";
 import { insertTicket, TICKET_TTL_MS, type TicketHolder } from "./tickets";
 import { UPSTREAM_LIMITS } from "./upstream";
 
@@ -33,6 +36,7 @@ afterAll(() => site.close());
 
 beforeEach(async () => {
   vi.stubEnv("AUTH_SECRET", TEST_AUTH_SECRET);
+  forgetTicketAccess();
   site.requests.length = 0;
   site.handle(html("<html><head><title>Acme</title></head><body>Hi</body></html>"));
   world = await liveWorld(`${site.origin}/`);
@@ -257,6 +261,67 @@ describe("serveLive: the request upstream", () => {
     expect(headers).not.toHaveProperty("authorization");
     expect(headers["user-agent"]).toBe("Browser/1.0");
     expect(JSON.stringify(headers)).not.toContain(label);
+  });
+
+  it("sends the project's site access to its origin, in place of the browser's Authorization", async () => {
+    const env = liveEnv(site, { PROJECT_AUTH_KEY: Buffer.alloc(32, 4).toString("base64") });
+    const target = await siteAccessTarget(world.db, world.owner.workspaceId, "p1", env);
+    if (typeof target === "string") throw new Error(target);
+    const actor = { userId: world.owner.userId, workspaceId: world.owner.workspaceId };
+    const change = {
+      basic: { set: { username: "ana", password: "pw-123" } },
+      header: { set: { name: "X-Preview-Token", value: "tok-456" } },
+    };
+    await applySiteAccess(world.db, actor, target, change, now);
+    const label = await mintLabel();
+    const response = await visit(label, {
+      headers: { authorization: "Bearer from-the-page", "x-preview-token": "from-the-page" },
+      options: { env },
+    });
+    expect(response.status).toBe(200);
+    const headers = lastRequest()?.headers ?? {};
+    expect(headers.authorization).toBe(`Basic ${Buffer.from("ana:pw-123").toString("base64")}`);
+    expect(headers["x-preview-token"]).toBe("tok-456");
+    expect(headers).not.toHaveProperty("x-vercel-set-bypass-cookie");
+    const shown = JSON.stringify([...response.headers]) + (await response.text());
+    expect(shown).not.toContain("pw-123");
+    expect(shown).not.toContain("tok-456");
+    // Without the key, nothing saved opens: the site gets none of it.
+    forgetTicketAccess();
+    await visit(label);
+    expect(lastRequest()?.headers).not.toHaveProperty("x-preview-token");
+  });
+
+  it("sends nothing saved for another origin the project had (§4.5)", async () => {
+    const env = liveEnv(site, { PROJECT_AUTH_KEY: Buffer.alloc(32, 4).toString("base64") });
+    await setSiteUrl(world, "https://other-site.example/");
+    const elsewhere = await siteAccessTarget(world.db, world.owner.workspaceId, "p1", env);
+    if (typeof elsewhere === "string") throw new Error(elsewhere);
+    const actor = { userId: world.owner.userId, workspaceId: world.owner.workspaceId };
+    const change = { header: { set: { name: "X-Preview-Token", value: "tok-456" } } };
+    await applySiteAccess(world.db, actor, elsewhere, change, now);
+    await setSiteUrl(world, `${site.origin}/`);
+    const response = await visit(await mintLabel(), { options: { env } });
+    expect(response.status).toBe(200);
+    expect(lastRequest()?.headers).not.toHaveProperty("x-preview-token");
+  });
+
+  it("answers 503 when the site access can't be read, logging no value or label", async () => {
+    const label = await mintLabel();
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const flaky = {
+      query: (...args: Parameters<typeof world.db.query>) =>
+        String(args[0]).includes("project_site_access")
+          ? Promise.reject(new Error(`no ${label}`))
+          : world.db.query(...args),
+    };
+    const env = liveEnv(site, { PROJECT_AUTH_KEY: Buffer.alloc(32, 4).toString("base64") });
+    const response = await visit(label, { options: { db: flaky as never, env } });
+    expect(response.status).toBe(503);
+    expect(site.requests).toHaveLength(0);
+    expect(error).toHaveBeenCalledWith(expect.stringContaining("site access read failed"));
+    expect(JSON.stringify(error.mock.calls)).not.toContain(label);
+    error.mockRestore();
   });
 
   it("sends a form's body on, and refuses one past 2 MB", async () => {

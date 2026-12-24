@@ -2,7 +2,7 @@ import { audit, type AccountAction } from "../../account/audit";
 import type { Database } from "../../db/database";
 import type { Queryable } from "../../share/migrate";
 import { toDate } from "../../workspace/times";
-import { sealSecret } from "../../workspace/sealed-secrets";
+import { authSecretKey, sealSecret } from "../../workspace/sealed-secrets";
 import type { ClickUpTeam, ClickUpUser } from "./api";
 
 /**
@@ -110,7 +110,7 @@ export function saveClickUpConnection(
   now: number,
   secret?: string,
 ): Promise<void> {
-  const sealed = sealSecret(token, clickUpTokenContext(actor), secret);
+  const sealed = sealSecret(token, clickUpTokenContext(actor), authSecretKey(secret));
   return db.transaction(async (tx) => {
     await tx.query(
       `INSERT INTO user_clickup_connections

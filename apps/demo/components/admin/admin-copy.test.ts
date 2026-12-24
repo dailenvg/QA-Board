@@ -10,3 +10,14 @@ describe("a moved pin in the audit log (D44)", () => {
     );
   });
 });
+
+describe("site access in the audit log (W4)", () => {
+  it("names the actions, and the kinds in the dialog's words, lower case after the first", () => {
+    expect(actionLabel("project.site_access_set")).toBe("Saved site access");
+    expect(actionLabel("project.site_access_cleared")).toBe("Removed site access");
+    expect(ADMIN_COPY.details.siteAccess(["vercel", "header"])).toBe(
+      "Site access: Vercel protection, custom header",
+    );
+    expect(ADMIN_COPY.details.siteAccess(["basic"])).toBe("Site access: Username and password");
+  });
+});

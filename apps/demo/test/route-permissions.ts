@@ -72,6 +72,8 @@ export const ROUTE_PERMISSIONS: Record<string, Record<string, RouteAccess>> = {
   "/api/w/:workspaceId/projects/:projectId/stage": { PUT: WRITE },
   // Any member may view a project's live site, read-only members included (N11).
   "/api/w/:workspaceId/projects/:projectId/live": { POST: READ },
+  // Site access is write-only for members, its saved kinds included (D8).
+  "/api/w/:workspaceId/projects/:projectId/site-access": { GET: WRITE, PUT: WRITE, DELETE: WRITE },
   "/api/w/:workspaceId/projects/:projectId/pages": { GET: READ, PUT: WRITE },
   "/api/w/:workspaceId/projects/:projectId/snapshots": { GET: READ, POST: WRITE },
   "/api/w/:workspaceId/projects/:projectId/snapshots/:snapshotId": { DELETE: WRITE },

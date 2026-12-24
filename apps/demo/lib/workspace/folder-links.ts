@@ -6,7 +6,7 @@ import type { Queryable } from "../share/migrate";
 import { shareClosure, shareReviewEndsAt } from "../share/service";
 import { READ_COLUMNS, SHARE_ANSWERS, toRecord, type ShareRow } from "../share/share-sql";
 import { createSecret, createShareId, hashSecret } from "../share/tokens";
-import { openSecret, sealSecret } from "./sealed-secrets";
+import { authSecretKey, openSecret, sealSecret } from "./sealed-secrets";
 import { passwordState } from "./share-links";
 import { done, refuse, type QueryResult } from "./query-result";
 import { toDate, toMs, toMsOrNull } from "./times";
@@ -58,7 +58,7 @@ function toShare(row: LinkRow, workspaceId: string, secret?: string) {
     token: openSecret(
       row.token_sealed,
       folderLinkSecretContext(workspaceId, row.folder_id),
-      secret,
+      authSecretKey(secret),
     ),
     createdAt: toMs(row.created_at),
     clientName: row.client_name,
@@ -232,7 +232,7 @@ export async function createFolderLink(
         workspaceId,
         folderId,
         hashSecret(token),
-        sealSecret(token, folderLinkSecretContext(workspaceId, folderId), secret),
+        sealSecret(token, folderLinkSecretContext(workspaceId, folderId), authSecretKey(secret)),
         actor.userId,
         new Date(now),
       ],

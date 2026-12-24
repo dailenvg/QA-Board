@@ -41,6 +41,11 @@ interface DialogProps {
    * never resizes it. The keyboard fit's cap still wins.
    */
   tall?: boolean;
+  /**
+   * Where focus goes as the dialog closes, instead of its opener: for an
+   * opener that leaves with what the dialog did. Null returns it to the opener.
+   */
+  returnFocus?: () => HTMLElement | null;
 }
 
 /** Tab stops only: roving-tabindex items (such as unselected radios) are skipped. */
@@ -69,12 +74,15 @@ function useFocusTrap(
   panel: RefObject<HTMLDivElement | null>,
   onClose: () => void,
   dismissible: boolean,
+  returnFocus: (() => HTMLElement | null) | undefined,
 ) {
   const onCloseRef = useRef(onClose);
   const dismissibleRef = useRef(dismissible);
+  const returnFocusRef = useRef(returnFocus);
   useEffect(() => {
     onCloseRef.current = onClose;
     dismissibleRef.current = dismissible;
+    returnFocusRef.current = returnFocus;
   });
 
   useEffect(() => {
@@ -130,7 +138,8 @@ function useFocusTrap(
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
       document.body.style.overflow = overflow;
-      if (previous?.isConnected) previous.focus();
+      const target = returnFocusRef.current?.() ?? (previous?.isConnected ? previous : null);
+      if (target) target.focus();
       // A frame later, so a page that replaces the removed one can render its heading first.
       else requestAnimationFrame(fallbackFocus);
     };
@@ -163,6 +172,7 @@ export function Dialog({
   footer,
   sheet = false,
   tall = false,
+  returnFocus,
 }: DialogProps) {
   const { container: backdrop, panel } = useLiftAboveKeyboard<HTMLDivElement, HTMLDivElement>(
     open && fitKeyboard,
@@ -175,7 +185,7 @@ export function Dialog({
   const asSheet = sheet && phone;
   const variants = asSheet ? slide : pop;
   const isClient = useIsClient();
-  useFocusTrap(open, panel, onClose, dismissible);
+  useFocusTrap(open, panel, onClose, dismissible, returnFocus);
 
   if (!isClient) return null;
   return createPortal(

@@ -29,6 +29,11 @@ export interface GuardProxy {
 }
 
 interface Session {
+  /**
+   * Playwright only: the e2e stub's `host:port` (`liveLocalUpstream`), let through though it's
+   * on this machine. Null everywhere else.
+   */
+  local: string | null;
   refuse: () => void;
   /** Counts downloaded bytes; false once the budget is spent. */
   spend: (bytes: number) => boolean;
@@ -44,12 +49,17 @@ function authority(target: string | undefined): { host: string; port: number } |
 
 function tunnel(request: IncomingMessage, client: Socket, head: Buffer, session: Session): void {
   const target = authority(request.url);
-  if (!target || isBlockedHost(target.host)) {
+  const local = target !== null && `${target.host}:${target.port}` === session.local;
+  if (!target || (!local && isBlockedHost(target.host))) {
     if (target) session.refuse();
     client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
     return;
   }
-  const upstream = net.connect({ host: target.host, port: target.port, lookup: guardedLookup });
+  const upstream = net.connect({
+    host: target.host,
+    port: target.port,
+    ...(local ? {} : { lookup: guardedLookup }),
+  });
   upstream.once("connect", () => {
     client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
     if (head.length > 0) upstream.write(head);
@@ -84,14 +94,19 @@ function forward(request: IncomingMessage, response: ServerResponse, session: Se
     response.writeHead(400).end();
     return;
   }
-  if (url.protocol !== "http:" || isBlockedHost(url.hostname)) {
+  const local = url.protocol === "http:" && url.host === session.local;
+  if (url.protocol !== "http:" || (!local && isBlockedHost(url.hostname))) {
     session.refuse();
     response.writeHead(...REFUSED).end();
     return;
   }
   const upstream = http.request(
     url,
-    { method: request.method, headers: forwardedHeaders(request.headers), lookup: guardedLookup },
+    {
+      method: request.method,
+      headers: forwardedHeaders(request.headers),
+      ...(local ? {} : { lookup: guardedLookup }),
+    },
     (reply) => {
       response.writeHead(reply.statusCode ?? 502, forwardedHeaders(reply.headers));
       reply.on("data", (chunk: Buffer) => {
@@ -113,12 +128,16 @@ function forward(request: IncomingMessage, response: ServerResponse, session: Se
 /**
  * A forward proxy for one capture's browser context. Every connection the page
  * makes (navigations, redirects, subresources, workers, WebSockets) is
- * resolved here and refused if it would reach a non-public address.
+ * resolved here and refused if it would reach a non-public address. For
+ * Playwright alone, `localOrigin` (`liveLocalUpstream`: the e2e stub's
+ * `http://127.0.0.1:<port>`, never set on Vercel) is let through as well, and
+ * nothing else on this machine.
  */
-export async function startGuardProxy(): Promise<GuardProxy> {
+export async function startGuardProxy(localOrigin: string | null = null): Promise<GuardProxy> {
   let refused = false;
   let budget = MAX_BYTES;
   const session: Session = {
+    local: localOrigin ? new URL(localOrigin).host : null,
     refuse: () => {
       refused = true;
     },
