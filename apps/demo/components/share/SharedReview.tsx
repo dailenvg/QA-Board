@@ -215,6 +215,7 @@ export function SharedReview({
               // Every shared link's project has the same id here, so each link keeps its own.
               modeScope={`share:${token}`}
               commentHref={(commentId) => reviewCommentHref(token, commentId)}
+              guestLive={state.view.live}
               leading={
                 <>
                   {state.view.folder ? (

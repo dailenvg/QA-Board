@@ -175,8 +175,8 @@ export interface ViewerBackend {
   ): Promise<Result>;
   /**
    * A live website session for the project (a ticket on its own host), or why there's none:
-   * one per project per viewing session (M9). Null when aborted. Shared links answer
-   * `unavailable` until guests get live websites (PR 6).
+   * one per project per viewing session (M9). Null when aborted. A shared link asks for its
+   * own project, whatever `projectId` says, and hears only `unavailable` or `retry` (D41).
    */
   liveTicket(projectId: string, signal: AbortSignal): Promise<LiveTicketOutcome | null>;
   /** Snapshots the project's site at `width`; null when aborted. */

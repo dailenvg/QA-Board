@@ -12,6 +12,7 @@ import type { LiveState, SurfacePick } from "./surface";
 import { useLiveFrame } from "./use-live-frame";
 
 interface ViewerLiveOptions {
+  /** Whose ticket this tab holds (`live-session`): the project's, or a guest's link's. */
   projectId: string;
   /** Live websites are on for this website project. */
   on: boolean;
@@ -109,14 +110,20 @@ export function useViewerLive({ projectId, on, scope, guest, backend, toast }: V
   };
 }
 
-/** The notice row's line: only while the live site is picked, in either mode. */
-export function liveNoticeLine(live: ReturnType<typeof useViewerLive>): LiveNoticeLine | null {
+/**
+ * The notice row's line: only while the live site is picked, in either mode. `locked`:
+ * commenting is locked (Comment is disabled), which W60 says without offering to comment.
+ */
+export function liveNoticeLine(
+  live: ReturnType<typeof useViewerLive>,
+  locked = false,
+): LiveNoticeLine | null {
   const { frame } = live;
   if (live.pick !== "live" || frame.turnedOff) return null;
   if (frame.ended) return { kind: "ended" };
   if (frame.notice)
     return { kind: "refused", ...frame.notice, login: frame.reason === "protected" };
-  if (frame.pinless) return { kind: "pinless" };
+  if (frame.pinless) return { kind: "pinless", locked };
   return frame.slow ? { kind: "slow" } : null;
 }
 

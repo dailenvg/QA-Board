@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LIVE } from "@/test/live-fixture";
 import { COMMENT, namesInMemory, REPLY, VIEW } from "@/test/share-fixture";
 import { captureFailed } from "../capture/messages";
 import { REACTION_ERROR, REACTION_UNSAID } from "../reactions/reaction-errors";
@@ -476,6 +477,119 @@ describe("client comments", () => {
     expect(!result.ok && result.error).toContain("needs its password again");
     expect(store.getSnapshot().locked).toBe(true);
     expect(store.getSnapshot().view.comments).toEqual([]);
+  });
+});
+
+describe("a guest's comment on the live site", () => {
+  const onLive = { ...input, live: LIVE };
+  const LIVE_OFF =
+    "Your comment wasn't sent: the live site isn't available right now. Copy your text to keep it.";
+
+  it("goes with its place on the live site", async () => {
+    const { backend, sent } = setup([
+      () =>
+        Response.json({ ...onLive, status: "active", createdAt: 5, updatedAt: 5 }, { status: 201 }),
+    ]);
+    const result = await backend.addComment(onLive, null);
+    expect(result.ok && result.value.live).toEqual(LIVE);
+    const form = sent[0]?.body as FormData;
+    expect(JSON.parse(form.get("comment") as string)).toMatchObject({ live: LIVE });
+  });
+
+  it("refused with live-off, keeps the draft with the guest's words (W20) and reads the link again", async () => {
+    const { backend, calls, store } = setup([
+      failure(422, "live-off"),
+      () => Response.json({ ...VIEW, live: false }),
+    ]);
+    expect(await backend.addComment(onLive, null)).toEqual({
+      ok: false,
+      error: LIVE_OFF,
+      liveOff: true,
+    });
+    await vi.waitFor(() => expect(calls).toHaveLength(2));
+    expect(calls[1]).toBe(`/api/s/${TOKEN}`);
+    expect(store.getSnapshot().view.comments).toEqual([]);
+  });
+});
+
+describe("a guest's live website session", () => {
+  const signal = () => new AbortController().signal;
+
+  it("asks the link's own route, whatever project the viewer names", async () => {
+    const answer = { src: "https://tabc.live.example/", expiresAt: 9 };
+    const { backend, calls, sent } = setup([() => Response.json(answer)]);
+    expect(await backend.liveTicket("shared", signal())).toEqual({ kind: "ticket", ...answer });
+    expect(calls).toEqual([`/api/s/${TOKEN}/live`]);
+    expect(sent[0]?.method).toBe("POST");
+  });
+
+  it("passes on 'retry'", async () => {
+    const { backend, calls } = setup([() => Response.json({ reason: "retry" })]);
+    expect(await backend.liveTicket("shared", signal())).toEqual({
+      kind: "refused",
+      reason: "retry",
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("passes on 'unavailable' while the link still offers the live site", async () => {
+    const { backend, calls } = setup([
+      () => Response.json({ reason: "unavailable" }),
+      () => Response.json({ ...VIEW, live: true }),
+    ]);
+    expect(await backend.liveTicket("shared", signal())).toEqual({
+      kind: "refused",
+      reason: "unavailable",
+    });
+    expect(calls).toEqual([`/api/s/${TOKEN}/live`, `/api/s/${TOKEN}`]);
+  });
+
+  it("says 'off' for 'unavailable' once the link no longer offers the live site (F8)", async () => {
+    const { backend, store } = setup([
+      () => Response.json({ reason: "unavailable" }),
+      () => Response.json({ ...VIEW, live: false }),
+    ]);
+    store.setView({ ...VIEW, live: true });
+    expect(await backend.liveTicket("shared", signal())).toEqual({
+      kind: "refused",
+      reason: "off",
+    });
+    expect(store.getSnapshot().view.live).toBe(false);
+  });
+
+  it("says when Squint couldn't be reached, or was asked too often", async () => {
+    const { backend } = setup([failure(429)]);
+    expect(await backend.liveTicket("shared", signal())).toEqual({
+      kind: "failed",
+      failure: "rate-limited",
+    });
+    expect(await backend.liveTicket("shared", signal())).toEqual({
+      kind: "failed",
+      failure: "offline",
+    });
+  });
+
+  it("marks the link gone or locked, as every guest call does", async () => {
+    const gone = setup([failure(404, "paused")]);
+    expect(await gone.backend.liveTicket("shared", signal())).toEqual({
+      kind: "refused",
+      reason: "unavailable",
+    });
+    expect(gone.store.getSnapshot()).toMatchObject({ gone: true, paused: true });
+    const locked = setup([failure(401, "password-required")]);
+    await locked.backend.liveTicket("shared", signal());
+    expect(locked.store.getSnapshot().locked).toBe(true);
+  });
+
+  it("answers nothing once aborted", async () => {
+    const controller = new AbortController();
+    const { backend } = setup([
+      () => {
+        controller.abort();
+        return Response.json({ reason: "retry" });
+      },
+    ]);
+    expect(await backend.liveTicket("shared", controller.signal)).toBeNull();
   });
 });
 

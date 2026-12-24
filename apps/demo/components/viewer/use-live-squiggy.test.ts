@@ -11,7 +11,7 @@ import { livePinIds, useLiveSquiggy } from "./use-live-squiggy";
 
 const signals = vi.hoisted(() => ({
   liveFallbackSignal: vi.fn((_reason: string) => true),
-  livePinsLostSignal: vi.fn((_projectId: string, _route: string) => true),
+  livePinsLostSignal: vi.fn((_session: string, _route: string) => true),
 }));
 vi.mock("@/lib/squiggy/live-signals", () => signals);
 
@@ -44,6 +44,7 @@ const COMMENTS = ["c1", "c2", "c3"].map((id) => onLive(id, "/pricing")).concat(o
 
 const BASE: Options = {
   projectId: "p1",
+  session: "p1",
   fallback: null,
   route: "/pricing",
   breakpoint: "tablet",
@@ -89,6 +90,11 @@ describe("useLiveSquiggy (D28)", () => {
     expect(signals.livePinsLostSignal).not.toHaveBeenCalled();
     render({ anchors: states([["c1", "missing"]]) });
     expect(signals.livePinsLostSignal).toHaveBeenCalledWith("p1", "/pricing");
+  });
+
+  it("tells it once per page of the session it's keyed by: a guest's link, not its project", () => {
+    render({ session: "link:abc", anchors: states([["c1", "missing"]]) });
+    expect(signals.livePinsLostSignal).toHaveBeenCalledWith("link:abc", "/pricing");
   });
 
   it("leaves out the draft's pin, which isn't a comment yet, and a page off the stage", () => {

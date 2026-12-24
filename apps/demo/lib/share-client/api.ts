@@ -152,6 +152,9 @@ export function clientApi(token: string) {
         on ? jsonInit("PUT", name ? { name } : {}) : jsonInit("DELETE", {}),
       );
     },
+    /** A live website session for the link's project (D41): `{ src, expiresAt }` or `{ reason }`. */
+    live: (signal: AbortSignal) =>
+      call<unknown>(`${base}/live`, { ...jsonInit("POST", {}), signal }),
     capture: (width: number, signal: AbortSignal) =>
       call<CapturedSnapshot>(`${base}/capture`, { ...jsonInit("POST", { width }), signal }),
     /** Finishes the review (client sign-off), with the id this press of Finish made. */

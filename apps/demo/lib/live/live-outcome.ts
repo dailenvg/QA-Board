@@ -111,6 +111,8 @@ export const LIVE_COPY = {
   slow: "The live site is taking a while to load.",
   /** W60 (4b-2 on): the page loaded without the overlay, so pins can't show or be placed on it. */
   pinless: "Pins can't be shown or placed on this page. Switch to Snapshot to comment.",
+  /** W60 while commenting is locked (a closed, paused or finished review): only to see pins. */
+  pinlessLocked: "Pins can't be shown on this page. Switch to Snapshot to see them.",
   /** W36: a card put the snapshot on the stage for now. */
   backToLive: "Back to live site",
   useSnapshot: "Use snapshot",

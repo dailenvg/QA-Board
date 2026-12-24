@@ -324,6 +324,36 @@ describe("useLiveFrame", () => {
     expect(toasts.map((toast) => toast.message)).toEqual([LIVE_COPY.turnedOff]);
   });
 
+  it("offers a guest the live site no more once their link turns it off, without a toast (F8)", async () => {
+    const projectId = newProject();
+    const mint = () => Promise.resolve(ticket(A));
+    render({ projectId, mint, guest: true });
+    await settle();
+    expect(live.applies).toBe(true);
+    render({ projectId, mint, guest: true, on: false });
+    expect(live.turnedOff).toBe(true);
+    expect(live.applies).toBe(false);
+    expect(toasts).toEqual([]);
+  });
+
+  it("offers a guest the live site no more when a new ticket finds the link turned off", async () => {
+    const projectId = newProject();
+    let at = 1_000_000;
+    const mint = vi
+      .fn<() => Promise<LiveTicketOutcome>>()
+      .mockResolvedValueOnce(ticket(A))
+      .mockResolvedValue({ kind: "refused", reason: "off" });
+    render({ projectId, mint, guest: true, now: () => at });
+    await settle();
+    at += REMINT_GAP_MS * 3;
+    fromFrame({ type: "proxy-error", reason: "retry" }, A);
+    await settle();
+    expect(live.ended).toBe(false);
+    expect(live.turnedOff).toBe(true);
+    expect(live.applies).toBe(false);
+    expect(toasts).toEqual([]);
+  });
+
   it("says nothing of a silent refusal, and names a lasting one without Retry", async () => {
     render({
       projectId: newProject(),

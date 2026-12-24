@@ -7,6 +7,11 @@ import { liveFallbackSignal, livePinsLostSignal } from "@/lib/squiggy/live-signa
 
 interface LiveSquiggyOptions {
   projectId: string;
+  /**
+   * Whose pages the lost-pins mood is told once for: the project, or a guest's link (every
+   * link's project has the same id, and a folder link opens several in one tab).
+   */
+  session: string;
   /** A fallback the person can see, by reason (`liveFallbackReason`); null for none. */
   fallback: string | null;
   /** The live site's page while it's on the stage; null otherwise. */
@@ -49,6 +54,7 @@ export function livePinIds(
  */
 export function useLiveSquiggy({
   projectId,
+  session,
   fallback,
   route,
   breakpoint,
@@ -66,6 +72,6 @@ export function useLiveSquiggy({
   const lost =
     pinIds !== null && [...anchors].some(([id, state]) => state === "missing" && pinIds.has(id));
   useEffect(() => {
-    if (lost && route !== null) livePinsLostSignal(projectId, route);
-  }, [lost, projectId, route]);
+    if (lost && route !== null) livePinsLostSignal(session, route);
+  }, [lost, session, route]);
 }

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { LIVE } from "@/test/live-fixture";
 import { createDraftStorage, type StoredDraft } from "./draft-storage";
 
 const DRAFT: StoredDraft = {
@@ -51,6 +52,18 @@ describe("a shared link's draft", () => {
     expect(createDraftStorage("t1").load()).toEqual({ ...DRAFT, priority: "should" });
     items.set("squint:draft:t1", JSON.stringify({ ...DRAFT, priority: "urgent" }));
     expect(createDraftStorage("t1").load()).toBeNull();
+  });
+
+  it("keeps where on the live site it was placed, read back as the API reads it", () => {
+    const items = sessionStorageStub();
+    const onLive = { ...DRAFT, surfaceKey: "live:/pricing", snapshotId: null, live: LIVE };
+    createDraftStorage("t1").save(onLive);
+    expect(createDraftStorage("t1").load()).toEqual(onLive);
+    // A place the API wouldn't take is dropped, not the draft: its words stay to copy.
+    const broken = { ...LIVE, viewport: { width: 1, height: 1 } };
+    items.set("squint:draft:t1", JSON.stringify({ ...onLive, live: broken }));
+    const { live: _live, ...withoutPlace } = onLive;
+    expect(createDraftStorage("t1").load()).toEqual(withoutPlace);
   });
 
   it("is gone from both once posted or cancelled", () => {

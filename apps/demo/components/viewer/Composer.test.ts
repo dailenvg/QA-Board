@@ -4,7 +4,10 @@ import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
+import type { ViewerRole } from "@/lib/viewer-backend/backend";
+import { inViewer } from "@/test/viewer-people";
 import { Composer } from "./Composer";
+import { LIVE_COMMENT_COPY } from "./live-comment-copy";
 import type { Draft, SendStep } from "./types";
 
 const DRAFT: Draft = {
@@ -26,18 +29,22 @@ function composer(
   sending: SendStep,
   error: string | null = null,
   draft: Partial<Draft> = {},
+  role: ViewerRole = "owner",
 ): string {
   return renderToStaticMarkup(
-    createElement(Composer, {
-      draft: { ...DRAFT, ...draft, sending, error },
-      authorName: null,
-      textareaRef: { current: null },
-      onChange: noop,
-      onAuthorChange: noop,
-      onPriorityChange: noop,
-      onSubmit: noop,
-      onCancel: noop,
-    }),
+    inViewer(
+      createElement(Composer, {
+        draft: { ...DRAFT, ...draft, sending, error },
+        authorName: null,
+        textareaRef: { current: null },
+        onChange: noop,
+        onAuthorChange: noop,
+        onPriorityChange: noop,
+        onSubmit: noop,
+        onCancel: noop,
+      }),
+      role,
+    ),
   );
 }
 
@@ -140,9 +147,7 @@ describe("the comment field's keys", () => {
 });
 
 describe("a draft kept because live websites are off (W54, D43, F5)", () => {
-  const kept = composer(false, "This comment wasn't sent because live websites are off.", {
-    liveOff: true,
-  });
+  const kept = composer(false, LIVE_COMMENT_COPY.keptNote, { liveOff: true });
 
   it("says to copy its text, and offers Copy text in place of Post or Retry", () => {
     expect(kept).toContain('data-testid="composer-kept-note"');
@@ -153,6 +158,22 @@ describe("a draft kept because live websites are off (W54, D43, F5)", () => {
     expect(kept).toContain(">Copy text<");
     expect(kept).not.toMatch(/type="submit"/);
     expect(kept).not.toContain('data-testid="composer-send-error"');
+  });
+
+  it("says a guest's note without a reason (D41), whatever the draft's error says", () => {
+    const guests = composer(false, LIVE_COMMENT_COPY.keptNote, { liveOff: true }, "client");
+    expect(guests).toContain(
+      "This comment wasn&#x27;t sent. The live site isn&#x27;t available now, so copy your text and add it on the snapshot.",
+    );
+    expect(guests).not.toContain("live websites are off");
+  });
+
+  it("reads its note with the words, where focus lands", () => {
+    const field = mounted({ liveOff: true, error: "Kept." });
+    const described = field.getAttribute("aria-describedby")!.split(" ");
+    const lines = described.map((id) => document.getElementById(id)?.textContent);
+    expect(lines).toContain(LIVE_COMMENT_COPY.keptNoteGuest);
+    expect(lines).not.toContain("Enter to post · Shift+Enter for a new line");
   });
 
   it("keeps its words editable to select and copy", () => {

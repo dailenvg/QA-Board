@@ -24,7 +24,7 @@ interface ViewerStageOptions {
   modeScope: string;
   /** Commenting is off (a shared link's closed review window). */
   locked: boolean;
-  /** Live websites are on for the workspace. */
+  /** Live websites are on: for the workspace, or for a guest's link. */
   liveProxy: boolean;
   guest: boolean;
   backend: ViewerBackend;
@@ -52,9 +52,12 @@ export function useViewerStage({
 }: ViewerStageOptions) {
   const { source } = project;
   const website = source.kind === "url";
+  // A guest's live session is the link's: every link's project has the same id here, and a
+  // folder link opens several in one tab, so a ticket held for one must never open another.
+  const session = guest ? modeScope : project.id;
   // Live websites (M5): the live site through Squint's proxy, in place of the plain frame.
   const live = useViewerLive({
-    projectId: project.id,
+    projectId: session,
     on: website && liveProxy,
     scope: modeScope,
     guest,
@@ -94,6 +97,7 @@ export function useViewerStage({
   const { surface } = view;
   useLiveSquiggy({
     projectId: project.id,
+    session,
     fallback: liveApplies ? liveFallbackReason(live, guest) : null,
     route: surface.kind === "live" ? surface.route : null,
     breakpoint: view.breakpoint,

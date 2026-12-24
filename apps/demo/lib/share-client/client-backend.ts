@@ -3,6 +3,7 @@ import { sentPart } from "../client-info/schema";
 import { isCaptureErrorCode } from "../capture/types";
 import { CROP_ATTEMPTS, cropBackoff, wait } from "../crop/crop-retry";
 import { extensionFor } from "../export/paths";
+import { ticketOutcome, type LiveTicketOutcome } from "../live/live-outcome";
 import { REACTION_ERROR, REACTION_UNSAID } from "../reactions/reaction-errors";
 import type { ReactionId } from "../reactions/reaction-set";
 import { emitSquiggy, ownReactionEvent } from "../squiggy/events";
@@ -56,6 +57,12 @@ const SIGNED_OFF = "Your comment wasn't sent: this review is finished. Copy your
 const CAPTURE_SIGNED_OFF = "This review is finished, so new snapshots can't be taken.";
 /** 401 password-required: the link's password changed, or the guest pass ran out. */
 const LOCKED = "Your comment wasn't sent: this link needs its password again. Your text is kept.";
+/**
+ * W20 (guest): 422 `live-off`, a comment placed on the live site once the link no longer takes
+ * them (D43). No reason (D41); the composer keeps the text to copy (W54).
+ */
+const LIVE_OFF =
+  "Your comment wasn't sent: the live site isn't available right now. Copy your text to keep it.";
 const CAPTURE_LOCKED = "This link needs its password again before a new snapshot can be taken.";
 
 /** A client's edit of their own comment (4.12), by what the server answered. */
@@ -109,7 +116,7 @@ const ownerOnly = () => ({ ok: false as const, error: OWNER_ONLY });
  * not its user agent (the server records the request's), and the screenshot.
  */
 function commentForm(comment: Comment, crop: ReadyCrop | null): FormData {
-  const { id, x, y, body, author, snapshotId, pageId, priority, clientInfo } = comment;
+  const { id, x, y, body, author, snapshotId, pageId, live, priority, clientInfo } = comment;
   const form = new FormData();
   form.set(
     "comment",
@@ -121,6 +128,7 @@ function commentForm(comment: Comment, crop: ReadyCrop | null): FormData {
       author,
       ...(snapshotId ? { snapshotId } : {}),
       ...(pageId ? { pageId } : {}),
+      ...(live ? { live } : {}),
       ...(priority ? { priority } : {}),
       ...(crop ? { crop: { rect: crop.rect } } : {}),
       ...(clientInfo ? { clientInfo: sentPart(clientInfo) } : {}),
@@ -333,6 +341,38 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
     changed: (reaction, held) => emitSquiggy(ownReactionEvent(reaction, held)),
   });
 
+  /**
+   * A refused ticket, unless the link no longer offers the live site at all: read again, a
+   * view without `live` makes it `off`, so a session already showing falls back silently (F8)
+   * rather than saying the connection ended (W21).
+   */
+  const refusedTicket = async (
+    outcome: LiveTicketOutcome,
+    signal: AbortSignal,
+  ): Promise<LiveTicketOutcome | null> => {
+    if (outcome.kind !== "refused" || outcome.reason !== "unavailable") return outcome;
+    await refresh();
+    if (signal.aborted) return null;
+    return store.getSnapshot().view.live ? outcome : { kind: "refused", reason: "off" };
+  };
+
+  /**
+   * Asks the link for a live website session (`POST /api/s/<token>/live`), with the guest pass
+   * the browser sends. A link that's gone or locked says so, as every guest call does, and
+   * the stage stays on the snapshot. Its reasons come collapsed (D41).
+   */
+  const liveTicket = async (signal: AbortSignal): Promise<LiveTicketOutcome | null> => {
+    const result = await api.live(signal);
+    if (signal.aborted) return null;
+    if (result.ok) return refusedTicket(ticketOutcome(result.value), signal);
+    if (result.status === 0) return { kind: "failed", failure: "offline" };
+    if (result.status === 429) return { kind: "failed", failure: "rate-limited" };
+    if (result.status === 404) store.markGone(isPaused(result));
+    else if (isPasswordRequired(result)) store.markLocked();
+    else return { kind: "failed", failure: "failed" };
+    return { kind: "refused", reason: "unavailable" };
+  };
+
   const backend: ViewerBackend = {
     role: "client",
     async addComment(input: NewComment, crop): Promise<Result<Comment>> {
@@ -349,6 +389,7 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
         updatedAt: now,
         ...(input.snapshotId ? { snapshotId: input.snapshotId } : {}),
         ...(input.pageId ? { pageId: input.pageId } : {}),
+        ...(input.live ? { live: input.live } : {}),
         ...(input.priority ? { priority: input.priority } : {}),
         ...(input.clientInfo ? { clientInfo: input.clientInfo } : {}),
       };
@@ -401,6 +442,11 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
       }
       if (result.error === "share-full") return { ok: false, error: SHARE_FULL };
       if (result.error === "unknown-page") return { ok: false, error: PAGE_GONE };
+      if (result.status === 422 && result.error === "live-off") {
+        // Read again, so the stage learns the link no longer offers the live site.
+        void refresh();
+        return { ok: false, error: LIVE_OFF, liveOff: true };
+      }
       return { ok: false, error: NOT_SENT[result.status] ?? NOT_SENT_DEFAULT };
     },
     setAuthorName: (name) => store.setAuthorName(cleanName(name)),
@@ -492,8 +538,7 @@ export function createClientBackend({ token, store, blobs }: ClientBackendOption
     canReact: true,
     setReaction: reactionQueue.toggle,
     replaceWithImage: () => Promise.resolve(ownerOnly()),
-    // Guests get live websites with PR 6; until then the shared viewer never asks.
-    liveTicket: () => Promise.resolve({ kind: "refused", reason: "unavailable" }),
+    liveTicket: (_projectId, signal) => liveTicket(signal),
     async captureSnapshot(_projectId, _url, width, signal): Promise<CaptureOutcome | null> {
       const result = await api.capture(width, signal);
       if (signal.aborted) return null;

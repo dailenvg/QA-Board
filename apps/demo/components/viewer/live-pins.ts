@@ -43,6 +43,11 @@ export function liveKey(route: string): string {
   return `live:${normaliseRoute(route)}`;
 }
 
+/** Whether a surface key is a page of the live site's (`liveKey`). */
+export function isLiveKey(key: string): boolean {
+  return key.startsWith("live:");
+}
+
 /** What the overlay is asked to track: each pinned comment's id and anchor. */
 export function pinRequests(pins: readonly Comment[]): PinRequest[] {
   return pins.flatMap((comment) =>

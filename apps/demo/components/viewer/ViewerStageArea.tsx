@@ -60,6 +60,8 @@ interface ViewerStageAreaProps {
   placeAgain: Pick<PlaceAgain, "placing" | "cancel">;
   /** Hide pins on the live site (U36). */
   hidePins: HidePins;
+  /** Commenting is locked (a shared link's closed, paused or finished review): W60 says so. */
+  commentLocked: boolean;
 }
 
 /**
@@ -91,6 +93,7 @@ export function ViewerStageArea({
   pinMove,
   placeAgain,
   hidePins,
+  commentLocked,
 }: ViewerStageAreaProps) {
   const { mode, surface, breakpoint } = view;
   const website = project.source.kind === "url";
@@ -168,7 +171,7 @@ export function ViewerStageArea({
             }
             onBackToLive={surface.kind === "snapshot" ? live.backToLive : null}
             pinsStatus={hidePins.status}
-            notice={liveNoticeLine(live)}
+            notice={liveNoticeLine(live, commentLocked)}
             retrying={live.frame.retrying}
             onRetry={live.frame.retry}
             onUseSnapshot={live.chooseSnapshot}

@@ -319,11 +319,12 @@ export const ADMIN_COPY = {
       done: (name: string) => `Archived ${name}.`,
       undone: (name: string) => `Unarchived ${name}.`,
     },
-    /** W52. The point about a client's unsent comment ships with guest support (PR 6). */
+    /** W52. */
     liveOff: {
       title: (name: string) => `Turn off live websites for ${name}?`,
       points: [
         "Live sessions end within a minute, and the team sees snapshots instead.",
+        "Clients see snapshots too. A comment a client is writing on the live site won't send, but they can copy its text.",
         "Comments already placed on live sites are kept. Turn it back on at any time.",
       ],
       confirm: "Turn off live websites",

@@ -1,3 +1,4 @@
+import { commentLiveSchema, type CommentLive } from "../live/comment-live";
 import { isPriority } from "../store/priority";
 import type { CommentPriority } from "../store/types";
 
@@ -14,6 +15,12 @@ export interface StoredDraft {
   author?: string;
   /** Missing for none, and on drafts kept before priorities. */
   priority?: CommentPriority;
+  /**
+   * Where on the live site it was placed, read back as the API reads a comment's. Missing for
+   * a draft on a snapshot or page, on drafts kept before live drafts were, and when what was
+   * kept isn't one the API would take: such a live draft is kept to copy, never posted pinless.
+   */
+  live?: CommentLive;
 }
 
 export interface DraftStorage {
@@ -23,7 +30,16 @@ export interface DraftStorage {
   restoredNotice?: string;
 }
 
-function isDraft(value: unknown): value is StoredDraft {
+/** The draft kept, its `live` only when the API would take it; null for no draft. */
+function storedDraft(value: unknown): StoredDraft | null {
+  if (!isDraft(value)) return null;
+  const { live, ...draft } = value as StoredDraft & { live?: unknown };
+  if (live === undefined) return draft;
+  const parsed = commentLiveSchema.safeParse(live);
+  return parsed.success ? { ...draft, live: parsed.data } : draft;
+}
+
+function isDraft(value: unknown): value is Omit<StoredDraft, "live"> {
   if (typeof value !== "object" || value === null) return false;
   const draft = value as Record<string, unknown>;
   return (
@@ -55,7 +71,7 @@ export function createDraftStorage(token: string): DraftStorage {
         const stored = sessionStorage.getItem(key);
         if (stored === null) return kept;
         const value: unknown = JSON.parse(stored);
-        return isDraft(value) ? value : null;
+        return storedDraft(value);
       } catch {
         return kept;
       }
