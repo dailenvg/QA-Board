@@ -21,9 +21,10 @@ interface LiveDraftProps extends DraftComposerProps {
  * A draft on the live site (U32). The frame tracks the draft's element by the anchor the page
  * itself reported when it was placed, under an id of its own (new for each placement, never the
  * comment's), and draws no marker for it: its pin is drawn here, over the frame, where the
- * overlay last reported it, and its composer beside it, kept on the stage. A draft kept because
- * live websites are off (W54) keeps its pin here while the site is still up, but its composer is
- * drawn off the stage (`useDraftComposer`'s `kept`). On a phone, the composer docks over the
+ * overlay last reported it, and its composer beside it, kept on the stage. A draft kept to copy
+ * (W54), after a refused live send or a restore with no live site or no readable place to go back
+ * to, keeps its pin here while the site is up and reports it, but its composer is drawn off the
+ * stage (`useDraftComposer`'s `kept`). On a phone, the composer docks over the
  * bottom of the frame: the site scrolls the draft's element into the part above it.
  */
 export function LiveDraft({ route, reports, reveal, draft, ...composer }: LiveDraftProps) {

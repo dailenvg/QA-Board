@@ -20,9 +20,9 @@ export type LiveNoticeLine =
   | { kind: "ended" }
   /**
    * W60: the page loaded, but without the overlay, so pins can't show or be placed on it; the
-   * snapshot is offered.
+   * snapshot is offered. `locked`: commenting is locked, so the line says only to see them.
    */
-  | { kind: "pinless" };
+  | { kind: "pinless"; locked: boolean };
 
 interface LiveNoticeProps {
   notice: LiveNoticeLine | null;
@@ -89,7 +89,7 @@ function iconOf(notice: LiveNoticeLine): IconName {
 
 function lineOf(notice: LiveNoticeLine): string {
   if (notice.kind === "slow") return LIVE_COPY.slow;
-  if (notice.kind === "pinless") return LIVE_COPY.pinless;
+  if (notice.kind === "pinless") return notice.locked ? LIVE_COPY.pinlessLocked : LIVE_COPY.pinless;
   if (notice.kind === "ended") return LIVE_COPY.ended;
   return notice.line;
 }

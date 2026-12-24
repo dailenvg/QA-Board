@@ -10,13 +10,15 @@ import { expect } from "./test";
 /**
  * Mints are limited per client address (30 a minute). These specs open the live site often, so
  * their mints come from a documentation-range address of their own, as `shareWorkspaceProject`'s
- * shares do, and leave the budget of the specs after them alone.
+ * shares do, and leave the budget of the specs after them alone: a member's and a guest's alike.
  */
 export async function mintApart(page: Page) {
   const address = `198.51.100.${Math.floor(Math.random() * 250) + 1}`;
-  await page.route("**/api/w/*/projects/*/live", (route) =>
-    route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": address } }),
-  );
+  for (const mint of ["**/api/w/*/projects/*/live", "**/api/s/*/live"]) {
+    await page.route(mint, (route) =>
+      route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": address } }),
+    );
+  }
 }
 
 /**

@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { LIVE_COPY } from "@/lib/live/live-outcome";
 import { SITE_ACCESS_COPY } from "@/lib/live/site-access-copy";
 import { LiveNotice, type LiveNoticeLine } from "./LiveNotice";
 
@@ -24,6 +25,23 @@ function render(notice: LiveNoticeLine, onSiteAccess: (() => void) | null) {
     }),
   );
 }
+
+describe("the notice row for a page without pins (W60)", () => {
+  it("offers to comment on the snapshot while commenting is open", () => {
+    const html = render({ kind: "pinless", locked: false }, null);
+    expect(html).toContain(LIVE_COPY.pinless.replace("'", "&#x27;"));
+    expect(html).toContain(LIVE_COPY.useSnapshot);
+  });
+
+  it("says only to see pins there while commenting is locked", () => {
+    const html = render({ kind: "pinless", locked: true }, null);
+    expect(html).toContain(
+      "Pins can&#x27;t be shown on this page. Switch to Snapshot to see them.",
+    );
+    expect(html).not.toContain("comment");
+    expect(html).toContain(LIVE_COPY.useSnapshot);
+  });
+});
 
 describe("the notice row behind a login (W7e)", () => {
   it("offers Add site access where it's offered", () => {

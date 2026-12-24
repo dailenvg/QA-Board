@@ -1,7 +1,7 @@
 /**
  * The words of commenting on the live site (M5 PR 4b-2): the keyboard
- * crosshair's description and readout, and a member's draft kept from
- * sending because live websites were turned off.
+ * crosshair's description and readout, and a draft kept from sending
+ * because live websites were turned off (a member's, or a guest's).
  */
 export const LIVE_COMMENT_COPY = {
   /** W45: the crosshair layer's description (sr-only). */
@@ -13,6 +13,9 @@ export const LIVE_COMMENT_COPY = {
   /** W54 (member): the composer's note after 422 `live-off`. */
   keptNote:
     "This comment wasn't sent because live websites are off. Copy your text, then add it on the snapshot.",
+  /** W54 (guest): the same note, without a reason (D41). */
+  keptNoteGuest:
+    "This comment wasn't sent. The live site isn't available now, so copy your text and add it on the snapshot.",
   /** W54: its button, and how the copy went. */
   copyText: "Copy text",
   copied: "Text copied.",

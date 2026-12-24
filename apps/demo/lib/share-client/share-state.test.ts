@@ -314,6 +314,15 @@ describe("toShareState", () => {
     expect(toShareState(project, [comment], [], []).comments[0]).not.toHaveProperty("live");
   });
 
+  it("pulls where a guest placed a live comment into the workspace, and nothing without one", () => {
+    const { snapshotId: _snapshotId, crop: _crop, ...offSnapshot } = comment;
+    const [shared] = toShareState(project, [{ ...offSnapshot, live: LIVE }], [], []).comments;
+    if (!shared) throw new Error("no comment");
+    expect(fromSharedComment(shared, "p1").live).toEqual(LIVE);
+    const { live: _live, ...old } = shared;
+    expect(fromSharedComment(old, "p1")).not.toHaveProperty("live");
+  });
+
   it("carries where a moved pin's crop marker is, through the push's schema and back (D43)", () => {
     const pin = { x: 3, y: 4 };
     const moved: Comment = { ...comment, crop: { ...comment.crop!, pin } };

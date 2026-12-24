@@ -14,7 +14,7 @@ import type { ToastInput } from "../ui/ToastProvider";
 import { matchComment } from "./comment-search";
 import type { DraftComposerProps } from "./DraftComposer";
 import { LIVE_COMMENT_COPY } from "./live-comment-copy";
-import { liveKey } from "./live-pins";
+import { isLiveKey, liveKey } from "./live-pins";
 import { mentionsToSend, type MentionPick } from "./mention-picks";
 import type { PeopleFilter } from "./people-view";
 import { showsPriority, type CommentView } from "./priority-view";
@@ -80,8 +80,9 @@ interface DraftComposerOptions {
  * posting it with its screenshot. `layer` is the canvas layer's draft props, passed on as they
  * are. It holds no state of its own: the draft belongs to `useViewerDraft`. On the live site,
  * the overlay places the pin (`useLiveComment`), and the screenshot is its capture of the
- * viewport when the comment is sent. A live send refused because live websites are off keeps
- * the draft with its text to copy (D43, F5). `stageDraft` is the draft when it's on the stage
+ * viewport when the comment is sent. A live send refused because live websites are off, a
+ * member's or a guest's, keeps the draft with its text to copy and the W54 note for the viewer's
+ * role (D43, F5, U22). `stageDraft` is the draft when it's on the stage
  * now: on the surface on stage, or, kept that way, wherever the viewer is (W54); `kept` is that
  * kept draft's composer, drawn off the stage. A pin placed then starts a draft there, with its
  * words.
@@ -187,8 +188,10 @@ export function useDraftComposer({
    * Retry, and the pin is marked unsent.
    */
   const submitDraft = async (body: string, author: string) => {
-    // A draft kept because live websites are off can't be sent: only its text can be copied.
+    // A draft kept to copy (W54) can't be sent: only its text can be copied.
     if (!draft || draft.sending || draft.liveOff) return;
+    // Nor can a live draft without its place on the site: it would post with no pin.
+    if (isLiveKey(draft.surfaceKey) && !draft.live) return;
     if (author.trim() !== data.authorName) backend.setAuthorName(author);
     const { commentId, x, y, snapshotId, pageId, priority, surfaceKey: draftSurface } = draft;
     const onLive = draft.live;
@@ -240,7 +243,8 @@ export function useDraftComposer({
     if (!result.ok && "liveOff" in result) {
       // Said once, as a toast (W20); the composer keeps the text with a note and Copy text (W54).
       toast({ tone: "error", message: result.error });
-      update({ sending: false, error: LIVE_COMMENT_COPY.keptNote, liveOff: true, crop });
+      const note = owner ? LIVE_COMMENT_COPY.keptNote : LIVE_COMMENT_COPY.keptNoteGuest;
+      update({ sending: false, error: note, liveOff: true, crop });
       return;
     }
     if (!result.ok) {
@@ -301,7 +305,7 @@ export function useDraftComposer({
 
   const { onPlace: _onPlace, ...composer } = layer;
   /**
-   * The composer of a draft kept because live websites are off (W54), off the stage: it stays
+   * The composer of a draft kept to copy (W54), off the stage: it stays
    * mounted, focus and all, as the stage changes from the live site to the snapshot under it.
    */
   const kept: DraftComposerProps = {

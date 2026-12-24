@@ -40,8 +40,9 @@ interface ViewerOverlayProps {
   openComment: Comment | null;
   popoverId: string;
   /**
-   * The draft, when it's on the surface on stage. One kept because live websites are off (W54)
-   * has its composer off the stage (`useDraftComposer`'s `kept`), and no pin on a snapshot.
+   * The draft, when it's on the surface on stage. One kept to copy (W54), after a refused live
+   * send or a restore with no live site or no readable place to go back to, has its composer off
+   * the stage (`useDraftComposer`'s `kept`), and no pin on a snapshot.
    */
   stageDraft: Draft | null;
   authorName: string | null;

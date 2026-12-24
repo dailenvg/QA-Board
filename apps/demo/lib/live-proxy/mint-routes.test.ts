@@ -4,6 +4,7 @@ import * as unlockRoute from "@/app/api/s/[token]/unlock/route";
 import type * as DatabaseModule from "@/lib/db/database";
 import type { Database } from "@/lib/db/database";
 import type * as ShareServerModule from "@/lib/share/server";
+import { addEntries, createLink, entryTokenOf } from "@/test/folder-link-fixture";
 import {
   liveEnv,
   liveWorld,
@@ -17,6 +18,7 @@ import { call } from "@/test/workspace-routes";
 import { inlineBackend } from "../share/blob-backend";
 import { SHARE_RATE_LIMITS } from "../share/http";
 import { createPostgresStore } from "../share/postgres-store";
+import { forgetCheckedTickets, resolveTicket, ticketHash } from "./tickets";
 
 /**
  * The mint routes, as the browser calls them: a member's (`withMember`, any member) and a
@@ -97,8 +99,23 @@ function guestRequest(path: string, init: GuestInit = {}) {
   });
 }
 
-const guestMint = (init?: GuestInit) =>
-  guestLiveRoute.POST(guestRequest("/live", init), params(world.linked.token));
+const guestMint = (init?: GuestInit, token = world.linked.token) =>
+  guestLiveRoute.POST(guestRequest("/live", init), params(token));
+
+/** Where a guest's new session's frame opens. */
+async function guestSrc(): Promise<string> {
+  const response = await guestMint();
+  expect(response.status).toBe(200);
+  return ((await response.json()) as { src: string }).src;
+}
+
+/** The ticket behind `src`, checked fresh: `valid`, `ended`, or null once it's gone. */
+async function ticketOf(src: string) {
+  const label = new URL(src).hostname.split(".")[0] ?? "";
+  forgetCheckedTickets();
+  const state = await resolveTicket(world.db, ticketHash(label), Date.now());
+  return state?.kind ?? null;
+}
 
 async function setPassword(password: string) {
   const set = await call(
@@ -223,6 +240,77 @@ describe("POST /api/s/:token/live", () => {
     const opened = await guestMint({ cookie: pass });
     expect(opened.status).toBe(200);
     expect(await opened.json()).toHaveProperty("src");
+  });
+
+  it("mints through a folder link, a ticket held through that link", async () => {
+    const link = await createLink(world);
+    await addEntries(world, [{ projectId: "p1", shareId: world.linked.shareId }]);
+    const response = await guestMint({}, entryTokenOf(link, world.linked.shareId));
+    expect(response.status).toBe(200);
+    expect(Object.keys((await response.json()) as object).sort()).toEqual(["expiresAt", "src"]);
+    const { rows } = await world.db.query("SELECT share_id, folder_link_id FROM live_tickets");
+    expect(rows).toEqual([{ share_id: world.linked.shareId, folder_link_id: link.id }]);
+  });
+
+  it("needs the folder link's guest pass when the folder link has a password", async () => {
+    const link = await createLink(world);
+    await addEntries(world, [{ projectId: "p1", shareId: world.linked.shareId }]);
+    const set = await call(
+      "PUT",
+      `/api/w/${world.owner.workspaceId}/folders/f1/share-link/password`,
+      { cookie: world.owner.cookie, body: { password: "correct horse battery" } },
+    );
+    expect(set.status).toBe(200);
+    const locked = await guestMint({}, entryTokenOf(link, world.linked.shareId));
+    expect(locked.status).toBe(401);
+    expect(site.requests).toHaveLength(0);
+  });
+
+  it.each([
+    ["the site is on a private address", { SQUINT_LIVE_ALLOW_LOCAL: "" }],
+    ["there's no live domain", { SQUINT_LIVE_DOMAIN: "" }],
+  ])("tells a guest only 'unavailable' when %s", async (_case, env) => {
+    for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
+    expect(await (await guestMint()).json()).toEqual({ reason: "unavailable" });
+  });
+
+  it("ends a guest's ticket when the link is revoked", async () => {
+    const src = await guestSrc();
+    const revoked = await call(
+      "DELETE",
+      `/api/w/${world.owner.workspaceId}/projects/p1/share-link`,
+      { cookie: world.owner.cookie },
+    );
+    expect(revoked.status).toBe(204);
+    expect(await ticketOf(src)).toBeNull();
+  });
+
+  it("ends a guest's ticket while the workspace is paused (suspended), and opens it again after", async () => {
+    const src = await guestSrc();
+    await world.db.query("UPDATE workspaces SET suspended_at = now()");
+    expect(await ticketOf(src)).toBe("ended");
+    await world.db.query("UPDATE workspaces SET suspended_at = NULL");
+    expect(await ticketOf(src)).toBe("valid");
+  });
+
+  it("ends a guest's ticket when the link gets a new password", async () => {
+    const src = await guestSrc();
+    await setPassword("correct horse battery");
+    expect(await ticketOf(src)).toBe("ended");
+  });
+
+  it("keeps a guest's ticket while comments are paused: Browse still works", async () => {
+    const src = await guestSrc();
+    const paused = await call(
+      "PUT",
+      `/api/w/${world.owner.workspaceId}/projects/p1/share-link/pause`,
+      {
+        cookie: world.owner.cookie,
+        body: { paused: true },
+      },
+    );
+    expect(paused.status).toBe(200);
+    expect(await ticketOf(src)).toBe("valid");
   });
 
   it("refuses a write from another site, a ticket host included", async () => {

@@ -2,6 +2,7 @@ import { audit } from "../account/audit";
 import { type ClientInfo, parseClientInfo } from "../client-info/schema";
 import { hashPassword } from "../auth/password";
 import type { Database } from "../db/database";
+import { commentLiveSchema, type CommentLive } from "../live/comment-live";
 import type { Queryable } from "../share/migrate";
 import { createPostgresStore } from "../share/postgres-store";
 import { purgeTeamOnly } from "../share/service";
@@ -698,7 +699,9 @@ export async function projectShareIds(
  * What a guest's comment says on the project's review link: the link is the
  * authority for a client's words (4.12), so the workspace copies these from
  * here, never from the browser. `editedAt` is when the guest last changed
- * the words there (epoch ms), or null.
+ * the words there (epoch ms), or null. `live` is where on the live site the
+ * guest placed it, or null for a comment that isn't there (and for any the
+ * link kept before guests could place one).
  */
 export interface GuestComment {
   body: string;
@@ -710,6 +713,7 @@ export interface GuestComment {
   editedAt: number | null;
   /** The browser they posted from, as the link recorded it; null when it didn't (before 052). */
   clientInfo: ClientInfo | null;
+  live: CommentLive | null;
 }
 
 interface GuestCommentRow {
@@ -721,6 +725,13 @@ const finite = (value: unknown): number | null => {
   const number = Number(value);
   return value !== null && value !== undefined && Number.isFinite(number) ? number : null;
 };
+
+/** A comment's place on the live site as the link holds it, checked again; null without one. */
+function liveOf(value: unknown): CommentLive | null {
+  if (value === undefined || value === null) return null;
+  const parsed = commentLiveSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
 
 /**
  * The guest's comment `commentId` on the review link of the workspace's
@@ -749,7 +760,8 @@ export async function findGuestComment(
   if (x === null || y === null || createdAt === null) return null;
   const { body, author } = data;
   const clientInfo = parseClientInfo(row?.client_info);
-  return { body, author, x, y, createdAt, editedAt: finite(data.editedAt), clientInfo };
+  const live = liveOf(data.live);
+  return { body, author, x, y, createdAt, editedAt: finite(data.editedAt), clientInfo, live };
 }
 
 /**

@@ -79,6 +79,12 @@ export interface ShareStore {
   brandOf(id: string): Promise<ShareBrand>;
   /** The logo file of the share's workspace, under the same rules as `brandOf`; null without one. */
   brandLogo(id: string): Promise<StoredBlob | null>;
+  /**
+   * Whether live websites are on for the share's workspace (069), under the same rules as
+   * `brandOf`. False for an anonymous share, and always in the memory store, which has no
+   * workspaces.
+   */
+  liveProxyOn(id: string): Promise<boolean>;
 
   /**
    * The folder link (065) behind `tokenHash` while it answers: its workspace isn't archived,

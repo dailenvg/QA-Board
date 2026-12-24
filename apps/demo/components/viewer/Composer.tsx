@@ -38,8 +38,10 @@ interface ComposerProps {
   /** Where its pin is now, when that isn't where it was placed: a live draft follows its element. */
   at?: PinPoint;
   /**
-   * Its pin isn't on the stage (a draft kept because live websites are off, W54): it stands in
-   * the corner, the docked composer's place on phones, with no pin to point at.
+   * Its pin isn't on the stage, as for a draft kept to copy (W54): after a live send was refused
+   * (a member's note says live websites are off, a guest's gives no reason), or after a restore
+   * with no live site to go back to or a place that didn't parse. It stands in the corner, the
+   * docked composer's place on phones, with no pin to point at.
    */
   floating?: boolean;
   authorName: string | null;
@@ -243,6 +245,13 @@ export function Composer({
   });
   const nameError = error?.field === "name" ? error.message : null;
   const bodyError = error?.field === "body" ? error.message : null;
+  // The field's description: a kept draft's note (W54), as focus lands here; else the keys
+  // line, wherever it's shown (not docked).
+  const describedBy = draft.liveOff
+    ? `${errorId} ${sendErrorId}`
+    : docked
+      ? errorId
+      : `${errorId} ${keysId}`;
 
   // A long send (a slow or stalled network can take minutes before Retry) says it's still going.
   const [slow, setSlow] = useState(false);
@@ -398,8 +407,7 @@ export function Composer({
               readOnly={sending}
               placeholder="What should change here?"
               aria-invalid={bodyError ? true : undefined}
-              // The keys line is read with the field wherever it's shown (not docked, not kept).
-              aria-describedby={docked || draft.liveOff ? errorId : `${errorId} ${keysId}`}
+              aria-describedby={describedBy}
               {...mention.fieldProps}
               onChange={(event) => {
                 onChange(event.target.value);

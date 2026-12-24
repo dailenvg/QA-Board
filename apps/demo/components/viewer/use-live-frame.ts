@@ -121,10 +121,12 @@ function routeOf(src: string): string {
 
 /**
  * The live site's session for one website project: its ticket (one per
- * project per tab, `live-session`), the frame's address and load, the 20 s
- * budget with its 5 s line, messages both ways (`live-bridge`), and quiet
- * re-mints when the proxy says the ticket ended (D27). With live websites
- * turned off mid-session, it falls back to the snapshot and says so (W53).
+ * project per tab, or per review link for a guest, `live-session`), the
+ * frame's address and load, the 20 s budget with its 5 s line, messages both
+ * ways (`live-bridge`), and quiet re-mints when the proxy says the ticket
+ * ended (D27). With live websites turned off mid-session, it falls back to
+ * the snapshot and says so (W53); a guest's link stops offering the live
+ * site, and the guest is moved to the snapshot silently (F8).
  */
 export function useLiveFrame({
   projectId,
@@ -372,8 +374,9 @@ export function useLiveFrame({
           return;
         case "proxy-error":
           interstitial.current = true;
-          // Ended is sticky: only the member's Reload leaves it, so a page can't force a mint.
+          // Ended is sticky: only Reload leaves it, so a page can't force a mint.
           if (latest.current.state.phase === "ended") return;
+          // A ticket that ended: `session-expired` on a member's, `retry` on a guest's (D41).
           if (message.reason === "session-expired" || message.reason === "retry") remint();
           // Any other interstitial explains itself, with its own way back.
           else loaded();
@@ -527,10 +530,11 @@ export function useLiveFrame({
   return {
     phase: state.phase,
     /**
-     * Live websites apply to this session: on, or turned off after it started, when the
-     * snapshot stays rather than the plain frame (D39).
+     * Live websites apply to this session: on, or for a member turned off after it started,
+     * when the snapshot stays rather than the plain frame (D39). A guest's link turned off
+     * offers the live site no more, as if it never had (F8).
      */
-    applies: on || state.phase !== "idle",
+    applies: guest ? on && !state.turnedOff : on || state.phase !== "idle",
     /**
      * The live site can show, or is on its way (a session not started yet starts as soon as
      * it's wanted); false falls back to the snapshot (D39).

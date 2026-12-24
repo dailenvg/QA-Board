@@ -1,4 +1,4 @@
-import type { Page, Response } from "@playwright/test";
+import type { Browser, Page, Response } from "@playwright/test";
 import type { CommentLive } from "../lib/live/comment-live";
 import { BREAKPOINT_WIDTH, type Breakpoint } from "../lib/store/breakpoints";
 import { asApp } from "./as-app";
@@ -13,17 +13,25 @@ import {
   openShadowRoots,
   scrollFrameTo,
 } from "./live-fixtures";
+import { SIGNED_OUT } from "./auth-fixtures";
 import { settleWrites } from "./settle-writes";
-import { hideComments, mockCapture, shareWorkspaceProject, showComments } from "./squint-fixtures";
+import {
+  hideComments,
+  mockCapture,
+  shareWorkspaceProject,
+  showComments,
+  skipReviewGuide,
+} from "./squint-fixtures";
 import { expect, test } from "./test";
 import { toast } from "./toast";
-import { e2eWorkspaceId, setLiveWebsites } from "./workspace-db";
+import { ageShareLink, e2eWorkspaceId, setLiveWebsites } from "./workspace-db";
 
 /**
  * Members commenting on the live site (M5 PR 4b-2): a pin placed in the page by pointer, tap
  * or the keyboard's crosshair, sent with a screenshot of the frame's viewport, and back on its
  * element after a scroll, a reload and a breakpoint switch; a pin whose element went, placed
- * again (W47b); a `?comment=` link to a comment on another page (S12). The stub's /pins page
+ * again (W47b); a `?comment=` link to a comment on another page (S12); and guests on a review
+ * link doing the same (M5 PR 6), their pins carried to the team and back. The stub's /pins page
  * (`e2e/live-site-stub.mjs`) is taller than the frame, links to /pins/two, and its button can
  * be removed (`window.stubPins`).
  */
@@ -180,6 +188,27 @@ async function expectMarkerOn(page: Page, id: string, selector: string) {
   await expect.poll(() => tipOn(page, id, selector)).toBe(true);
 }
 
+/** Starts noting where focus is, every frame: in the composer, or else the element's tag. */
+async function sampleFocus(page: Page) {
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    (window as unknown as { focusSeen: Set<string> }).focusSeen = seen;
+    const sample = () => {
+      const active = document.activeElement;
+      seen.add(
+        active?.closest('[data-testid="composer"]') ? "composer" : (active?.tagName ?? "none"),
+      );
+      requestAnimationFrame(sample);
+    };
+    sample();
+  });
+}
+
+/** Where focus has been since `sampleFocus`. */
+function focusSeen(page: Page): Promise<string[]> {
+  return page.evaluate(() => [...(window as unknown as { focusSeen: Set<string> }).focusSeen]);
+}
+
 test.describe("on a desktop", () => {
   test.skip(({ isMobile }) => isMobile, "The phone taps to place: its own test below.");
 
@@ -288,18 +317,7 @@ test.describe("on a desktop", () => {
     await composer.getByLabel("Comment", { exact: true }).fill("Kept when live went off.");
     await setLiveWebsites(false);
     // Where focus is, every frame from the send until the snapshot has been up a while.
-    await page.evaluate(() => {
-      const seen = new Set<string>();
-      (window as unknown as { focusSeen: Set<string> }).focusSeen = seen;
-      const sample = () => {
-        const active = document.activeElement;
-        seen.add(
-          active?.closest('[data-testid="composer"]') ? "composer" : (active?.tagName ?? "none"),
-        );
-        requestAnimationFrame(sample);
-      };
-      sample();
-    });
+    await sampleFocus(page);
     const answer = posted(page);
     await composer.getByRole("button", { name: "Post" }).click();
     expect((await answer).status()).toBe(422);
@@ -310,10 +328,7 @@ test.describe("on a desktop", () => {
     );
     await page.waitForTimeout(500);
     // Never dropped to the page as the stage changed under it (B1).
-    const seen = await page.evaluate(() => [
-      ...(window as unknown as { focusSeen: Set<string> }).focusSeen,
-    ]);
-    expect(seen).toEqual(["composer"]);
+    expect(await focusSeen(page)).toEqual(["composer"]);
 
     // A click on the snapshot places the kept words there, as a snapshot draft (CD).
     await page.getByTestId("mode-comment").click();
@@ -555,4 +570,242 @@ test("on a phone, a tap places a missing pin again", async ({ page, isMobile }) 
   expect((await answer).status()).toBe(200);
   await expect(toast(page, "Pin 1 placed again")).toBeVisible();
   await expect(marker(page, "c-target")).not.toHaveAttribute("data-look", "ghost");
+});
+
+/** A website project on the stub's `path` with live websites on and a review link; its ids. */
+async function liveLink(page: Page, path = "/pins") {
+  await setLiveWebsites(true);
+  return shareWorkspaceProject(page, PROJECT, undefined, `${LIVE_STUB_URL}${path}`);
+}
+
+/**
+ * A guest in a browser of their own, on the review link `token`: How it works already seen,
+ * the overlay's shadow roots opened, mints apart, and a snapshot capture that fails (the
+ * guest's stage starts on the live site; the snapshot under it isn't what these test).
+ */
+async function openAsGuest(browser: Browser, token: string) {
+  const context = await browser.newContext({ storageState: SIGNED_OUT });
+  const guest = await context.newPage();
+  await skipReviewGuide(guest);
+  await openShadowRoots(guest);
+  await mintApart(guest);
+  await guest.route("**/api/s/*/capture", (route) =>
+    route.fulfill({ status: 503, json: { error: "unavailable" } }),
+  );
+  expect((await guest.goto(`/s/${token}`))?.status()).toBe(200);
+  return { context, guest };
+}
+
+/** The guest's comment post, as the link answered it. */
+function guestPosted(guest: Page): Promise<Response> {
+  return guest.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      /\/api\/s\/[^/]+\/comments$/.test(new URL(response.url()).pathname),
+  );
+}
+
+/** Writes the guest's comment in the open composer, their name first. */
+async function guestWrites(guest: Page, body: string) {
+  const composer = guest.getByTestId("composer");
+  await expect(composer).toBeVisible();
+  const name = composer.getByLabel("Your name");
+  if ((await name.count()) > 0) await name.fill("Cleo Client");
+  await composer.getByLabel("Comment", { exact: true }).fill(body);
+  return composer;
+}
+
+/** The owner's viewer pulls client comments on focus (and every 15 seconds). */
+async function pullUntil(page: Page, check: ReturnType<typeof card>) {
+  await expect(async () => {
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(check).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+}
+
+test.describe("a guest on the live site (M5 PR 6)", () => {
+  test.skip(({ isMobile }) => isMobile, "The phone taps to place: its own test below.");
+
+  test("the team's live pin reaches the guest, and the guest's reaches the team, on its element", async ({
+    page,
+    browser,
+  }) => {
+    await mockCapture(page);
+    await mintApart(page);
+    await openShadowRoots(page);
+    const { token, projectId } = await liveLink(page);
+    // The team's comment, placed in the owner's viewer, which pushes it to the link.
+    await page.goto(`/p/${projectId}`);
+    await siteShown(page);
+    await page.getByTestId("mode-comment").click();
+    await placeOn(page, "#target");
+    const team = await postFromComposer(page, "From the team.");
+    await expect
+      .poll(async () => {
+        const view = (await (await page.request.get(`/api/s/${token}`)).json()) as {
+          comments: Array<{ id: string; live?: CommentLive }>;
+        };
+        return view.comments.find((comment) => comment.id === team.id)?.live;
+      })
+      .toEqual(team.live);
+    await page.getByTestId("mode-browse").click();
+
+    const { context, guest } = await openAsGuest(browser, token);
+    await siteShown(guest);
+    // The guest's bar: no lock, nothing of site access.
+    await expect(guest.getByTestId("site-access-lock")).toHaveCount(0);
+    await expect(guest.getByTestId("live-notice")).toHaveText("");
+    await expectMarkerOn(guest, team.id, "#target");
+
+    await guest.getByTestId("mode-comment").click();
+    await placeOn(guest, "h1");
+    const composer = await guestWrites(guest, "From the client: bigger button.");
+    const answer = guestPosted(guest);
+    await composer.getByLabel("Comment", { exact: true }).press("Enter");
+    const response = await answer;
+    expect(response.status()).toBe(201);
+    const posted = (await response.json()) as { id: string; live: CommentLive };
+    expect(posted.live).toMatchObject({ route: "/pins", breakpoint: "desktop" });
+    expect(posted.live.anchor.label).toBe('heading "Pins"');
+    await expect(composer).toHaveCount(0);
+    await expectMarkerOn(guest, posted.id, "h1");
+
+    // The team pulls it, and its pin sits on the same element in the member's viewer.
+    await showComments(page);
+    await pullUntil(page, card(page, "From the client"));
+    await expectMarkerOn(page, posted.id, "h1");
+    await settleWrites(page);
+    await page.reload();
+    await siteShown(page);
+    await expectMarkerOn(page, posted.id, "h1");
+    await context.close();
+  });
+
+  test("a guest reads only W25 for a site the live view can't show, with no site access", async ({
+    page,
+    browser,
+  }) => {
+    const { token } = await liveLink(page, "/protected");
+    const { context, guest } = await openAsGuest(browser, token);
+    await expect(guest.getByTestId("live-notice")).toHaveText("The live site can't be shown here.");
+    await expect(guest.getByTestId("live-add-site-access")).toHaveCount(0);
+    await expect(guest.getByTestId("live-notice").getByRole("button")).toHaveCount(0);
+    await expect(guest.getByTestId("canvas-area")).toHaveAttribute("data-surface", "snapshot");
+    await context.close();
+  });
+
+  test("with the review window closed, a guest still browses the live site, but can't comment", async ({
+    page,
+    browser,
+  }) => {
+    const { token, projectId } = await liveLink(page);
+    await ageShareLink(projectId, 73);
+    const { context, guest } = await openAsGuest(browser, token);
+    await siteShown(guest);
+    await expect(guest.getByTestId("review-countdown")).toHaveAttribute("data-state", "closed");
+    await expect(guest.getByTestId("mode-comment")).toHaveAttribute("aria-disabled", "true");
+    await toPageTwo(guest);
+    await context.close();
+  });
+
+  test("a guest's comment refused because live websites went off keeps its text to copy", async ({
+    page,
+    browser,
+  }) => {
+    const { token } = await liveLink(page);
+    const { context, guest } = await openAsGuest(browser, token);
+    await siteShown(guest);
+    await guest.getByTestId("mode-comment").click();
+    await placeOn(guest, "#target");
+    const composer = await guestWrites(guest, "Kept when live went off.");
+    await setLiveWebsites(false);
+    await sampleFocus(guest);
+    const answer = guestPosted(guest);
+    await composer.getByRole("button", { name: "Post" }).click();
+    const response = await answer;
+    expect(response.status()).toBe(422);
+    expect(await response.json()).toEqual({ error: "live-off" });
+    await expect(
+      toast(
+        guest,
+        "Your comment wasn't sent: the live site isn't available right now. Copy your text to keep it.",
+      ),
+    ).toBeVisible();
+    await expect(guest.getByTestId("composer-kept-note")).toHaveText(
+      "This comment wasn't sent. The live site isn't available now, so copy your text and add it on the snapshot.",
+    );
+    // The link no longer offers the live site: the guest is on the snapshot, said by nothing
+    // else, and the Live site option has gone with it (F8).
+    await expect(guest.getByTestId("canvas-area")).toHaveAttribute("data-surface", "snapshot");
+    await expect(guest.getByTestId("stage-bar")).toHaveCount(0);
+    await expect(guest.getByTestId("live-notice")).toHaveCount(0);
+    await expect(guest.getByTestId("copy-draft-text")).toBeVisible();
+    await expect(composer.getByLabel("Comment", { exact: true })).toHaveValue(
+      "Kept when live went off.",
+    );
+    // Focus stayed in the kept composer as the stage changed under it (B1).
+    await guest.waitForTimeout(500);
+    expect(await focusSeen(guest)).toEqual(["composer"]);
+    await context.close();
+  });
+
+  test("a guest's unsent live comment comes back after a reload, on its page, and posts with its pin", async ({
+    page,
+    browser,
+  }) => {
+    const { token } = await liveLink(page);
+    const { context, guest } = await openAsGuest(browser, token);
+    await siteShown(guest);
+    await toPageTwo(guest);
+    await guest.getByTestId("mode-comment").click();
+    await placeOn(guest, "#second");
+    const composer = await guestWrites(guest, "Kept over a reload.");
+    const warned = new Promise<string>((resolve) =>
+      guest.once("dialog", (dialog) => {
+        resolve(dialog.type());
+        void dialog.accept();
+      }),
+    );
+    await guest.reload();
+    expect(await warned).toBe("beforeunload");
+
+    // The site goes back to the draft's page, where its pin is drawn again, unsent.
+    await siteShown(guest);
+    await expect(guest.getByTestId("live-route-text")).toHaveText("/pins/two");
+    await expect(composer.getByLabel("Comment", { exact: true })).toHaveValue(
+      "Kept over a reload.",
+    );
+    await expect(composer.getByTestId("composer-send-error")).toContainText("wasn't sent");
+    await expect(guest.getByTestId("draft-pin")).toHaveAttribute("data-status", "unsent");
+    const answer = guestPosted(guest);
+    await composer.getByRole("button", { name: "Retry" }).click();
+    const response = await answer;
+    expect(response.status()).toBe(201);
+    const posted = (await response.json()) as { id: string; live: CommentLive };
+    expect(posted.live).toMatchObject({ route: "/pins/two", breakpoint: "desktop" });
+    expect(posted.live.anchor.label).toBe('heading "Second page"');
+    await expectMarkerOn(guest, posted.id, "#second");
+    await context.close();
+  });
+});
+
+test("on a phone, a guest taps a pin onto the live site", async ({ page, browser, isMobile }) => {
+  test.skip(!isMobile, "Pixel 7's touch.");
+  const { token } = await liveLink(page);
+  // A context made here takes the project's settings: the phone, and its touch.
+  const { context, guest } = await openAsGuest(browser, token);
+  await siteShown(guest);
+  await hideComments(guest);
+  await guest.getByTestId("mode-comment").click();
+  const at = await onScreen(guest, "#target");
+  await guest.touchscreen.tap(at.x, at.y);
+  const composer = await guestWrites(guest, "Bigger on phones, from the client.");
+  const answer = guestPosted(guest);
+  await composer.getByRole("button", { name: "Post" }).click();
+  const response = await answer;
+  expect(response.status()).toBe(201);
+  const posted = (await response.json()) as { live: CommentLive };
+  expect(posted.live).toMatchObject({ route: "/pins", breakpoint: "mobile" });
+  expect(posted.live.anchor.selector).toContain("target");
+  await context.close();
 });

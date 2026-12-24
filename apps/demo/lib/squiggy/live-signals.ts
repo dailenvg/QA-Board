@@ -22,10 +22,11 @@ export function liveFallbackSignal(reason: string): boolean {
 
 /**
  * A live pin whose element is gone (missing; never one that's only hidden or covered): Squiggy
- * searches, once per visit per page of the project (D28), however the route was written.
+ * searches, once per visit per page of the project or guest link (`session`, D28), however the
+ * route was written.
  */
-export function livePinsLostSignal(projectId: string, route: string): boolean {
-  return emitOnce(`live-pins-lost:${projectId}:${normaliseRoute(route)}`, {
+export function livePinsLostSignal(session: string, route: string): boolean {
+  return emitOnce(`live-pins-lost:${session}:${normaliseRoute(route)}`, {
     type: "live-pins-lost",
   });
 }

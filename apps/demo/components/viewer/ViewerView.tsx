@@ -42,6 +42,7 @@ import { usePlaceAgain } from "./use-place-again";
 import { useTeamOnlyChange } from "./use-team-only-change";
 import { pullSourceOf } from "./comment-link-wait";
 import { LINK_MISSING, useCommentLink } from "./use-comment-link";
+import { useRestoredLiveDraft } from "./use-restored-live-draft";
 import { useViewerDraft } from "./use-viewer-draft";
 import { useViewerPage } from "./use-viewer-page";
 import { useViewerModes } from "./use-viewer-modes";
@@ -95,6 +96,11 @@ interface ViewerViewProps {
   notice?: ReactNode;
   /** A comment's link, as Copy link puts it on the clipboard: the project's, or the review link's. */
   commentHref: (commentId: string) => string;
+  /**
+   * A review link offers its guest the live site (`ClientView.live`, D41). The team's viewer
+   * reads its workspace's setting instead.
+   */
+  guestLive?: boolean;
 }
 
 /**
@@ -121,6 +127,7 @@ export function ViewerView({
   accentRule,
   notice,
   commentHref,
+  guestLive = false,
 }: ViewerViewProps) {
   const toast = useToast();
   const backend = useViewerBackend();
@@ -147,10 +154,18 @@ export function ViewerView({
     draft,
     modeScope,
     locked,
-    liveProxy: access?.liveProxy === true,
+    liveProxy: owner ? access?.liveProxy === true : guestLive,
     guest: !owner,
     backend,
     toast,
+  });
+  useRestoredLiveDraft({
+    draft,
+    setDraft,
+    liveApplies,
+    live,
+    setBreakpoint: view.setBreakpoint,
+    owner,
   });
   const [sheetOpen, setSheetOpen] = useState(false);
   const [tab, setTab] = useState<CommentTab>("active");
@@ -675,6 +690,7 @@ export function ViewerView({
           view={view}
           frame={frame}
           live={liveApplies ? live : null}
+          commentLocked={locked}
           barRef={stageBarRef}
           canvasAreaRef={canvasAreaRef}
           imageRef={imageRef}

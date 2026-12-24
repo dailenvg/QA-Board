@@ -12,22 +12,26 @@ let ids = 0;
 let container: HTMLDivElement;
 let root: Root | null;
 
-function Harness({ scope, backend }: { scope: string; backend: ViewerBackend }) {
-  const live = useViewerLive({
-    projectId: scope,
-    on: true,
-    scope,
-    guest: false,
-    backend,
-    toast: () => {},
+interface HarnessProps {
+  scope: string;
+  backend: ViewerBackend;
+  /** Live websites are on (the workspace's flag, or a guest's link's `live`). */
+  on: boolean;
+  guest: boolean;
+}
+
+function Harness({ scope, backend, on, guest }: HarnessProps) {
+  const live = useViewerLive({ projectId: scope, on, scope, guest, backend, toast: () => {} });
+  return createElement("span", {
+    "data-pick": live.pick,
+    "data-applies": String(live.state !== null),
   });
-  return createElement("span", { "data-pick": live.pick });
 }
 
 /** The server's render of the harness, hydrated as the viewer would be, with what React reported. */
-async function hydrate(scope: string, liveTicket = vi.fn()) {
+async function hydrate(scope: string, liveTicket = vi.fn(), { on = true, guest = false } = {}) {
   const backend = { liveTicket } as unknown as ViewerBackend;
-  const element = createElement(Harness, { scope, backend });
+  const element = createElement(Harness, { scope, backend, on, guest });
   container.innerHTML = renderToString(element);
   const serverPick = container.querySelector("span")?.dataset.pick;
   const errors: unknown[] = [];
@@ -68,6 +72,21 @@ describe("useViewerLive", () => {
     const result = await hydrate(scope, liveTicket);
     expect(result.errors).toEqual([]);
     expect(result.pick).toBe("live");
+    expect(liveTicket).toHaveBeenCalledTimes(1);
+  });
+
+  it("never asks for a guest's session when the link doesn't offer the live site (F8)", async () => {
+    const scope = `share:hydrate-${(ids += 1)}`;
+    const liveTicket = vi.fn(() => new Promise(() => {}));
+    await hydrate(scope, liveTicket, { on: false, guest: true });
+    expect(liveTicket).not.toHaveBeenCalled();
+    expect(container.querySelector("span")?.dataset.applies).toBe("false");
+  });
+
+  it("asks for a guest's session when the link offers it", async () => {
+    const scope = `share:hydrate-${(ids += 1)}`;
+    const liveTicket = vi.fn(() => new Promise(() => {}));
+    await hydrate(scope, liveTicket, { on: true, guest: true });
     expect(liveTicket).toHaveBeenCalledTimes(1);
   });
 });
@@ -272,6 +291,18 @@ describe("liveFallbackReason (D28)", () => {
     expect(liveFallbackReason(live({ slow: true }), false)).toBeNull();
     expect(liveFallbackReason(live({ pinless: true }), false)).toBeNull();
     expect(liveFallbackReason(live(timeout, "snapshot"), false)).toBeNull();
+  });
+});
+
+describe("the notice row's line for a page without pins (W60)", () => {
+  const pinless = {
+    pick: "live",
+    frame: { turnedOff: false, ended: false, notice: null, pinless: true, slow: false },
+  } as unknown as Parameters<typeof liveNoticeLine>[0];
+
+  it("says whether commenting is locked, for its line", () => {
+    expect(liveNoticeLine(pinless)).toEqual({ kind: "pinless", locked: false });
+    expect(liveNoticeLine(pinless, true)).toEqual({ kind: "pinless", locked: true });
   });
 });
 

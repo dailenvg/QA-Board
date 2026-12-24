@@ -1,7 +1,7 @@
 import { audit, type PinPosition } from "../account/audit";
 import type { ClientInfo } from "../client-info/schema";
 import type { Database } from "../db/database";
-import type { CommentLive } from "../live/comment-live";
+import { liveOnItsOwn, type CommentLive } from "../live/comment-live";
 import { enqueueMemberItems } from "../notify/member-outbox";
 import { notifyEnabled } from "../notify/notify-enabled";
 import { personAvatarSrc } from "../routes";
@@ -220,9 +220,10 @@ export function clampEditedAt(editedAt: number | undefined, createdAt: number, n
  * name (`users.name`; the body's `author` only while they have none) and,
  * when it's one of theirs brought back by Undo, keeps `editedAt`
  * (`clampEditedAt`). A guest's (`guest`, read from the review link's own row,
- * `findGuestComment`) takes its words, name, position, creation, `editedAt`
- * and browser details from there, never from the browser, so they can't be
- * changed on the way in. A team comment keeps `clientInfo` as the route
+ * `findGuestComment`) takes its words, name, position, creation, `editedAt`,
+ * browser details and place on the live site from there, never from the
+ * browser, so they can't be changed on the way in; one placed on the live
+ * site sits on no snapshot or page (`unknown-surface` otherwise). A team comment keeps `clientInfo` as the route
  * recorded it (with the request's user agent). The priority is the body's
  * either way: for a guest's, what they picked as the owner's pull brought it
  * (any member may change it anyway); for an Undo, what it was. Only a team
@@ -248,6 +249,9 @@ export async function addComment(
         createdAt: guest.createdAt,
       }
     : sent;
+  if (guest?.live && !liveOnItsOwn({ ...input, live: guest.live })) {
+    return refuse("unknown-surface");
+  }
   if (!(await surfaceExists(db, projectId, input))) return refuse("unknown-surface");
   const createdAt = input.createdAt ?? now;
   const resolvedAt = input.status === "resolved" ? (input.resolvedAt ?? now) : null;
@@ -257,8 +261,7 @@ export async function addComment(
     now,
   );
   const clientInfo = guest ? guest.clientInfo : (sent.clientInfo ?? null);
-  // Review links don't take live comments yet (`clientCommentSchema`), so a guest's is never one.
-  const live = guest ? null : (sent.live ?? null);
+  const live = guest ? guest.live : (sent.live ?? null);
   const { rows } = await db.query<CommentRow>(
     `INSERT INTO comments (project_id, id, x, y, body, author_name, author_user_id, status,
        snapshot_id, page_id, crop, created_at, updated_at, resolved_at, edited_at, origin,

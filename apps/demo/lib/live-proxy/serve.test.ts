@@ -588,3 +588,49 @@ describe("serveLive: a site that fails", () => {
     expect(site.requests).toHaveLength(0);
   });
 });
+
+describe("serveLive: a guest's interstitials (D41, F3)", () => {
+  const guest = (): TicketHolder => ({
+    kind: "guest",
+    shareId: world.linked.shareId,
+    folderLinkId: null,
+  });
+
+  /** The reason the page posts to the viewer (`var reason=…` in its script). */
+  async function postedReason(response: Response): Promise<string | undefined> {
+    return /var reason="([^"]*)"/.exec(await response.text())?.[1];
+  }
+
+  function offSite() {
+    site.handle((_request, response) => {
+      response.writeHead(302, { location: "https://elsewhere.example/login" });
+      response.end();
+    });
+  }
+
+  it("tell the viewer only 'unavailable' for a page off the site, where a member's say why", async () => {
+    offSite();
+    expect(await postedReason(await visit(await mintLabel()))).toBe("left-site");
+    expect(await postedReason(await visit(await mintLabel(guest())))).toBe("unavailable");
+  });
+
+  it("tell the viewer only 'unavailable' for a page too large to send", async () => {
+    const big = new Uint8Array(UPSTREAM_LIMITS.requestBodyBytes + 1);
+    const page = await visit(await mintLabel(guest()), { init: { method: "POST", body: big } });
+    expect(page.status).toBe(502);
+    expect(await postedReason(page)).toBe("unavailable");
+  });
+
+  it("tell the viewer only 'unavailable' for a page that took too long, so it isn't minted again", async () => {
+    site.handle(() => undefined);
+    const limits = { ...UPSTREAM_LIMITS, headersMs: 50, totalMs: 50 };
+    const page = await visit(await mintLabel(guest()), { options: { upstream: { limits } } });
+    expect(page.status).toBe(504);
+    expect(await postedReason(page)).toBe("unavailable");
+  });
+
+  it("tell the viewer only 'retry' for an ended ticket", async () => {
+    const label = await mintLabel(guest(), now - TICKET_TTL_MS);
+    expect(await postedReason(await visit(label))).toBe("retry");
+  });
+});
