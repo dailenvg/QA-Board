@@ -4,13 +4,13 @@
 // Its pages send what the proxy must strip (framing headers, cookies, a referrer policy) and
 // link to themselves by absolute URL, which the proxy must rewrite. /echo answers with the
 // headers it received, so a spec can prove the browser's Cookie never arrives. /app is a
-// single-page app (client-side routes, a fetch), /bust tries to leave the viewer's frame,
-// /links has a link to a new tab and nothing else, and /down drops every connection, as a site
-// that's down does. /pins is a tall page for live pins, whose button `window.stubPins` can hide,
-// cover, remove and restore; /pins/two is the page its link leads to. /vercel, /basic and
-// /header are behind a login (site access, M5 PR 5): each answers 401 with a login page unless
-// the request carries Vercel's bypass header, a username and password, or a custom header with
-// the values `e2e/site-access.spec.ts` saves.
+// single-page app (client-side routes, a fetch, room to scroll), /bust tries to leave the
+// viewer's frame, /links has a link to a new tab and nothing else, and /down drops every
+// connection, as a site that's down does. /pins is a tall page for live pins, whose button
+// `window.stubPins` can hide, cover, remove and restore; /pins/two is the page its link leads
+// to. /vercel, /basic and /header are behind a login (site access, M5 PR 5): each answers 401
+// with a login page unless the request carries Vercel's bypass header, a username and
+// password, or a custom header with the values `e2e/site-access.spec.ts` saves.
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 
@@ -71,11 +71,17 @@ fetch("/api/items").then((r) => r.json()).then(({ items }) => {
 show();
 `;
 
+/**
+ * The app's pages: its links and list, then a plan button lower down and room below it, so
+ * the page scrolls in the frame (`e2e/live-acceptance.spec.ts` pins the button and scrolls).
+ */
 const spa = () =>
   page(
     "App",
     '<nav><a data-route href="/app/pricing">Pricing</a> <a data-route href="/app/team">Team</a></nav>' +
-      `<p id="items"></p><input id="field" aria-label="Stub field"><script>${SPA_SCRIPT}</script>`,
+      '<p id="items"></p><input id="field" aria-label="Stub field">' +
+      '<button id="plan" style="display:block;margin-top:360px;width:240px;height:48px">Choose plan</button>' +
+      `<div style="height:2400px"></div><script>${SPA_SCRIPT}</script>`,
   );
 
 /** Tries every way out of the frame: the top window, a popup, and a new-tab link. */
