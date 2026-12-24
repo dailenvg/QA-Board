@@ -4,6 +4,7 @@ import {
   E2E_AUTH_SECRET,
   E2E_BASE_URL as BASE_URL,
   E2E_LIVE_DOMAIN,
+  E2E_PROJECT_AUTH_KEY,
   E2E_PORT as PORT,
   e2eDatabaseUrl,
   LIVE_STUB_URL,
@@ -115,6 +116,10 @@ export default defineConfig({
         // address (`liveLocalUpstream`: never on Vercel, only with a local live domain).
         SQUINT_LIVE_DOMAIN: E2E_LIVE_DOMAIN,
         SQUINT_LIVE_ALLOW_LOCAL: LIVE_STUB_URL,
+        // Site access is sealed with a test key, and snapshots are this server's own (no capture
+        // service), so they use it (D38).
+        PROJECT_AUTH_KEY: E2E_PROJECT_AUTH_KEY,
+        SQUINT_CAPTURE_URL: "",
       },
     },
   ],

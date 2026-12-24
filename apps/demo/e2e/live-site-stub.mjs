@@ -7,7 +7,10 @@
 // single-page app (client-side routes, a fetch), /bust tries to leave the viewer's frame,
 // /links has a link to a new tab and nothing else, and /down drops every connection, as a site
 // that's down does. /pins is a tall page for live pins, whose button `window.stubPins` can hide,
-// cover, remove and restore; /pins/two is the page its link leads to.
+// cover, remove and restore; /pins/two is the page its link leads to. /vercel, /basic and
+// /header are behind a login (site access, M5 PR 5): each answers 401 with a login page unless
+// the request carries Vercel's bypass header, a username and password, or a custom header with
+// the values `e2e/site-access.spec.ts` saves.
 import { createServer } from "node:http";
 import { gzipSync } from "node:zlib";
 
@@ -24,6 +27,13 @@ const HOSTILE_HEADERS = {
   ],
   "referrer-policy": "unsafe-url",
   "clear-site-data": '"cookies"',
+};
+
+/** What site access must send to get past each protected path (`e2e/site-access.spec.ts`). */
+const SITE_ACCESS = {
+  bypass: "StubBypassSecret0123456789abcdef",
+  basic: `Basic ${Buffer.from("stub-user:stub-pass").toString("base64")}`,
+  header: ["x-preview-token", "stub-token"],
 };
 
 const page = (title, body) =>
@@ -112,6 +122,22 @@ const pins = () =>
       `<script>${PINS_SCRIPT}</script>`,
   );
 
+/**
+ * A path behind a login: the page when `allowed(request)`, else 401 and a page that reads as
+ * a login wall (Vercel's heading), as a protected preview does.
+ */
+const guarded =
+  (allowed, title, challenge = {}) =>
+  (request, response) =>
+    allowed(request)
+      ? html(response, 200, page(title, '<p id="inside">Behind the login</p>'))
+      : html(
+          response,
+          401,
+          page("Log in to Vercel", '<form><input type="password"></form>'),
+          challenge,
+        );
+
 const routes = {
   "/health": (_request, response) => response.end("ok"),
   "/": (_request, response) => html(response, 200, page("Live stub", "")),
@@ -138,6 +164,19 @@ const routes = {
     response.writeHead(401, { "www-authenticate": 'Basic realm="stub"' });
     response.end();
   },
+  "/vercel": guarded(
+    (request) => request.headers["x-vercel-protection-bypass"] === SITE_ACCESS.bypass,
+    "Vercel preview",
+  ),
+  "/basic": guarded(
+    (request) => request.headers.authorization === SITE_ACCESS.basic,
+    "Basic preview",
+    { "www-authenticate": 'Basic realm="stub"' },
+  ),
+  "/header": guarded(
+    (request) => request.headers[SITE_ACCESS.header[0]] === SITE_ACCESS.header[1],
+    "Header preview",
+  ),
   "/style.css": (_request, response) => {
     response.writeHead(200, { "content-type": "text/css" });
     response.end(`h1{background:url(${ORIGIN}/bg.png)}`);
