@@ -54,6 +54,17 @@ async function settledBar(page: Page) {
     .toBe("1");
 }
 
+/**
+ * Whether the site has the keyboard. The iframe being the viewer's focused element doesn't say
+ * so: a click that misses the site just after a resize (`clickAfterResize`) focuses the iframe
+ * alone, and keys stay with the viewer.
+ */
+function siteHasFocus(page: Page) {
+  return liveFrame(page)
+    .locator("html")
+    .evaluate(() => document.hasFocus());
+}
+
 function routeText(page: Page) {
   return page.getByTestId("live-route-text");
 }
@@ -208,8 +219,9 @@ test.describe("on a desktop", () => {
     await unscaled(page);
     await clickAfterResize(
       () => liveFrame(page).getByRole("heading", { name: "App /app" }).click(),
-      () => expect(page.getByTestId("live-frame")).toBeFocused({ timeout: LANDED_MS }),
+      () => expect.poll(() => siteHasFocus(page), { timeout: LANDED_MS }).toBe(true),
     );
+    await expect(page.getByTestId("live-frame")).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(page.getByTestId("surface-live")).toBeFocused();
   });
