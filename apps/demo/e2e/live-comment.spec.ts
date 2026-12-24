@@ -20,6 +20,7 @@ import {
   posted,
   scrollFrameTo,
   siteShown,
+  swipeUp,
 } from "./live-fixtures";
 import { settleWrites } from "./settle-writes";
 import { hideComments, mockCapture, shareWorkspaceProject, showComments } from "./squint-fixtures";
@@ -442,13 +443,7 @@ test("on a phone, a tap places a pin and a swipe still scrolls the site", async 
 
   // A swipe scrolls the page; it places nothing.
   const middle = await onScreen(page, "#target");
-  const session = await page.context().newCDPSession(page);
-  await session.send("Input.synthesizeScrollGesture", {
-    x: Math.round(middle.x),
-    y: Math.round(middle.y + 120),
-    yDistance: -300,
-    gestureSourceType: "touch",
-  });
+  await swipeUp(page, middle, 200);
   await expect
     .poll(() =>
       liveFrame(page)
