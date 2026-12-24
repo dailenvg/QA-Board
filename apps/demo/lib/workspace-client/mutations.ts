@@ -98,9 +98,11 @@ function newCommentBody(comment: Comment) {
 }
 
 /**
- * A guest's comment, saved as one (`fromShare`): the server reads its words
- * and browser details from the review link, so neither is sent, and a
- * guest's words mention nobody.
+ * A guest's comment, saved as one (`fromShare`): the server reads its words,
+ * browser details and place on the live site (`live`) from the review link's
+ * own row. Only the browser details and mentions are left out here (a guest's
+ * words mention nobody). The body may still carry its words and `live`, but
+ * the server ignores both on this copy.
  */
 function guestCommentBody(comment: Comment) {
   const { clientInfo: _info, mentions: _mentions, ...body } = commentBody(comment);

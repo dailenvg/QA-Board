@@ -80,6 +80,7 @@ export const VIEW: ClientView = {
   signOff: null,
   expiresAt: RECORD.expiresAt,
   folder: null,
+  live: false,
 };
 
 /** The smallest valid PNG and JPEG headers, padded: enough for type sniffing. */

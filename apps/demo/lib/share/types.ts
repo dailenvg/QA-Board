@@ -74,7 +74,10 @@ export interface SharedComment {
   snapshotId?: string;
   /** The page the pin is on: one of the project's pages (page projects, when not on a snapshot). */
   pageId?: string;
-  /** Where on the live site the pin is (069), as the owner's push carries it; never with a snapshot or page. */
+  /**
+   * Where on the live site the pin is (069), as the owner's push or a guest's post carries it;
+   * never with a snapshot or page.
+   */
   live?: CommentLive;
   /**
    * The picture is the blob `crop:<id>`. `pin`: where its marker is drawn, once the pin has
@@ -411,6 +414,12 @@ export interface ClientView {
    * back to its list, and how many projects are on it. Null on a project's own review link.
    */
   folder: ClientFolder | null;
+  /**
+   * The guest gets the live site (D41): a website project with live websites on for its
+   * workspace and a live domain to serve them from. False: no session is asked for, and nothing
+   * of live websites shows (F8).
+   */
+  live: boolean;
 }
 
 /** The folder link a project was opened through, as its guest sees it: never an id. */

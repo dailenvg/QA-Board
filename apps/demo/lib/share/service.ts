@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { CapturedImage } from "../capture/capture-page";
 import type { ClientInfo } from "../client-info/schema";
 import { retryOnceOnDeadlock } from "../db/deadlock";
+import { liveDomain, type LiveEnv } from "../live/live-config";
 import type { ReactionId, Reactions } from "../reactions/reaction-set";
 import { sharePersonAvatarSrc } from "../routes";
 import { capName } from "../share-client/reviewer-name";
@@ -569,8 +570,12 @@ export function clientSignOff({ name, at, note, commentCount, openCount }: SignO
   return { name, at, ...(note ? { note } : {}), commentCount, openCount };
 }
 
-/** Pinned on a snapshot or a page, where a screenshot is taken: not an older website's live page. */
-const onImage = (comment: SharedComment) => Boolean(comment.snapshotId || comment.pageId);
+/**
+ * Pinned where a screenshot is taken: on a snapshot, a page or the live site; not on an older
+ * website's plain frame.
+ */
+const screenshotted = (comment: SharedComment) =>
+  Boolean(comment.snapshotId || comment.pageId || comment.live);
 
 /**
  * A comment as the guest reads it: a team member's says so, with their avatar
@@ -584,7 +589,7 @@ function guestComment(
   token: string,
 ): ClientComment {
   if (!team.has(comment.id)) {
-    const pending = origin === "client" && onImage(comment) && !comment.crop;
+    const pending = origin === "client" && screenshotted(comment) && !comment.crop;
     return pending ? { ...comment, screenshotPending: true } : comment;
   }
   const avatar = team.get(comment.id);
@@ -615,10 +620,25 @@ function guestReply(
 }
 
 /**
+ * Whether the link's guests get the live site (D41, F8): a website project, with live websites
+ * on for its workspace and a live domain to serve them from, as a mint needs. Otherwise they
+ * never ask for a session, and see nothing of live websites.
+ */
+export async function linkTakesLive(
+  store: ShareStore,
+  share: ShareRecord,
+  env: LiveEnv = process.env,
+): Promise<boolean> {
+  if (share.project.source.kind !== "url" || liveDomain(env) === null) return false;
+  return store.liveProxyOn(share.id);
+}
+
+/**
  * The share as a guest with its `token` sees it. Through a folder link (`folder`), the folder
  * link's client name stands in for the share's, never the share's own (D9), and the view says
  * which folder it came from, for the way back. Each comment and reply carries its reactions
  * (`ShareStore.reactions`), the guest's own (`reactorKey`, from their reactor cookie) marked.
+ * `live`: whether they get the live site (`linkTakesLive`).
  */
 export async function clientView(
   store: ShareStore,
@@ -627,15 +647,17 @@ export async function clientView(
   folder: FolderLinkRecord | null = null,
   reactorKey: string | null = null,
 ): Promise<ClientView> {
-  const [snapshots, comments, replies, brand, team, teamReplies, reactions] = await Promise.all([
-    store.snapshots(share.id),
-    store.comments(share.id),
-    store.replies(share.id),
-    store.brandOf(share.id),
-    store.teamAuthors(share.id),
-    store.teamReplyAuthors(share.id),
-    store.reactions(share.id, reactorKey),
-  ]);
+  const [snapshots, comments, replies, brand, team, teamReplies, reactions, live] =
+    await Promise.all([
+      store.snapshots(share.id),
+      store.comments(share.id),
+      store.replies(share.id),
+      store.brandOf(share.id),
+      store.teamAuthors(share.id),
+      store.teamReplyAuthors(share.id),
+      store.reactions(share.id, reactorKey),
+      linkTakesLive(store, share),
+    ]);
   return {
     project: share.project,
     brand: toClientBrand(brand),
@@ -662,6 +684,7 @@ export async function clientView(
     signOff: share.signOff ? clientSignOff(share.signOff) : null,
     expiresAt: share.expiresAt,
     folder: folder ? { name: folder.folderName, entries: folder.entries } : null,
+    live,
   };
 }
 
@@ -786,10 +809,12 @@ function checkPage(project: SharedProject, input: ClientCommentInput): Failure |
 /**
  * A client's comment: always active, timestamped by the server (an id that's
  * taken is refused). Its crop, when sent, must come with the rect it shows.
- * Its page must be one of the project's. Refused once the review window is
- * over. It comes back with a new edit key (`editKey`): only the browser
- * holding it may change the words afterwards (`editClientComment`), and only
- * the key's hash is kept.
+ * Its page must be one of the project's. One placed on the live site (`live`)
+ * needs the link to take live comments now (`linkTakesLive`), else 422
+ * `live-off` (D43, F5): the guest keeps the draft and its text. Refused once
+ * the review window is over. It comes back with a new edit key (`editKey`):
+ * only the browser holding it may change the words afterwards
+ * (`editClientComment`), and only the key's hash is kept.
  */
 export async function addClientComment(
   services: ShareServices,
@@ -802,6 +827,7 @@ export async function addClientComment(
   const closed = closedTo(share, now);
   if (closed) return closed;
   if (Boolean(crop) !== Boolean(input.crop)) return fail(400, "crop-mismatch");
+  if (input.live && !(await linkTakesLive(store, share))) return fail(422, "live-off");
   const misplaced = checkPage(share.project, input);
   if (misplaced) return misplaced;
   if (input.snapshotId) {

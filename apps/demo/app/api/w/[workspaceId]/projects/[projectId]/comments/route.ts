@@ -31,7 +31,10 @@ export const GET = withMember<Params>(async (_request, { db, user, workspaceId }
  * Its snapshot or page must be the project's (422 `unknown-surface`); 409
  * when the id is taken. One placed on the live site (`live`) needs live
  * websites on, with a live domain (422 `live-off`, D43, F5), an Undo's
- * `restore` too: deletes are hard, so nothing shows it was there. A
+ * `restore` too: deletes are hard, so nothing shows it was there. A guest's
+ * takes its place on the live site from the link, which checked it when they
+ * posted, so it's copied even once live websites are off: comments already
+ * placed on live sites are kept (W52). A
  * member's `clientInfo` is kept with the request's user agent, unless it
  * brings its own (an Undo putting back what was recorded).
  * A member's `mentions` (person keys, never with `fromShare`) are stored with
@@ -46,7 +49,7 @@ export const POST = withMember<Params>(async (request, { db, user, workspaceId, 
   const body = await readBody(request, commentCreateSchema);
   if (!body.ok) return body.response;
   const { fromShare, ...comment } = body.value;
-  if (comment.live && !(await takesLiveComments(db, workspaceId))) {
+  if (comment.live && !fromShare && !(await takesLiveComments(db, workspaceId))) {
     return refusal("live-off");
   }
   const guest = fromShare ? await findGuestComment(db, workspaceId, projectId, comment.id) : null;

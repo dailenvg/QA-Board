@@ -141,13 +141,17 @@ const STATUS: Record<InterstitialKind, number> = {
   "session-expired": 401,
 };
 
-/** The reason posted to the parent: the kind for members; only try-again-or-not for guests. */
+/**
+ * The reason posted to the parent: the kind for members; only try-again-or-not for guests.
+ * Only an ended ticket is `retry` (a quiet re-mint): a page that took too long says so itself,
+ * as a member's does, rather than minting again each time it times out.
+ */
 export function proxyErrorReason(
   kind: InterstitialKind,
   guest: boolean,
 ): InterstitialKind | GuestProxyError {
   if (!guest) return kind;
-  return kind === "timeout" || kind === "session-expired" ? "retry" : "unavailable";
+  return kind === "session-expired" ? "retry" : "unavailable";
 }
 
 const HTML_ESCAPES: Record<string, string> = {

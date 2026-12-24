@@ -161,15 +161,16 @@ export const changeSchema = z.object({
 
 /**
  * A client's new comment. Status and timestamps are the server's to set, and
- * so is the user agent in its browser details (from the request). Never on
- * the live site yet: guests can't view it, so a `live` sent is dropped, as
- * any key the link doesn't take.
+ * so is the user agent in its browser details (from the request). One placed
+ * on the live site (`live`) is checked as a member's is, and sits on no
+ * snapshot or page.
  */
-const { live: _live, ...clientCommentFields } = commentFields;
-export const clientCommentSchema = z.object({
-  ...clientCommentFields,
-  clientInfo: sentClientInfoSchema.optional(),
-});
+export const clientCommentSchema = z
+  .object({
+    ...commentFields,
+    clientInfo: sentClientInfoSchema.optional(),
+  })
+  .refine(liveOnItsOwn, { message: "A live comment is on no snapshot or page" });
 
 /**
  * A client's reply to a comment of the link (the comment is in the path). Its

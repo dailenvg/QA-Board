@@ -187,8 +187,14 @@ describe("share schemas", () => {
     expect(parsed?.live?.anchor.label).toBe("x".repeat(120));
   });
 
-  it("drop live from a client's post: review links don't take live comments yet", () => {
+  it("carry live on a client's post, checked as a member's, never beside a snapshot or page", () => {
     const { snapshotId: _snapshotId, ...offSnapshot } = COMMENT;
-    expect(clientCommentSchema.parse({ ...offSnapshot, live: LIVE })).not.toHaveProperty("live");
+    expect(clientCommentSchema.parse({ ...offSnapshot, live: LIVE })).toMatchObject({ live: LIVE });
+    expect(clientCommentSchema.safeParse({ ...COMMENT, live: LIVE }).success).toBe(false);
+    expect(
+      clientCommentSchema.safeParse({ ...offSnapshot, live: LIVE, pageId: "p1" }).success,
+    ).toBe(false);
+    const offSite = { ...LIVE, route: "//evil.example/x" };
+    expect(clientCommentSchema.safeParse({ ...offSnapshot, live: offSite }).success).toBe(false);
   });
 });

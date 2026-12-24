@@ -440,6 +440,15 @@ export function createPostgresStore(
       );
       return rows[0] ? toStoredBlob(rows[0]) : null;
     },
+    async liveProxyOn(id) {
+      const { rows } = await db.query<{ live: boolean }>(
+        `SELECT workspace.live_proxy_enabled AS live FROM squint_shares
+         JOIN workspaces AS workspace ON workspace.id = squint_shares.workspace_id
+         WHERE squint_shares.id = $1 AND ${SHARE_ANSWERS}`,
+        [id],
+      );
+      return rows[0]?.live === true;
+    },
     teamAuthors: (id) => teamOf(id, TEAM_COMMENTS),
     teamReplyAuthors: (id) => teamOf(id, TEAM_REPLIES),
     async teamAvatar(id, key) {

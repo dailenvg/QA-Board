@@ -216,7 +216,7 @@ describe("the page's message to the parent", () => {
     [true, "left-site", "unavailable"],
     [true, "too-large", "unavailable"],
     [true, "blocked", "unavailable"],
-    [true, "timeout", "retry"],
+    [true, "timeout", "unavailable"],
     [true, "session-expired", "retry"],
   ] as const)("guest %s, %s → %s", (guest, kind, reason) => {
     expect(proxyErrorReason(kind, guest)).toBe(reason);
@@ -233,7 +233,7 @@ describe("the page's message to the parent", () => {
     framedBy(parent);
     const page = load(interstitialHtml("timeout", { ...MEMBER, guest: true }, NONCE), true);
     expect(parent.postMessage).toHaveBeenCalledExactlyOnceWith(
-      { type: "proxy-error", reason: "retry" },
+      { type: "proxy-error", reason: "unavailable" },
       APP,
     );
     expect(page.activeElement?.id).toBe("back");
