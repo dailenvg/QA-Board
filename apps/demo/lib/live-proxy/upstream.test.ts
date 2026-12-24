@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { guardedLookup } from "../capture/guard";
 import { upstreamRequestHeaders } from "./request-headers";
 import {
+  accessApplies,
   fetchUpstream,
   MAX_REDIRECTS,
   UPSTREAM_LIMITS,
@@ -392,6 +393,68 @@ describe("the e2e stub's exemption (UpstreamDeps.localOrigin)", () => {
   it("is off unless it's given: the default refuses the stub's origin", async () => {
     const result = await fetchUpstream(request({ upstreamOrigin: local() }), deps());
     expect(result).toEqual({ kind: "failed", reason: "blocked" });
+  });
+});
+
+describe("site access on upstream requests (D20)", () => {
+  const local = () => `http://127.0.0.1:${port}`;
+  const ACCESS = { "x-vercel-protection-bypass": "s".repeat(32), "x-preview": "token" };
+  const viaStub = (): Partial<UpstreamDeps> => ({
+    ...deps(),
+    agents: { "http:": new http.Agent(), "https:": new https.Agent() },
+    localOrigin: local(),
+  });
+
+  it("applies to the upstream origin itself, over https (or the e2e stub's) only", () => {
+    const origin = "https://site.test";
+    expect(accessApplies(new URL("https://site.test/a"), origin, null)).toBe(true);
+    expect(accessApplies(new URL("https://other.test/a"), origin, null)).toBe(false);
+    expect(accessApplies(new URL("https://site.test:8443/a"), origin, null)).toBe(false);
+    expect(accessApplies(new URL("http://site.test/a"), "http://site.test", null)).toBe(false);
+    const stub = "http://127.0.0.1:4555";
+    expect(accessApplies(new URL(`${stub}/a`), stub, stub)).toBe(true);
+    expect(accessApplies(new URL(`${stub}/a`), stub, null)).toBe(false);
+  });
+
+  it("is never sent to an http upstream", async () => {
+    await text(await fetchUpstream(request({ access: ACCESS }), deps()));
+    expect(hits[0]?.headers["x-vercel-protection-bypass"]).toBeUndefined();
+    expect(hits[0]?.headers["x-preview"]).toBeUndefined();
+  });
+
+  it("rides on every same-origin hop, over the browser's header of the same name", async () => {
+    handler = (incoming, response) => {
+      if (incoming.url === "/0") response.writeHead(302, { location: "/1" }).end();
+      else response.end("ok");
+    };
+    const result = await fetchUpstream(
+      request({
+        upstreamOrigin: local(),
+        rawPath: "/0",
+        maxRedirects: 4,
+        headers: { "X-Preview": "from-the-page", accept: "text/html" },
+        access: ACCESS,
+      }),
+      viaStub(),
+    );
+    expect(await text(result)).toBe("ok");
+    expect(hits).toHaveLength(2);
+    for (const hit of hits) {
+      expect(hit.headers["x-vercel-protection-bypass"]).toBe(ACCESS["x-vercel-protection-bypass"]);
+      expect(hit.headers["x-preview"]).toBe("token");
+      expect(hit.headers.accept).toBe("text/html");
+    }
+  });
+
+  it("never follows a redirect elsewhere, so it never leaves the site", async () => {
+    handler = (_incoming, response) =>
+      response.writeHead(302, { location: "https://elsewhere.test/catch" }).end();
+    const result = await fetchUpstream(
+      request({ upstreamOrigin: local(), maxRedirects: 4, access: ACCESS }),
+      viaStub(),
+    );
+    expect(result).toEqual({ kind: "left-site", destination: "https://elsewhere.test/catch" });
+    expect(hits).toHaveLength(1);
   });
 });
 

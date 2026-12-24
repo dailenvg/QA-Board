@@ -76,6 +76,16 @@ describe("auditDetails", () => {
     ).toEqual({ fields: ["position"] });
   });
 
+  it("keeps which kinds of site access were saved or removed, in their own order, never a value", () => {
+    expect(auditDetails({ fields: [], kinds: ["header", "vercel"] })).toEqual({
+      fields: [],
+      siteAccess: ["vercel", "header"],
+    });
+    for (const kinds of [[], ["vercel", "password"], "vercel", [{ secret: "x" }]]) {
+      expect(auditDetails({ fields: [], kinds })).toEqual({ fields: [] });
+    }
+  });
+
   it("drops anything else: unknown keys, odd values, anything shaped like a value", () => {
     expect(
       auditDetails({

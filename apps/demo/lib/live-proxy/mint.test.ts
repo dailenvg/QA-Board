@@ -11,6 +11,7 @@ import {
   type LiveWorld,
 } from "@/test/live-site-fixture";
 import { memberSeat, TEST_AUTH_SECRET } from "@/test/workspace-fixture";
+import { applySiteAccess, siteAccessTarget } from "../workspace/site-access";
 import { ticketLabelOf } from "./host-routing";
 import { guestReason, liveUpstreamDeps, mintTicket, type MintFor, type MintOptions } from "./mint";
 import { resolveTicket, ticketHash } from "./tickets";
@@ -223,6 +224,55 @@ describe("mintTicket", () => {
       response.end();
     });
     expect(await mint()).toEqual({ kind: "refused", reason: "protected" });
+  });
+
+  it("gets past a login with the project's site access, on every hop of the check", async () => {
+    const secret = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+    const env = liveEnv(site, { PROJECT_AUTH_KEY: Buffer.alloc(32, 5).toString("base64") });
+    site.handle((request, response) => {
+      const open = request.headers["x-vercel-protection-bypass"] === secret;
+      if (open && request.url === "/pricing?plan=pro") response.writeHead(302, { location: "/in" });
+      else response.writeHead(open ? 200 : 401);
+      response.end();
+    });
+    expect(await mint(asMember(), { env })).toEqual({ kind: "refused", reason: "protected" });
+    const target = await siteAccessTarget(world.db, world.owner.workspaceId, "p1", env);
+    if (typeof target === "string") throw new Error(target);
+    const actor = { userId: world.owner.userId, workspaceId: world.owner.workspaceId };
+    await applySiteAccess(world.db, actor, target, { vercel: { set: { secret } } }, now);
+    site.requests.length = 0;
+    expect(await mint(asMember(), { env })).toMatchObject({ kind: "minted" });
+    expect(await mint(asGuest(), { env })).toMatchObject({ kind: "minted" });
+    expect(site.requests.map((request) => request.url)).toEqual([
+      "/pricing?plan=pro",
+      "/in",
+      "/pricing?plan=pro",
+      "/in",
+    ]);
+    // Without the key the saved access can't be opened, so the site's login shows again.
+    expect(await mint(asMember())).toEqual({ kind: "refused", reason: "protected" });
+  });
+
+  it("sends nothing saved for another origin the project had, to the site it has now (§4.5)", async () => {
+    const secret = "AbCdEfGhIjKlMnOpQrStUvWxYz012345";
+    const env = liveEnv(site, { PROJECT_AUTH_KEY: Buffer.alloc(32, 5).toString("base64") });
+    site.handle((request, response) => {
+      response.writeHead(request.headers["x-vercel-protection-bypass"] === secret ? 200 : 401);
+      response.end();
+    });
+    // Saved while the project was another site's, then its address changed to this one.
+    await setSiteUrl(world, "https://other-site.example/pricing");
+    const elsewhere = await siteAccessTarget(world.db, world.owner.workspaceId, "p1", env);
+    if (typeof elsewhere === "string") throw new Error(elsewhere);
+    const actor = { userId: world.owner.userId, workspaceId: world.owner.workspaceId };
+    await applySiteAccess(world.db, actor, elsewhere, { vercel: { set: { secret } } }, now);
+    await setSiteUrl(world, `${site.origin}/pricing?plan=pro`);
+    site.requests.length = 0;
+    expect(await mint(asMember(), { env })).toEqual({ kind: "refused", reason: "protected" });
+    expect(site.requests.length).toBeGreaterThan(0);
+    for (const request of site.requests) {
+      expect(request.headers).not.toHaveProperty("x-vercel-protection-bypass");
+    }
   });
 
   it("follows the site's own redirects, as a browser would, but not one to another site", async () => {

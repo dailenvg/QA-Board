@@ -2,8 +2,11 @@ import { authOrigin } from "../auth/auth-url";
 import { openWorkspace } from "../auth/memberships";
 import { liveDomain, liveLocalUpstream, type LiveDomain, type LiveEnv } from "../live/live-config";
 import type { GuestLiveReason, LiveReason } from "../live/live-outcome";
+import type { SiteAccess, SiteAccessCheck } from "../live/site-access-schema";
 import type { Queryable } from "../share/migrate";
+import { usableSiteAccess } from "../workspace/site-access";
 import { ticketOrigin } from "./host-routing";
+import { siteAccessHeaders } from "./site-access-headers";
 import { insertTicket, type TicketHolder } from "./tickets";
 import {
   fetchUpstream,
@@ -119,11 +122,16 @@ function probeHeaders(incoming: Headers): Record<string, string> {
   return headers;
 }
 
-/** Why the site can't show live, or null when it answered (any status but 401). */
+/**
+ * Why the site can't show live, or null when it answered (any status but
+ * 401). With site access, it goes along to the site's own origin only
+ * (`fetchUpstream`'s `access`).
+ */
 async function probe(
   url: URL,
   incoming: Headers,
   deps: Partial<UpstreamDeps>,
+  access: Readonly<Record<string, string>> | null,
 ): Promise<LiveReason | null> {
   const result = await fetchUpstream(
     {
@@ -132,6 +140,7 @@ async function probe(
       method: "GET",
       headers: probeHeaders(incoming),
       maxRedirects: MAX_REDIRECTS,
+      access,
     },
     { limits: PROBE_LIMITS, ...deps },
   );
@@ -165,7 +174,8 @@ export interface MintOptions {
  * A ticket for `mintFor`'s project, or why there's none. In order: the flag
  * (`off`), a live domain and a website project with a site (`unavailable`),
  * an address the proxy may reach (`private-host`), then the site check
- * (`probe`). `app_origin` is `authOrigin()`'s, never the request's.
+ * (`probe`), with the project's site access when it applies
+ * (`usableSiteAccess`). `app_origin` is `authOrigin()`'s, never the request's.
  */
 export async function mintTicket(
   db: Queryable,
@@ -182,7 +192,12 @@ export async function mintTicket(
   if (!parseUpstreamOrigin(url.origin, deps.localOrigin ?? null)) {
     return { kind: "refused", reason: "private-host" };
   }
-  const refused = await probe(url, headers, deps);
+  const access = await usableSiteAccess(
+    db,
+    { projectId: target.projectId, siteUrl: url.href, liveOn: target.liveOn },
+    env,
+  );
+  const refused = await probe(url, headers, deps, access && siteAccessHeaders(access));
   if (refused) return { kind: "refused", reason: refused };
   const { label, expiresAt } = await insertTicket(db, {
     workspaceId: target.workspaceId,
@@ -193,4 +208,40 @@ export async function mintTicket(
     now,
   });
   return { kind: "minted", src: ticketSrc(domain, label, url), expiresAt };
+}
+
+export interface CheckOptions {
+  /** The save's request headers: the check speaks with its user agent and languages, as the mint does. */
+  headers: Headers;
+  env?: LiveEnv;
+  /** Tests only: where the check's connections go. */
+  upstream?: Partial<UpstreamDeps>;
+}
+
+/**
+ * The check after site access is saved (D36, W50): the mint's own site check
+ * with the access as it now stands. `loads` when the site answers, `login`
+ * when it still asks for one (401), `unknown` for anything else: it couldn't
+ * be reached in time, it's on an address the proxy can't reach, or it sent
+ * Squint elsewhere. Never throws.
+ */
+export async function checkSiteAccess(
+  siteUrl: string,
+  access: SiteAccess | null,
+  { headers, env = process.env, upstream = {} }: CheckOptions,
+): Promise<SiteAccessCheck> {
+  let url: URL;
+  try {
+    url = new URL(siteUrl);
+  } catch {
+    return "unknown";
+  }
+  const deps = { ...liveUpstreamDeps(env), ...upstream };
+  if (!parseUpstreamOrigin(url.origin, deps.localOrigin ?? null)) return "unknown";
+  try {
+    const reason = await probe(url, headers, deps, access && siteAccessHeaders(access));
+    return reason === null ? "loads" : reason === "protected" ? "login" : "unknown";
+  } catch {
+    return "unknown";
+  }
 }

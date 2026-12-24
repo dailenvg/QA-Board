@@ -1,5 +1,7 @@
 import { checkHost } from "../frame-check/probe";
+import { liveLocalUpstream } from "../live/live-config";
 import { CLOSE_LIMIT_MS } from "./browser";
+import type { CaptureAccess } from "./capture-access";
 import { CaptureError } from "./capture-error";
 import { capturePage, type CapturedImage } from "./capture-page";
 import { delay } from "./delay";
@@ -30,21 +32,29 @@ export const SETTLE_MS = CLOSE_LIMIT_MS + 500;
 
 let running = 0;
 
+/**
+ * The capture service when `SQUINT_CAPTURE_URL` is set, which never gets site
+ * access (D38); else this server's own browser, which does, for the project's
+ * origin only. Playwright's stub (`liveLocalUpstream`, never on Vercel) is the
+ * one local address let through.
+ */
 async function captureWithin(
   url: URL,
   width: number,
   signal: AbortSignal,
   stop: AbortSignal,
   log: StepLog,
+  access: CaptureAccess | null,
 ): Promise<CapturedImage> {
-  const host = await checkHost(url);
+  const localOrigin = liveLocalUpstream(process.env);
+  const host = localOrigin !== null && url.origin === localOrigin ? "public" : await checkHost(url);
   log("host check");
   if (host === "private") throw new CaptureError("private-host");
   if (host === "unresolved") throw new CaptureError("unreachable");
   const service = process.env.SQUINT_CAPTURE_URL;
   return service
     ? captureRemote(service, { url: url.toString(), width }, signal)
-    : capturePage(url, width, signal, stop, log);
+    : capturePage(url, width, signal, stop, log, { access, localOrigin });
 }
 
 /**
@@ -68,8 +78,13 @@ async function timeoutAfterAbort(signal: AbortSignal, work: Promise<unknown>): P
  * local browser also checks every request the page makes. Runs at most
  * `MAX_CONCURRENT` at once. A long page still being shot at `STOP_SLICING_MS`
  * comes back partial; anything still running at `CAPTURE_TIMEOUT_MS` fails.
+ * `access`: the project's site access, for its own origin (`captureWithin`).
  */
-export async function capture(url: URL, width: number): Promise<CapturedImage> {
+export async function capture(
+  url: URL,
+  width: number,
+  access: CaptureAccess | null = null,
+): Promise<CapturedImage> {
   if (running >= MAX_CONCURRENT) throw new CaptureError("busy");
   running += 1;
   const log = stepLog(`${crypto.randomUUID().slice(0, 4)} w${width}`);
@@ -84,7 +99,7 @@ export async function capture(url: URL, width: number): Promise<CapturedImage> {
     stopSlicing.abort();
   }, STOP_SLICING_MS);
   try {
-    const work = captureWithin(url, width, controller.signal, stopSlicing.signal, log);
+    const work = captureWithin(url, width, controller.signal, stopSlicing.signal, log, access);
     const image = await Promise.race([work, timeoutAfterAbort(controller.signal, work)]);
     log(image.partial ? "done (partial)" : "done");
     return image;

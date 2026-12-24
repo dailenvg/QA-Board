@@ -7,7 +7,7 @@ import { clientActivity } from "./activity";
 import { storageSummary } from "./blobs";
 import { listComments } from "./comments";
 import { listFolders } from "./folders";
-import { liveProxyOf } from "./live-flag";
+import { liveProxyOf, siteAccessFlags } from "./live-flag";
 import { listProjects } from "./projects";
 import { attachReactions, listReactions } from "./reactions";
 import { listReplies } from "./replies";
@@ -100,7 +100,8 @@ async function ownerNameOf(db: Queryable, workspaceId: string): Promise<string |
  * clients have said on them (pulled or still on their review links), and
  * what the member may do there (their
  * role and switches, as of this read), and its active members by person key
- * (`people`), and whether live websites are on for it (`liveProxy`). Review
+ * (`people`), and whether live websites are on for it (`liveProxy`) with
+ * what that means for site access (`siteAccessFlags`). Review
  * link secrets and user ids aren't in it.
  */
 export async function loadWorkspace(
@@ -149,6 +150,7 @@ export async function loadWorkspace(
       ownerName,
       avatarSrc: author.avatarSrc,
       liveProxy,
+      ...siteAccessFlags(liveProxy),
     },
     folders,
     projects,

@@ -88,4 +88,19 @@ describe("startGuardProxy", () => {
     expect(proxy.refused()).toBe(false);
     expect(proxy.server).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
   });
+
+  it("lets the e2e stub's exact origin through, and nothing else on this machine", async () => {
+    const port = await privateService();
+    proxy = await startGuardProxy(`http://127.0.0.1:${port}`);
+    expect(await viaProxy(proxy, `http://127.0.0.1:${port}/`)).toMatchObject({
+      status: 200,
+      body: "secret",
+    });
+    expect(await connect(proxy, `127.0.0.1:${port}`)).toBe("HTTP/1.1 200 Connection Established");
+    expect(proxy.refused()).toBe(false);
+    expect(await connect(proxy, `localhost:${port}`)).toBe("HTTP/1.1 403 Forbidden");
+    expect(await connect(proxy, `127.0.0.1:${port + 1}`)).toBe("HTTP/1.1 403 Forbidden");
+    const other = await viaProxy(proxy, `http://127.0.0.2:${port}/`);
+    expect(other).toEqual({ status: 403, refused: "1", body: "" });
+  });
 });

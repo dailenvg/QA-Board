@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { PinPosition } from "../account/audit";
 import { MEMBER_SWITCHES, type MemberSwitch } from "../auth/permissions";
+import { SITE_ACCESS_KINDS, type SiteAccessKind } from "../live/site-access-schema";
 import {
   EXTENSIONS,
   REVIEW_WINDOWS,
@@ -17,8 +18,9 @@ import type { ProjectStage } from "../store/types";
  * project's new stage (null for none); that a membership came from an
  * invite; a member's switches before and after; how many people an
  * invitation went to (never the keyed HMACs themselves); whether a project
- * sent to ClickUp was assigned (never its ClickUp ids); and where a moved pin
- * went from and to (never which comment). Anything else in `meta` is dropped,
+ * sent to ClickUp was assigned (never its ClickUp ids); where a moved pin
+ * went from and to (never which comment); and which kinds of site access were
+ * saved or removed (never a value). Anything else in `meta` is dropped,
  * whatever it holds.
  */
 export interface AuditDetails {
@@ -31,6 +33,7 @@ export interface AuditDetails {
   recipients?: number;
   assigned?: boolean;
   moved?: { from: PinPosition; to: PinPosition };
+  siteAccess?: SiteAccessKind[];
 }
 
 /**
@@ -62,6 +65,7 @@ const metaSchema = z.object({
   assigned: z.number().optional().catch(undefined),
   from: pinPosition.optional().catch(undefined),
   to: pinPosition.optional().catch(undefined),
+  kinds: z.array(z.enum(SITE_ACCESS_KINDS)).min(1).optional().catch(undefined),
 });
 
 export function auditDetails(meta: unknown): AuditDetails {
@@ -79,6 +83,7 @@ export function auditDetails(meta: unknown): AuditDetails {
     assigned,
     from,
     to,
+    kinds,
   } = parsed.data;
   return {
     fields: (fields ?? []).filter(
@@ -92,5 +97,6 @@ export function auditDetails(meta: unknown): AuditDetails {
     ...(recipients ? { recipients: recipients.length } : {}),
     ...(assigned !== undefined ? { assigned: assigned > 0 } : {}),
     ...(from && to ? { moved: { from: { x: from.x, y: from.y }, to: { x: to.x, y: to.y } } } : {}),
+    ...(kinds ? { siteAccess: SITE_ACCESS_KINDS.filter((kind) => kinds.includes(kind)) } : {}),
   };
 }

@@ -1,4 +1,5 @@
 import type { MemberSwitch } from "../auth/permissions";
+import type { SiteAccessKind } from "../live/site-access-schema";
 import type { Queryable } from "../share/migrate";
 import type { Extension, ReviewWindowChoice } from "../share/review-window";
 import type { ProjectStage } from "../store/types";
@@ -49,7 +50,13 @@ export type MemberInviteAction =
  * one once its date came, a member sending one to ClickUp, or a member
  * changing its stage.
  */
-export type ProjectAction = "project.deleted" | "project.clickup_sent" | "project.stage_changed";
+export type ProjectAction =
+  | "project.deleted"
+  | "project.clickup_sent"
+  | "project.stage_changed"
+  /** A member saved or cleared kinds of a project's site access (PR 5): the kinds only. */
+  | "project.site_access_set"
+  | "project.site_access_cleared";
 
 /** A member moved a comment's pin (D44): targets its project, with the comment's id. */
 export type CommentAction = "comment.moved";
@@ -157,7 +164,8 @@ export interface AuditEntry {
    * where (percentages of its surface, never anything the comment says); how
    * many projects an Add put on a folder link, or which project came off one;
    * or which folder link an invitation went out on and to whom, again as
-   * HMACs only (`folder-invites.ts`).
+   * HMACs only (`folder-invites.ts`); or which kinds of a project's site
+   * access were saved or cleared (never a value or a header's name).
    */
   meta?:
     | { reviewWindow: ReviewWindowChoice }
@@ -170,6 +178,7 @@ export interface AuditEntry {
     | { comment: string; from: PinPosition; to: PinPosition }
     | { added: number }
     | { project: string }
+    | { kinds: readonly SiteAccessKind[] }
     | ClickUpSentMeta;
 }
 

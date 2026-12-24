@@ -135,7 +135,7 @@ describe("a new website project's first snapshot", () => {
   it("is captured at Desktop's width, and the viewer joins it instead of starting another", async () => {
     const answer = slowCapture();
     captureNewWebsite("p-new", URL);
-    expect(mocks.requestCapture).toHaveBeenCalledWith(URL, 1440, expect.any(AbortSignal));
+    expect(mocks.requestCapture).toHaveBeenCalledWith(URL, 1440, expect.any(AbortSignal), null);
     const joined = serverBackend.captureSnapshot("p-new", URL, 1440, new AbortController().signal);
     answer();
     expect(await joined).toMatchObject({ ok: true, snapshot: { projectId: "p-new", width: 1440 } });
@@ -148,7 +148,7 @@ describe("a new website project's first snapshot", () => {
     captureNewWebsite("p-wide", URL);
     void serverBackend.captureSnapshot("p-wide", URL, 390, new AbortController().signal);
     await vi.waitFor(() => expect(mocks.requestCapture).toHaveBeenCalledTimes(2));
-    expect(mocks.requestCapture).toHaveBeenLastCalledWith(URL, 390, expect.any(AbortSignal));
+    expect(mocks.requestCapture).toHaveBeenLastCalledWith(URL, 390, expect.any(AbortSignal), null);
   });
 
   it("carries on when the viewer leaves, and lands in the workspace", async () => {

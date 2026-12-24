@@ -35,7 +35,7 @@ import {
 import { newId } from "../store/id";
 import { storeWorkspaceBlob } from "../workspace-client/blob-upload";
 import { SAVE_FAILED } from "../workspace-client/mutations";
-import { connectedWorkspace } from "../workspace-client/workspace-store";
+import { connectedWorkspace, connectedWorkspaceId } from "../workspace-client/workspace-store";
 import { REPLY_NOT_SENT, type CaptureOutcome, type ReadyCrop, type ViewerBackend } from "./backend";
 
 /**
@@ -59,7 +59,8 @@ async function saveCrop(projectId: string, commentId: string, crop: ReadyCrop): 
 const PROJECT_GONE: CaptureOutcome = captureFailed("failed");
 
 /**
- * Captures server-side, uploads the image to the workspace, then records the
+ * Captures server-side (of the workspace's project, so its site access
+ * applies, D38), uploads the image to the workspace, then records the
  * snapshot. A `background` capture (`captureNewWebsite`) skips the upload once
  * its project is gone, and a project the server no longer has (404) isn't a
  * failed save either.
@@ -71,7 +72,9 @@ async function captureSnapshot(
   signal: AbortSignal,
   background = false,
 ): Promise<CaptureOutcome | null> {
-  const result = await requestCapture(url, width, signal);
+  const workspaceId = connectedWorkspaceId();
+  const project = workspaceId ? { workspaceId, projectId } : null;
+  const result = await requestCapture(url, width, signal, project);
   if (signal.aborted) return null;
   if (!result.ok) return captureFailed(result.failure);
   if (background && !hasProject(projectId)) return PROJECT_GONE;

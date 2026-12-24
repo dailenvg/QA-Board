@@ -84,6 +84,9 @@ describe("loadWorkspace", () => {
       ownerName: "Ana",
       avatarSrc: null,
       liveProxy: false,
+      siteAccess: false,
+      captureUsesSiteAccess: false,
+      siteAccessLocalOrigin: null,
     });
     expect(data.folders.map((folder) => folder.id)).toEqual(["f1"]);
     expect(data.projects.map((project) => project.id).sort()).toEqual(["deck", "web"]);

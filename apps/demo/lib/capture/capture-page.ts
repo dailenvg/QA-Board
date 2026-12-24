@@ -1,6 +1,7 @@
 import { freemem } from "node:os";
 import type { Browser, CDPSession, Page } from "playwright-core";
 import { browserTurn, CLOSE_LIMIT_MS, launchBrowser } from "./browser";
+import { captureCredentials, routeSiteAccess, type CaptureAccess } from "./capture-access";
 import { CaptureError } from "./capture-error";
 import { REFUSED_HEADER, startGuardProxy, type GuardProxy } from "./guard-proxy";
 import { isLoginPage, LOGIN_SIGNALS_SCRIPT } from "./login-page";
@@ -49,6 +50,16 @@ export interface CapturedImage {
 type Shot =
   | { kind: "whole"; image: CapturedImage }
   | { kind: "slices"; width: number; slices: SliceShots<SliceImage> };
+
+/** What a capture brings beyond its address: site access for the project's own origin (D38). */
+export interface CaptureOptions {
+  access?: CaptureAccess | null;
+  /**
+   * Playwright only: the e2e stub's origin (`liveLocalUpstream`), which the guard proxy lets
+   * through. Null everywhere else.
+   */
+  localOrigin?: string | null;
+}
 
 /**
  * Scrolls down a viewport at a time so lazy images and on-scroll content load,
@@ -314,7 +325,9 @@ async function snapshot(
   width: number,
   stop: AbortSignal,
   log: StepLog,
+  access: CaptureAccess | null,
 ): Promise<Shot> {
+  const httpCredentials = captureCredentials(access);
   const context = await browser.newContext({
     viewport: { width, height: VIEWPORT_HEIGHT },
     deviceScaleFactor: 1,
@@ -323,7 +336,10 @@ async function snapshot(
     acceptDownloads: false,
     // `<-loopback>` drops Chromium's built-in exception, so even localhost goes through the proxy.
     proxy: { server: proxy.server, bypass: "<-loopback>" },
+    // Answered for the project's own origin only.
+    ...(httpCredentials ? { httpCredentials } : {}),
   });
+  await routeSiteAccess(context, access, log);
   const page = await context.newPage();
   page.setDefaultTimeout(STEP_TIMEOUT_MS);
   page.on("crash", () => log("page crashed"));
@@ -340,8 +356,9 @@ async function captureInBrowser(
   signal: AbortSignal,
   stop: AbortSignal,
   log: StepLog,
+  { access = null, localOrigin = null }: CaptureOptions,
 ): Promise<Shot> {
-  const proxy = await startGuardProxy();
+  const proxy = await startGuardProxy(localOrigin);
   const launched = await launchBrowser(log, signal).catch((error: unknown) => {
     proxy.close();
     throw error;
@@ -355,7 +372,10 @@ async function captureInBrowser(
   signal.addEventListener("abort", onAbort);
   try {
     signal.throwIfAborted();
-    return await Promise.race([snapshot(browser, proxy, url, width, stop, log), whenGone(browser)]);
+    return await Promise.race([
+      snapshot(browser, proxy, url, width, stop, log, access),
+      whenGone(browser),
+    ]);
   } catch (error) {
     if (signal.aborted) throw new CaptureError("timeout");
     if (error instanceof CaptureError) throw error;
@@ -380,13 +400,14 @@ async function shootInTurn(
   stop: AbortSignal,
   endTurn: () => void,
   log: StepLog,
+  options: CaptureOptions,
 ): Promise<Shot> {
   const onAbort = () => setTimeout(endTurn, CLOSE_LIMIT_MS).unref();
   signal.addEventListener("abort", onAbort, { once: true });
   try {
     if (signal.aborted) throw new CaptureError("timeout");
     log("turn");
-    return await captureInBrowser(url, width, signal, stop, log);
+    return await captureInBrowser(url, width, signal, stop, log, options);
   } finally {
     signal.removeEventListener("abort", onAbort);
   }
@@ -436,6 +457,8 @@ function stitchInTurn(
  * being shot: what's been shot comes back `partial`. It has to abort early
  * enough before `signal` to leave time to close the browser and stitch; a
  * long page still unstitched when `signal` aborts fails with a timeout.
+ * With site access (`options.access`), the project's own origin gets it, and
+ * nothing else does (`capture-access.ts`).
  */
 export async function capturePage(
   url: URL,
@@ -443,11 +466,12 @@ export async function capturePage(
   signal: AbortSignal,
   stop: AbortSignal,
   log: StepLog,
+  options: CaptureOptions = {},
 ): Promise<CapturedImage> {
   const endTurn = await browserTurn();
   let shot: Shot;
   try {
-    shot = await shootInTurn(url, width, signal, stop, endTurn, log);
+    shot = await shootInTurn(url, width, signal, stop, endTurn, log, options);
   } catch (error) {
     endTurn();
     throw error;

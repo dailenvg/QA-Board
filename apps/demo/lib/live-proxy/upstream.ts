@@ -11,6 +11,8 @@ import { isUpstreamUrl } from "./rewrite-url";
  * DNS answer can't slip in after the check. Ports 80 and 443 only, no
  * userinfo, manual redirects re-checked at every hop, and a redirect to
  * another origin is never followed. Sizes and times are capped (D21, §4.11).
+ * Site access (PR 5, D20) rides only on requests to the upstream origin
+ * itself, over https (`accessApplies`).
  */
 
 export const UPSTREAM_LIMITS = {
@@ -93,6 +95,11 @@ export interface UpstreamRequest {
    */
   maxRedirects: number;
   signal?: AbortSignal;
+  /**
+   * Site access (`siteAccessHeaders`): headers added on top of `headers`, only on a hop to
+   * `upstreamOrigin` itself over https (`accessApplies`). Null or absent: none.
+   */
+  access?: Readonly<Record<string, string>> | null;
 }
 
 /** What the request goes out through; tests swap in stubs, production uses the defaults. */
@@ -220,6 +227,41 @@ function isStaleSocket(error: unknown, outgoing: http.ClientRequest, method: str
   return outgoing.reusedSocket && STALE_SOCKET_ERRORS.has(code) && RETRIED_METHODS.has(method);
 }
 
+/**
+ * Whether site access may ride on a request for `url` (D20): only a request for
+ * the ticket's upstream origin exactly, over https, so it never reaches another
+ * origin or travels in the clear. The e2e stub's origin (`localOrigin`, never
+ * set on Vercel) counts as https, so Playwright can cover it.
+ */
+export function accessApplies(
+  url: URL,
+  upstreamOrigin: string,
+  localOrigin: string | null,
+): boolean {
+  if (url.origin !== upstreamOrigin) return false;
+  return url.protocol === "https:" || (localOrigin !== null && url.origin === localOrigin);
+}
+
+/** The headers a hop goes out with: the browser's filtered ones, then site access where it applies. */
+function hopHeaders(
+  hop: Hop,
+  request: UpstreamRequest,
+  deps: UpstreamDeps,
+): Record<string, string> {
+  const headers = { ...request.headers };
+  if (request.access && accessApplies(hop.url, request.upstreamOrigin, deps.localOrigin)) {
+    for (const [name, value] of Object.entries(request.access)) {
+      const lower = name.toLowerCase();
+      for (const existing of Object.keys(headers)) {
+        if (existing.toLowerCase() === lower) delete headers[existing];
+      }
+      headers[lower] = value;
+    }
+  }
+  if (hop.body) headers["content-length"] = String(hop.body.length);
+  return headers;
+}
+
 function send(
   hop: Hop,
   request: UpstreamRequest,
@@ -228,9 +270,7 @@ function send(
   retries = 1,
 ): Promise<IncomingMessage> {
   const { url, method, body } = hop;
-  const headers = body
-    ? { ...request.headers, "content-length": String(body.length) }
-    : request.headers;
+  const headers = hopHeaders(hop, request, deps);
   return new Promise((resolve, reject) => {
     const transport = url.protocol === "https:" ? https : http;
     // Once a response is in, a socket error is its body's (`cappedBody`): never a retry.

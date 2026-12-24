@@ -60,6 +60,9 @@ function workspace(projects: WorkspaceProject[], folders = true): WorkspaceData 
       ownerName: null,
       avatarSrc: null,
       liveProxy: false,
+      siteAccess: false,
+      captureUsesSiteAccess: false,
+      siteAccessLocalOrigin: null,
     },
     folders: folders
       ? [
