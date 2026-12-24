@@ -108,13 +108,17 @@ describe.each(databases)("reactions a guest sees (%s)", (_name, make) => {
     );
   }
 
-  /** A reaction a guest of an earlier link of p1 left on the workspace's `commentId`. */
+  /**
+   * A reaction a guest of an earlier link of p1 left on the workspace's `commentId`, timed by the
+   * app's clock as every reaction is (the column's default is the database's, which can run
+   * ahead of it).
+   */
   async function earlierGuestReacted(commentId: string, name: string, replyId?: string) {
     await db.query(
       `INSERT INTO comment_reactions (project_id, comment_id, reply_id, reaction, origin,
-         actor_key, actor_name, source_share_id)
-       VALUES ('p1', $1, $2, 'love', 'client', $3, $4, 'an-earlier-link')`,
-      [commentId, replyId ?? null, `g${name.padStart(22, "0")}`, name],
+         actor_key, actor_name, source_share_id, created_at)
+       VALUES ('p1', $1, $2, 'love', 'client', $3, $4, 'an-earlier-link', $5)`,
+      [commentId, replyId ?? null, `g${name.padStart(22, "0")}`, name, toDate(Date.now())],
     );
   }
 
