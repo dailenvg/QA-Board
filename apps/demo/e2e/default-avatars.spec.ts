@@ -42,12 +42,14 @@ function pixel(page: Page, src: string, x: number, y: number): Promise<number[]>
 const rgb = (hex: string) => [1, 3, 5].map((at) => parseInt(hex.slice(at, at + 2), 16));
 
 // Tagged `@webkit`: Safari and iOS run these too, for the SVG text and the dark-only edge.
-test("a member without a photo and a company without a logo show their default marks, light and dark @webkit", async ({
-  page,
-  baseURL,
-}, testInfo) => {
-  await team(page, testInfo.project.name, baseURL);
-  for (const theme of THEMES) {
+// A test per theme, and one for the PNG: in WebKit on Linux the Overview draws so slowly that all
+// three together ran past a test's 30 s.
+for (const theme of THEMES) {
+  test(`a member without a photo and a company without a logo show their default marks, ${theme} @webkit`, async ({
+    page,
+    baseURL,
+  }, testInfo) => {
+    await team(page, testInfo.project.name, baseURL);
     await page.goto("/account/members");
     await reloadInTheme(page, theme);
     await openMembers(page);
@@ -84,7 +86,16 @@ test("a member without a photo and a company without a logo show their default m
       body: await header.screenshot(),
       contentType: "image/png",
     });
-  }
+  });
+}
+
+test("the company icon's PNG shows the default mark, and a brand color leaves the marks gray @webkit", async ({
+  page,
+  baseURL,
+}, testInfo) => {
+  await team(page, testInfo.project.name, baseURL);
+  await page.goto("/account/profile");
+  await reloadInTheme(page, "dark");
 
   // The badge's PNG twin, for link previews and the invite email: on its own light square.
   const icon = "/api/account/workspace/icon?v=0";
@@ -96,7 +107,7 @@ test("a member without a photo and a company without a logo show their default m
     data: { name: "Harbor & Pine", brandColor: TEAL, senderName: null },
   });
   expect(branded.status()).toBe(200);
-  await page.reload();
+  await page.goto("/");
   await expectMark(page.getByTestId("workspace-header-default"), "company", AVATAR_FILL);
   await expectMark(
     page.getByTestId("sidebar-account").getByTestId("company-badge"),

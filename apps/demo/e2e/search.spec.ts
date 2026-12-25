@@ -22,6 +22,15 @@ async function openSearch(page: Page, isMobile: boolean): Promise<Locator> {
   return input;
 }
 
+/**
+ * Waits until the seeded Overview listens for keys. The server draws the page, so it shows before
+ * then. New from clients gets its count from an effect of the same hydration (`useVisit`), and
+ * React runs all of a hydration's effects in one go, so the shortcuts are on by then.
+ */
+async function overviewListens(page: Page): Promise<void> {
+  await expect(page.getByTestId("tile-clients")).toHaveAttribute("data-count", "0");
+}
+
 test.beforeEach(async ({ page }) => {
   await page.route("https://example.com/**", (route) => route.abort());
   await seedWorkspace(page, WORKSPACE_SEED);
@@ -121,6 +130,7 @@ test("/ and Ctrl+K focus the search, but not while typing elsewhere or in a dial
   page,
 }) => {
   const input = searchInput(page);
+  await overviewListens(page);
   await page.keyboard.press("/");
   await expect(input).toBeFocused();
   // Typed into the field, "/" is just a character.
@@ -160,6 +170,8 @@ test("the account settings have no search, and / and Ctrl+K pass them by", async
       header.getByRole("button", { name: /^Switch to (dark|light) theme$/ }),
     ).toBeVisible();
   }
+  // Its first card fades in only once the page has hydrated: before that, any key would pass by.
+  await settled(page.getByTestId("name-settings"));
   await page.keyboard.press("/");
   await page.keyboard.press("Control+k");
   await expectSearchUnfocused(page);
@@ -168,6 +180,7 @@ test("the account settings have no search, and / and Ctrl+K pass them by", async
   // Back on the Overview, search and its shortcuts are there again.
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(page.getByTestId("overview-hero")).toBeVisible();
+  await overviewListens(page);
   await page.keyboard.press("/");
   await expect(searchInput(page)).toBeFocused();
 });
