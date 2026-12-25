@@ -218,6 +218,12 @@ test("Tab moves from the folder straight to its menu; focus fans the projects ou
   isMobile,
 }) => {
   await openFoldersWithFolder(page);
+  // The server draws the page, so it shows before it listens for "n". A story plays once an effect
+  // of the same hydration (`useInView`) has seen it on screen, and React runs all of a hydration's
+  // effects in one go, so the shortcut is on by then.
+  const story = page.getByTestId("welcome-story").first();
+  await story.scrollIntoViewIfNeeded();
+  await expect(story).toHaveAttribute("data-playing", "true");
   await page.keyboard.press("n");
   const dialog = page.getByRole("dialog", { name: "New project" });
   await dialog.getByLabel("Website address").fill("example.com");
