@@ -33,7 +33,7 @@ import { useSiteAccessDialog, type SiteAccessController } from "./use-site-acces
 
 const COPY = SITE_ACCESS_COPY;
 
-/** Below the `sm` breakpoint, where the Dialog is a bottom sheet. */
+/** Phones, where a field that takes focus on its own would raise the keyboard. */
 const PHONE = "(max-width: 39.999rem)";
 
 /** Focus fell to the page: the control that had it went (Try again, as what's saved loads). */
@@ -162,7 +162,6 @@ function SiteAccessSession({
         testId="site-access-dialog"
         dismissible={phase === null}
         fitKeyboard
-        sheet
         size="md"
         returnFocus={returnFocus}
         footer={footerOf({

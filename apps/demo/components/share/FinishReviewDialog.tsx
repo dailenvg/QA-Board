@@ -58,7 +58,6 @@ export function FinishReviewDialog(props: FinishReviewDialogProps) {
       title="Finish your review"
       description={description}
       size="sm"
-      sheet
       fitKeyboard
       dismissible={!sending}
       testId="finish-review-dialog"

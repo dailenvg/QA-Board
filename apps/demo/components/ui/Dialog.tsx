@@ -1,14 +1,11 @@
 "use client";
 
-import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
-import { createPortal } from "react-dom";
-import { DESKTOP_LAYOUT_QUERY } from "@/lib/app-layout";
-import { duration, usePopVariants, useSheetVariants } from "@/lib/motion";
-import { useMediaQuery } from "@/lib/use-media-query";
 import { useLiftAboveKeyboard } from "@/lib/use-fit-above-keyboard";
-import { useIsClient } from "@/lib/use-is-client";
-import { Icon } from "./Icon";
+import { ModalClose } from "./ModalClose";
+import { ModalFrame } from "./ModalFrame";
+import { SheetGrabber } from "./SheetGrabber";
+import { SHEET_HANDLE, SHEET_HANDLE_CLASS } from "./use-sheet-swipe";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -23,7 +20,7 @@ interface DialogProps {
   testId?: string;
   /**
    * False while the dialog must stay up (work in progress that can't be left
-   * half done): no close button, and Escape and the backdrop do nothing.
+   * half done): no close button, and Escape, the backdrop and a swipe do nothing.
    */
   dismissible?: boolean;
   /**
@@ -36,12 +33,7 @@ interface DialogProps {
   /** Stays at the bottom while the body scrolls (the dialog's closing actions). */
   footer?: ReactNode;
   /**
-   * A bottom sheet, flat at the bottom, with a grabber: `true` on phones, `"app"` in the whole
-   * app layout, tablets included (centered there, at the dialog's own width).
-   */
-  sheet?: boolean | "app";
-  /**
-   * A sheet that fills the screen's height, so swapping what's in it (tabs)
+   * On phones, fills the screen's height, so swapping what's in it (tabs)
    * never resizes it. The keyboard fit's cap still wins.
    */
   tall?: boolean;
@@ -104,14 +96,17 @@ function useFocusTrap(
     initial?.focus();
 
     const onKeyDown = (event: KeyboardEvent) => {
+      const popup = event.target instanceof Element && event.target.closest("[data-popup-open]");
       if (event.key === "Escape") {
         // An open list or popup inside the dialog closes first; the next Escape closes the dialog.
-        if (event.target instanceof Element && event.target.closest("[data-popup-open]")) return;
+        if (popup) return;
         event.stopPropagation();
         if (dismissibleRef.current) onCloseRef.current();
         return;
       }
       if (event.key !== "Tab" || !node) return;
+      // A popup over the dialog, outside its panel (a menu's sheet), has its own Tab.
+      if (popup && !node.contains(popup)) return;
       const items = focusables(node);
       const first = items[0];
       const last = items[items.length - 1];
@@ -137,11 +132,8 @@ function useFocusTrap(
       }
     };
     document.addEventListener("keydown", onKeyDown, true);
-    const { overflow } = document.body.style;
-    document.body.style.overflow = "hidden";
     return () => {
       document.removeEventListener("keydown", onKeyDown, true);
-      document.body.style.overflow = overflow;
       const target = returnFocusRef.current?.() ?? (previous?.isConnected ? previous : null);
       target?.focus();
       // Gone, or hidden: the window changed layout meanwhile, and the other one's control shows.
@@ -152,42 +144,21 @@ function useFocusTrap(
   }, [open, panel]);
 }
 
+/** From the `sm` breakpoint up; on phones a dialog is as wide as the screen. */
 const WIDTHS = {
-  sm: "max-w-sm",
-  md: "max-w-lg",
+  /** As wide as a menu's sheet on tablets, since one often opens in the other's place. */
+  sm: "sm:max-w-sm sm:app:max-w-md",
+  md: "sm:max-w-lg",
   /** One roomy column, between md and lg. */
-  wide: "max-w-2xl",
-  lg: "max-w-4xl",
+  wide: "sm:max-w-2xl",
+  lg: "sm:max-w-4xl",
 } as const;
 
-/** Below the `sm` breakpoint: where a `sheet` dialog becomes a bottom sheet. */
-const PHONE = "(max-width: 39.999rem)";
-
-/** The classes that make a dialog a sheet, by where it is one. */
-const SHEET = {
-  phone: {
-    backdrop: "place-items-end max-sm:pt-3 sm:place-items-center sm:p-6",
-    panel: "max-sm:rounded-b-none",
-    tall: "max-sm:h-[calc(100dvh-1.5rem)]",
-    inset: "max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]",
-    grabber: "sm:hidden",
-    body: "max-sm:flex-1",
-    footer: "max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]",
-  },
-  app: {
-    backdrop: "justify-items-center app:items-end app:pt-3 desktop:items-center desktop:p-6",
-    panel: "app:rounded-b-none",
-    tall: "app:h-[calc(100dvh-1.5rem)]",
-    inset: "app:pb-[max(1.5rem,env(safe-area-inset-bottom))]",
-    grabber: "desktop:hidden",
-    body: "app:flex-1",
-    footer: "app:pb-[max(0.75rem,env(safe-area-inset-bottom))]",
-  },
-} as const;
-const POPUP =
-  "place-items-end p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:place-items-center sm:p-6";
-
-/** Modal dialog: focus-trapped, Escape and backdrop close it, focus returns to the opener. */
+/**
+ * Modal dialog: focus-trapped, Escape and backdrop close it, focus returns to the opener. In the
+ * app layout it's a bottom sheet, which can also be swiped closed by its grabber or title; on
+ * desktop, a box in the middle of the screen.
+ */
 export function Dialog({
   open,
   onClose,
@@ -200,103 +171,64 @@ export function Dialog({
   fitKeyboard = false,
   art,
   footer,
-  sheet = false,
   tall = false,
   returnFocus,
 }: DialogProps) {
-  const { container: backdrop, panel } = useLiftAboveKeyboard<HTMLDivElement, HTMLDivElement>(
+  const { container, panel } = useLiftAboveKeyboard<HTMLDivElement, HTMLDivElement>(
     open && fitKeyboard,
   );
   const titleId = useId();
   const descriptionId = useId();
-  const pop = usePopVariants();
-  const slide = useSheetVariants();
-  const phone = useMediaQuery(PHONE);
-  const desktop = useMediaQuery(DESKTOP_LAYOUT_QUERY);
-  const asSheet = sheet === "app" ? !desktop : sheet && phone;
-  const sheetClass = sheet ? SHEET[sheet === "app" ? "app" : "phone"] : null;
-  const variants = asSheet ? slide : pop;
-  const isClient = useIsClient();
   useFocusTrap(open, panel, onClose, dismissible, returnFocus);
 
-  if (!isClient) return null;
-  return createPortal(
-    <AnimatePresence>
-      {open ? (
-        <div ref={backdrop} className={`fixed inset-0 z-50 grid ${sheetClass?.backdrop ?? POPUP}`}>
-          <motion.div
-            className="absolute inset-0 bg-scrim"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: duration.micro }}
-            onClick={dismissible ? onClose : undefined}
-          />
-          <motion.div
-            ref={panel}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            aria-describedby={description ? descriptionId : undefined}
-            data-testid={testId}
-            variants={variants}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-            // A sheet keeps clear of the home indicator: its own bottom padding does, or with a
-            // footer the footer's, so nothing scrolls by in a strip under the footer. With a
-            // footer, a control Tab scrolls to stops above it, not under it (scroll-pb, WCAG 2.4.11).
-            className={`relative flex max-h-[calc(100dvh-1.5rem)] w-full flex-col overflow-y-auto rounded-panel bg-panel p-5 shadow-pop sm:p-6 ${footer ? "scroll-pb-24" : ""} ${WIDTHS[size]} ${
-              sheetClass
-                ? `${sheetClass.panel} ${tall ? sheetClass.tall : ""} ${footer ? "" : sheetClass.inset}`
-                : ""
-            }`}
+  return (
+    <ModalFrame
+      open={open}
+      onClose={onClose}
+      dismissible={dismissible}
+      containerRef={container}
+      panelRef={panel}
+      labelledBy={titleId}
+      describedBy={description ? descriptionId : undefined}
+      testId={testId}
+      widthClass={WIDTHS[size]}
+      // A sheet keeps clear of the home indicator: its own bottom padding does, or with a
+      // footer the footer's, so nothing scrolls by in a strip under the footer. A control Tab
+      // scrolls to stops clear of the footer and the grabber, not under them (WCAG 2.4.11).
+      panelClass={`overflow-y-auto app:scroll-pt-10 ${tall ? "max-sm:h-[calc(100dvh-1.5rem)]" : ""} ${
+        footer ? "scroll-pb-24" : "app:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+      }`}
+    >
+      <SheetGrabber swipes={dismissible} />
+      {/* A sheet keeps the Close button's room while it's away, so nothing moves. */}
+      <div
+        className={`flex shrink-0 items-start justify-between gap-4 app:min-h-12 ${dismissible ? "" : "app:pr-13"}`}
+      >
+        {art ? <div className="shrink-0 max-sm:hidden">{art}</div> : null}
+        <div className="min-w-0 flex-1">
+          <h2
+            id={titleId}
+            {...(dismissible ? SHEET_HANDLE : {})}
+            className={`text-title font-bold wrap-break-word app:pt-3 ${dismissible ? SHEET_HANDLE_CLASS : ""}`}
           >
-            {sheetClass ? (
-              <span
-                aria-hidden="true"
-                className={`mx-auto -mt-2 mb-3 block h-1.5 w-10 shrink-0 rounded-pill bg-line-strong ${sheetClass.grabber}`}
-              />
-            ) : null}
-            <div className="flex items-start justify-between gap-4">
-              {art ? <div className="shrink-0 max-sm:hidden">{art}</div> : null}
-              <div className="min-w-0 flex-1">
-                <h2 id={titleId} className="text-title font-bold wrap-break-word">
-                  {title}
-                </h2>
-                {description ? (
-                  <div id={descriptionId} className="mt-1 text-body text-muted wrap-break-word">
-                    {description}
-                  </div>
-                ) : null}
-              </div>
-              {dismissible ? (
-                <button
-                  type="button"
-                  onClick={onClose}
-                  aria-label="Close"
-                  className="-mt-2 -mr-2 grid size-11 shrink-0 place-items-center rounded-pill text-muted transition-colors hover:bg-hover hover:text-ink active:bg-seg"
-                >
-                  <Icon name="close" />
-                </button>
-              ) : null}
+            {title}
+          </h2>
+          {description ? (
+            <div id={descriptionId} className="mt-1 text-body text-muted wrap-break-word">
+              {description}
             </div>
-            {/* Grows in a tall sheet, so the footer stays at the bottom under short content. */}
-            <div className={`mt-5 ${sheetClass && tall ? sheetClass.body : ""}`}>{children}</div>
-            {footer ? (
-              // Sticky against the panel's own edge: its padding is the sticky inset, hence -bottom.
-              <div
-                className={`sticky -bottom-5 z-10 -mx-5 mt-5 -mb-5 border-t border-line bg-panel px-5 py-3 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 ${
-                  sheetClass?.footer ?? ""
-                }`}
-              >
-                {footer}
-              </div>
-            ) : null}
-          </motion.div>
+          ) : null}
+        </div>
+        {dismissible ? <ModalClose onClose={onClose} /> : null}
+      </div>
+      {/* Grows in a tall sheet, so the footer stays at the bottom under short content. */}
+      <div className={`mt-5 ${tall ? "max-sm:flex-1" : ""}`}>{children}</div>
+      {footer ? (
+        // Sticky against the panel's own edge: its padding is the sticky inset, hence -bottom.
+        <div className="sticky -bottom-5 z-10 -mx-5 mt-5 -mb-5 border-t border-line bg-panel px-5 py-3 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 app:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+          {footer}
         </div>
       ) : null}
-    </AnimatePresence>,
-    document.body,
+    </ModalFrame>
   );
 }

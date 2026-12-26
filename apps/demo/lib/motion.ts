@@ -25,6 +25,8 @@ export const spring = {
   eye: { type: "spring", stiffness: 300, damping: 26 },
   jelly: { type: "spring", stiffness: 420, damping: 14 },
   flip: { type: "spring", stiffness: 380, damping: 28 },
+  /** Back to rest with no overshoot, which would lift a bottom sheet off the screen's edge. */
+  settle: { type: "spring", stiffness: 300, damping: 36 },
 } as const satisfies Record<string, Transition>;
 
 /** Spring options for `useSpring` (no `type` key). */
@@ -134,12 +136,24 @@ export const popIn: Variants = {
   exit: { opacity: 0, scale: 0.96, y: 4, transition: { duration: duration.micro } },
 };
 
-/** A phone's bottom sheet: up from below its edge, and back down. */
+/** A bottom sheet: up from below its edge, and back down. */
 export const sheetUp: Variants = {
   hidden: { opacity: 0, y: 48 },
   visible: { opacity: 1, y: 0, transition: spring.soft },
   exit: { opacity: 0, y: 48, transition: { duration: duration.micro, ease: ease.out } },
 };
+
+/** When a bottom sheet swiped down closes as it's let go (`closesOnRelease`, lib/sheet-swipe.ts). */
+export const sheetSwipe = {
+  /** Px down, or this share of a shorter sheet's height. */
+  distance: 120,
+  share: 0.4,
+  /** A flick: px a second, once it's this many px down (less is a tap that slid). */
+  flick: 400,
+  flickFrom: 16,
+  /** Ms a finger rests before lifting to stop being a flick. */
+  rest: 100,
+} as const;
 
 /**
  * Content swapped in place (a dialog's tabs, a section's states): a short

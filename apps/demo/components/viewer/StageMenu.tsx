@@ -43,6 +43,7 @@ export function StageMenu({ project }: { project: Project }) {
     <div ref={box} className="contents">
       <Menu
         label={stage ? `Stage: ${STAGE_LABEL[stage]}, change stage` : "Set stage"}
+        sheetTitle="Stage"
         testId="stage-menu"
         triggerClassName={TRIGGER}
         items={stageMenuItems(stage, (next) => change(project, next))}

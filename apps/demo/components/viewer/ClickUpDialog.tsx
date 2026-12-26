@@ -53,7 +53,7 @@ const BLOCKED_SPOKEN: Record<ClickUpBlocked, string> = {
   unavailable: COPY.unavailable,
 };
 
-/** Phones: a bottom sheet, and no focus jump into a field (it would raise the keyboard). */
+/** Phones: no focus jump into a field (it would raise the keyboard). */
 const PHONE = "(max-width: 39.999rem)";
 
 interface ClickUpDialogProps {
@@ -66,15 +66,13 @@ interface ClickUpDialogProps {
 }
 
 /**
- * The Send to ClickUp window, laid out as the Share window is (a bottom
- * sheet on phones; from tablets up, a small scene of a message flying to
- * ClickUp beside the title, and numbered steps on tiles, in two columns on
- * wide screens): the form once the member's lists load (skeletons until
- * then), the way to their settings when they aren't connected or ClickUp
- * refused their token, or what went wrong with Retry, and after a send what's
- * done and the paste that's left (`ClickUpSendDone`). States swap in place,
- * and one live line says the ones nothing else does. Cancel and Copy link &
- * open ClickUp stay at the bottom while the form shows.
+ * The Send to ClickUp window, laid out as the Share window is (from tablets up, a small scene of a
+ * message flying to ClickUp beside the title, and numbered steps on tiles, in two columns on wide
+ * screens): the form once the member's lists load (skeletons until then), the way to their
+ * settings when they aren't connected or ClickUp refused their token, or what went wrong with
+ * Retry, and after a send what's done and the paste that's left (`ClickUpSendDone`). States swap
+ * in place, and one live line says the ones nothing else does. Cancel and Copy link & open ClickUp
+ * stay at the bottom while the form shows.
  */
 export function ClickUpDialog({ open, onClose, project, sender, send }: ClickUpDialogProps) {
   const swap = useSwapVariants();
@@ -212,7 +210,6 @@ export function ClickUpDialog({ open, onClose, project, sender, send }: ClickUpD
       }
       testId="clickup-dialog"
       fitKeyboard
-      sheet
       tall={lists.status === "loading" || ready}
       size={lists.status === "loading" || ready || sent ? "lg" : "md"}
       art={

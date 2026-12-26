@@ -107,7 +107,7 @@ const BLOCKED = {
   "signed-off": { message: INVITE_FINISHED, focus: "reopen" },
 } as const satisfies Record<string, { message: string; focus: SettingsFocus } | null>;
 
-/** Phones: a bottom sheet with tabs. */
+/** Phones: Invite and Settings tabs. */
 const PHONE = "(max-width: 39.999rem)";
 
 const RADIO = '[role="radiogroup"] [role="radio"][tabindex="0"]';
@@ -124,14 +124,12 @@ const RETURN_TARGETS = {
 } as const;
 
 /**
- * The Share window. Opening it makes the link, so it opens on the link's
- * steps: a placeholder while the link is made, or why it couldn't be, with
- * a way to try again. With the link: 1, who's reviewing and how it reaches
- * them (client name, email invites, other ways, the link itself), and 2,
- * its settings (review window, password). On phones, a bottom sheet with
- * Invite and Settings tabs. Revoke link and Done stay at the bottom. Without
- * `canManage`, nothing is made: the link, if there's one that works, can be
- * sent and synced, and the rest says who to ask.
+ * The Share window. Opening it makes the link, so it opens on the link's steps: a placeholder while
+ * the link is made, or why it couldn't be, with a way to try again. With the link: 1, who's
+ * reviewing and how it reaches them (client name, email invites, other ways, the link itself), and
+ * 2, its settings (review window, password). On phones, Invite and Settings are tabs. Revoke link
+ * and Done stay at the bottom. Without `canManage`, nothing is made: the link, if there's one that
+ * works, can be sent and synced, and the rest says who to ask.
  */
 export function ShareDialog({
   open,
@@ -364,7 +362,6 @@ export function ShareDialog({
       }
       testId="share-dialog"
       fitKeyboard
-      sheet
       // One size from the placeholder to the link, and for Invite and Settings on a phone's tabs.
       // Read-only has no tabs and no placeholder (except a refused create's), so its one short
       // panel sizes the sheet instead of floating at the top of an empty one.

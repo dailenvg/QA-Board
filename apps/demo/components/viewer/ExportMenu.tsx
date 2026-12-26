@@ -149,8 +149,8 @@ export function ExportMenu({ data, project, commentCount, team = false, handle }
         testId="export-menu"
         handle={handle}
         disabledReason={commentCount === 0 ? NO_COMMENTS : busy ? BUSY : null}
-        // Phones: the popup anchors to the top bar's right edge, not the trigger, so it can't
-        // run off the left side of a 375px screen.
+        // Phones: why it's unavailable anchors to the top bar's right edge, not the trigger, so it
+        // can't run off the left side of a 375px screen (the menu itself is a sheet).
         className="max-sm:static"
         triggerClassName={`${buttonClass("secondary", "sm")} max-sm:size-11 max-sm:px-0`}
         items={exportItems(run, team, forClient)}

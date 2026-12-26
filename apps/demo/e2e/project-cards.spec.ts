@@ -87,6 +87,7 @@ test("hover draws a brand line around a card; keyboard focus outranks it", async
 
 test("sorting a folder's projects reorders the cards and is remembered after a reload", async ({
   page,
+  isMobile,
 }) => {
   await seedWorkspace(page, WORKSPACE_SEED, `/f/${DEFAULT_FOLDER.id}`);
   const titles = page.getByTestId("project-card").getByRole("heading", { level: 2 });
@@ -99,7 +100,8 @@ test("sorting a folder's projects reorders the cards and is remembered after a r
   await expect(titles).toHaveText([/^Pitch deck/, /^Mockups/, /^Hero shot/, /^Homepage/]);
 
   await trigger.click();
-  const menu = page.getByRole("menu", { name: "Sort: Date" });
+  // Named as its trigger on desktop, by its sheet's title in the app layout.
+  const menu = page.getByRole("menu", { name: isMobile ? "Sort by" : "Sort: Date" });
   // Opens on the current option.
   await expect(menu.getByRole("menuitemradio", { name: "Date" })).toBeFocused();
   await expect(menu.getByRole("menuitemradio", { name: "Date" })).toHaveAttribute(
@@ -140,11 +142,14 @@ test("sorting a folder's projects reorders the cards and is remembered after a r
     ),
   ).toBe(0);
   await trigger.click();
-  const options = page.getByRole("menu", { name: "Sort: File type" });
+  const options = page.getByRole("menu", { name: "Sort by" });
   await settled(options);
   const menuBox = await options.boundingBox();
   expect(menuBox && menuBox.x >= 0 && menuBox.x + menuBox.width <= 375).toBe(true);
-  const axe = await new AxeBuilder({ page }).include("main header").analyze();
+  const axe = await new AxeBuilder({ page })
+    .include("main header")
+    .include('[data-testid="menu-sheet"]')
+    .analyze();
   expect(axe.violations.map(({ id, nodes }) => ({ id, nodes: nodes.length }))).toEqual([]);
   await page.keyboard.press("Escape");
   await expect(options).toHaveCount(0);
@@ -153,13 +158,14 @@ test("sorting a folder's projects reorders the cards and is remembered after a r
 
 test("the viewer's top bar sets a project's stage, with Undo, and its card shows it", async ({
   page,
+  isMobile,
 }) => {
   await seedWorkspace(page, WORKSPACE_SEED, "/p/single");
   const stage = page.getByTestId("stage-menu");
   await expect(stage).toHaveAccessibleName("Set stage");
 
   await stage.click();
-  const menu = page.getByRole("menu", { name: "Set stage" });
+  const menu = page.getByRole("menu", { name: isMobile ? "Stage" : "Set stage" });
   await menu.getByRole("menuitemradio", { name: "Editing" }).click();
   await expect(menu).toHaveCount(0);
   await expect(stage).toHaveAccessibleName("Stage: Editing, change stage");

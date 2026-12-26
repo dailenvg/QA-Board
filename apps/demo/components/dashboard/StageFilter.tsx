@@ -45,6 +45,7 @@ export function StageFilter({ inUse, value, onChange }: StageFilterProps) {
         >
           <Menu
             label={text}
+            sheetTitle="Filter by stage"
             text={text}
             textClassName="max-w-48 truncate whitespace-nowrap"
             icon="kanban"

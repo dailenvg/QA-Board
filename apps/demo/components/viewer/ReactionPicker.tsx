@@ -20,7 +20,6 @@ import {
 import { useMediaQuery } from "@/lib/use-media-query";
 import { Squiggy } from "../brand/mascot/Squiggy";
 import { SquiggySticker } from "../brand/mascot/SquiggySticker";
-import { MenuPanel } from "../ui/Menu";
 import {
   fittingAlign,
   fittingShift,
@@ -29,6 +28,7 @@ import {
   type MenuAlign,
 } from "../ui/menu-fit";
 import type { MenuPlacement } from "../ui/menu-side";
+import { MenuPanel } from "../ui/MenuPanel";
 import { pickerKey } from "./picker-keys";
 
 interface ReactionPickerProps {

@@ -40,6 +40,7 @@ export function SortControls<Key extends string>({
     <div className="flex shrink-0 items-center gap-2">
       <Menu
         label={label}
+        sheetTitle="Sort by"
         text={label}
         textClassName="whitespace-nowrap"
         icon="arrowUpDown"
