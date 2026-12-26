@@ -304,6 +304,7 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
           folders={foldersCurrent}
           account={onAccount ? "page" : undefined}
           onNewProject={workspace ? () => showNewProject({}) : null}
+          newProjectOpen={newProject.open}
         />
         {workspace ? (
           <Sidebar

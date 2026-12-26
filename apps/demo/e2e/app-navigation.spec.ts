@@ -47,7 +47,10 @@ async function expectAppLayout(page: Page): Promise<void> {
   expect(list.width).toBeLessThanOrEqual(448);
   expect(list.x + list.width / 2).toBeCloseTo(width / 2, 0);
   const items = bar(page).locator("a, button");
-  await expect(items).toHaveText(["Overview", "Folders", "New project", "Account"]);
+  // Icons only, each with its name.
+  await expect(items).toHaveText(["", "", "", ""]);
+  for (const [index, name] of ["Overview", "Folders", "New project", "Account"].entries())
+    await expect(items.nth(index)).toHaveAccessibleName(name);
   for (const item of await items.all()) {
     const { width: w, height: h } = await box(item);
     expect(Math.min(w, h)).toBeGreaterThanOrEqual(44);
@@ -256,7 +259,7 @@ test.describe("on a phone", () => {
     await expectPlace("Account", "page", "Account", "Account");
   });
 
-  test("New project opens the dialog over the bar, on the open folder", async ({ page }) => {
+  test("New project opens as a sheet over the bar, on the open folder", async ({ page }) => {
     await seedWorkspace(page, WORKSPACE_SEED, "/f/client");
     await newProjectButton(page).click();
     const dialog = page.getByRole("dialog", { name: "New project" });
@@ -275,6 +278,61 @@ test.describe("on a phone", () => {
     await expect(dialog).toHaveCount(0);
     await expect(newProjectButton(page)).toBeFocused();
   });
+
+  for (const [name, viewport] of [
+    ["a phone", { width: 375, height: 812 }],
+    ["a tablet", { width: 768, height: 1024 }],
+  ] as const) {
+    test(`on ${name}, New project is flat against the bottom and centered`, async ({ page }) => {
+      await page.setViewportSize(viewport);
+      await seedWorkspace(page, WORKSPACE_SEED);
+      await newProjectButton(page).click();
+      const sheet = page.getByTestId("new-project-dialog");
+      await settled(sheet);
+      const { x, y, width, height } = await box(sheet);
+      expect(y + height).toBeCloseTo(viewport.height, 0);
+      expect(x + width / 2).toBeCloseTo(viewport.width / 2, 0);
+      if (viewport.width < 512) expect(width).toBe(viewport.width);
+    });
+  }
+
+  test("on a desktop, New project stays a dialog in the middle", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await seedWorkspace(page, WORKSPACE_SEED);
+    test.skip(await bar(page).isVisible(), "A touch screen this wide has the app layout.");
+    await newProjectButton(page).click();
+    const dialog = page.getByTestId("new-project-dialog");
+    await settled(dialog);
+    const { y, height } = await box(dialog);
+    expect(y + height / 2).toBeCloseTo(400, 0);
+  });
+
+  test("the open place's icon is filled, the others' are lines", async ({ page }) => {
+    await seedWorkspace(page, WORKSPACE_SEED);
+    const shape = (name: "Overview" | "Folders") =>
+      navLink(page, name).locator("svg path").first().getAttribute("d");
+    const [filled, line] = [await shape("Overview"), await shape("Folders")];
+    await navLink(page, "Folders").click();
+    await expect(navLink(page, "Folders")).toHaveAttribute("aria-current", "page");
+    expect(await shape("Overview")).not.toBe(filled);
+    expect(await shape("Folders")).not.toBe(line);
+  });
+
+  for (const width of [320, 375]) {
+    test(`at ${width}px folders sit two to a row`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 812 });
+      await seedWorkspace(page, WORKSPACE_SEED, "/folders");
+      const cards = page.getByTestId("folder-card");
+      await settled(cards.nth(1));
+      // They rise into place one after the other.
+      await expect
+        .poll(async () => Math.abs((await box(cards.nth(1))).y - (await box(cards.nth(0))).y))
+        .toBeLessThan(0.5);
+      const [first, second] = [await box(cards.nth(0)), await box(cards.nth(1))];
+      expect(second.x).toBeGreaterThanOrEqual(first.x + first.width);
+      expect(second.x + second.width).toBeLessThanOrEqual(width);
+    });
+  }
 
   test("New folder makes a top-level one on Folders, and one inside on a folder's page", async ({
     page,
@@ -346,7 +404,7 @@ test.describe("on a phone", () => {
     }
   });
 
-  test("at 320px the bar keeps its height, each label on one line", async ({ page }) => {
+  test("at 320px the bar keeps its height", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await seedWorkspace(page, WORKSPACE_SEED, "/f/client");
     await expectAppLayout(page);
