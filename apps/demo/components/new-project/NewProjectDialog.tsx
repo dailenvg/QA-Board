@@ -22,6 +22,8 @@ export function NewProjectDialog({ open, onClose, ...formProps }: NewProjectDial
       title="New project"
       description="Review a live website, images or a PDF."
       testId="new-project-dialog"
+      sheet="app"
+      fitKeyboard
     >
       <NewProjectForm onCancel={onClose} {...formProps} />
     </Dialog>

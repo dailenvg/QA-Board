@@ -511,6 +511,20 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* Two folders side by side on a phone: the type keeps its size, so the name may wrap once. */
+.gf-root[data-compact] .gf-label {
+  left: 22px;
+  right: calc(22px + 34px / var(--gf-k));
+  bottom: 24px;
+}
+.gf-root[data-compact] .gf-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: calc(var(--text-body) / var(--gf-k));
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .gf-meta {
   font-size: calc(var(--text-meta) / var(--gf-k));
   line-height: 1.3;

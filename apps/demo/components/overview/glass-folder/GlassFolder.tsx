@@ -7,6 +7,7 @@ import { ArtCanvas } from "./ArtCanvas";
 import { FolderSheet, type FolderFile } from "./FolderSheet";
 import {
   BACK_PATH,
+  COMPACT_WIDTH,
   FRONT_H,
   FRONT_PATH,
   FRONT_TOP,
@@ -116,6 +117,7 @@ export function GlassFolder({
       className="gf-root"
       data-testid="glass-folder"
       data-tone={tone}
+      data-compact={width < COMPACT_WIDTH || undefined}
       data-entered={entered || undefined}
       style={style}
     >

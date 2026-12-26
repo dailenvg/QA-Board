@@ -13,6 +13,8 @@ export const SHEET_W = 272;
 export const SHEET_H = 184;
 /** Widest a folder is drawn on the Overview, in CSS px; columns past it center it. */
 export const FOLDER_MAX_WIDTH = 250;
+/** Narrower than this (two columns on a phone), a long name takes a second line. */
+export const COMPACT_WIDTH = 200;
 /** Newest files shown in the stack; older ones stay in the count. */
 export const MAX_VISIBLE = 4;
 

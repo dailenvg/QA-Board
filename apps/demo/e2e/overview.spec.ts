@@ -300,7 +300,10 @@ test("the folder's menu renames a folder and protects the last one", async ({ pa
   expect(triggerBox.x + triggerBox.width).toBeLessThanOrEqual(folderBox.x + folderBox.width);
   expect(triggerBox.x).toBeGreaterThan(folderBox.x + folderBox.width * 0.7);
   expect(triggerBox.y + triggerBox.height).toBeLessThanOrEqual(folderBox.y + folderBox.height);
-  expect(triggerBox.y).toBeGreaterThan(folderBox.y + folderBox.height * 0.7);
+  // Its center: the target keeps its 44px on a phone's smaller folders.
+  expect(triggerBox.y + triggerBox.height / 2).toBeGreaterThan(
+    folderBox.y + folderBox.height * 0.75,
+  );
 
   await trigger.click();
   await expect(

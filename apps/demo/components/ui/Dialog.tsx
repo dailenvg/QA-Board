@@ -3,6 +3,7 @@
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useId, useRef, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import { DESKTOP_LAYOUT_QUERY } from "@/lib/app-layout";
 import { duration, usePopVariants, useSheetVariants } from "@/lib/motion";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { useLiftAboveKeyboard } from "@/lib/use-fit-above-keyboard";
@@ -34,8 +35,11 @@ interface DialogProps {
   art?: ReactNode;
   /** Stays at the bottom while the body scrolls (the dialog's closing actions). */
   footer?: ReactNode;
-  /** On phones, a bottom sheet: edge to edge, flat at the bottom, with a grabber. */
-  sheet?: boolean;
+  /**
+   * A bottom sheet, flat at the bottom, with a grabber: `true` on phones, `"app"` in the whole
+   * app layout, tablets included (centered there, at the dialog's own width).
+   */
+  sheet?: boolean | "app";
   /**
    * A sheet that fills the screen's height, so swapping what's in it (tabs)
    * never resizes it. The keyboard fit's cap still wins.
@@ -159,6 +163,30 @@ const WIDTHS = {
 /** Below the `sm` breakpoint: where a `sheet` dialog becomes a bottom sheet. */
 const PHONE = "(max-width: 39.999rem)";
 
+/** The classes that make a dialog a sheet, by where it is one. */
+const SHEET = {
+  phone: {
+    backdrop: "place-items-end max-sm:pt-3 sm:place-items-center sm:p-6",
+    panel: "max-sm:rounded-b-none",
+    tall: "max-sm:h-[calc(100dvh-1.5rem)]",
+    inset: "max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]",
+    grabber: "sm:hidden",
+    body: "max-sm:flex-1",
+    footer: "max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]",
+  },
+  app: {
+    backdrop: "justify-items-center app:items-end app:pt-3 desktop:items-center desktop:p-6",
+    panel: "app:rounded-b-none",
+    tall: "app:h-[calc(100dvh-1.5rem)]",
+    inset: "app:pb-[max(1.5rem,env(safe-area-inset-bottom))]",
+    grabber: "desktop:hidden",
+    body: "app:flex-1",
+    footer: "app:pb-[max(0.75rem,env(safe-area-inset-bottom))]",
+  },
+} as const;
+const POPUP =
+  "place-items-end p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:place-items-center sm:p-6";
+
 /** Modal dialog: focus-trapped, Escape and backdrop close it, focus returns to the opener. */
 export function Dialog({
   open,
@@ -184,7 +212,9 @@ export function Dialog({
   const pop = usePopVariants();
   const slide = useSheetVariants();
   const phone = useMediaQuery(PHONE);
-  const asSheet = sheet && phone;
+  const desktop = useMediaQuery(DESKTOP_LAYOUT_QUERY);
+  const asSheet = sheet === "app" ? !desktop : sheet && phone;
+  const sheetClass = sheet ? SHEET[sheet === "app" ? "app" : "phone"] : null;
   const variants = asSheet ? slide : pop;
   const isClient = useIsClient();
   useFocusTrap(open, panel, onClose, dismissible, returnFocus);
@@ -193,12 +223,7 @@ export function Dialog({
   return createPortal(
     <AnimatePresence>
       {open ? (
-        <div
-          ref={backdrop}
-          className={`fixed inset-0 z-50 grid place-items-end sm:place-items-center sm:p-6 ${
-            sheet ? "max-sm:pt-3" : "p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
-          }`}
-        >
+        <div ref={backdrop} className={`fixed inset-0 z-50 grid ${sheetClass?.backdrop ?? POPUP}`}>
           <motion.div
             className="absolute inset-0 bg-scrim"
             initial={{ opacity: 0 }}
@@ -222,15 +247,15 @@ export function Dialog({
             // footer the footer's, so nothing scrolls by in a strip under the footer. With a
             // footer, a control Tab scrolls to stops above it, not under it (scroll-pb, WCAG 2.4.11).
             className={`relative flex max-h-[calc(100dvh-1.5rem)] w-full flex-col overflow-y-auto rounded-panel bg-panel p-5 shadow-pop sm:p-6 ${footer ? "scroll-pb-24" : ""} ${WIDTHS[size]} ${
-              sheet
-                ? `max-sm:rounded-b-none ${tall ? "max-sm:h-[calc(100dvh-1.5rem)]" : ""} ${footer ? "" : "max-sm:pb-[max(1.25rem,env(safe-area-inset-bottom))]"}`
+              sheetClass
+                ? `${sheetClass.panel} ${tall ? sheetClass.tall : ""} ${footer ? "" : sheetClass.inset}`
                 : ""
             }`}
           >
-            {sheet ? (
+            {sheetClass ? (
               <span
                 aria-hidden="true"
-                className="mx-auto -mt-2 mb-3 block h-1.5 w-10 shrink-0 rounded-pill bg-line-strong sm:hidden"
+                className={`mx-auto -mt-2 mb-3 block h-1.5 w-10 shrink-0 rounded-pill bg-line-strong ${sheetClass.grabber}`}
               />
             ) : null}
             <div className="flex items-start justify-between gap-4">
@@ -257,12 +282,12 @@ export function Dialog({
               ) : null}
             </div>
             {/* Grows in a tall sheet, so the footer stays at the bottom under short content. */}
-            <div className={`mt-5 ${sheet && tall ? "max-sm:flex-1" : ""}`}>{children}</div>
+            <div className={`mt-5 ${sheetClass && tall ? sheetClass.body : ""}`}>{children}</div>
             {footer ? (
               // Sticky against the panel's own edge: its padding is the sticky inset, hence -bottom.
               <div
                 className={`sticky -bottom-5 z-10 -mx-5 mt-5 -mb-5 border-t border-line bg-panel px-5 py-3 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 ${
-                  sheet ? "max-sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]" : ""
+                  sheetClass?.footer ?? ""
                 }`}
               >
                 {footer}

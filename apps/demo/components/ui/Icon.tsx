@@ -63,6 +63,7 @@ import {
   PauseIcon,
   PencilSimpleIcon,
   PlayIcon,
+  PlusCircleIcon,
   PlusIcon,
   QuestionIcon,
   SealCheckIcon,
@@ -81,7 +82,7 @@ import {
   XIcon,
 } from "@phosphor-icons/react/dist/ssr";
 
-/** Phosphor icons (MIT licensed), regular weight, one set app-wide. Names say what they mean. */
+/** Phosphor icons (MIT licensed), regular weight (filled for the open place in the phone bar), one set app-wide. Names say what they mean. */
 const ICONS = {
   alert: WarningCircleIcon,
   archive: BoxArrowDownIcon,
@@ -143,6 +144,7 @@ const ICONS = {
   play: PlayIcon,
   pencil: PencilSimpleIcon,
   plus: PlusIcon,
+  plusCircle: PlusCircleIcon,
   pointer: CursorIcon,
   refresh: ArrowClockwiseIcon,
   reply: ArrowBendUpLeftIcon,
@@ -168,11 +170,13 @@ export type IconName = keyof typeof ICONS;
 interface IconProps {
   name: IconName;
   className?: string;
+  /** Solid instead of line: for a control that shows it's the open one. */
+  filled?: boolean;
 }
 
 /**
  * At 12px and under, regular's line thins below 0.8px and breaks up on chips and pins, so
- * these sizes draw bold. One rule here, so no caller picks a weight.
+ * these sizes draw bold. One rule here, so callers only choose line or solid.
  */
 const TINY = /(?:^|\s)size-(?:2|2\.5|3)(?=\s|$)/;
 
@@ -180,8 +184,8 @@ const TINY = /(?:^|\s)size-(?:2|2\.5|3)(?=\s|$)/;
  * Decorative icon. Pair it with visible text or an aria-label on the control. Its size comes
  * from the class (`size-4`, `size-5`…), which outranks Phosphor's 1em width and height.
  */
-export function Icon({ name, className = "size-5" }: IconProps) {
+export function Icon({ name, className = "size-5", filled = false }: IconProps) {
   const Glyph = ICONS[name];
-  const weight = TINY.test(className) ? "bold" : "regular";
+  const weight = filled ? "fill" : TINY.test(className) ? "bold" : "regular";
   return <Glyph className={className} weight={weight} aria-hidden="true" focusable="false" />;
 }
