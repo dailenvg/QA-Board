@@ -4,10 +4,12 @@ import { expect, test } from "./test";
 import {
   createImageProject,
   folderCard,
+  navLink,
   openFolder,
   openOverview,
   postComment,
   openNewTopLevelFolder,
+  folderMenu,
 } from "./squint-fixtures";
 
 /** Fills the New folder dialog (whatever opened it) and waits for the new folder's page. */
@@ -20,7 +22,7 @@ async function nameNewFolder(page: Page, title: string | RegExp, name: string) {
 
 /** "New folder inside" from the folder page's own menu. */
 async function newSubfolder(page: Page, parent: string, name: string) {
-  await page.getByTestId("folder-menu").click();
+  await folderMenu(page).click();
   await page.getByRole("menuitem", { name: "New folder inside" }).click();
   await nameNewFolder(page, `New folder in ${parent}`, name);
 }
@@ -29,28 +31,50 @@ function treeItem(page: Page, name: string): Locator {
   return page.getByRole("treeitem", { name: new RegExp(`^${name} \\d`) });
 }
 
+/**
+ * Opens a folder by the names on the way to it, from the top level: its row in the sidebar's tree
+ * on desktop, its card on Folders and then on each folder's page on phones, which have no tree.
+ */
+async function goToFolder(page: Page, isMobile: boolean, ...path: string[]): Promise<void> {
+  if (isMobile) await navLink(page, "Folders").click();
+  for (const name of path) {
+    if (isMobile) await folderCard(page, name).getByTestId("folder-link").click();
+    else if (name === path.at(-1)) await treeItem(page, name).click();
+    else continue;
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(name);
+  }
+}
+
 function breadcrumb(page: Page): Locator {
   return page.getByRole("navigation", { name: "Breadcrumb" });
 }
 
 test("folders nest: Alpha > Beta > Gamma > Delta, with breadcrumbs, subfolders and the tree", async ({
   page,
+  isMobile,
 }) => {
   await openFolder(page);
   await openNewTopLevelFolder(page);
   await nameNewFolder(page, "New folder", "Alpha");
   await newSubfolder(page, "Alpha", "Beta");
-  // From the sidebar tree's menu too.
-  await treeItem(page, "Beta").getByTestId("folder-tree-menu").click();
+  // From the sidebar tree's menu too, or its card's where there's no tree.
+  if (isMobile) {
+    await page.getByRole("link", { name: "Back to Alpha" }).click();
+    await folderCard(page, "Beta").getByTestId("folder-card-menu").click();
+  } else {
+    await treeItem(page, "Beta").getByTestId("folder-tree-menu").click();
+  }
   await page.getByRole("menuitem", { name: "New folder inside" }).click();
   await nameNewFolder(page, "New folder in Beta", "Gamma");
   await newSubfolder(page, "Gamma", "Delta");
 
   // The tree shows where Delta is: its ancestors open, each a level deeper.
-  await expect(treeItem(page, "Delta")).toHaveAttribute("aria-current", "page");
-  await expect(treeItem(page, "Delta")).toHaveAttribute("aria-level", "4");
-  for (const name of ["Alpha", "Beta", "Gamma"]) {
-    await expect(treeItem(page, name)).toHaveAttribute("aria-expanded", "true");
+  if (!isMobile) {
+    await expect(treeItem(page, "Delta")).toHaveAttribute("aria-current", "page");
+    await expect(treeItem(page, "Delta")).toHaveAttribute("aria-level", "4");
+    for (const name of ["Alpha", "Beta", "Gamma"]) {
+      await expect(treeItem(page, name)).toHaveAttribute("aria-expanded", "true");
+    }
   }
 
   // Deep: the middle folds behind "…", which unfolds in place.
@@ -70,7 +94,7 @@ test("folders nest: Alpha > Beta > Gamma > Delta, with breadcrumbs, subfolders a
   await expect(breadcrumb(page).getByRole("listitem")).toHaveText(["Folders", "Alpha", "Beta"]);
 
   // A project deep inside counts for every folder above it.
-  await treeItem(page, "Gamma").click();
+  await goToFolder(page, isMobile, "Alpha", "Beta", "Gamma");
   await createImageProject(page, "deep.png");
   await page.getByRole("link", { name: "Back to Gamma" }).click();
   await breadcrumb(page).getByRole("link", { name: "Alpha" }).click();
@@ -78,13 +102,10 @@ test("folders nest: Alpha > Beta > Gamma > Delta, with breadcrumbs, subfolders a
   await expect(subfolders.getByTestId("folder-card").filter({ hasText: "Beta" })).toContainText(
     "1 project in all",
   );
-  await expect(treeItem(page, "Alpha")).toContainText("1");
+  if (!isMobile) await expect(treeItem(page, "Alpha")).toContainText("1");
 
   // Folders shows top-level folders only, counting what's inside.
-  await page
-    .getByRole("complementary", { name: "Workspace" })
-    .getByRole("link", { name: "Folders", exact: true })
-    .click();
+  await navLink(page, "Folders").click();
   await expect(page).toHaveURL(/\/folders$/);
   const cards = page.getByTestId("folder-card");
   await expect(cards).toHaveCount(2);
@@ -92,7 +113,11 @@ test("folders nest: Alpha > Beta > Gamma > Delta, with breadcrumbs, subfolders a
   await expect(folderCard(page, "Beta")).toHaveCount(0);
 });
 
-test("the sidebar tree works from the keyboard and remembers what's open", async ({ page }) => {
+test("the sidebar tree works from the keyboard and remembers what's open", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "The tree is the desktop sidebar's.");
   await openFolder(page);
   await openNewTopLevelFolder(page);
   await nameNewFolder(page, "New folder", "Alpha");
@@ -144,13 +169,14 @@ test("the sidebar tree works from the keyboard and remembers what's open", async
 
 /** "Move folder" from the folder page's own menu. */
 async function openMoveFolder(page: Page): Promise<Locator> {
-  await page.getByTestId("folder-menu").click();
+  await folderMenu(page).click();
   await page.getByRole("menuitem", { name: "Move folder" }).click();
   return page.getByRole("dialog", { name: "Move folder" });
 }
 
 test("a folder moves under another folder, never into itself or its own subfolders", async ({
   page,
+  isMobile,
 }) => {
   await openFolder(page);
   await openNewTopLevelFolder(page);
@@ -159,8 +185,7 @@ test("a folder moves under another folder, never into itself or its own subfolde
   await newSubfolder(page, "Beta", "Gamma");
   await openNewTopLevelFolder(page);
   await nameNewFolder(page, "New folder", "Omega");
-  await treeItem(page, "Beta").click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Beta");
+  await goToFolder(page, isMobile, "Alpha", "Beta");
 
   let dialog = await openMoveFolder(page);
   const option = (name: string) => dialog.getByRole("radio", { name: new RegExp(`^${name}`) });
@@ -173,12 +198,13 @@ test("a folder moves under another folder, never into itself or its own subfolde
   await dialog.getByTestId("move-folder-submit").click();
   await expect(page.getByTestId("toast")).toContainText("Moved Beta into Omega");
   await expect(breadcrumb(page).getByRole("listitem")).toHaveText(["Folders", "Omega", "Beta"]);
-  await expect(treeItem(page, "Beta")).toHaveAttribute("aria-level", "2");
-  await expect(treeItem(page, "Alpha")).not.toHaveAttribute("aria-expanded");
+  if (!isMobile) {
+    await expect(treeItem(page, "Beta")).toHaveAttribute("aria-level", "2");
+    await expect(treeItem(page, "Alpha")).not.toHaveAttribute("aria-expanded");
+  }
 
   // Omega can't go into Beta or Gamma now: they're inside it.
-  await treeItem(page, "Omega").click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Omega");
+  await goToFolder(page, isMobile, "Omega");
   dialog = await openMoveFolder(page);
   await expect(option("Beta")).toBeDisabled();
   await expect(option("Gamma")).toBeDisabled();
@@ -190,6 +216,7 @@ test("a folder moves under another folder, never into itself or its own subfolde
 
 test("deleting a folder deletes everything inside it, counted first, and revokes its links", async ({
   page,
+  isMobile,
 }) => {
   await openFolder(page);
   await openNewTopLevelFolder(page);
@@ -212,7 +239,7 @@ test("deleting a folder deletes everything inside it, counted first, and revokes
   // Every folder page has a folder-menu: wait for Alpha's page, or the click can open Beta's
   // menu just before the navigation swaps that page out from under it.
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Alpha");
-  await page.getByTestId("folder-menu").click();
+  await folderMenu(page).click();
   await page.getByRole("menuitem", { name: "Delete folder" }).click();
   const confirm = page.getByRole("dialog", { name: "Delete Alpha?" });
   await expect(confirm.getByTestId("folder-delete-counts").getByRole("listitem")).toHaveText([
@@ -238,8 +265,14 @@ test("deleting a folder deletes everything inside it, counted first, and revokes
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.closest("main") !== null))
     .toBe(true);
-  await expect(treeItem(page, "Alpha")).toHaveCount(0);
-  await expect(treeItem(page, "Beta")).toHaveCount(0);
+  if (isMobile) {
+    await navLink(page, "Folders").click();
+    await expect(folderCard(page, "My projects")).toBeVisible();
+    await expect(folderCard(page, "Alpha")).toHaveCount(0);
+  } else {
+    await expect(treeItem(page, "Alpha")).toHaveCount(0);
+    await expect(treeItem(page, "Beta")).toHaveCount(0);
+  }
   await expect
     .poll(async () => (await page.request.get(link)).status(), { timeout: 10_000 })
     .toBe(404);
@@ -290,20 +323,20 @@ test("Move folder fits a phone with a long folder name, its reasons in full, and
   expect(axe.violations.map(({ id, nodes }) => ({ id, nodes: nodes.length }))).toEqual([]);
 });
 
-test("New folder beside New project makes one where you are: top level, then inside the open folder", async ({
+test("New folder makes one where you are: top level, then inside the open folder", async ({
   page,
   isMobile,
 }) => {
-  await openOverview(page);
-  // The toolbar's on wide screens, the sidebar's (icon-only on phones) where it stacks above.
+  // Beside New project in the desktop toolbar; on Folders and folder pages on phones.
+  if (isMobile) await page.goto("/folders");
+  else await openOverview(page);
   const newFolder = page
     .getByTestId("toolbar-new-folder")
-    .or(page.getByTestId("sidebar-new-folder"))
+    .or(page.getByTestId("page-new-folder"))
     .filter({ visible: true });
   await expect(newFolder).toHaveAccessibleName("New folder");
   const box = await newFolder.boundingBox();
   expect(box && box.width >= 44 && box.height >= 44).toBe(true);
-  if (!isMobile) await expect(page.getByTestId("new-project")).toBeHidden();
 
   await newFolder.click();
   await nameNewFolder(page, "New folder", "Alpha");

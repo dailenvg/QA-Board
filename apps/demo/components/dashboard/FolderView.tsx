@@ -174,6 +174,7 @@ function FolderContent({ workspace, folder }: { workspace: Workspace; folder: Fo
         sort={sort}
         onSortKey={setKey}
         onReverseSort={reverse}
+        onNewFolder={() => workspace.newFolder(folder.id)}
         actions={workspace.folderActions(folder)}
         breadcrumb={<Breadcrumb ancestors={ancestors} current={folder} />}
       />

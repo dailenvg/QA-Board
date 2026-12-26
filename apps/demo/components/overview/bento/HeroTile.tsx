@@ -85,7 +85,7 @@ export function HeroTile({ summary, open, resolved }: HeroTileProps) {
         />
       </motion.div>
       <div className="flex min-w-0 flex-col items-center gap-3 text-center sm:items-start sm:text-left">
-        <motion.p variants={reveal} className="label-caps text-brand-text">
+        <motion.p variants={reveal} className="label-caps text-brand-text app:hidden">
           Overview
         </motion.p>
         <motion.h1 id={headingId} variants={reveal} className="text-display font-bold text-balance">

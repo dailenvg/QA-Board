@@ -27,8 +27,8 @@ interface Bounds {
 
 /**
  * The visible part of a scroller marked `data-menu-bounds` around `anchor` (the sidebar's
- * navigation, the viewer's comment list), while it clips (on narrow screens the sidebar
- * doesn't scroll, so the screen bounds). A scroller clips both ways, so its sides count too.
+ * navigation, the viewer's comment list), while it clips. A scroller clips both ways, so its
+ * sides count too.
  */
 function clippingBounds(anchor: HTMLElement): Bounds | null {
   const scroller = anchor.closest<HTMLElement>("[data-menu-bounds]");
@@ -82,6 +82,14 @@ function menuBounds(anchor: HTMLElement): Bounds | DOMRect | null {
     : popoverBounds(dialog);
 }
 
+/**
+ * Where the screen starts for a menu on the page: under the app layout's header, which stays put
+ * over the page (0 where there's none). The bar at the bottom takes no room: menus lie over it.
+ */
+function screenTop(): number {
+  return document.querySelector("[data-app-header]")?.getBoundingClientRect().bottom ?? 0;
+}
+
 /** The side the menu opens on, and the height it's capped to there (null: uncapped). */
 export interface MenuFit {
   side: MenuPlacement;
@@ -104,7 +112,7 @@ export function fittingSide(
   const box = anchor.getBoundingClientRect();
   // Not laid out (hidden): nothing to measure against.
   if (!box.height) return uncapped;
-  const bounds = menuBounds(anchor) ?? { top: 0, bottom: window.innerHeight };
+  const bounds = menuBounds(anchor) ?? { top: screenTop(), bottom: window.innerHeight };
   // scrollHeight ignores the pop-in's scale and a cap left from the last opening, so this is
   // the menu's full height.
   const needed = menu.scrollHeight + GAP + EDGE;

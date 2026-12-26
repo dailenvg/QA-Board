@@ -206,14 +206,14 @@ test("New project's shortcut opens the dialog, and Squiggy listens while it's op
   await expect(squiggy(page)).toHaveAttribute("data-mood", "idle");
 });
 
-test("hovering New project, in the toolbar or the sidebar, makes Squiggy listen", async ({
+test("hovering New project, in the toolbar or the bar, makes Squiggy listen", async ({
   page,
   isMobile,
 }) => {
   test.skip(isMobile, "Touch has no hover.");
   await openIdle(page);
 
-  // Wide: the toolbar's. Narrower: the sidebar's, once it stacks above the page.
+  // Desktop: the toolbar's. Narrower: the bar's.
   for (const width of [1280, 800]) {
     await page.setViewportSize({ width, height: 900 });
     await newProjectButton(page).hover();

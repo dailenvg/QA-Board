@@ -4,9 +4,22 @@
 /*
  * The Overview's bento fits one screen: wide (xl) and tall enough to hold every tile whole
  * (49rem: with the status tile's pin row, the bottom row needs about 773px; a little to spare).
- * Keep in step with BENTO_FIT_QUERY (use-fit-rows.ts).
+ * Never on a touch tablet, which has the app layout's header and bar. Keep in step with
+ * BENTO_FIT_QUERY (use-fit-rows.ts).
  */
-@custom-variant bento-fit (@media (width >= 80rem) and (height >= 49rem));
+@custom-variant bento-fit (@media (width >= 80rem) and (height >= 49rem) and (not ((width <= 90rem) and (pointer: coarse) and (hover: none))));
+/*
+ * The workspace's two layouts, each exactly the other's complement. `app`: a header on top and a
+ * bar at the bottom, below 64rem (`lg`) and on touch tablets held sideways, up to the largest iPad
+ * Pro. `desktop`: the sidebar beside the page. Keep in step with DESKTOP_LAYOUT_QUERY
+ * (lib/app-layout.ts).
+ */
+@custom-variant app {
+  @media (width < 64rem), ((width <= 90rem) and (pointer: coarse) and (hover: none)) {
+    @slot;
+  }
+}
+@custom-variant desktop (@media (width >= 64rem) and (not ((width <= 90rem) and (pointer: coarse) and (hover: none))));
 
 /*
  * Squint: soft zinc neutrals, floating panels with large radii, one cobalt
@@ -297,6 +310,27 @@
   :root {
     --text-body: 1rem;
     --text-nav: 1rem;
+  }
+}
+
+/*
+ * Room for the app layout's header and bar (AppHeader, AppBar), on the pages that have them:
+ * none elsewhere (the viewer, sign-in, review links, the admin panel) and none on desktop.
+ * Content ends above the bar, and what scrolls into view (a focused control, a skipped-to
+ * heading) stops clear of both. Toasts and the review widget's toolbar sit above the bar.
+ */
+:root {
+  --app-header-space: 0rem;
+  --app-bar-space: 0rem;
+  --toast-bottom: max(1.5rem, env(safe-area-inset-bottom));
+}
+:root:has([data-app-bar]) {
+  @variant app {
+    --app-header-space: 3.5rem;
+    --app-bar-space: calc(4rem + max(0.75rem, env(safe-area-inset-bottom)));
+    --toast-bottom: calc(var(--app-bar-space) + 0.75rem);
+    --pinpoint-bottom-inset: var(--app-bar-space);
+    scroll-padding-block: calc(var(--app-header-space) + 0.5rem) calc(var(--app-bar-space) + 0.5rem);
   }
 }
 

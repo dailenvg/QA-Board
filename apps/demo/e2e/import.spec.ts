@@ -5,7 +5,7 @@ import type { WorkspaceData } from "../lib/workspace/types";
 import { signIn, SIGNED_OUT } from "./auth-fixtures";
 import { E2E_COMPANY, SESSION_STATE } from "./e2e-env";
 import { snapshotPng } from "./sample-snapshot";
-import { skipReviewGuide } from "./squint-fixtures";
+import { skipReviewGuide, workspaceNav } from "./squint-fixtures";
 import { expect, test } from "./test";
 import { addProjectElsewhere, e2eWorkspaceId, shareRow, workspaceRows } from "./workspace-db";
 
@@ -299,7 +299,7 @@ test("Not now keeps the data and asks again on the next sign-in", async ({ page 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
   await page.reload();
-  await expect(page.getByTestId("account-menu").or(page.getByRole("main")).first()).toBeVisible();
+  await expect(workspaceNav(page)).toBeVisible();
   await expect(page.getByTestId("import-dialog")).toHaveCount(0);
   expect((await localState(page)).images).toBe(FILES.length);
 

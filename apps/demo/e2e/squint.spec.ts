@@ -6,6 +6,7 @@ import {
   hideComments,
   mockCapture,
   mockFrameCheck,
+  navLink,
   newProjectButton,
   onlyCommentCard,
   OVERVIEW_HEADLINE,
@@ -24,6 +25,7 @@ import { WORKSPACE_SEED } from "./workspace-seed";
 test("a website project takes a comment from posted to resolved, reopened and deleted", async ({
   page,
   baseURL,
+  isMobile,
 }) => {
   await mockFrameCheck(page, {
     verdict: "embeddable",
@@ -40,10 +42,14 @@ test("a website project takes a comment from posted to resolved, reopened and de
   await folderDialog.getByLabel("Folder name").fill("Client work");
   await folderDialog.getByRole("button", { name: "Create folder" }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Client work");
-  await expect(page.getByRole("treeitem", { name: /Client work/ })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  // Marked where the layout shows it: its row in the desktop tree, or the bar's Folders.
+  if (isMobile) await expect(navLink(page, "Folders")).toHaveAttribute("aria-current", "true");
+  else {
+    await expect(page.getByRole("treeitem", { name: /Client work/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  }
 
   await createUrlProject(page, `${baseURL}/sandbox`, "Sandbox review");
   await expect(

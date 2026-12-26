@@ -29,7 +29,8 @@ function Separator() {
 /**
  * Where a folder sits: Folders › parents › this folder (the current page,
  * not a link). Deep paths keep the first and last parent and fold the middle
- * behind "…", which unfolds them in place. Wraps on narrow screens.
+ * behind "…", which unfolds them in place. Wraps on narrow screens. In the app layout the
+ * header names this folder and goes back to Folders, so only the parents show, if any.
  */
 export function Breadcrumb({ ancestors, current }: BreadcrumbProps) {
   const [unfolded, setUnfolded] = useState(false);
@@ -78,7 +79,11 @@ export function Breadcrumb({ ancestors, current }: BreadcrumbProps) {
   });
 
   return (
-    <nav aria-label="Breadcrumb" data-testid="breadcrumb" className="-ml-2">
+    <nav
+      aria-label="Breadcrumb"
+      data-testid="breadcrumb"
+      className={`-ml-2 ${ancestors.length ? "" : "app:hidden"}`}
+    >
       <ol className="flex flex-wrap items-center gap-x-1">
         <li className="flex items-center">
           <Link href={FOLDERS_HREF} scroll={false} className={CRUMB}>
@@ -86,7 +91,7 @@ export function Breadcrumb({ ancestors, current }: BreadcrumbProps) {
           </Link>
         </li>
         {crumbs}
-        <li className="flex min-h-11 min-w-0 items-center gap-1">
+        <li className="flex min-h-11 min-w-0 items-center gap-1 app:sr-only">
           <Separator />
           {/* A flex item (blockified), so `truncate` shows its ellipsis; the li keeps the 44px row. */}
           <span

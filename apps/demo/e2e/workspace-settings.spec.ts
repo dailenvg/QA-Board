@@ -6,6 +6,7 @@ import { expectMark } from "./avatar-fixtures";
 import { E2E_COMPANY } from "./e2e-env";
 import { snapshotPng } from "./sample-snapshot";
 import {
+  accountCard,
   mockFrameCheck,
   OVERVIEW_HEADLINE,
   openOverview,
@@ -259,14 +260,12 @@ test("a very wide logo opens the crop step and saves square", async ({ page }) =
   expect(await logoRow()).toMatchObject({ contentType: "image/png" });
 });
 
-test("a photo is cropped square, resized, and shown with the account in the sidebar", async ({
-  page,
-}) => {
+test("a photo is cropped square, resized, and shown on the account card", async ({ page }) => {
   await page.goto("/account/profile");
-  const sidebar = page.getByRole("complementary", { name: "Workspace" });
-  await expect(sidebar.getByTestId("account-avatar")).toHaveCount(0);
+  const profile = accountCard(page);
+  await expect(profile.getByTestId("account-avatar")).toHaveCount(0);
   // Without a photo, the user's default mark: head and shoulders, no initials.
-  const initials = sidebar.getByTestId("account-initials");
+  const initials = profile.getByTestId("account-initials");
   await expect(initials).toHaveText("");
   await expectMark(initials, "person", AVATAR_FILL);
   const card = page.getByTestId("avatar-settings");
@@ -291,14 +290,14 @@ test("a photo is cropped square, resized, and shown with the account in the side
   await crop.getByTestId("image-crop-save").click();
   await expect(page.getByTestId("avatar-saved")).toHaveText("Photo saved.");
   expect(await naturalSize(card.getByTestId("avatar-image").locator("img"))).toEqual([512, 512]);
-  const avatar = sidebar.getByTestId("account-avatar");
+  const avatar = profile.getByTestId("account-avatar");
   await expect(avatar).toBeVisible();
   expect(await naturalSize(avatar)).toEqual([512, 512]);
   await expect(initials).toHaveCount(0);
 
   await card.getByRole("button", { name: "Remove photo" }).click();
   await expect(page.getByTestId("avatar-saved")).toHaveText("Photo removed.");
-  await expect(sidebar.getByTestId("account-avatar")).toHaveCount(0);
+  await expect(profile.getByTestId("account-avatar")).toHaveCount(0);
   await expect(initials).toBeVisible();
 });
 

@@ -164,11 +164,10 @@ test("the account settings have no search, and / and Ctrl+K pass them by", async
   await expect(page.getByRole("search")).toHaveCount(0);
   // No toolbar either: the page opens on its heading.
   await expect(page.getByTestId("workspace-toolbar")).toHaveCount(0);
+  // Phones keep the header, without the search button.
   if (isMobile) {
-    const header = page.getByTestId("sidebar-header");
-    await expect(
-      header.getByRole("button", { name: /^Switch to (dark|light) theme$/ }),
-    ).toBeVisible();
+    await expect(page.getByTestId("app-title")).toHaveText("Account");
+    await expect(page.getByTestId("search-toggle")).toHaveCount(0);
   }
   // Its first card fades in only once the page has hydrated: before that, any key would pass by.
   await settled(page.getByTestId("name-settings"));
@@ -192,27 +191,25 @@ test("on a phone, search is an icon button at the top that opens the field acros
   test.skip(!isMobile, "Phones only.");
   const toggle = page.getByRole("button", { name: "Search projects and folders" });
   const input = searchInput(page);
-  const header = page.getByTestId("sidebar-header");
+  const header = page.getByTestId("app-header");
   await expect(toggle).toBeVisible();
   await expect(input).toBeHidden();
   const box = await toggle.boundingBox();
   expect(box && box.width >= 44 && box.height >= 44).toBe(true);
-  // Top right: in the sidebar's header, above everything else in the stacked layout.
+  // Top right: in the header, above the page.
   await expect(header.getByRole("search")).toHaveCount(1);
-  const newProject = await page.getByTestId("new-project").boundingBox();
-  expect(box && newProject && box.y + box.height <= newProject.y).toBe(true);
+  const main = await page.getByRole("main").boundingBox();
+  expect(box && main && box.y + box.height <= main.y).toBe(true);
 
   await toggle.click();
   await expect(input).toBeFocused();
-  const row = await header.boundingBox();
+  const row = await header.locator(":scope > div").boundingBox();
   // Polled: the field grows in from the button's corner.
   await expect
     .poll(async () => Math.round((await input.boundingBox())?.width ?? 0))
     .toBe(Math.round(row?.width ?? -1));
   // What the open field covers is out of reach, not just out of sight.
-  await expect(
-    page.getByRole("button", { name: /^Switch to (dark|light) theme$/ }).filter({ visible: true }),
-  ).toHaveCount(0);
+  await expect(header.getByRole("link")).toHaveCount(0);
 
   await input.press("Escape");
   await expect(input).toBeHidden();
@@ -226,7 +223,7 @@ test("on a phone, search is an icon button at the top that opens the field acros
   await expect(toggle).toBeFocused();
 });
 
-test("a query in progress survives the search moving between the page and the sidebar", async ({
+test("a query in progress survives the search moving between the page and the header", async ({
   page,
   isMobile,
 }) => {
@@ -240,9 +237,9 @@ test("a query in progress survives the search moving between the page and the si
     .click({ position: { x: 4, y: 200 } });
   await expect(page.getByTestId("search-popup")).toHaveCount(0);
 
-  // Below lg the search moves into the sidebar's header (a remount), query and all.
+  // Below lg the search moves into the app header (a remount), query and all.
   await page.setViewportSize({ width: 800, height: 900 });
-  await expect(page.getByTestId("sidebar-header").getByRole("search")).toHaveCount(1);
+  await expect(page.getByTestId("app-header").getByRole("search")).toHaveCount(1);
   await expect(input).toHaveValue("campaign");
 
   // On a phone's width it opens with the query showing, not folded into the icon button.

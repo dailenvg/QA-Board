@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { sessionCookie, signIn, SIGNED_OUT } from "./auth-fixtures";
+import { openAccountMenu } from "./squint-fixtures";
 import { resetAdminPassword, seedAuditTrail } from "./admin-db";
 import { E2E_ADMIN, E2E_COMPANY } from "./e2e-env";
 
@@ -219,7 +220,7 @@ test.describe("a company user", () => {
       await expect(page.getByRole("heading", { level: 1, name: "Page not found" })).toBeVisible();
     }
     await page.goto("/");
-    await page.getByTestId("account-menu").click();
+    await openAccountMenu(page);
     await expect(page.getByRole("menuitem", { name: "Account" })).toBeVisible();
     await expect(page.getByRole("menuitem", { name: "Admin" })).toHaveCount(0);
     await page.keyboard.press("Escape");

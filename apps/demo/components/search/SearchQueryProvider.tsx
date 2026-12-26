@@ -7,8 +7,8 @@ type SearchQuery = readonly [query: string, setQuery: (query: string) => void];
 const SearchQueryContext = createContext<SearchQuery | null>(null);
 
 /**
- * Holds the workspace search's query above the search itself, which moves between the sidebar
- * and the page at the `lg` breakpoint (a remount), so a query in progress survives the move.
+ * Holds the workspace search's query above the search itself, which moves between the app
+ * header and the desktop toolbar as the window changes (a remount), so a query in progress survives the move.
  * Only the search reads it: typing re-renders the search, not the shell around it.
  */
 export function SearchQueryProvider({ children }: { children: ReactNode }) {

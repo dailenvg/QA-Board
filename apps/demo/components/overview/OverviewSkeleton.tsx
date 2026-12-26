@@ -54,7 +54,7 @@ export function OverviewSkeleton() {
           <Skeleton className="size-full rounded-pill" />
         </div>
         <div className="flex w-full flex-col items-center gap-3 sm:items-start">
-          <Skeleton className="h-4 w-20" />
+          <Skeleton className="h-4 w-20 app:hidden" />
           <Skeleton className="h-10 w-full max-w-sm" />
           {/* Squiggy's line: SquiggySpeechLine reserves a 44px bubble. */}
           <Skeleton className="h-11 w-full max-w-md rounded-card" />

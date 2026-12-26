@@ -12,6 +12,7 @@ import {
   spareUnsubscribePath,
 } from "./account-db";
 import { E2E_ADMIN, E2E_COMPANY, E2E_SPARE } from "./e2e-env";
+import { accountCard } from "./squint-fixtures";
 
 const NEW_PASSWORD = "a new spare password";
 
@@ -30,14 +31,14 @@ test.describe("as the e2e owner", () => {
     await expect(page.getByTestId("account-summary")).toHaveText(
       "Your profile, how you sign in, and your workspace and its people.",
     );
-    const sidebar = page.getByRole("complementary", { name: "Workspace" });
-    await sidebar.getByTestId("account-menu").click();
-    await expect(sidebar.getByRole("menuitem", { name: "Account" })).toHaveAttribute(
+    const profile = accountCard(page);
+    await profile.getByTestId("account-menu").click();
+    await expect(profile.getByRole("menuitem", { name: "Account" })).toHaveAttribute(
       "aria-current",
       "page",
     );
     await page.keyboard.press("Escape");
-    await expect(sidebar.getByTestId("account-menu")).toBeFocused();
+    await expect(profile.getByTestId("account-menu")).toBeFocused();
     const section = page.getByRole("navigation", { name: "Account settings" });
     await expect(section.getByRole("link", { name: "Profile" })).toHaveAttribute(
       "aria-current",

@@ -1,7 +1,12 @@
 import type { Page } from "@playwright/test";
 import { expect, test } from "./test";
 import type { WorkspaceData } from "../lib/workspace/types";
-import { DEFAULT_FOLDER, seedWorkspace, shareWorkspaceProject } from "./squint-fixtures";
+import {
+  DEFAULT_FOLDER,
+  seedWorkspace,
+  shareWorkspaceProject,
+  folderMenu,
+} from "./squint-fixtures";
 import { e2eWorkspaceId } from "./workspace-db";
 import { WORKSPACE_SEED } from "./workspace-seed";
 
@@ -78,7 +83,7 @@ test("deleting a folder holding a shared project warns too; one without doesn't"
   const projectId = await seedShared(page);
   const until = await openUntil(page, projectId);
 
-  await page.getByTestId("folder-menu").click();
+  await folderMenu(page).click();
   await page.getByRole("menuitem", { name: "Delete folder" }).click();
   const shared = page.getByRole("dialog", { name: `Delete ${DEFAULT_FOLDER.name}?` });
   await expect(shared.getByTestId("folder-delete-counts")).toContainText(
@@ -91,7 +96,7 @@ test("deleting a folder holding a shared project warns too; one without doesn't"
   await expect(shared).toHaveCount(0);
 
   await page.goto("/f/cafe");
-  await page.getByTestId("folder-menu").click();
+  await folderMenu(page).click();
   await page.getByRole("menuitem", { name: "Delete folder" }).click();
   const unshared = page.getByRole("dialog", { name: "Delete Café menus?" });
   await expect(unshared.getByTestId("folder-delete-counts")).toBeVisible();

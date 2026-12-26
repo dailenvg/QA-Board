@@ -80,6 +80,11 @@ export async function openFolder(page: Page, id: string = DEFAULT_FOLDER.id): Pr
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 }
 
+/** The open folder's ⋯ button: the page has one for each layout, and only one shows. */
+export function folderMenu(page: Page): Locator {
+  return page.getByTestId("folder-menu").filter({ visible: true });
+}
+
 /**
  * Marks the shared review's "How it works" guide as seen in this page's browser, so it
  * doesn't open over a client's first visit. Call before opening the link.
@@ -228,10 +233,37 @@ export const OVERVIEW_HEADLINE = {
   filled: "Your projects at a glance",
 };
 
+/** The workspace's own navigation, one name in both layouts: the sidebar's on desktop, the bar's on phones and tablets. */
+export function workspaceNav(page: Page): Locator {
+  return page.getByRole("navigation", { name: "Workspace navigation" });
+}
+
+/** A place in the workspace's navigation, not a link in a page's content. */
+export function navLink(page: Page, name: "Overview" | "Folders" | "Account"): Locator {
+  return workspaceNav(page).getByRole("link", { name, exact: true });
+}
+
 /**
- * Opens New folder for a top-level folder: the "+" beside the sidebar's Folders tab on wide
- * screens. Below lg that "+" is hidden and the sidebar's New folder button (beside New
- * project) makes one where you are, so from a folder's page it goes to Folders first.
+ * The signed-in person's card: at the foot of the sidebar on desktop, on every page; on phones
+ * and tablets at the top of the account pages only.
+ */
+export function accountCard(page: Page): Locator {
+  return page
+    .getByTestId("sidebar-account")
+    .or(page.getByTestId("account-profile"))
+    .filter({ visible: true });
+}
+
+/** Opens the account menu, through Account first where the page doesn't show it. */
+export async function openAccountMenu(page: Page): Promise<void> {
+  const account = navLink(page, "Account");
+  if (await account.isVisible()) await account.click();
+  await accountCard(page).getByTestId("account-menu").click();
+}
+
+/**
+ * Opens New folder for a top-level folder: the "+" beside the sidebar's Folders tab on desktop.
+ * On phones and tablets it's the button on Folders, so from elsewhere it goes there first.
  */
 export async function openNewTopLevelFolder(page: Page): Promise<void> {
   const plus = page.getByTestId("new-folder");
@@ -239,18 +271,17 @@ export async function openNewTopLevelFolder(page: Page): Promise<void> {
     await plus.click();
     return;
   }
-  if (!/^\/(folders)?$/.test(new URL(page.url()).pathname)) {
-    await page.goto("/folders");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Folders");
-  }
-  await page.getByTestId("sidebar-new-folder").click();
+  await navLink(page, "Folders").click();
+  await expect(page).toHaveURL(/\/folders$/);
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Folders");
+  await page.getByTestId("page-new-folder").click();
 }
 
-/** New project: the toolbar's on wide screens, the sidebar's where the sidebar stacks above. */
+/** New project: the toolbar's on desktop, the bar's on phones and tablets. */
 export function newProjectButton(page: Page): Locator {
   return page
     .getByTestId("toolbar-new-project")
-    .or(page.getByTestId("new-project"))
+    .or(page.getByTestId("app-bar-new-project"))
     .filter({ visible: true });
 }
 
