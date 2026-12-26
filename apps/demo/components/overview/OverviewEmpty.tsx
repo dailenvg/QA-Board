@@ -70,7 +70,7 @@ export function OverviewEmpty({ workspace }: OverviewEmptyProps) {
       <WelcomeStories playback={playback} />
       {/*
        * The panel's one action: the stories above explain, this starts. Secondary, as the
-       * toolbar's (or sidebar's) New project is the screen's one primary action.
+       * toolbar's (or bar's) New project is the screen's one primary action.
        */}
       <motion.div variants={reveal} className="flex justify-center">
         <Button

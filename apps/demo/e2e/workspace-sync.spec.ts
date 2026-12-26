@@ -12,12 +12,13 @@ import {
   seedWorkspace,
   showComments,
   openNewTopLevelFolder,
+  folderMenu,
 } from "./squint-fixtures";
 import { WORKSPACE_SEED } from "./workspace-seed";
 
 /** Renames the open folder from its page's menu. */
 async function renameFolder(page: Page, name: string): Promise<void> {
-  await page.getByTestId("folder-menu").click();
+  await folderMenu(page).click();
   await page.getByRole("menuitem", { name: "Rename folder" }).click();
   const dialog = page.getByRole("dialog", { name: "Rename folder" });
   await dialog.getByLabel("Folder name").fill(name);
@@ -36,8 +37,10 @@ test("the workspace lives on the server: another tab and a reload see the same f
   await openFolder(page);
   const other = await context.newPage();
   await other.goto("/folders");
-  // In the sidebar's tree: with no projects yet, Folders shows the welcome's guide instead of cards.
-  await expect(other.getByText(DEFAULT_FOLDER.name).first()).toBeVisible();
+  // With no projects yet, Folders shows the welcome's guide: the folders are in the desktop's tree,
+  // or on phones and tablets as cards above the guide.
+  const listed = (name: string) => other.getByText(name).filter({ visible: true }).first();
+  await expect(listed(DEFAULT_FOLDER.name)).toBeVisible();
 
   await openNewTopLevelFolder(page);
   const dialog = page.getByRole("dialog", { name: "New folder" });
@@ -46,9 +49,9 @@ test("the workspace lives on the server: another tab and a reload see the same f
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("From tab one");
 
   // The other tab hears of it (BroadcastChannel), and a reload reads it back from the server.
-  await expect(other.getByText("From tab one").first()).toBeVisible();
+  await expect(listed("From tab one")).toBeVisible();
   await other.reload();
-  await expect(other.getByText("From tab one").first()).toBeVisible();
+  await expect(listed("From tab one")).toBeVisible();
   // Nothing of it is kept in this browser.
   expect(await page.evaluate(() => localStorage.getItem("squint:v3"))).toBeNull();
 });
@@ -62,7 +65,7 @@ test("a change the server refuses is rolled back, saying it was deleted elsewher
       ? route.fulfill({ status: 404, json: { error: "not-found" } })
       : route.fallback(),
   );
-  await page.getByTestId("folder-menu").click();
+  await folderMenu(page).click();
   await page.getByRole("menuitem", { name: "Rename folder" }).click();
   const dialog = page.getByRole("dialog", { name: "Rename folder" });
   await dialog.getByLabel("Folder name").fill("Renamed");

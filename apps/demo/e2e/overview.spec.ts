@@ -7,6 +7,7 @@ import {
   OVERVIEW_HEADLINE,
   folderCard,
   mockFrameCheck,
+  navLink,
   newProjectButton,
   openOverview,
   seedWorkspace,
@@ -16,18 +17,8 @@ import {
 import type { Project, ProjectSource, SquintData } from "../lib/store/types";
 import { WORKSPACE_SEED } from "./workspace-seed";
 
-function overviewLink(page: Page): Locator {
-  // The sidebar's, not one in a page's content.
-  return page
-    .getByRole("complementary", { name: "Workspace" })
-    .getByRole("link", { name: "Overview", exact: true });
-}
-
-function foldersLink(page: Page): Locator {
-  return page
-    .getByRole("complementary", { name: "Workspace" })
-    .getByRole("link", { name: "Folders", exact: true });
-}
+const overviewLink = (page: Page): Locator => navLink(page, "Overview");
+const foldersLink = (page: Page): Locator => navLink(page, "Folders");
 
 /** Creates a website project through the New project dialog, which stays on Folders. */
 async function addUrlProject(page: Page, url: string, name: string): Promise<void> {
@@ -66,18 +57,21 @@ async function openFoldersWithFolder(page: Page): Promise<void> {
 
 test("a first visit shows the welcome, with no folders: the first step is creating one", async ({
   page,
+  isMobile,
 }) => {
   await openOverview(page);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(OVERVIEW_HEADLINE.empty);
   await expect(page.getByTestId("overview-empty")).toBeVisible();
   await expect(page.getByTestId("folder-card")).toHaveCount(0);
   await expect(overviewLink(page)).toHaveAttribute("aria-current", "page");
-  // The folder list stays closed on the Overview until its arrow opens it.
+  // The folder list stays closed on the Overview until its arrow opens it (desktop only).
   await expect(page.getByTestId("folder-tree-empty")).toHaveCount(0);
-  await page.getByTestId("folders-toggle").click();
-  await expect(page.getByTestId("folder-tree-empty")).toHaveText(
-    "No folders yet. Use the folder-plus button above.",
-  );
+  if (!isMobile) {
+    await page.getByTestId("folders-toggle").click();
+    await expect(page.getByTestId("folder-tree-empty")).toHaveText(
+      "No folders yet. Use the folder-plus button above.",
+    );
+  }
 
   const action = page.getByTestId("overview-empty-action");
   await expect(action).toHaveText("Create your first folder");
@@ -165,6 +159,8 @@ test("a folder is one link to its page, with its menu as the only button", async
   const label = card.locator(".gf-label");
   await expect(label).toHaveAttribute("aria-hidden", "true");
   // On a phone the "Added" toast can sit over the label; let it go first.
+  // It waits while hovered, and the dialog's button left the mouse right where it appears.
+  await page.mouse.move(0, 0);
   await expect(page.getByTestId("toast")).toHaveCount(0, { timeout: 10_000 });
   await label.scrollIntoViewIfNeeded();
   await expect(card.getByTestId("glass-folder")).toHaveAttribute("data-entered");
@@ -178,12 +174,14 @@ test("a folder is one link to its page, with its menu as the only button", async
   await expect(page).toHaveURL(new RegExp(`/f/${DEFAULT_FOLDER.id}$`));
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(DEFAULT_FOLDER.name);
   await expect(page.getByTestId("project-card")).toHaveCount(1);
-  await expect(page.getByRole("treeitem", { name: /^My projects/ })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
+  if (!isMobile) {
+    await expect(page.getByRole("treeitem", { name: /^My projects/ })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+  }
   await expect(overviewLink(page)).not.toHaveAttribute("aria-current", "page");
-  // Folders stays marked as the section; the folder's row holds the tint.
+  // Folders stays marked as the section; on desktop the folder's row holds the tint.
   await expect(foldersLink(page)).toHaveAttribute("aria-current", "true");
 
   await page.goBack();

@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { TOUCH_TABLET_QUERY } from "@/lib/app-layout";
 import { rowsThatFit } from "@/lib/overview/charts";
 import { useMediaQuery } from "@/lib/use-media-query";
 
 /** The `bento-fit` variant's query (globals.css): the bento fits one screen. */
-export const BENTO_FIT_QUERY = "(min-width: 80rem) and (min-height: 49rem)";
+export const BENTO_FIT_QUERY = `(min-width: 80rem) and (min-height: 49rem) and (not (${TOUCH_TABLET_QUERY}))`;
 
 /** The "+N more" link's height in px (`MoreLink`, a 44px target). */
 const MORE_HEIGHT = 44;

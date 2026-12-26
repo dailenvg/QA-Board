@@ -108,7 +108,8 @@ interface MenuProps {
   placement?: MenuPlacement;
 }
 
-const TRIGGER_CLASS =
+/** The default (ghost) trigger, for a caller that adds to it. */
+export const MENU_TRIGGER_CLASS =
   "grid size-11 place-items-center rounded-pill text-muted transition-colors hover:bg-hover hover:text-ink active:bg-seg aria-expanded:bg-hover aria-expanded:text-ink";
 
 /** Overflow menu: arrow keys move, Escape closes and returns focus to the trigger. */
@@ -121,7 +122,7 @@ export function Menu({
   indicator = false,
   text,
   textClassName = "max-sm:sr-only",
-  triggerClassName = TRIGGER_CLASS,
+  triggerClassName = MENU_TRIGGER_CLASS,
   triggerContent,
   disabledReason = null,
   note,

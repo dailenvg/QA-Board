@@ -13,13 +13,13 @@ interface AvatarFormProps {
   initialVersion: string | null;
 }
 
-/** The user's photo, shown with their account in the workspace's sidebar. */
+/** The user's photo, shown with their account and their comments. */
 export function AvatarForm({ admin, initialVersion }: AvatarFormProps) {
   const [version, setVersion] = useState(initialVersion);
   return (
     <SettingsCard
       title="Photo"
-      description="Shown with your account in Squint's sidebar. Without one, Squint draws an avatar for you."
+      description="Shown with your account and comments. Without one, Squint draws an avatar for you."
       icon="camera"
       testId="avatar-settings"
     >
@@ -28,7 +28,7 @@ export function AvatarForm({ admin, initialVersion }: AvatarFormProps) {
         target="avatar"
         noun="photo"
         src={version && avatarSrc(version)}
-        // The sidebar's default mark, drawn large.
+        // The default mark, drawn large.
         fallback={<PersonMark admin={admin} size={UPLOADER_TILE_PX} />}
         onChange={setVersion}
         hint="A PNG, JPG or WebP. You'll size and position it next. It shows as a circle."

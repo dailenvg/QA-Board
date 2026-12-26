@@ -139,9 +139,11 @@ function useFocusTrap(
       document.removeEventListener("keydown", onKeyDown, true);
       document.body.style.overflow = overflow;
       const target = returnFocusRef.current?.() ?? (previous?.isConnected ? previous : null);
-      if (target) target.focus();
+      target?.focus();
+      // Gone, or hidden: the window changed layout meanwhile, and the other one's control shows.
       // A frame later, so a page that replaces the removed one can render its heading first.
-      else requestAnimationFrame(fallbackFocus);
+      if (!target || (target === previous && document.activeElement !== target))
+        requestAnimationFrame(fallbackFocus);
     };
   }, [open, panel]);
 }

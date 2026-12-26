@@ -42,15 +42,15 @@ const ANNOUNCE_DELAY_MS = 400;
  * Cmd/Ctrl+Enter opens the active result in a new tab and keeps the search open.
  *
  * On phones it starts as an icon button. The field then opens over the button's row: it fills
- * the nearest positioned ancestor (the sidebar header), which hides what it covers through
+ * the nearest positioned ancestor (the app header's row), which hides what it covers through
  * `data-search-open`.
  */
 export function WorkspaceSearch({ data }: WorkspaceSearchProps) {
   const router = useRouter();
   const variants = usePopVariants();
-  // Mounts only once the store is ready (after hydration), so this is the real value at once.
+  // False on the server, so its HTML has the icon button, shaped like the field from `sm` up.
   const compact = !useMediaQuery(ROOMY);
-  // Lives above this component, so a query in progress survives the move across `lg`.
+  // Lives above this component, so a query in progress survives the move between the header and the toolbar.
   const [query, setQuery] = useSearchQuery();
   const [open, setOpen] = useState(false);
   /** Phones: the field shows instead of its icon button (and stays out while it holds a query). */
@@ -162,11 +162,11 @@ export function WorkspaceSearch({ data }: WorkspaceSearchProps) {
       role="search"
       aria-label="Projects and folders"
       data-search-open={compact && expanded ? "" : undefined}
-      // lg: fills its slot at the start of the page's toolbar.
-      className="flex shrink-0 justify-end lg:shrink lg:grow"
+      // desktop: fills its slot at the start of the page's toolbar.
+      className="flex shrink-0 justify-end desktop:shrink desktop:grow"
     >
       {compact && !expanded ? (
-        // Same face as the theme toggle it sits beside.
+        // sm: a tablet gets this from the server, until it hydrates: shaped like the field there.
         <Button
           ref={toggle}
           variant="ghost"
@@ -175,7 +175,7 @@ export function WorkspaceSearch({ data }: WorkspaceSearchProps) {
           title="Search (/)"
           data-testid="search-toggle"
           onClick={focusSearch}
-          className="bg-card shadow-seg"
+          className="bg-card shadow-seg sm:w-72 sm:justify-start sm:rounded-field sm:px-4"
         >
           <Icon name="search" />
         </Button>
@@ -196,7 +196,9 @@ export function WorkspaceSearch({ data }: WorkspaceSearchProps) {
               : {})}
             // z-30: the open results lie over the content below.
             className={
-              compact ? "absolute inset-0 z-30 flex items-center" : "relative z-30 w-72 lg:w-full"
+              compact
+                ? "absolute inset-0 z-30 flex items-center"
+                : "relative z-30 w-72 desktop:w-full"
             }
           >
             <div
@@ -260,7 +262,8 @@ export function WorkspaceSearch({ data }: WorkspaceSearchProps) {
                 // Phones have no Escape key: a way back out that doesn't depend on tapping away.
                 <FieldButton label="Close search" testId="search-close" onPress={leave} />
               ) : (
-                <Kbd className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 max-md:hidden">
+                // Not on touch tablets, which rarely have a keyboard; the shortcut still works.
+                <Kbd className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 max-md:hidden app:[@media(hover:none)]:hidden">
                   /
                 </Kbd>
               )}
@@ -276,7 +279,7 @@ export function WorkspaceSearch({ data }: WorkspaceSearchProps) {
                     data-testid="search-popup"
                     // Choosing with the pointer must not blur the field first (that closes the results).
                     onMouseDown={(event) => event.preventDefault()}
-                    className="absolute top-full right-0 mt-2 origin-top-right max-h-[min(70dvh,32rem)] w-full overflow-y-auto overscroll-contain rounded-tile bg-card p-2 shadow-pop ring-1 ring-line sm:w-[26rem] sm:max-w-[calc(100vw-2rem)] lg:right-auto lg:left-0 lg:w-full lg:min-w-[26rem] lg:origin-top-left"
+                    className="absolute top-full right-0 mt-2 origin-top-right max-h-[min(70dvh,32rem)] w-full overflow-y-auto overscroll-contain rounded-tile bg-card p-2 shadow-pop ring-1 ring-line sm:w-[26rem] sm:max-w-[calc(100vw-2rem)] desktop:right-auto desktop:left-0 desktop:w-full desktop:min-w-[26rem] desktop:origin-top-left"
                   >
                     <SearchPanel
                       query={query}

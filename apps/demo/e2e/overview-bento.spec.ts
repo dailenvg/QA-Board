@@ -4,6 +4,7 @@ import { expect, test } from "./test";
 import type { Comment, SquintData } from "../lib/store/types";
 import {
   DEFAULT_FOLDER,
+  navLink,
   openOverview,
   seedWorkspace,
   settled,
@@ -14,14 +15,6 @@ import { WORKSPACE_SEED } from "./workspace-seed";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-
-function sidebar(page: Page): Locator {
-  return page.getByRole("complementary", { name: "Workspace" });
-}
-
-function tab(page: Page, name: "Overview" | "Folders"): Locator {
-  return sidebar(page).getByRole("link", { name, exact: true });
-}
 
 function folderRow(page: Page, name: string): Locator {
   return page.getByRole("treeitem", { name: new RegExp(`^${name} \\d`) });
@@ -107,11 +100,16 @@ async function seedActivity(page: Page, data: SquintData = WITH_COMMENTS): Promi
 
 test("Overview and Folders are tabs; Folders opens the folder list and keeps its place", async ({
   page,
+  isMobile,
 }) => {
+  test.skip(
+    isMobile,
+    "The sidebar's folder tree is desktop only (app-navigation.spec has the bar).",
+  );
   await seedWorkspace(page, WORKSPACE_SEED);
   const toggle = page.getByTestId("folders-toggle");
-  await expect(tab(page, "Overview")).toHaveAttribute("aria-current", "page");
-  await expect(tab(page, "Folders")).not.toHaveAttribute("aria-current");
+  await expect(navLink(page, "Overview")).toHaveAttribute("aria-current", "page");
+  await expect(navLink(page, "Folders")).not.toHaveAttribute("aria-current");
   // Closed on the Overview, its arrow opens it anywhere.
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
   await expect(page.getByRole("tree")).toHaveCount(0);
@@ -125,28 +123,28 @@ test("Overview and Folders are tabs; Folders opens the folder list and keeps its
   await expect(page.getByRole("tree")).toHaveCount(0);
 
   // Folders: the tab is the page, and the list opens by itself.
-  await tab(page, "Folders").click();
+  await navLink(page, "Folders").click();
   await expect(page).toHaveURL(/\/folders$/);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Folders");
-  await expect(tab(page, "Folders")).toHaveAttribute("aria-current", "page");
-  await expect(tab(page, "Overview")).not.toHaveAttribute("aria-current");
+  await expect(navLink(page, "Folders")).toHaveAttribute("aria-current", "page");
+  await expect(navLink(page, "Overview")).not.toHaveAttribute("aria-current");
   await expect(toggle).toHaveAttribute("aria-expanded", "true");
 
   // A folder's page: its row is the page, Folders the section it's in.
   await folderRow(page, "Café menus").click();
   await expect(page).toHaveURL(/\/f\/cafe$/);
   await expect(folderRow(page, "Café menus")).toHaveAttribute("aria-current", "page");
-  await expect(tab(page, "Folders")).toHaveAttribute("aria-current", "true");
+  await expect(navLink(page, "Folders")).toHaveAttribute("aria-current", "true");
 
   // Back on the Overview, the list closes again.
-  await tab(page, "Overview").click();
+  await navLink(page, "Overview").click();
   await expect(page.getByTestId("overview-bento")).toBeVisible();
   await expect(toggle).toHaveAttribute("aria-expanded", "false");
 
   // The account settings mark neither tab.
   await page.goto("/account/profile");
-  await expect(tab(page, "Overview")).not.toHaveAttribute("aria-current");
-  await expect(tab(page, "Folders")).not.toHaveAttribute("aria-current");
+  await expect(navLink(page, "Overview")).not.toHaveAttribute("aria-current");
+  await expect(navLink(page, "Folders")).not.toHaveAttribute("aria-current");
 
   await page.goto("/folders");
   const axe = await new AxeBuilder({ page })
@@ -164,7 +162,7 @@ test("Folders shows the folder grid and its sort; the Overview doesn't", async (
   // Search is here too, as on every workspace page.
   await expect(page.getByRole("search")).toHaveCount(1);
 
-  await tab(page, "Overview").click();
+  await navLink(page, "Overview").click();
   await expect(page.getByTestId("overview-bento")).toBeVisible();
   await expect(page.getByTestId("folder-card")).toHaveCount(0);
   await expect(page.getByTestId("workspace-header")).toBeVisible();

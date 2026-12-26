@@ -73,8 +73,7 @@ export function FolderNav({
           aria-label="New folder"
           title="New folder"
           data-testid="new-folder"
-          // Below lg the sidebar's New folder button, beside New project, does this job.
-          className={`${SIDE_BUTTON} max-lg:hidden`}
+          className={SIDE_BUTTON}
         >
           <Icon name="folderPlus" className="size-5" />
         </button>

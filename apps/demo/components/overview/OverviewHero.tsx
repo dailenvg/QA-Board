@@ -23,8 +23,7 @@ const COPY = {
 
 /**
  * The Overview of a workspace with no projects yet: Squiggy and the welcome
- * (New project lives in the toolbar or, on narrow screens, the sidebar, both
- * above this). Squiggy's mood follows the workspace (`useSquiggyMood`), and
+ * (New project lives in the toolbar above it or, in the app layout, the bar). Squiggy's mood follows the workspace (`useSquiggyMood`), and
  * its line about it replaces the subline when it has something specific to
  * say. With projects, the bento's hero tile takes its place.
  *
@@ -69,7 +68,7 @@ export function OverviewHero() {
         />
       </motion.div>
       <div className="flex min-w-0 flex-col items-center gap-3 sm:items-start">
-        <motion.p variants={reveal} className="label-caps text-brand-text">
+        <motion.p variants={reveal} className="label-caps text-brand-text app:hidden">
           Overview
         </motion.p>
         <motion.h1 variants={reveal} className="text-display font-bold text-balance">

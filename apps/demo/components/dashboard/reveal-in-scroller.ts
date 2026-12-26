@@ -2,8 +2,8 @@
 const MARGIN = 8;
 
 /**
- * Scrolls `element`'s nearest scrolling ancestor, never the page, just enough to show it:
- * the sidebar's navigation, or the folder tree's own list on narrow screens.
+ * Scrolls `element`'s nearest scrolling ancestor (the sidebar's navigation), never the page,
+ * just enough to show it.
  */
 export function revealInScroller(element: HTMLElement, smooth: boolean): void {
   for (let node = element.parentElement; node; node = node.parentElement) {

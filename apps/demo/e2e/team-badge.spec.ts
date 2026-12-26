@@ -16,6 +16,7 @@ import {
 } from "./members-fixtures";
 import { snapshotPng } from "./sample-snapshot";
 import {
+  accountCard,
   addDefaultFolder,
   createImageProject,
   DEFAULT_FOLDER,
@@ -27,7 +28,7 @@ import {
 import { asApp } from "./as-app";
 
 /*
- * The company badge on the team's avatars (PR 5, 4b.15): in the sidebar, on
+ * The company badge on the team's avatars (PR 5, 4b.15): on the account card, on
  * Members rows, and on team comments in the workspace and on review links,
  * where it reads "on the {Company} team" to screen readers. Never on a
  * client's comment. It hangs bottom left, clear of a default mark's tail.
@@ -204,7 +205,7 @@ test("a member's comment carries their photo and the company badge, in the works
   await miaPage.context().close();
 });
 
-test("the sidebar and Members rows carry the badge bottom left, the owner's too; invite rows don't", async ({
+test("the account card and Members rows carry the badge bottom left, the owner's too; invite rows don't", async ({
   page,
   browser,
   baseURL,
@@ -214,13 +215,13 @@ test("the sidebar and Members rows carry the badge bottom left, the owner's too;
   await inviteByApi(page, pending);
   await openMembers(page);
 
-  const sidebar = page.getByTestId("sidebar-account");
-  await badgeIn(sidebar, APP_BADGE);
+  const profile = accountCard(page);
+  await badgeIn(profile, APP_BADGE);
   // Olga has no photo: her default mark, head and shoulders beside the badge.
-  const olga = sidebar.getByTestId("account-initials");
+  const olga = profile.getByTestId("account-initials");
   await expectMark(olga, "person", AVATAR_FILL);
   await expect(olga).toHaveText("");
-  await expectBadgeBottomLeft(sidebar.getByTestId("company-badge"), olga);
+  await expectBadgeBottomLeft(profile.getByTestId("company-badge"), olga);
   await badgeIn(row(page, OWNER), APP_BADGE);
   await expectMark(row(page, OWNER).getByTestId("member-initials"), "person", AVATAR_FILL);
   await badgeIn(row(page, MEMBER), APP_BADGE);
@@ -288,7 +289,7 @@ test("a badge that won't load is left out, and the avatar stays", async ({
   await openMembers(miaPage);
   await loaded(row(miaPage, MEMBER).getByTestId("member-avatar"), PHOTO_PX);
   await expect(row(miaPage, MEMBER).getByTestId("company-badge")).toHaveCount(0);
-  await expect(miaPage.getByTestId("sidebar-account").getByTestId("account-avatar")).toBeVisible();
-  await expect(miaPage.getByTestId("sidebar-account").getByTestId("company-badge")).toHaveCount(0);
+  await expect(accountCard(miaPage).getByTestId("account-avatar")).toBeVisible();
+  await expect(accountCard(miaPage).getByTestId("company-badge")).toHaveCount(0);
   await miaPage.context().close();
 });

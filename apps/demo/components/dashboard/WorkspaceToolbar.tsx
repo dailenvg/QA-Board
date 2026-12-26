@@ -18,9 +18,9 @@ interface WorkspaceToolbarProps {
 }
 
 /**
- * The top of the page on wide screens: search, then the create actions. Hidden
- * below `lg` by CSS (so it never pops in after hydration), where the sidebar
- * stacks above the page and carries them instead. Skeletons hold the row's
+ * The top of the page on desktop: search, then the create actions. Hidden in the
+ * app layout by CSS (so it never pops in after hydration), where the header, the
+ * bar and the pages themselves carry them instead. Skeletons hold the row's
  * shape (field, then two pills of the buttons' widths) until it's ready.
  * z-30: the open search results lie over the page below. The account settings
  * leave it out (see `Workspace`).
@@ -37,7 +37,7 @@ export function WorkspaceToolbar({
   return (
     <div
       data-testid="workspace-toolbar"
-      className="relative z-30 flex items-center justify-between gap-4 max-lg:hidden"
+      className="relative z-30 flex items-center justify-between gap-4 app:hidden"
     >
       <div className="flex max-w-xl min-w-0 flex-1">
         {search ?? <Skeleton className="h-11 w-full rounded-field" />}

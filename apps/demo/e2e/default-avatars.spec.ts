@@ -6,6 +6,7 @@ import { edgeShows, expectMark, reloadInTheme } from "./avatar-fixtures";
 import { E2E_ADMIN } from "./e2e-env";
 import { OWNER, openMembers, row, team } from "./members-fixtures";
 import { asApp } from "./as-app";
+import { accountCard } from "./squint-fixtures";
 
 /*
  * The default avatars: a gray bubble in a Gunmetal outline with an icon
@@ -53,20 +54,20 @@ for (const theme of THEMES) {
     await page.goto("/account/members");
     await reloadInTheme(page, theme);
     await openMembers(page);
-    const sidebar = page.getByTestId("sidebar-account");
-    const olga = sidebar.getByTestId("account-initials");
+    const profile = accountCard(page);
+    const olga = profile.getByTestId("account-initials");
     await expectMark(olga, "person", AVATAR_FILL);
     // Head and shoulders, never initials.
     await expect(olga).toHaveText("");
     await expect(olga.locator(":scope > path")).toHaveCount(3);
     expect(await edgeShows(olga), `${theme} edge`).toBe(theme === "dark");
     // No logo: the badge is drawn in place, Pale Steel with a solid building.
-    const badge = sidebar.getByTestId("company-badge");
+    const badge = profile.getByTestId("company-badge");
     await expectMark(badge, "company", AVATAR_FILL);
     await expect(badge.locator("path")).toHaveCount(3);
     await expectMark(row(page, OWNER).getByTestId("member-initials"), "person", AVATAR_FILL);
-    await testInfo.attach(`sidebar-${theme}`, {
-      body: await sidebar.screenshot(),
+    await testInfo.attach(`account-${theme}`, {
+      body: await profile.screenshot(),
       contentType: "image/png",
     });
 
@@ -109,11 +110,8 @@ test("the company icon's PNG shows the default mark, and a brand color leaves th
   expect(branded.status()).toBe(200);
   await page.goto("/");
   await expectMark(page.getByTestId("workspace-header-default"), "company", AVATAR_FILL);
-  await expectMark(
-    page.getByTestId("sidebar-account").getByTestId("company-badge"),
-    "company",
-    AVATAR_FILL,
-  );
+  await page.goto("/account/profile");
+  await expectMark(accountCard(page).getByTestId("company-badge"), "company", AVATAR_FILL);
   expect(await pixel(page, "/api/account/workspace/icon?v=1", 44, 145)).toEqual(rgb(AVATAR_FILL));
 });
 

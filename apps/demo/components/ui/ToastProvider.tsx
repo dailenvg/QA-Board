@@ -33,8 +33,9 @@ const ToastContext = createContext<(toast: ToastInput) => void>(() => {});
 /** How long a toast stays, by tone; `ToastInput.duration` overrides it. */
 export const DISMISS_MS = { neutral: 4000, error: 7000 } as const;
 
+/** `--toast-bottom` (globals.css): above the app layout's bar where there is one. */
 const TOAST_REGION =
-  "pointer-events-none fixed inset-x-0 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-[60] flex justify-center px-4";
+  "pointer-events-none fixed inset-x-0 bottom-(--toast-bottom) z-[60] flex justify-center px-4";
 
 /**
  * Shows short status messages as an inverted pill at the bottom of the screen.

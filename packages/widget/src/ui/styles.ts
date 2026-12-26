@@ -60,7 +60,10 @@ export const WIDGET_CSS = /* css */ `
   --pp-ease-spring: cubic-bezier(0.34, 1.4, 0.64, 1);
 
   --pp-edge: max(16px, env(safe-area-inset-right));
-  --pp-edge-bottom: max(16px, env(safe-area-inset-bottom));
+  /* A page with a bar of its own at the bottom sets --pinpoint-bottom-inset to its height. */
+  --pp-edge-bottom: calc(
+    max(16px, env(safe-area-inset-bottom)) + var(--pinpoint-bottom-inset, 0px)
+  );
 
   position: absolute;
   inset: 0;

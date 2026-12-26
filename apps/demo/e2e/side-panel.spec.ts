@@ -48,7 +48,7 @@ test.describe("on a wide screen", () => {
     page,
     isMobile,
   }) => {
-    test.skip(isMobile, "Phones show the panel at its natural height.");
+    test.skip(isMobile, "Phones have the header and the bar instead.");
     await seedWorkspace(page, manyFolders(), "/folders");
     const panel = page.getByRole("complementary", { name: "Workspace" });
     // Inside the page's 16px gutters, top to bottom, and no taller.
@@ -108,31 +108,18 @@ test.describe("on a wide screen", () => {
   });
 });
 
-test("on a phone the panel sits at the top, search and the theme toggle beside the brand", async ({
+test("the shell's mark is white on brand blue; elsewhere it keeps its colors", async ({
   page,
   isMobile,
 }) => {
-  test.skip(!isMobile, "Phones only.");
   await seedWorkspace(page, manyFolders(), "/folders");
-  const header = page.getByTestId("sidebar-header");
-  await expect(header.getByRole("button", { name: "Search projects and folders" })).toBeVisible();
-  await expect(
-    header.getByRole("button", { name: /^Switch to (dark|light) theme$/ }),
-  ).toBeVisible();
-  const [brand, nav, account] = await Promise.all([
-    box(block(page, "brand")),
-    box(block(page, "nav")),
-    box(block(page, "account")),
-  ]);
-  expect(nav.y).toBeGreaterThan(brand.y + brand.height);
-  expect(account.y).toBeCloseTo(nav.y + nav.height, 0);
-});
-
-test("the sidebar's mark is white on brand blue; elsewhere it keeps its colors", async ({
-  page,
-}) => {
-  await seedWorkspace(page, manyFolders(), "/folders");
-  const tile = block(page, "brand").locator("svg").first().locator("..");
+  // The sidebar's brand block on desktop, the header's mark on phones and tablets.
+  const brand = isMobile
+    ? page.getByTestId("app-header").getByRole("link", { name: "Squint (home)" })
+    : block(page, "brand");
+  const mark = brand.locator("svg").first();
+  await expect(mark).toBeVisible();
+  const tile = mark.locator("..");
   const blue = await page.evaluate(() =>
     getComputedStyle(document.documentElement).getPropertyValue("--brand").trim(),
   );
@@ -143,8 +130,5 @@ test("the sidebar's mark is white on brand blue; elsewhere it keeps its colors",
       .map((part) => Number(part).toString(16).padStart(2, "0"))
       .join("")}`;
   expect(hex(background)).toBe(blue.toLowerCase());
-  await expect(block(page, "brand").locator("svg path").first()).toHaveAttribute(
-    "fill",
-    "var(--color-on-brand)",
-  );
+  await expect(mark.locator("path").first()).toHaveAttribute("fill", "var(--color-on-brand)");
 });

@@ -9,6 +9,8 @@ import { AccountNav } from "./AccountNav";
 interface AccountLayoutProps {
   sections: readonly AccountSection[];
   children: ReactNode;
+  /** On top in the app layout: who is signed in and their menu, which the sidebar has on desktop. */
+  profile?: ReactNode;
   /** Under the nav on wide screens (who is signed in, for an account with no sidebar). */
   aside?: ReactNode;
   /** Above the title: the way back to where this account works (the admin's panel). */
@@ -17,10 +19,14 @@ interface AccountLayoutProps {
 
 const GROUP = staggerGroup();
 
-/** The account settings: title and section nav, then the open section. */
+/**
+ * The account settings: title and section nav, then the open section. In a workspace the app
+ * layout's header names the page, so the title is only read out there.
+ */
 export function AccountLayout({
   sections,
   children,
+  profile = null,
   aside = null,
   back = null,
 }: AccountLayoutProps) {
@@ -31,15 +37,22 @@ export function AccountLayout({
       variants={GROUP}
       initial="hidden"
       animate="visible"
-      className="flex w-full flex-col gap-6 lg:flex-row lg:items-start lg:gap-8"
+      // overflow-anchor: on a reload Chrome puts back what it was anchored to, and there these
+      // start lower than they end (the reveal's rise), which would leave the page scrolled a little.
+      className="flex w-full flex-col gap-6 lg:flex-row lg:items-start lg:gap-8 app:[overflow-anchor:none]"
     >
       <motion.div
         variants={variants}
-        className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64 lg:shrink-0"
+        className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-[calc(var(--app-header-space)+1rem)] lg:w-64 lg:shrink-0"
       >
         {back}
+        {profile ? (
+          <div data-testid="account-profile" className="desktop:hidden">
+            {profile}
+          </div>
+        ) : null}
         <div className="flex flex-col gap-1 px-2">
-          <h1 className="text-display font-bold">Account</h1>
+          <h1 className={`text-display font-bold ${hasWorkspace ? "app:sr-only" : ""}`}>Account</h1>
           <p className="text-body text-muted" data-testid="account-summary">
             {hasWorkspace
               ? "Your profile, how you sign in, and your workspace and its people."

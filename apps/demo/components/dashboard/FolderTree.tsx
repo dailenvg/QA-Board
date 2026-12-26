@@ -123,7 +123,7 @@ export function FolderTree({ folders, counts, activeId, labelledBy, actionsFor }
       aria-labelledby={labelledBy}
       onKeyDown={onKeyDown}
       data-testid="folder-tree"
-      className="-m-1 flex flex-col gap-1 p-1 max-lg:scrollbar-brand max-lg:max-h-56 max-lg:overflow-y-auto"
+      className="-m-1 flex flex-col gap-1 p-1"
     >
       <AnimatePresence initial={false}>
         {rows.map((row) => {

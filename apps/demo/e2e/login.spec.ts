@@ -1,5 +1,6 @@
 import { expect, test } from "./test";
 import { createResetLink, forgetLastSignIn, recordUrls, signIn, SIGNED_OUT } from "./auth-fixtures";
+import { accountCard, openAccountMenu, workspaceNav } from "./squint-fixtures";
 import { E2E_ADMIN, E2E_COMPANY } from "./e2e-env";
 import { asApp } from "./as-app";
 
@@ -15,10 +16,11 @@ test.describe("signed out", () => {
     await signIn(page, E2E_COMPANY);
     // Back where it was going, the one-shot welcome flag already gone.
     await expect(page).toHaveURL(/\/f\/missing-folder\?sort=name$/);
-    await expect(page.getByText(E2E_COMPANY.email)).toBeVisible();
+    await expect(page.getByTestId("folder-not-found")).toBeVisible();
 
-    await page.goto("/");
-    await expect(page.getByTestId("account-menu")).toBeVisible();
+    await page.goto("/account/profile");
+    await expect(accountCard(page).getByText(E2E_COMPANY.email)).toBeVisible();
+    await expect(accountCard(page).getByTestId("account-menu")).toBeVisible();
   });
 
   test("Squiggy says welcome back on the Overview after signing in", async ({ page }) => {
@@ -197,13 +199,13 @@ test.describe("signed out", () => {
   test("signing out ends the session and protects the dashboard again", async ({ page }) => {
     await page.goto("/login");
     await signIn(page, E2E_COMPANY);
-    await expect(page.getByTestId("account-menu")).toBeVisible();
+    await expect(workspaceNav(page)).toBeVisible();
     const cookie = (await page.context().cookies()).find(
       (entry) => entry.name === "squint_session",
     );
     expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Lax" });
 
-    await page.getByTestId("account-menu").click();
+    await openAccountMenu(page);
     const signOut = page.getByTestId("sign-out");
     await expect(signOut).toHaveAttribute("role", "menuitem");
     await signOut.click();

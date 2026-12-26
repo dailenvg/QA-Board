@@ -2,6 +2,7 @@
 
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { DESKTOP_LAYOUT_QUERY } from "@/lib/app-layout";
 import {
   FOLDERS_HREF,
   OVERVIEW_HREF,
@@ -38,6 +39,9 @@ import { NewProjectDialog } from "../new-project/NewProjectDialog";
 import { SearchQueryProvider } from "../search/SearchQueryProvider";
 import { WorkspaceSearch } from "../search/WorkspaceSearch";
 import { useToast } from "../ui/ToastProvider";
+import { AppBar } from "./AppBar";
+import { AppHeader } from "./AppHeader";
+import { appPage } from "./app-page";
 import { FolderDialogs } from "./FolderDialogs";
 import { FOLDER_SHARE_COPY } from "./folder-share/folder-share-copy";
 import { FolderShareDialog } from "./folder-share/FolderShareDialog";
@@ -57,8 +61,9 @@ interface WorkspaceProps {
 let shareSessions = 0;
 
 /**
- * Persistent shell for the Overview, Folders, folder and account pages: the sidebar stays
- * mounted across them (so its active indicator glides between items), and
+ * Persistent shell for the Overview, Folders, folder and account pages: the sidebar on desktop,
+ * or the header and bar on phones and tablets (the app layout), stay mounted across them (so
+ * their active indicator glides between items), and
  * search, New project and the folder dialogs live here so every page shares them
  * (the account settings have neither search nor the toolbar). Pages read
  * the data through `useWorkspace()`, which is null while loading. Render it
@@ -91,8 +96,11 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
   const onOverview = pathname === OVERVIEW_HREF;
   const inFolders = isFoldersPath(pathname);
   const onAccount = isAccountPath(pathname);
-  /** Tailwind's `lg`, in rem like the CSS: sidebar beside the page rather than above it. */
-  const wide = useMediaQuery("(min-width: 64rem)");
+  /**
+   * Only for where the one search is mounted. The layouts themselves are both rendered and chosen
+   * in CSS, so the right one shows before hydration.
+   */
+  const desktop = useMediaQuery(DESKTOP_LAYOUT_QUERY);
 
   // The folder page being left after deleting its folder. The store updates at once but the
   // navigation doesn't, so this keeps that page from flashing "not found" meanwhile.
@@ -145,7 +153,7 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
   );
 
   /**
-   * The New folder buttons beside New project: like it, they work where the person is, inside
+   * The toolbar's New folder, beside New project: like it, it works where the person is, inside
    * the open folder (the dialog says so), else at the top level. The "+" by the sidebar's
    * Folders tab always makes a top-level one.
    */
@@ -273,19 +281,30 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
   };
 
   /**
-   * One search, mounted in one place: the page's toolbar on wide screens; in the sidebar's
-   * header when the sidebar stacks above the page (else it would sit below the whole sidebar).
-   * Crossing `lg` remounts it; the query lives in `SearchQueryProvider`, so it carries over.
+   * One search, mounted in one place: the page's toolbar on desktop, the header in the app
+   * layout. Crossing between them remounts it; the query lives in `SearchQueryProvider`, so it
+   * carries over.
    * None on the account settings, which aren't about projects or folders. It isn't mounted
    * there, so the / and ⌘K shortcuts don't listen either.
    */
   const search = workspace && !onAccount ? <WorkspaceSearch data={workspace.data} /> : null;
+  const foldersCurrent = inFolders ? (routeFolderId === undefined ? "page" : "true") : undefined;
   const shareTarget = folders.find((folder) => folder.id === folderShare.payload?.folderId);
 
   return (
     <WorkspaceContext.Provider value={workspace}>
       {/* overflow-x-clip: an open folder's fan may reach into the gutters, never past the screen. */}
-      <div className="flex min-h-dvh flex-col gap-4 overflow-x-clip p-4 lg:flex-row lg:items-start">
+      <div className="flex min-h-dvh flex-col gap-4 overflow-x-clip p-4 app:pt-0 app:pb-[calc(var(--app-bar-space)+1rem)] desktop:flex-row desktop:items-start">
+        <AppHeader
+          page={appPage(pathname, routeFolderId ?? null, data ? folders : null)}
+          search={onAccount ? undefined : desktop ? null : search}
+        />
+        <AppBar
+          overview={onOverview ? "page" : undefined}
+          folders={foldersCurrent}
+          account={onAccount ? "page" : undefined}
+          onNewProject={workspace ? () => showNewProject({}) : null}
+        />
         {workspace ? (
           <Sidebar
             folders={folders}
@@ -294,15 +313,11 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
             activeId={routeFolderId ?? null}
             overviewActive={onOverview}
             foldersActive={inFolders}
-            onNewProject={() => showNewProject({})}
             onNewFolder={() => showNewFolder({ parentId: null })}
-            onNewFolderHere={newFolderHere}
-            newFolderIn={hereFolder?.name ?? null}
-            search={wide ? null : search}
             account={account}
           />
         ) : (
-          <SidebarSkeleton search={!onAccount} tree={inFolders} />
+          <SidebarSkeleton tree={inFolders} />
         )}
         <main id="main" className="flex min-w-0 flex-1 flex-col gap-4 self-stretch">
           {/*
@@ -312,7 +327,7 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
           */}
           {onAccount ? null : (
             <WorkspaceToolbar
-              search={wide ? search : null}
+              search={desktop ? search : null}
               onNewProject={() => showNewProject({})}
               onNewFolder={newFolderHere}
               newFolderIn={hereFolder?.name ?? null}

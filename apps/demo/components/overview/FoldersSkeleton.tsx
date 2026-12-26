@@ -14,17 +14,21 @@ export function FoldersSkeleton() {
   return (
     <div role="status" aria-busy="true" className="flex flex-col gap-4">
       <span className="sr-only">Loading your folders…</span>
-      {/* FoldersView's header: the title's line (text-title, 25 to 30px), then the chips. */}
-      <div className="flex flex-col gap-1 pt-2">
-        <Skeleton className="h-7 w-32" />
+      {/*
+        FoldersView's header: the title's line (text-title, 25 to 30px), then the chips. In the
+        app layout, the chips beside New folder.
+      */}
+      <div className="flex flex-col gap-1 pt-2 app:flex-row app:items-center app:justify-between">
+        <Skeleton className="h-7 w-32 app:hidden" />
         <Skeleton className="h-6 w-48 rounded-pill" />
+        <Skeleton className="h-11 w-34 rounded-pill desktop:hidden" />
       </div>
       {/*
         Matches OverviewFolders' controls: the status filter, then sort's menu and order
         (icon-only on phones) at the right, dropping below the filter on narrow screens.
       */}
       <div className="-mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 [@media(hover:none)]:pb-10">
-        <Skeleton className="h-13 w-84 max-w-full rounded-pill" />
+        <Skeleton className="h-13 w-84 max-w-full rounded-pill app:h-11" />
         <div className="ml-auto flex gap-2">
           <Skeleton className="h-11 w-44 rounded-pill" />
           <Skeleton className="h-11 w-11 rounded-pill sm:w-36" />
