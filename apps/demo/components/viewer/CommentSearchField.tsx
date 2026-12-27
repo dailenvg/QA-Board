@@ -4,7 +4,6 @@ import { useId, type KeyboardEvent, type RefObject } from "react";
 import { FieldButton } from "../search/FieldButton";
 import { FIELD_CLASS } from "../ui/field-styles";
 import { Icon } from "../ui/Icon";
-import { Kbd } from "../ui/Kbd";
 import { COMMENT_SEARCH } from "./comment-search-copy";
 
 interface CommentSearchFieldProps {
@@ -45,7 +44,7 @@ export function CommentSearchField({ query, onQuery, inputRef, onLeave }: Commen
           ref={inputRef}
           id={inputId}
           type="search"
-          // The "/" hint is decorative (aria-hidden); this tells assistive tech instead.
+          // Not shown on screen; assistive tech says it.
           aria-keyshortcuts="/"
           autoComplete="off"
           spellCheck={false}
@@ -66,11 +65,7 @@ export function CommentSearchField({ query, onQuery, inputRef, onLeave }: Commen
               inputRef.current?.focus();
             }}
           />
-        ) : (
-          <Kbd className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 max-md:hidden">
-            /
-          </Kbd>
-        )}
+        ) : null}
       </div>
     </div>
   );

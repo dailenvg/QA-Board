@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 import { useAttentionReporter } from "@/lib/squiggy/attention";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
-import { Kbd } from "../ui/Kbd";
 import { Skeleton } from "../ui/Skeleton";
 
 interface WorkspaceToolbarProps {
@@ -62,13 +61,12 @@ export function WorkspaceToolbar({
           >
             <Icon name="plus" className="size-5" />
             New project
-            <Kbd className="border-on-brand/40 text-on-brand/80 max-md:hidden">N</Kbd>
           </Button>
         </div>
       ) : (
         <div className="flex shrink-0 gap-2">
           <Skeleton className="h-11 w-38 rounded-pill" />
-          <Skeleton className="h-11 w-48 rounded-pill" />
+          <Skeleton className="h-11 w-40 rounded-pill" />
         </div>
       )}
     </div>

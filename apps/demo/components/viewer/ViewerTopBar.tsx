@@ -6,7 +6,6 @@ import type { Project } from "@/lib/store/types";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { ButtonLink } from "../ui/ButtonLink";
 import { Icon } from "../ui/Icon";
-import { Kbd } from "../ui/Kbd";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { StatusChip } from "../ui/StatusChip";
 import type { ViewerMode } from "./types";
@@ -120,7 +119,6 @@ export function ViewerTopBar({
             },
           ]}
         />
-        {commentLocked ? null : <Kbd className="hidden lg:inline">C</Kbd>}
         {breakpoints}
         {/* Wraps too, so large text or a long countdown can't push the bar off-screen. */}
         <div className="flex flex-wrap items-center justify-end gap-2">
