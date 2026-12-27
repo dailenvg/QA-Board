@@ -9,19 +9,22 @@ import {
   useState,
   type RefObject,
 } from "react";
+import { flushSync } from "react-dom";
 import { useShortcut } from "@/lib/use-shortcut";
 import {
-  anchorCorrection,
   anchorOn,
   clampZoom,
   effectiveZoom,
+  scrollToAnchor,
   visibleCentre,
   wheelZoom,
   zoomStepDown,
   zoomStepUp,
+  type Anchor,
   type Point,
   type Zoom,
 } from "./stage-zoom";
+import { usePinchZoom } from "./use-pinch-zoom";
 import { useSpacePan, type PanState } from "./use-space-pan";
 
 /** What a surface (`SurfaceImage`) reads from the stage's zoom. */
@@ -59,14 +62,17 @@ export interface StageZoom {
   /** The level shown now (at Fit, the fit's); null until a surface is on stage and measured. */
   effective: number | null;
   /**
-   * The level the last zoom asked for (buttons, menu, keys, wheel) landed on, for screen readers;
-   * null until one is. A Fit that changes with the window or the page isn't announced.
+   * The level the last zoom asked for (buttons, menu, keys, wheel, a pinch once it ends) landed
+   * on, for screen readers; null until one is, and while a pinch zooms. A Fit that changes with
+   * the window or the page isn't announced.
    */
   announced: number | null;
   /** A surface is drawn on the stage now. */
   attached: boolean;
   /** The stage shows that its surface can't be loaded (`useMissingSurface`). */
   missing: boolean;
+  /** Two fingers on the surface zoom it (`usePinchZoom`), so the browser mustn't. */
+  pinchable: boolean;
   pan: PanState;
   surface: StageZoomSurface;
   zoomIn: () => void;
@@ -74,19 +80,14 @@ export interface StageZoom {
   zoomTo: (zoom: Zoom) => void;
 }
 
-/** A spot on the surface to keep under `point` (client px) once the new zoom is drawn. */
-interface Anchor {
-  point: Point;
-  on: Point;
-}
-
 /**
  * The stage's zoom, kept for the visit: across pages, snapshots and breakpoints, back to Fit on
  * a reload. Zoom in and out step (`ZOOM_STEPS`), as do the keys (+ or =, -, 0 for Fit, 1 for
  * 100%), around the centre of the visible stage; Cmd/Ctrl+wheel and a trackpad's pinch zoom
- * smoothly around the pointer. Holding Space and dragging moves around (`useSpacePan`). The
- * keys, the wheel and the drag only work while a surface is attached, so a live website's
- * frame is left alone.
+ * smoothly around the pointer, as two fingers do around the point between them
+ * (`usePinchZoom`). Holding Space and dragging moves around (`useSpacePan`). The keys, the
+ * wheel, the pinch and the drag only work while a surface is attached, so a live website's frame
+ * is left alone.
  */
 export function useStageZoom(scroller: RefObject<HTMLElement | null>): StageZoom {
   const [zoom, setZoom] = useState<Zoom>("fit");
@@ -192,9 +193,7 @@ export function useStageZoom(scroller: RefObject<HTMLElement | null>): StageZoom
     const surface = node.current;
     const asked = anchor.current;
     anchor.current = null;
-    if (!area || !surface || !asked) return;
-    const by = anchorCorrection(asked.on, surface.getBoundingClientRect(), asked.point);
-    area.scrollBy({ left: by.x, top: by.y, behavior: "instant" });
+    if (area && surface && asked) scrollToAnchor(area, surface, asked);
   }, [zoom, scroller, measureFit, announce]);
 
   // Cmd/Ctrl+wheel, and a trackpad's pinch (a wheel with ctrlKey), zoom around the pointer.
@@ -213,6 +212,30 @@ export function useStageZoom(scroller: RefObject<HTMLElement | null>): StageZoom
     return () => area.removeEventListener("wheel", onWheel);
   }, [attached, scroller, current, request]);
 
+  /** A pinch's zoom, drawn at once so the surface keeps up with the fingers, and not announced. */
+  const follow = useCallback((next: Zoom, held: Anchor) => {
+    anchor.current = held;
+    zoomRef.current = next;
+    flushSync(() => {
+      setAnnounced(null);
+      setZoom(next);
+    });
+  }, []);
+  /** A pinch ended on another zoom than it started at. */
+  const land = useCallback(() => {
+    unannounced.current = true;
+    announce();
+  }, [announce]);
+  const pinchable = usePinchZoom({
+    scroller,
+    surface: node,
+    width: widthRef,
+    zoom: zoomRef,
+    enabled: attached,
+    follow,
+    land,
+  });
+
   const pan = useSpacePan(scroller, node, attached);
   const surface = useMemo(() => ({ zoom, attach, markMissing }), [zoom, attach, markMissing]);
 
@@ -222,6 +245,7 @@ export function useStageZoom(scroller: RefObject<HTMLElement | null>): StageZoom
     announced,
     attached,
     missing: missingCount > 0,
+    pinchable,
     pan,
     surface,
     zoomIn,

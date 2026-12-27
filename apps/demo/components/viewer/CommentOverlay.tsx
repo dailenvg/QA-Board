@@ -107,7 +107,7 @@ export function CommentOverlay({ onPlace, onExit, ref }: CommentOverlayProps) {
         setCursor(null);
         setKeyboardFocus(false);
       }}
-      className="absolute inset-0 z-[5] cursor-crosshair focus-visible:outline-none"
+      className="touch-design absolute inset-0 z-[5] cursor-crosshair focus-visible:outline-none"
     >
       <span id={helpId} className="sr-only">
         Click or tap anywhere to add a comment. With a keyboard, use the arrow keys to move the

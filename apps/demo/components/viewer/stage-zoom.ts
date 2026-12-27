@@ -73,6 +73,13 @@ export interface ZoomBox {
   height: number;
 }
 
+/** A spot on the surface to keep under `point` (client px) once a new zoom is drawn. */
+export interface Anchor {
+  point: Point;
+  /** The spot, as `anchorOn` gives it. */
+  on: Point;
+}
+
 /**
  * Where `point` (client px) falls on the surface, as fractions of its width and height, kept on
  * the surface: a point in the stage's margin anchors the surface's nearest edge.
@@ -97,6 +104,12 @@ export function anchorCorrection(anchor: Point, after: ZoomBox, point: Point): P
   };
 }
 
+/** Scrolls the stage (`area`) so an anchor's spot on `surface`, as drawn now, is under its point. */
+export function scrollToAnchor(area: Element, surface: Element, { on, point }: Anchor): void {
+  const by = anchorCorrection(on, surface.getBoundingClientRect(), point);
+  area.scrollBy({ left: by.x, top: by.y, behavior: "instant" });
+}
+
 /** The centre of the part of `stage` on screen, where keys and buttons zoom around. */
 export function visibleCentre(stage: ZoomBox, viewport: { width: number; height: number }): Point {
   const left = Math.max(0, stage.left);
@@ -104,4 +117,77 @@ export function visibleCentre(stage: ZoomBox, viewport: { width: number; height:
   const right = Math.min(viewport.width, stage.left + stage.width);
   const bottom = Math.min(viewport.height, stage.top + stage.height);
   return { x: (left + right) / 2, y: (top + bottom) / 2 };
+}
+
+/** Two fingers on the design: the point between them (client px) and how far apart they are. */
+export interface PinchSpan {
+  middle: Point;
+  distance: number;
+}
+
+export function pinchSpan(a: Point, b: Point): PinchSpan {
+  return {
+    middle: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    // Never zero, which nothing can be measured against.
+    distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+  };
+}
+
+/** The level Fit draws at in `room` px (the stage's width less its padding): never upscaled. */
+export function fitLevelIn(room: number, surfaceWidth: number): number {
+  return Math.min(1, room / surfaceWidth);
+}
+
+/** What a pinch keeps hold of from where it started. */
+export interface PinchGrip {
+  /** The level the surface was drawn at. */
+  level: number;
+  /** The level Fit draws at, where pinching out stops. */
+  fit: number;
+  distance: number;
+  /** The spot between the fingers, on the surface (`anchorOn`). */
+  on: Point;
+  /** How far that spot was from the fingers, in px: none, unless they were in the stage's margin. */
+  gap: Point;
+}
+
+export function gripPinch(
+  surface: ZoomBox,
+  surfaceWidth: number,
+  fit: number,
+  { middle, distance }: PinchSpan,
+): PinchGrip {
+  const on = anchorOn(middle, surface);
+  const gap = anchorCorrection(on, surface, middle);
+  return { level: surface.width / surfaceWidth, fit, distance, on, gap };
+}
+
+/** How far two fingers drift apart or together (px) while they only scroll: 8 px a finger. */
+const PINCH_SLOP = 16;
+
+/**
+ * The distance a pinch zooms from once its fingers, `now` apart, have moved past `PINCH_SLOP`
+ * from the `start` they landed at; null until then. The slop is left out of the zoom, so it
+ * begins from the level drawn, without a jump.
+ */
+export function pinchStart(start: number, now: number): number | null {
+  if (Math.abs(now - start) <= PINCH_SLOP) return null;
+  return now > start ? start + PINCH_SLOP : start - PINCH_SLOP;
+}
+
+/**
+ * The zoom a pinch leads to with its fingers `distance` apart: the level it started at times how
+ * far they've moved apart, up to 400%. Pinching out stops at Fit, and ends as Fit itself, however
+ * far below the smallest step it is; from a level already under Fit (the buttons go there), it
+ * stops where it started, so nothing jumps as the fingers land.
+ */
+export function pinchZoom({ level, fit, distance: start }: PinchGrip, distance: number): Zoom {
+  const next = Math.min(MAX_ZOOM, Math.max(level * (distance / start), Math.min(level, fit)));
+  const atFit = next <= fit * STEP_TOLERANCE && next >= fit / STEP_TOLERANCE;
+  return atFit ? "fit" : next;
+}
+
+/** Where the spot a pinch holds belongs (client px), with its fingers around `middle`. */
+export function pinchPoint({ gap }: PinchGrip, middle: Point): Point {
+  return { x: middle.x + gap.x, y: middle.y + gap.y };
 }

@@ -74,7 +74,7 @@ export function PinMoveOverlay({
       data-testid="pin-move-layer"
       onClick={onClick}
       onKeyDown={onKeyDown}
-      className="group pointer-events-auto absolute inset-0 z-[5] cursor-crosshair focus-visible:outline-none"
+      className="group touch-design pointer-events-auto absolute inset-0 z-[5] cursor-crosshair focus-visible:outline-none"
     >
       <span id={helpId} className="sr-only">
         {COPY.help}
