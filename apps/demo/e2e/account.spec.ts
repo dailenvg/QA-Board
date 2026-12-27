@@ -33,7 +33,7 @@ test.describe("as the e2e owner", () => {
     );
     const profile = accountCard(page);
     await profile.getByTestId("account-menu").click();
-    await expect(profile.getByRole("menuitem", { name: "Account" })).toHaveAttribute(
+    await expect(page.getByRole("menuitem", { name: "Account" })).toHaveAttribute(
       "aria-current",
       "page",
     );

@@ -241,7 +241,6 @@ export function FolderShareDialog({
         // A Create or Add on its way can't be left: its result shows here (U44).
         dismissible={!ctrl.sending}
         fitKeyboard
-        sheet
         tall={ctrl.canManage}
         size="wide"
         art={<StateArt scene="invite" size="sm" still />}

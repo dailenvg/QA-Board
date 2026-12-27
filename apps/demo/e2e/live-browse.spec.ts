@@ -334,7 +334,9 @@ test("on a phone, the StageBar fits its width with 44 px controls", async ({ pag
   expect(route?.width).toBeGreaterThanOrEqual(96);
   await page.getByTestId("live-route").click();
   await expect(page.getByRole("menuitem", { name: "Forward" })).toBeVisible();
-  await expect(page.getByRole("menu")).toContainText("No comments on any page yet.");
+  // The note isn't an item, so it's beside the menu in its sheet, and describes it.
+  await expect(page.getByTestId("menu-sheet")).toContainText("No comments on any page yet.");
+  await expect(page.getByRole("menu")).toHaveAccessibleDescription("No comments on any page yet.");
   await page.keyboard.press("Escape");
 
   // Landscape: the stage is shorter than 320 px, and the frame never runs past its bottom.

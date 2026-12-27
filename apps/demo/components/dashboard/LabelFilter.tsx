@@ -36,6 +36,7 @@ export function LabelFilter({ labels, value, onChange }: LabelFilterProps) {
         >
           <Menu
             label={text}
+            sheetTitle="Filter by label"
             text={text}
             textClassName="max-w-48 truncate whitespace-nowrap"
             icon="tag"

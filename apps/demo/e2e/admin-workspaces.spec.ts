@@ -310,7 +310,9 @@ test("a workspace scheduled for deletion can't be archived, from the menu or the
   await expect(archive).toHaveAttribute("aria-disabled", "true");
   await archive.focus();
   await page.keyboard.press("Enter");
-  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // On a phone the menu itself is a sheet: no other dialog.
+  await expect(page.getByRole("dialog").filter({ hasNot: page.getByRole("menu") })).toHaveCount(0);
+  await expect(archive).toBeVisible();
   await page.keyboard.press("Escape");
   const refused = await asApp(page.request).put(
     `/api/admin/workspaces/${workspace.workspaceId}/archive`,

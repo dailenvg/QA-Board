@@ -50,7 +50,7 @@ export function useViewerShortcuts({
    * open over the field and hide what's typed (WCAG 2.4.11).
    */
   const focusSearch = () => {
-    if (document.querySelector('[role="menu"]')) return;
+    if (document.querySelector('[role="menu"]:not([inert] *)')) return;
     if (docked) flushSync(() => setSheetOpen(true));
     searchRef.current?.focus();
     searchRef.current?.select();

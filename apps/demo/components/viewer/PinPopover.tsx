@@ -240,15 +240,21 @@ export function PinPopover({
       // A reply's editor in here took this Escape to cancel; the next one closes the popover.
       if (event.defaultPrevented) return;
       // An open menu in here (More) takes this Escape; the next one closes the popover. Its own
-      // stopPropagation can't stop this listener, which sits on the same node as React's.
-      if (event.target instanceof Element && event.target.closest('[role="menu"]')) return;
+      // stopPropagation can't stop this listener, which sits on the same node as React's. In the
+      // app layout the menu is a sheet outside the popover, whose Close and title count too.
+      if (
+        event.target instanceof Element &&
+        event.target.closest('[role="menu"], [data-popup-open]')
+      )
+        return;
       // Closing re-enables the viewer's Escape shortcut before the event reaches the window.
       event.preventDefault();
       event.stopPropagation();
       onCloseRef.current(true);
     };
     const onPointerDown = (event: PointerEvent) => {
-      // A modal dialog opened from here (Get info) takes its own clicks, the backdrop's too.
+      // A modal dialog opened from here (Get info, a menu's sheet) takes its own clicks, the
+      // backdrop's too.
       if (document.querySelector('[aria-modal="true"]')) return;
       const target = event.target as Element | null;
       // Pins handle their own clicks: the same pin toggles, another one switches.

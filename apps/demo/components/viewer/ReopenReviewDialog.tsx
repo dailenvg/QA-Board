@@ -67,7 +67,6 @@ export function ReopenReviewDialog({
       title="Reopen the review"
       description={signOff ? reopenDescription(signOff.name, closed, paused) : undefined}
       size="sm"
-      sheet
       dismissible={!sending}
       testId={testId}
     >

@@ -91,6 +91,7 @@ export function ZoomControl({
           </Button>
           <Menu
             label={levelName(zoom)}
+            sheetTitle="Zoom"
             items={zoomMenuItems(zoom, onZoomTo)}
             icon={null}
             text={zoomLabel(zoom)}

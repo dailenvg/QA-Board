@@ -3,6 +3,7 @@ import type { CommentLive } from "../lib/live/comment-live";
 import { SIGNED_OUT } from "./auth-fixtures";
 import { skipReviewGuide } from "./squint-fixtures";
 import { expect } from "./test";
+import { swipe } from "./touch";
 
 /**
  * What the live-site specs share (`live-pins`, `live-comment`, `live-browse`,
@@ -113,27 +114,9 @@ export async function clickInFrame(page: Page, selector: string) {
   await page.mouse.click(at.x, at.y);
 }
 
-/** A swipe's moves, how far apart they are, and how long the finger rests before it lifts, in ms. */
-const SWIPE = { moves: 15, everyMs: 16, restMs: 150 };
-
-/**
- * Swipes one finger from `from` up the screen by `distance` px, as raw touches: the browser itself
- * decides they're a scroll, and where. Not CDP's `Input.synthesizeScrollGesture`, whose touch
- * never moves in Chromium 156 on Linux (CI), so it scrolls nothing there, on any page. The finger
- * rests before it lifts, so the page stops with it rather than gliding on under the next tap.
- */
-export async function swipeUp(page: Page, from: { x: number; y: number }, distance: number) {
-  const session = await page.context().newCDPSession(page);
-  const touch = (type: "touchStart" | "touchMove", y: number) =>
-    session.send("Input.dispatchTouchEvent", { type, touchPoints: [{ x: from.x, y }] });
-  await touch("touchStart", from.y);
-  for (let move = 1; move <= SWIPE.moves; move += 1) {
-    await touch("touchMove", from.y - (distance * move) / SWIPE.moves);
-    await page.waitForTimeout(SWIPE.everyMs);
-  }
-  await page.waitForTimeout(SWIPE.restMs);
-  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await session.detach();
+/** Swipes one finger from `from` up the screen by `distance` px (`swipe`). */
+export function swipeUp(page: Page, from: { x: number; y: number }, distance: number) {
+  return swipe(page, from, -distance);
 }
 
 /** Places a pin on `selector`, in Comment mode: the composer opens. */

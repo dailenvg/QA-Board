@@ -108,6 +108,7 @@ export function LiveRouteMenu({
   return (
     <Menu
       label={`Current page: ${route}`}
+      sheetTitle="Page options"
       testId="live-route"
       // 96 px from 360 up (U23); 80 px below, so the bar still fits a 320 px screen (WCAG 1.4.10).
       className="min-w-20 flex-1 min-[360px]:min-w-24"

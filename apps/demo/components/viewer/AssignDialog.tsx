@@ -150,7 +150,6 @@ export function AssignDialog({
       onClose={onClose}
       title={COPY.title(number)}
       size="sm"
-      sheet
       fitKeyboard
       testId="assign-dialog"
       footer={footer}
