@@ -221,6 +221,8 @@ export function PinPopover({
     // A reply sent, an editor opened or an error shown makes it taller: it may need the other side.
     const growth = new ResizeObserver(schedule);
     growth.observe(node);
+    // A pinch can zoom the surface with nothing to scroll, which moves the pin too.
+    if (node.parentElement) growth.observe(node.parentElement);
     return () => {
       cancelAnimationFrame(frame);
       stage?.removeEventListener("scroll", schedule);

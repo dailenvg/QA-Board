@@ -156,6 +156,8 @@ function useComposerOffset(
     window.addEventListener("resize", schedule);
     const growth = new ResizeObserver(schedule);
     growth.observe(form);
+    // A pinch can zoom the surface with nothing to scroll, which moves the pin too.
+    if (node.offsetParent) growth.observe(node.offsetParent);
     return () => {
       cancelAnimationFrame(frame);
       stage?.removeEventListener("scroll", schedule);
