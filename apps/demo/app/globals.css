@@ -591,6 +591,18 @@
   left: max(--spacing(--value(number)), var(--safe-left));
 }
 
+/*
+ * What two fingers land on over the stage's design. While it takes pinches (`usePinchZoom`), the
+ * browser only scrolls there: it neither pinches the page nor zooms on a double tap. Not on the
+ * stage itself, whose rule would reach the composer and the pins' popover in it, where a pinch
+ * still zooms the page.
+ */
+@utility touch-design {
+  [data-pinchable] & {
+    touch-action: pan-x pan-y;
+  }
+}
+
 @layer base {
   /* No grey flash on a tap: every control has a pressed look of its own. */
   html {

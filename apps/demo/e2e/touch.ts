@@ -31,3 +31,58 @@ export async function swipe(
 
 /** A quick flick: few moves, one after the other, and no rest before the finger lifts. */
 export const FLICK = { moves: 3, everyMs: 0, restMs: 0 };
+
+interface Point {
+  x: number;
+  y: number;
+}
+
+/**
+ * Fingers on the screen, as raw touches: `set` puts them at `points` (in the order they landed),
+ * pressing new ones and lifting the last to land when there are fewer; `glide` moves them there
+ * over a few frames.
+ */
+export async function fingers(page: Page) {
+  const session = await page.context().newCDPSession(page);
+  let now: readonly Point[] = [];
+  const send = (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    touchPoints: Array<Point & { id: number }>,
+  ) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
+  const set = async (points: readonly Point[]) => {
+    const before = now.map((point, id) => ({ ...point, id }));
+    now = points;
+    // The end of a touch names the fingers that lift; none is all of them.
+    if (points.length === 0) await send("touchEnd", []);
+    else if (points.length < before.length) await send("touchEnd", before.slice(points.length));
+    else {
+      const type = points.length > before.length ? "touchStart" : "touchMove";
+      await send(
+        type,
+        points.map((point, id) => ({ ...point, id })),
+      );
+    }
+  };
+  const glide = async (points: readonly Point[], moves = 10) => {
+    const from = now;
+    for (let move = 1; move <= moves; move += 1) {
+      const part = move / moves;
+      await set(
+        points.map((to, index) => {
+          const start = from[index] ?? to;
+          return { x: start.x + (to.x - start.x) * part, y: start.y + (to.y - start.y) * part };
+        }),
+      );
+      await page.waitForTimeout(SWIPE.everyMs);
+    }
+  };
+  return { set, glide };
+}
+
+/** Two fingers side by side, `apart` px from each other, around `middle`. */
+export function sideBySide(middle: Point, apart: number): [Point, Point] {
+  return [
+    { x: middle.x - apart / 2, y: middle.y },
+    { x: middle.x + apart / 2, y: middle.y },
+  ];
+}

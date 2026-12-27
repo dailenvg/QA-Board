@@ -118,7 +118,7 @@ export function Pin({
         x: offset.x,
         y: offset.y,
       }}
-      className={`absolute flex size-11 items-end justify-start focus-visible:outline-none pointer-coarse:active:brightness-90 ${
+      className={`touch-design absolute flex size-11 items-end justify-start focus-visible:outline-none pointer-coarse:active:brightness-90 ${
         lifted ? "z-30" : selected ? "z-20" : "z-10"
       } ${reachable ? "pointer-events-auto" : "pointer-events-none"} ${
         // One or the other, so the dragged pin's cursor never depends on the CSS's order.

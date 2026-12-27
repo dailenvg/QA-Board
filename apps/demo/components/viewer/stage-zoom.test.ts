@@ -4,8 +4,14 @@ import {
   anchorOn,
   clampZoom,
   effectiveZoom,
+  fitLevelIn,
+  gripPinch,
   MAX_ZOOM,
   MIN_ZOOM,
+  pinchPoint,
+  pinchSpan,
+  pinchStart,
+  pinchZoom,
   visibleCentre,
   wheelZoom,
   zoomLabel,
@@ -130,5 +136,90 @@ describe("the anchor", () => {
       x: 640,
       y: 450,
     });
+  });
+});
+
+describe("a pinch", () => {
+  /** A 1440 px snapshot on a phone fits at 24%: below the smallest step. */
+  const phone = { left: 12, top: 100, width: 345.6, height: 2400 };
+  const span = (distance: number, middle = { x: 180, y: 400 }) => ({ middle, distance });
+  const drawnAt = (level: number, fit: number) =>
+    gripPinch({ left: 0, top: 0, width: 1000 * level, height: 900 }, 1000, fit, span(100));
+
+  it("is the point between two fingers and how far apart they are", () => {
+    expect(pinchSpan({ x: 100, y: 200 }, { x: 160, y: 280 })).toEqual({
+      middle: { x: 130, y: 240 },
+      distance: 100,
+    });
+    expect(pinchSpan({ x: 5, y: 5 }, { x: 5, y: 5 }).distance).toBe(1);
+  });
+
+  it("knows the level Fit would draw at while zoomed, never above 100%", () => {
+    expect(fitLevelIn(345.6, 1440)).toBeCloseTo(0.24);
+    expect(fitLevelIn(800, 600)).toBe(1);
+  });
+
+  it("zooms by as much as the fingers move apart, from the level drawn", () => {
+    expect(pinchZoom(drawnAt(0.5, 0.3), 200)).toBe(1);
+    expect(pinchZoom(drawnAt(1, 0.3), 50)).toBe(0.5);
+  });
+
+  it("waits for the fingers to move 16 px apart or together, then zooms from there", () => {
+    expect(pinchStart(100, 100)).toBeNull();
+    expect(pinchStart(100, 116)).toBeNull();
+    expect(pinchStart(100, 84)).toBeNull();
+    expect(pinchStart(100, 117)).toBe(116);
+    expect(pinchStart(100, 83)).toBe(84);
+    // However far the first move past it goes.
+    expect(pinchStart(100, 300)).toBe(116);
+  });
+
+  it("doesn't jump as it leaves a Fit below 25%", () => {
+    const grip = gripPinch(phone, 1440, 0.24, span(100));
+    expect(pinchZoom(grip, 100)).toBe("fit");
+    expect(pinchZoom(grip, 102)).toBeCloseTo(0.2448);
+    expect(pinchZoom(grip, 200)).toBeCloseTo(0.48);
+  });
+
+  it("stops at Fit, as Fit itself, however low it is", () => {
+    expect(pinchZoom(drawnAt(0.5, 0.24), 10)).toBe("fit");
+    expect(pinchZoom(drawnAt(0.5, 0.24), 49)).toBeCloseTo(0.245);
+    // Within 1% is Fit: the level would read the same.
+    expect(pinchZoom(drawnAt(1, 0.5), 50.4)).toBe("fit");
+    expect(pinchZoom(drawnAt(2, 1), 1)).toBe("fit");
+  });
+
+  it("stops at 400%", () => {
+    expect(pinchZoom(drawnAt(1, 0.3), 1000)).toBe(MAX_ZOOM);
+    expect(pinchZoom(drawnAt(MAX_ZOOM, 0.3), 101)).toBe(MAX_ZOOM);
+  });
+
+  it("from under Fit, stays there going out and passes Fit going in", () => {
+    const under = drawnAt(0.5, 1);
+    expect(pinchZoom(under, 100)).toBe(0.5);
+    expect(pinchZoom(under, 20)).toBe(0.5);
+    expect(pinchZoom(under, 150)).toBe(0.75);
+    expect(pinchZoom(under, 200)).toBe("fit");
+    expect(pinchZoom(under, 300)).toBe(1.5);
+  });
+
+  it("keeps the spot it started on under the fingers as they move", () => {
+    const grip = gripPinch(phone, 1440, 0.24, span(100));
+    expect(pinchPoint(grip, { x: 180, y: 400 })).toEqual({ x: 180, y: 400 });
+    const point = pinchPoint(grip, { x: 220, y: 330 });
+    const doubled = { ...phone, width: phone.width * 2, height: phone.height * 2 };
+    const by = anchorCorrection(grip.on, doubled, point);
+    // The spot was 168 px into the surface and 300 px down it: twice that now, 40 px to the
+    // right of and 70 px above where it was.
+    expect(by.x).toBeCloseTo(168 - 40);
+    expect(by.y).toBeCloseTo(300 + 70);
+  });
+
+  it("moves nothing as it starts in the stage's margin", () => {
+    const middle = { x: 4, y: 2530 };
+    const grip = gripPinch(phone, 1440, 0.24, span(100, middle));
+    expect(grip.on).toEqual({ x: 0, y: 1 });
+    const by = anchorCorrection(grip.on, phone, pinchPoint(grip, middle));
+    expect(by).toEqual({ x: 0, y: 0 });
   });
 });

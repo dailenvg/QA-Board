@@ -83,7 +83,7 @@ export function SurfaceImage({
           onReady?.();
         }}
         onError={onError}
-        className="block h-auto w-full rounded-tile bg-card shadow-float select-none"
+        className="touch-design block h-auto w-full rounded-tile bg-card shadow-float select-none"
       />
       {ready ? overlay : null}
     </div>

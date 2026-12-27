@@ -51,6 +51,7 @@ export function StageZoom({ scroller, zoomable, children }: StageZoomProps) {
       <div
         ref={root}
         data-pan={stage.pan}
+        data-pinchable={stage.pinchable || undefined}
         className="relative flex min-h-0 min-w-0 flex-1 flex-col data-[pan=armed]:**:cursor-grab! data-[pan=dragging]:select-none data-[pan=dragging]:**:cursor-grabbing!"
       >
         {children}

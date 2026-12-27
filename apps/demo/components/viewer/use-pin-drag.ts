@@ -19,7 +19,7 @@ export interface PinDragHandlers {
   onLift: () => void;
   /** Let go on the surface, at `to` (percentages of it). */
   onDrop: (to: PinPoint) => void;
-  /** Escape, or a pointer the browser cancelled: the pin is back where it was. */
+  /** Escape, a pinch, or a pointer the browser cancelled: the pin is back where it was. */
   onCancel: () => void;
 }
 
@@ -32,6 +32,8 @@ interface Grab {
   lifted: boolean;
   /** Where the pin lands if it's let go now. */
   to: PinPoint;
+  /** Aborted once it's let go: stops the wait for a second finger. */
+  over: AbortController;
 }
 
 /** Space is held over the stage (`useSpacePan`): a press there moves around, never a pin. */
@@ -44,8 +46,9 @@ function spacePanning(node: Element): boolean {
  * A pin's offset from its place, as motion values (transform only, so a drag never re-renders
  * the pin per frame), and the pointer handlers that drag it (D46, U12): a mouse or a pen, never
  * touch; past a 4px threshold it lifts and follows the pointer, kept on the surface, and a drop
- * says where. Escape or a cancelled pointer springs it back (`spring.soft`), then says so. The
- * click a drag ends with is swallowed, so the popover doesn't open.
+ * says where. Escape, a cancelled pointer or two touches at once (a finger joining the pen to
+ * pinch, `usePinchZoom`) springs it back (`spring.soft`), then says so. The click a drag ends
+ * with is swallowed, so the popover doesn't open.
  *
  * Whenever the pin's place (`at`) changes, the offset first puts it back where it showed, then
  * glides to zero (U14): Undo, a rollback, another member's move, a guest's refresh, a step in
@@ -96,8 +99,14 @@ export function usePinDrag(at: PinPoint, drag: PinDragHandlers | undefined) {
     animate(y, 0, spring.soft);
   }, [atX, atY, reduce, x, y]);
 
-  const cancel = () => {
+  const release = () => {
+    grab.current?.over.abort();
     grab.current = null;
+  };
+  useEffect(() => () => grab.current?.over.abort(), []);
+
+  const cancel = () => {
+    release();
     setLifted(false);
     void settle({ x: 0, y: 0 }).then(() => handlers.current?.onCancel());
   };
@@ -126,12 +135,21 @@ export function usePinDrag(at: PinPoint, drag: PinDragHandlers | undefined) {
     x.jump(0);
     y.jump(0);
     event.currentTarget.setPointerCapture(event.pointerId);
+    release();
+    const over = new AbortController();
+    const onTouchStart = ({ touches }: TouchEvent) => {
+      if (touches.length < 2) return;
+      if (grab.current?.lifted) cancel();
+      else release();
+    };
+    window.addEventListener("touchstart", onTouchStart, { passive: true, signal: over.signal });
     grab.current = {
       pointerId: event.pointerId,
       origin: { x: event.clientX, y: event.clientY },
       box,
       lifted: false,
       to: at,
+      over,
     };
   };
 
@@ -154,7 +172,7 @@ export function usePinDrag(at: PinPoint, drag: PinDragHandlers | undefined) {
   const onPointerUp = (event: PointerEvent<HTMLButtonElement>) => {
     const held = grab.current;
     if (!held || event.pointerId !== held.pointerId) return;
-    grab.current = null;
+    release();
     if (!held.lifted) return;
     swallowClick.current = true;
     setLifted(false);
@@ -171,7 +189,7 @@ export function usePinDrag(at: PinPoint, drag: PinDragHandlers | undefined) {
     const held = grab.current;
     if (!held || event.pointerId !== held.pointerId) return;
     if (held.lifted) cancel();
-    else grab.current = null;
+    else release();
   };
 
   /** True (and swallowed) for the click a drag ended with. */
