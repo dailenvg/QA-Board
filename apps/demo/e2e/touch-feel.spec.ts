@@ -338,6 +338,12 @@ test.describe("on a phone with text at 200%", () => {
     const { x, width } = await box(page.getByTestId("sort-menu"));
     expect(x).toBeGreaterThanOrEqual(0);
     expect(x + width).toBeLessThanOrEqual(375);
+    // The header has no room for the counts, so they show whole on the page instead.
+    const counts = page.getByRole("list", { name: "Folders summary" });
+    await expect(counts).toHaveCount(1);
+    await expect(page.locator("main").getByRole("list", { name: "Folders summary" })).toBeVisible();
+    await expect(counts.getByRole("listitem")).toHaveText(["3 folders", "6 projects"]);
+    expect(await whole(counts)).toBe(true);
 
     await page.goto("/f/client");
     await enlargeText(page);

@@ -37,7 +37,7 @@ export function FoldersView() {
         initial="hidden"
         animate="visible"
         data-testid="folders-header"
-        className="flex flex-col gap-1 pt-2"
+        className="flex flex-col gap-1 pt-2 app:@container"
       >
         <motion.h1
           id="folders-heading"
@@ -46,11 +46,12 @@ export function FoldersView() {
         >
           Folders
         </motion.h1>
-        {/* The app layout's header has it, under the page's name. */}
+        {/* The app layout's header has it, under the page's name, unless large text leaves
+            it no room there. */}
         {empty ? null : (
           <motion.ul
             variants={reveal}
-            className={`${SUMMARY_LIST} app:hidden`}
+            className={`${SUMMARY_LIST} app:hidden app:@max-[16rem]:flex`}
             aria-label={FOLDERS_SUMMARY_LABEL}
           >
             {summary.map((item) => (
