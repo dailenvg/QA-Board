@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import type { Folder } from "@/lib/store/types";
 import { Icon } from "../ui/Icon";
 import { Menu, MENU_TRIGGER_CLASS, type MenuItem } from "../ui/Menu";
+import { SUMMARY_ITEM, SUMMARY_LIST } from "../ui/summary-text";
 import { FOLDER_SHARE_COPY } from "./folder-share/folder-share-copy";
 import { LabelFilter } from "./LabelFilter";
 import { NewFolderButton } from "./NewFolderButton";
@@ -43,9 +44,9 @@ interface DashboardHeaderProps {
 const APP_MENU_TRIGGER_CLASS = `${MENU_TRIGGER_CLASS} app:bg-card app:text-ink app:ring-1 app:ring-line-strong app:ring-inset`;
 
 /**
- * Folder title with summary chips, folder actions and Share, the status, label and stage filters and the
+ * Folder title with its summary, folder actions and Share, the status, label and stage filters and the
  * sort controls. In the app layout the header shows the name, so the title is only read out, and
- * the chips and actions share one row. Both layouts are this one document, arranged by CSS, so the
+ * the summary and actions share one row. Both layouts are this one document, arranged by CSS, so the
  * page is right before it hydrates.
  */
 export function DashboardHeader({
@@ -98,22 +99,16 @@ export function DashboardHeader({
           </div>
           {/* Shown before the actions in the app layout. Nothing in it takes focus. */}
           <ul
-            className="mt-1 flex flex-wrap gap-2 app:mt-0 app:min-w-0 app:flex-1 app:basis-24"
+            className={`mt-1 ${SUMMARY_LIST} app:mt-0 app:min-w-0 app:flex-1 app:basis-24`}
             aria-label="Folder summary"
           >
             {chips.map((chip) => (
-              <li
-                key={chip}
-                className="rounded-pill bg-panel px-3 py-1 text-label font-medium text-ink-2"
-              >
+              <li key={chip} className={SUMMARY_ITEM}>
                 {chip}
               </li>
             ))}
             {shared ? (
-              <li
-                className="inline-flex items-center gap-1 rounded-pill bg-panel px-3 py-1 text-label font-medium text-ink-2"
-                data-testid="folder-shared-chip"
-              >
+              <li className={SUMMARY_ITEM} data-testid="folder-shared-chip">
                 <Icon name="link" className="size-3.5" />
                 {FOLDER_SHARE_COPY.summaryChip}
               </li>

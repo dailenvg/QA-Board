@@ -5,6 +5,7 @@ import { childFolders } from "@/lib/store/folders";
 import { staggerGroup, useRevealVariants } from "@/lib/motion";
 import { NewFolderButton } from "../dashboard/NewFolderButton";
 import { useWorkspace } from "../dashboard/workspace-context";
+import { SUMMARY_ITEM, SUMMARY_LIST } from "../ui/summary-text";
 import { FolderGrid } from "./FolderGrid";
 import { FoldersSkeleton } from "./FoldersSkeleton";
 import { OverviewEmpty } from "./OverviewEmpty";
@@ -51,14 +52,11 @@ export function FoldersView() {
         {empty ? null : (
           <motion.ul
             variants={reveal}
-            className="flex flex-wrap gap-2 app:min-w-0 app:flex-1 app:basis-24"
+            className={`${SUMMARY_LIST} app:min-w-0 app:flex-1 app:basis-24`}
             aria-label="Folders summary"
           >
             {chips.map((chip) => (
-              <li
-                key={chip}
-                className="rounded-pill bg-panel px-3 py-1 text-label font-medium text-ink-2"
-              >
+              <li key={chip} className={SUMMARY_ITEM}>
                 {chip}
               </li>
             ))}
