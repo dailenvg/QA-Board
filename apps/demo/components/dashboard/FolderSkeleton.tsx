@@ -17,7 +17,7 @@ export function FolderSkeleton() {
         {/* Status filter, then sort (dropping below it, on the right, on narrow screens). */}
         <div className="flex max-w-full flex-wrap items-center gap-x-3 gap-y-2 app:w-full">
           <Skeleton className="h-13 w-84 max-w-full rounded-pill app:h-11" />
-          <Skeleton className="ml-auto h-11 w-48 rounded-pill sm:w-72" />
+          <Skeleton className="ml-auto h-11 w-30 rounded-pill sm:w-52" />
         </div>
       </div>
       <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,17rem),1fr))] gap-4">

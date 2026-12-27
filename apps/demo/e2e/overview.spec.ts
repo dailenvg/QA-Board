@@ -256,30 +256,29 @@ test("sorting the folders reorders them and is remembered after a reload", async
   await seedWorkspace(page, WORKSPACE_SEED, "/folders");
   const titles = page.getByTestId("folder-card").locator(".gf-title");
   const trigger = page.getByTestId("sort-menu");
-  const reverse = page.getByTestId("sort-direction");
 
-  await expect(trigger).toHaveAccessibleName("Sort: Last updated");
-  await expect(reverse).toHaveAccessibleName("Order: Newest first");
+  await expect(trigger).toHaveAccessibleName("Sort: Last updated, Newest first");
   await expect(titles).toHaveText(["Café menus", "Client work", "My projects"]);
 
   await trigger.click();
   await page.getByRole("menuitemradio", { name: "Project count" }).click();
-  await expect(reverse).toHaveAccessibleName("Order: Most first");
+  await expect(trigger).toHaveAccessibleName("Sort: Project count, Most first");
   // Subfolders' projects count; ties go by name.
   await expect(titles).toHaveText(["My projects", "Café menus", "Client work"]);
 
   await page.reload();
-  await expect(trigger).toHaveAccessibleName("Sort: Project count");
+  await expect(trigger).toHaveAccessibleName("Sort: Project count, Most first");
   await expect(titles).toHaveText(["My projects", "Café menus", "Client work"]);
 
-  await reverse.click();
-  await expect(reverse).toHaveAccessibleName("Order: Fewest first");
+  await trigger.click();
+  await page.getByRole("menuitemradio", { name: "Fewest first" }).click();
+  await expect(trigger).toHaveAccessibleName("Sort: Project count, Fewest first");
   await expect(titles).toHaveText(["Café menus", "Client work", "My projects"]);
   await expect(page.getByTestId("sort-status")).toHaveText("Sorted by project count. Fewest first");
 
   // Folder pages keep their own order.
   await page.goto(`/f/${DEFAULT_FOLDER.id}`);
-  await expect(page.getByTestId("sort-menu")).toHaveAccessibleName("Sort: Date");
+  await expect(page.getByTestId("sort-menu")).toHaveAccessibleName("Sort: Date, Newest first");
 });
 
 test("the folder's menu renames a folder and protects the last one", async ({ page }) => {

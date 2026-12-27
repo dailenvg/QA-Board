@@ -11,7 +11,7 @@ export interface SortSpec {
   label: string;
   /** Where a key starts when picked: the order people expect from it. */
   natural: SortDirection;
-  /** The resulting order in words, per direction, for the reverse button's label. */
+  /** The resulting order in words, per direction, for the button and its menu. */
   order: Record<SortDirection, string>;
 }
 

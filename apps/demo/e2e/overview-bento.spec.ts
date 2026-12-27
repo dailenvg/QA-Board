@@ -156,7 +156,9 @@ test("Overview and Folders are tabs; Folders opens the folder list and keeps its
 test("Folders shows the folder grid and its sort; the Overview doesn't", async ({ page }) => {
   await seedWorkspace(page, WORKSPACE_SEED, "/folders");
   await expect(page.getByTestId("folder-card")).toHaveCount(3);
-  await expect(page.getByTestId("sort-menu")).toHaveAccessibleName("Sort: Last updated");
+  await expect(page.getByTestId("sort-menu")).toHaveAccessibleName(
+    "Sort: Last updated, Newest first",
+  );
   await expect(page.getByTestId("folders-header")).toContainText("3 folders");
   await expect(page.getByTestId("folders-header")).toContainText("6 projects");
   // Search is here too, as on every workspace page.
