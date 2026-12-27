@@ -132,7 +132,7 @@ export function PanelHeading({
               className={`relative flex min-h-14 min-w-0 flex-1 items-center gap-2 rounded-tile pr-2 pl-1 text-left transition-colors duration-150 sm:pr-3 ${
                 selected
                   ? "text-ink"
-                  : "text-muted hover:bg-hover/60 hover:text-ink active:bg-hover"
+                  : "text-muted hover:bg-hover/60 hover:text-ink active:bg-hover active:text-ink pointer-coarse:active:bg-press"
               }`}
             >
               {selected ? (

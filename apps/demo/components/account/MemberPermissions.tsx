@@ -113,7 +113,7 @@ export function MemberPermissions({
         aria-controls={open ? panelId : undefined}
         onClick={() => onOpenChange(!open)}
         data-testid="member-permissions-trigger"
-        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-row px-3 py-2 text-left text-meta font-semibold text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:-outline-offset-2 active:bg-seg"
+        className="flex min-h-11 w-full items-center justify-between gap-3 rounded-row px-3 py-2 text-left text-meta font-semibold text-ink-2 transition-colors hover:bg-hover hover:text-ink focus-visible:-outline-offset-2 active:bg-press"
       >
         <span className="min-w-0">{COPY.trigger(switches)}</span>
         <motion.span

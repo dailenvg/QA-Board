@@ -24,7 +24,7 @@ interface ProfileCardProps {
 
 /** Tinted while an account page is open, so the way back there shows where you are. */
 const CURRENT_TRIGGER_CLASS =
-  "grid size-11 place-items-center rounded-pill bg-brand-soft text-brand-text transition-colors hover:bg-hover active:bg-seg aria-expanded:bg-hover";
+  "grid size-11 place-items-center rounded-pill bg-brand-soft text-brand-text transition-colors hover:bg-hover pointer-fine:active:bg-seg active:press-tint aria-expanded:bg-hover";
 
 /**
  * Shows who is signed in (photo or default mark, with the company badge in a workspace, name and
@@ -96,7 +96,7 @@ export function ProfileCard({
 
   return (
     <div
-      className={`flex min-w-0 items-center gap-3 text-left ${bare ? "py-1 pl-2" : "rounded-card bg-card py-2 pr-2 pl-4"}`}
+      className={`flex min-w-0 items-center gap-3 text-left ${bare ? "py-1 pl-2" : "rounded-card bg-card py-2 pr-2 pl-4 app:flex-wrap"}`}
     >
       <PersonAvatar
         src={avatarSrc}
@@ -106,16 +106,17 @@ export function ProfileCard({
         photoTestId="account-avatar"
         initialsTestId="account-initials"
       />
-      <span className="flex min-w-0 flex-1 flex-col">
+      {/* In the app layout the whole of it shows, wrapped; with large text the menu drops below. */}
+      <span className="flex min-w-0 flex-1 flex-col app:basis-20 app:wrap-anywhere">
         <span className="sr-only">Signed in as </span>
         {name ? (
-          <span className="truncate text-body font-medium" title={name}>
+          <span className="text-body font-medium desktop:truncate" title={name}>
             {name}
           </span>
         ) : null}
         {/* Without a name, the email is the first line: it takes the name's weight. */}
         <span
-          className={`truncate ${name ? "text-meta text-muted" : "text-body font-medium"}`}
+          className={`desktop:truncate ${name ? "text-meta text-muted" : "text-body font-medium"}`}
           title={email}
         >
           {email}
@@ -128,7 +129,7 @@ export function ProfileCard({
         placement="above"
         testId="account-menu"
         triggerClassName={onAccount ? CURRENT_TRIGGER_CLASS : undefined}
-        className="shrink-0"
+        className="ml-auto shrink-0"
       />
       <form ref={form} action="/api/auth/logout" method="post" onSubmit={submit} hidden />
     </div>

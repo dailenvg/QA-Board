@@ -10,7 +10,7 @@ import { StateArt } from "../ui/line-art/StateArt";
 export function ViewerNotFound() {
   const variants = useRevealVariants();
   return (
-    <main id="main" className="grid min-h-dvh place-items-center p-4">
+    <main id="main" className="grid min-h-dvh place-items-center p-safe-4">
       <motion.section
         variants={variants}
         initial="hidden"

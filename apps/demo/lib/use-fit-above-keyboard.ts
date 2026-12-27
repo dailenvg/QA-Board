@@ -59,12 +59,18 @@ export function keyboardOverlap(
   return Math.max(0, Math.round(layoutHeight - (visibleTop + visibleHeight)));
 }
 
+/**
+ * The tallest a panel ending `GAP` above the keyboard may be, as CSS: up to `GAP` from the top of
+ * the `visible` px left, or clear of the screen's top edge (a notch), whichever is lower.
+ */
+export function heightAboveKeyboard(visible: number): string {
+  return `max(${MIN_HEIGHT}px, calc(${visible - GAP}px - max(${GAP}px, var(--safe-top, 0px))))`;
+}
+
 /** Lifts a docked panel `covered` px (0: back to its CSS), capped to `cssMax` or what's visible. */
 function dockAbove(node: HTMLElement, covered: number, visible: number, cssMax: string): void {
   node.style.bottom = covered ? `${covered + GAP}px` : "";
-  node.style.maxHeight = covered
-    ? `min(${cssMax}, ${Math.max(MIN_HEIGHT, visible - 2 * GAP)}px)`
-    : "";
+  node.style.maxHeight = covered ? `min(${cssMax}, ${heightAboveKeyboard(visible)})` : "";
 }
 
 /**
@@ -120,7 +126,7 @@ export function useLiftAboveKeyboard<C extends HTMLElement, P extends HTMLElemen
     const fit = (): number => {
       const covered = keyboardOverlap(window.innerHeight, viewport.offsetTop, viewport.height);
       box.style.paddingBottom = covered ? `${covered + GAP}px` : "";
-      sheet.style.maxHeight = covered ? `${Math.max(MIN_HEIGHT, viewport.height - 2 * GAP)}px` : "";
+      sheet.style.maxHeight = covered ? heightAboveKeyboard(viewport.height) : "";
       return covered;
     };
     // Cut shorter as the keyboard opens, the sheet may scroll the field being typed in out of

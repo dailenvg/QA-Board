@@ -46,7 +46,7 @@ export function MenuSheet({
       labelledBy={titleId}
       testId="menu-sheet"
       widthClass="sm:max-w-md"
-      panelClass="overflow-hidden pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      panelClass="overflow-hidden pb-safe-3 sm:pb-safe-3"
     >
       <SheetGrabber />
       <div className="flex shrink-0 items-start justify-between gap-4">

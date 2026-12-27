@@ -1,13 +1,14 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
+import type { CSSProperties } from "react";
 import type { PaletteEntry } from "@/lib/brand-palette";
 import { useRevealVariants } from "@/lib/motion";
+import { rootFontSize } from "@/lib/root-font-size";
 import { folderHref } from "@/lib/routes";
 import type { Folder } from "@/lib/store/types";
 import type { Theme } from "@/lib/theme";
 import { useElementWidth } from "@/lib/use-element-width";
-import { useMediaQuery } from "@/lib/use-media-query";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { GlassFolder, type FolderFile } from "./glass-folder/GlassFolder";
 import { FOLDER_ASPECT, FOLDER_MAX_WIDTH, HEADROOM, W } from "./glass-folder/geometry";
@@ -21,6 +22,20 @@ const APPEAR_STAGGER_MAX = 4;
  * the ghost trigger's gray hover, press and open fills to paint behind the chip.
  */
 const CHIP_TRIGGER_CLASS = "grid size-11 place-items-center";
+/**
+ * Where nothing hovers the files never fan from a pointer, so the folder's empty headroom (the top
+ * of its box) is pulled back and rows sit closer. All in CSS, so it holds from the first paint: a
+ * margin's 100% is the grid column, which the card fills up to its cap.
+ */
+const TOUCH_LIFT = {
+  maxWidth: FOLDER_MAX_WIDTH,
+  "--folder-lift": `calc(min(100%, ${FOLDER_MAX_WIDTH}px) * ${-HEADROOM / W})`,
+} as CSSProperties;
+/**
+ * Narrower than this many of the page's own rem (text at 200% on a phone), the glass can't hold
+ * the folder's name: it goes under the folder, whole, instead.
+ */
+const LABEL_BELOW_REM = 8.25;
 
 interface FolderCardProps {
   folder: Folder;
@@ -45,7 +60,7 @@ interface FolderCardProps {
  */
 export function FolderCard({ folder, files, meta, index, swatch, tone, actions }: FolderCardProps) {
   const [measure, width] = useElementWidth<HTMLDivElement>();
-  const touch = useMediaQuery("(hover: none)");
+  const labelBelow = width > 0 && width < LABEL_BELOW_REM * rootFontSize();
   const reduce = useReducedMotion();
   const variants = useRevealVariants();
   const { recipe, seed } = folderArt(folder.id, swatch);
@@ -56,16 +71,15 @@ export function FolderCard({ folder, files, meta, index, swatch, tone, actions }
       variants={variants}
       exit="exit"
       data-testid="folder-card"
-      // Where nothing hovers the files never fan from a pointer, so the folder's empty
-      // headroom (the top of its box) is pulled back and rows sit closer.
-      style={{ maxWidth: FOLDER_MAX_WIDTH, marginTop: touch ? -(HEADROOM / W) * width : undefined }}
-      className="relative w-full min-w-0 hover:z-10 focus-within:z-10 has-[[aria-expanded=true]]:z-20"
+      style={TOUCH_LIFT}
+      className="relative w-full min-w-0 [@media(hover:none)]:mt-(--folder-lift) hover:z-10 focus-within:z-10 has-[[aria-expanded=true]]:z-20"
     >
       <div ref={measure} style={{ aspectRatio: FOLDER_ASPECT }}>
         {width > 0 ? (
           <GlassFolder
             label={folder.name}
             meta={meta}
+            labelled={!labelBelow}
             tone={tone}
             recipe={recipe}
             seed={seed}
@@ -86,6 +100,13 @@ export function FolderCard({ folder, files, meta, index, swatch, tone, actions }
           />
         ) : null}
       </div>
+      {labelBelow ? (
+        // Hidden from screen readers, as the glass's label is: the folder's link says all of it.
+        <div aria-hidden="true" data-testid="folder-label-below" className="pt-2 wrap-anywhere">
+          <p className="text-heading font-semibold">{folder.name}</p>
+          <p className="text-meta text-muted">{meta}</p>
+        </div>
+      ) : null}
     </motion.li>
   );
 }

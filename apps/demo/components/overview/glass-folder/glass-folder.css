@@ -30,7 +30,6 @@
   flex: none;
   font-family: inherit;
   -webkit-font-smoothing: antialiased;
-  -webkit-tap-highlight-color: transparent;
   isolation: isolate;
 }
 .gf-root[data-tone="dark"] {
@@ -54,6 +53,22 @@
     --gf-spread: 34px;
     --gf-fan: 4.5deg;
     --gf-stack: var(--gf-stack-open);
+  }
+}
+
+/* Pressed, on touch: it gives a little, as the project cards do (`hoverGrow`), or dims. */
+@media (hover: none) {
+  .gf-root {
+    transition: scale 0.2s var(--gf-ease);
+  }
+  .gf-root:has(.gf-hit:active, .gf-back-hit:active) {
+    scale: 0.98;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .gf-root:has(.gf-hit:active, .gf-back-hit:active) {
+      scale: none;
+      opacity: 0.85;
+    }
   }
 }
 

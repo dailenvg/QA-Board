@@ -9,7 +9,7 @@ const LINKS = [
 /** Sticky header with in-page anchors. */
 export function SandboxHeader() {
   return (
-    <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur-md">
+    <header className="sticky top-0 z-20 border-b border-line bg-bg/90 pt-(--safe-top) backdrop-blur-md">
       <nav
         aria-label="Primary"
         className="container-page flex min-h-16 items-center justify-between gap-4"
@@ -20,7 +20,7 @@ export function SandboxHeader() {
             <li key={link.href}>
               <a
                 href={link.href}
-                className="inline-flex min-h-11 items-center rounded-pill px-3 text-body font-semibold transition-colors hover:bg-hover"
+                className="inline-flex min-h-11 items-center rounded-pill px-3 text-body font-semibold transition-colors hover:bg-hover active:bg-press"
               >
                 {link.label}
               </a>

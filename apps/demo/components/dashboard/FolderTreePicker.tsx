@@ -65,8 +65,8 @@ export function FolderTreePicker({
                 problem
                   ? "cursor-not-allowed text-muted"
                   : selected
-                    ? "cursor-pointer bg-brand-soft font-semibold text-ink"
-                    : "cursor-pointer hover:bg-hover"
+                    ? "cursor-pointer bg-brand-soft font-semibold text-ink active:press-tint"
+                    : "cursor-pointer hover:bg-hover active:press-tint"
               }`}
             >
               <input

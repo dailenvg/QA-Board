@@ -13,7 +13,7 @@ export function MoreLink({ count, href }: MoreLinkProps) {
     <Link
       href={href}
       data-testid="tile-more"
-      className="inline-flex min-h-11 shrink-0 items-center gap-1 self-start rounded-pill px-3 text-meta font-semibold text-brand-text transition-colors hover:bg-hover active:bg-seg focus-visible:-outline-offset-2"
+      className="inline-flex min-h-11 shrink-0 items-center gap-1 self-start rounded-pill px-3 text-meta font-semibold text-brand-text transition-colors hover:bg-hover active:bg-press focus-visible:-outline-offset-2"
     >
       +{count} more in Folders
       <Icon name="chevronRight" className="size-4" />

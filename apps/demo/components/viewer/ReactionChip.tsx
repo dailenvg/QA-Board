@@ -56,7 +56,7 @@ export function ReactionChip({ reaction, summary, marker, item, onToggle }: Reac
       <span
         className={`inline-flex h-8 items-center gap-1 rounded-pill px-2 transition-colors group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus ${
           mine
-            ? "bg-brand-soft text-brand-text ring-1 ring-brand-text ring-inset group-hover:ring-2"
+            ? "bg-brand-soft text-brand-text ring-1 ring-brand-text ring-inset group-hover:ring-2 group-active:ring-2"
             : "bg-seg text-ink-2 group-hover:bg-line-strong group-active:bg-line-strong"
         }`}
       >

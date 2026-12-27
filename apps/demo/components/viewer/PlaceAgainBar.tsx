@@ -43,7 +43,7 @@ export function PlaceAgainBar({ placing, onCancel }: PlaceAgainBarProps) {
             initial="hidden"
             animate="visible"
             exit="exit"
-            className="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+3.5rem)] z-30 flex justify-center px-3"
+            className="pointer-events-none absolute inset-x-0 bottom-14 z-30 flex justify-center px-3"
           >
             <div
               data-testid="place-again-bar"

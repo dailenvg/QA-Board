@@ -25,7 +25,7 @@ export function PauseToggle({ paused, onChange }: PauseToggleProps) {
       aria-pressed={paused}
       onClick={() => onChange(!paused)}
       data-testid="welcome-stories-pause"
-      className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-pill px-4 text-body font-semibold text-muted transition-[color,background-color,box-shadow] duration-150 select-none hover:bg-card hover:text-ink active:bg-card active:text-ink aria-pressed:bg-brand-soft aria-pressed:text-brand-text"
+      className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-pill px-4 text-body font-semibold text-muted transition-[color,background-color,box-shadow] duration-150 select-none hover:bg-card hover:text-ink active:bg-card active:text-ink not-aria-pressed:pointer-coarse:active:bg-press aria-pressed:bg-brand-soft aria-pressed:text-brand-text aria-pressed:active:press-tint"
       {...(reduce ? {} : press)}
     >
       <Icon name={paused ? "play" : "pause"} className="size-4" />

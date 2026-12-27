@@ -10,8 +10,8 @@ import { Icon, type IconName } from "../ui/Icon";
 const MotionLink = motion.create(Link);
 
 const ITEM = "relative grid min-h-12 w-full place-items-center rounded-card transition-colors";
-const IDLE = "text-ink-2 hover:bg-hover active:bg-seg";
-const ACTIVE = "text-brand-text";
+const IDLE = "text-ink-2 hover:bg-hover active:bg-press";
+const ACTIVE = "text-brand-text active:bg-brand-soft";
 
 /** `page`: the item's own page is open; `true`: one inside its section is (a folder's page). */
 type Current = "page" | "true" | undefined;
@@ -74,7 +74,7 @@ export function AppBar({ overview, folders, account, onNewProject, newProjectOpe
       aria-label="Workspace navigation"
       data-testid="app-bar"
       data-app-bar=""
-      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] desktop:hidden"
+      className="pointer-events-none fixed inset-x-0 bottom-0 z-20 px-safe-4 pb-safe-3 desktop:hidden"
     >
       <ul className="pointer-events-auto mx-auto grid min-h-16 w-full max-w-sm grid-cols-4 items-center gap-1 rounded-panel bg-card p-2 shadow-pop ring-1 ring-line">
         <li>

@@ -90,7 +90,7 @@ export function CommentsPanel({
           ? { maxHeight: `min(78dvh, calc(100dvh - ${topBarBottom + 12}px))` }
           : undefined
       }
-      className="fixed inset-x-0 bottom-0 z-30 flex max-h-[78dvh] flex-col rounded-t-panel bg-panel pb-[env(safe-area-inset-bottom)] shadow-pop"
+      className="fixed inset-x-0 bottom-0 z-30 flex max-h-[78dvh] flex-col rounded-t-panel bg-panel pr-(--safe-right) pb-(--safe-bottom) pl-(--safe-left) shadow-pop"
     >
       {/*
        * 4px apart on phones, as on the panel: with the tabs, Sort and filter and the sheet toggle

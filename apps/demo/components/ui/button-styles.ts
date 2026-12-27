@@ -6,7 +6,7 @@ const VARIANTS: Record<ButtonVariant, string> = {
   // brand-text, not brand, for the ring and label: dark mode lightens it to stay readable on card.
   secondary:
     "bg-card text-ink ring-1 ring-line-strong ring-inset hover:bg-brand-soft hover:text-brand-text hover:ring-brand-text active:bg-brand-soft active:text-brand-text active:ring-brand-text",
-  ghost: "text-ink hover:bg-hover active:bg-hover",
+  ghost: "text-ink hover:bg-hover active:bg-hover pointer-coarse:active:bg-press",
   // A ghost's own variant: a text colour passed in className can lose to the ghost's text-ink.
   "danger-ghost": "text-danger hover:bg-danger-soft active:bg-danger-soft",
   inverse: "bg-inv text-on-inv hover:opacity-90 active:opacity-90",

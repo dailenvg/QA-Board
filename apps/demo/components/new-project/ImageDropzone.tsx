@@ -46,7 +46,7 @@ export function ImageDropzone({ hasImages, error, onFiles }: ImageDropzoneProps)
           dragging
             ? "border-brand bg-brand-soft"
             : error
-              ? "border-danger bg-card hover:bg-hover"
+              ? "border-danger bg-card hover:bg-hover active:bg-hover active:press-tint"
               : "border-field-line bg-card hover:border-brand-text hover:bg-brand-soft active:border-brand-text active:bg-brand-soft"
         }`}
       >

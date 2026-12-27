@@ -100,7 +100,7 @@ export function PlacementChip({
         data-placement={placement.kind}
         className="group/chip -ml-1 inline-flex min-h-11 max-w-full items-center rounded-pill px-1 focus-visible:outline-none"
       >
-        <span className="inline-flex max-w-full items-center gap-2 rounded-pill bg-seg px-3 py-1 text-label font-semibold text-ink-2 transition-colors group-hover/chip:bg-hover group-active/chip:bg-line group-focus-visible/chip:ring-2 group-focus-visible/chip:ring-focus">
+        <span className="inline-flex max-w-full items-center gap-2 rounded-pill bg-seg px-3 py-1 text-label font-semibold text-ink-2 transition-colors group-hover/chip:bg-hover group-active/chip:bg-line pointer-coarse:group-active/chip:bg-line-strong group-focus-visible/chip:ring-2 group-focus-visible/chip:ring-focus">
           <Icon name={copy.icon} className="size-3.5 shrink-0" />
           {copy.route ? (
             <span className="flex min-w-0">

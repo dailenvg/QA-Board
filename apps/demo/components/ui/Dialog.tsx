@@ -195,8 +195,8 @@ export function Dialog({
       // A sheet keeps clear of the home indicator: its own bottom padding does, or with a
       // footer the footer's, so nothing scrolls by in a strip under the footer. A control Tab
       // scrolls to stops clear of the footer and the grabber, not under them (WCAG 2.4.11).
-      panelClass={`overflow-y-auto app:scroll-pt-10 ${tall ? "max-sm:h-[calc(100dvh-1.5rem)]" : ""} ${
-        footer ? "scroll-pb-24" : "app:pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+      panelClass={`overflow-y-auto overscroll-contain app:scroll-pt-10 ${tall ? "max-sm:h-(--sheet-max)" : ""} ${
+        footer ? "scroll-pb-24" : "app:pb-safe-6"
       }`}
     >
       <SheetGrabber swipes={dismissible} />
@@ -225,7 +225,7 @@ export function Dialog({
       <div className={`mt-5 ${tall ? "max-sm:flex-1" : ""}`}>{children}</div>
       {footer ? (
         // Sticky against the panel's own edge: its padding is the sticky inset, hence -bottom.
-        <div className="sticky -bottom-5 z-10 -mx-5 mt-5 -mb-5 border-t border-line bg-panel px-5 py-3 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 app:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div className="sticky -bottom-5 z-10 -mx-5 mt-5 -mb-5 border-t border-line bg-panel px-5 py-3 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:px-6 app:pb-safe-3">
           {footer}
         </div>
       ) : null}

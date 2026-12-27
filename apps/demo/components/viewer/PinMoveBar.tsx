@@ -39,7 +39,7 @@ export function PinMoveBar({ number, moved, onSave, onCancel }: PinMoveBarProps)
       initial="hidden"
       animate="visible"
       exit="exit"
-      className="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-30 flex justify-center px-3 max-sm:bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] sm:max-md:bottom-[calc(env(safe-area-inset-bottom)+5rem)] lg:max-[70rem]:bottom-[calc(env(safe-area-inset-bottom)+5rem)]"
+      className="pointer-events-none absolute inset-x-0 bottom-4 z-30 flex justify-center px-3 max-sm:bottom-18 sm:max-md:bottom-20 lg:max-[70rem]:bottom-20"
     >
       <div
         role="group"

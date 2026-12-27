@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { keyboardOverlap, roomAboveKeyboard } from "./use-fit-above-keyboard";
+import { heightAboveKeyboard, keyboardOverlap, roomAboveKeyboard } from "./use-fit-above-keyboard";
 
 describe("roomAboveKeyboard", () => {
   it("ends a gap above the visible bottom", () => {
@@ -29,5 +29,13 @@ describe("keyboardOverlap", () => {
   it("is 0 without a keyboard, and never negative", () => {
     expect(keyboardOverlap(860, 0, 860)).toBe(0);
     expect(keyboardOverlap(860, 10, 860)).toBe(0);
+  });
+});
+
+describe("heightAboveKeyboard", () => {
+  it("leaves the gap below and the gap, or the notch, above", () => {
+    expect(heightAboveKeyboard(420)).toBe(
+      "max(120px, calc(408px - max(12px, var(--safe-top, 0px))))",
+    );
   });
 });

@@ -13,7 +13,7 @@ import { Menu } from "../ui/Menu";
 
 /** A 44px target around the 24px chip (the pin pattern), with the ghost trigger's states. */
 const TRIGGER =
-  "inline-flex min-h-11 shrink-0 items-center rounded-pill px-1 transition-colors hover:bg-hover active:bg-seg aria-expanded:bg-hover";
+  "inline-flex min-h-11 shrink-0 items-center rounded-pill px-1 transition-colors hover:bg-hover active:bg-press aria-expanded:bg-hover";
 
 /** "Set stage" while there's none: a dashed ghost pill, quieter than a stage someone set. */
 const SET_STAGE = `inline-flex h-6 items-center gap-1 rounded-pill border border-dashed border-line-strong pl-2 pr-3 text-label font-medium whitespace-nowrap text-ink-2`;

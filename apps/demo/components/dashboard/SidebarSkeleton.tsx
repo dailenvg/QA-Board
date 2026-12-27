@@ -15,7 +15,7 @@ export function SidebarSkeleton({ tree = false }: SidebarSkeletonProps) {
   return (
     <div
       aria-hidden="true"
-      className="sticky top-4 flex h-[calc(100dvh-2rem)] w-sidebar shrink-0 flex-col rounded-panel bg-panel p-4 app:hidden"
+      className="sticky top-safe-4 flex h-[calc(100dvh-max(1rem,var(--safe-top))-max(1rem,var(--safe-bottom)))] w-sidebar shrink-0 flex-col rounded-panel bg-panel p-4 app:hidden"
     >
       {/* The brand as it loads in: it needs no data; unlinked, as this is hidden from assistive tech. */}
       <div className="mb-5 flex shrink-0 rounded-card border border-highlight-line bg-highlight p-3">

@@ -22,7 +22,8 @@ interface SortControlsProps<Key extends string> {
  * menu of options), and a button that reverses the order. The button's face is the current order in words
  * ("Newest first", icon-only on phones) and that is its name too, so what you
  * see is what's read out; its tooltip, read as the description, says what a
- * press does ("Reverse order"). An arrow alone doesn't say which end is which.
+ * press does ("Reverse order"). An arrow alone doesn't say which end is which. With large text
+ * the two stack, and the menu's own label wraps, rather than run off the screen.
  */
 export function SortControls<Key extends string>({
   sort,
@@ -37,15 +38,16 @@ export function SortControls<Key extends string>({
   /** Announces the new order once the person has changed it (not on load). */
   const [changed, setChanged] = useState(false);
   return (
-    <div className="flex shrink-0 items-center gap-2">
+    <div className="flex max-w-full flex-wrap items-center justify-end gap-2">
       <Menu
         label={label}
         sheetTitle="Sort by"
         text={label}
-        textClassName="whitespace-nowrap"
+        textClassName="min-w-0 wrap-break-word"
         icon="arrowUpDown"
         testId="sort-menu"
-        triggerClassName={`${buttonClass("secondary", "sm")} aria-expanded:bg-hover`}
+        triggerClassName={`${buttonClass("secondary", "sm")} max-w-full aria-expanded:bg-hover`}
+        className="max-w-full"
         items={options.keys.map((key) => ({
           label: options.specs[key].label,
           checked: key === sort.key,

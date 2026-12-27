@@ -89,7 +89,7 @@ export function AddReactionButton({
         {...(reduce ? {} : { whileTap: press.whileTap, transition: press.transition })}
         className="group grid size-11 place-items-center focus-visible:outline-none"
       >
-        <span className="grid size-8 place-items-center rounded-pill text-muted transition-colors group-hover:bg-hover group-hover:text-ink group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-active:bg-seg group-aria-expanded:bg-hover group-aria-expanded:text-ink">
+        <span className="grid size-8 place-items-center rounded-pill text-muted transition-colors group-hover:bg-hover group-hover:text-ink group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-active:bg-press group-aria-expanded:bg-hover group-aria-expanded:text-ink">
           <SquiggyAddIcon size={16} />
         </span>
       </motion.button>

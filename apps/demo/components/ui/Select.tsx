@@ -149,7 +149,7 @@ export function Select({ id, value, options, onChange, testId }: SelectProps) {
         data-testid={testId}
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={onKeyDown}
-        className={`${FIELD_CLASS} flex items-center gap-3 pr-3 text-left aria-expanded:ring-2 aria-expanded:ring-focus`}
+        className={`${FIELD_CLASS} flex items-center gap-3 pr-3 text-left active:press-tint aria-expanded:ring-2 aria-expanded:ring-focus`}
       >
         <span className="min-w-0 flex-1 truncate">{selected?.label}</span>
         <motion.span
@@ -199,7 +199,7 @@ export function Select({ id, value, options, onChange, testId }: SelectProps) {
                     trigger.current?.focus();
                   }}
                   style={{ paddingLeft: `calc(0.75rem + ${(option.depth ?? 0) * 1.25}rem)` }}
-                  className={`relative flex min-h-11 shrink-0 cursor-pointer items-center gap-3 rounded-row pr-3 text-body transition-colors ${
+                  className={`relative flex min-h-11 shrink-0 cursor-pointer items-center gap-3 rounded-row pr-3 text-body transition-colors active:bg-brand-soft active:text-brand-text ${
                     isActive ? "bg-brand-soft text-brand-text" : "text-ink"
                   } ${isSelected ? "font-semibold" : "font-medium"} ${
                     // A line, not an element: a listbox may only own options.

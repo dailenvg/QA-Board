@@ -294,7 +294,7 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
   return (
     <WorkspaceContext.Provider value={workspace}>
       {/* overflow-x-clip: an open folder's fan may reach into the gutters, never past the screen. */}
-      <div className="flex min-h-dvh flex-col gap-4 overflow-x-clip p-4 app:pt-0 app:pb-[calc(var(--app-bar-space)+1rem)] desktop:flex-row desktop:items-start">
+      <div className="flex min-h-dvh flex-col gap-4 overflow-x-clip p-safe-4 app:pt-0 app:pb-[calc(var(--app-bar-space)+1rem)] desktop:flex-row desktop:items-start">
         <AppHeader
           page={appPage(pathname, routeFolderId ?? null, data ? folders : null)}
           search={onAccount ? undefined : desktop ? null : search}

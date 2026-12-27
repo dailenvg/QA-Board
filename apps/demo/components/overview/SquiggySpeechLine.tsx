@@ -24,9 +24,12 @@ const LINE = "max-w-xl text-nav text-balance";
  */
 const BUBBLE = `relative block rounded-card bg-card px-4 shadow-seg sm:before:absolute sm:before:top-1/2 sm:before:-left-1 sm:before:size-4 sm:before:-translate-y-1/2 sm:before:rotate-45 sm:before:rounded-kbd sm:before:bg-inherit ${LINE}`;
 
-/** A bubble that's a link: underlined in brand text, with hover and press states. */
+/**
+ * A bubble that's a link: underlined in brand text, with hover and press states. The touch press
+ * is one opaque color (`--press-touch` over the card), since the tail inherits it.
+ */
 const LINK_BUBBLE =
-  "py-3 font-semibold text-brand-text underline decoration-brand-text/40 underline-offset-4 transition-colors hover:bg-hover hover:decoration-current active:bg-seg";
+  "py-3 font-semibold text-brand-text underline decoration-brand-text/40 underline-offset-4 transition-colors hover:bg-hover hover:decoration-current active:bg-seg pointer-coarse:active:bg-[color-mix(in_srgb,var(--color-ink)_10%,var(--color-card))]";
 
 function waitingLabel(active: number, folderName: string, total: number): string {
   const line = `${active} ${active === 1 ? "comment" : "comments"} waiting in ${folderName}`;

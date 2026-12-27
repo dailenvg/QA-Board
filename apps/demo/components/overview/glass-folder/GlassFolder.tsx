@@ -43,6 +43,8 @@ export interface GlassFolderProps {
   label: string;
   /** The second line, such as a count. Rolls in whenever it changes. */
   meta: string;
+  /** False: the name and second line show elsewhere, not on the glass. */
+  labelled?: boolean;
   /** `light` is milk glass, `dark` is smoked glass. */
   tone?: "light" | "dark";
   /** What the back panel holds, and which arrangement of it. */
@@ -79,6 +81,7 @@ export interface GlassFolderProps {
 export function GlassFolder({
   label,
   meta,
+  labelled = true,
   tone = "light",
   recipe,
   seed,
@@ -178,12 +181,14 @@ export function GlassFolder({
          * The panel barely moves near its bottom hinge, so the label still reads as printed
          * on it. Hidden from screen readers: the glass's link already says all of it.
          */}
-        <div className="gf-label" aria-hidden="true">
-          <span className="gf-title">{label}</span>
-          <span className="gf-meta" key={meta}>
-            {meta}
-          </span>
-        </div>
+        {labelled ? (
+          <div className="gf-label" aria-hidden="true">
+            <span className="gf-title">{label}</span>
+            <span className="gf-meta" key={meta}>
+              {meta}
+            </span>
+          </div>
+        ) : null}
 
         {/*
          * The contents, beneath the glass: previews only, so a click on one opens the folder

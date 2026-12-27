@@ -78,7 +78,7 @@ function itemClass(item: MenuItem): string {
     ? "cursor-not-allowed opacity-50"
     : item.busy
       ? "cursor-wait"
-      : "hover:bg-hover active:bg-seg";
+      : "hover:bg-hover active:bg-press";
   return `flex min-h-11 items-center gap-3 rounded-row px-3 text-left text-body font-medium transition-colors focus-visible:bg-hover ${state} ${itemTone(item)}`;
 }
 

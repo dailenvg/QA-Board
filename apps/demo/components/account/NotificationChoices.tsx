@@ -67,7 +67,9 @@ function ChoiceCard<T extends string>({
     <label
       data-testid={`notification-choice-${choice.value}`}
       className={`relative flex min-h-11 items-center gap-3 rounded-tile px-4 py-3 pr-12 transition-colors has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus forced-colors:border forced-colors:border-[CanvasText] ${
-        locked ? "cursor-not-allowed" : "cursor-pointer active:bg-seg"
+        locked
+          ? "cursor-not-allowed"
+          : "cursor-pointer pointer-fine:active:bg-seg active:press-tint"
       } ${
         selected
           ? "bg-brand-soft"

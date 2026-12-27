@@ -216,7 +216,7 @@ export function InviteChipsField({
           onPaste={onPaste}
           onBlur={() => commit(draft)}
           data-testid="invite-input"
-          className="min-h-9 min-w-40 flex-1 bg-transparent px-2 text-nav text-ink placeholder:text-muted focus:outline-none"
+          className="min-h-9 min-w-40 flex-1 bg-transparent px-2 text-field text-ink placeholder:text-muted focus:outline-none"
         />
       </div>
       <FieldError id={errorId} message={message} />

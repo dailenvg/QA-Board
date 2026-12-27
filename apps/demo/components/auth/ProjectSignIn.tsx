@@ -42,7 +42,7 @@ export function ProjectSignIn({ brand, signInHref }: ProjectSignInProps) {
   const titleId = useId();
   const frame = brand ? { custom: true, name: brand.company, color: brand.color } : SQUINT;
   return (
-    <main id="main" className="grid min-h-dvh place-items-center px-4 py-8">
+    <main id="main" className="grid min-h-dvh place-items-center px-safe-4 py-safe-8">
       <motion.div
         variants={STAGGER}
         initial="hidden"

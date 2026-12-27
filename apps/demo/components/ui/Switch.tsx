@@ -54,8 +54,8 @@ export function Switch({
       <span
         className={`flex h-7 w-11 items-center rounded-pill p-0.5 ring-1 transition-colors duration-150 ring-inset ${
           checked
-            ? "justify-end bg-brand ring-brand group-hover:bg-brand-hover"
-            : "justify-start bg-seg ring-field-line group-hover:bg-hover"
+            ? "justify-end bg-brand ring-brand group-hover:bg-brand-hover group-active:bg-brand-hover"
+            : "justify-start bg-seg ring-field-line group-hover:bg-hover pointer-coarse:group-active:bg-line-strong"
         }`}
       >
         <motion.span

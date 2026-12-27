@@ -11,11 +11,12 @@
  * are drawn smaller and fan with a wider step, a keyboard-focused back sheet
  * rises further, so the grid adds a little more.
  *
- * On phones the grid reaches the page's own edges and the gaps close up, so two folders fit.
+ * On phones the grid reaches the page's own edges and the gaps close up, so two folders fit,
+ * while each keeps 8rem: with large text (200%) they take a row each.
  *
  * Where nothing hovers (touch), files never fan from a pointer, so rows close
  * up: half the row gap, no top padding, and each card pulls its headroom back
  * (FolderCard).
  */
 export const FOLDER_GRID =
-  "grid grid-cols-2 justify-items-center gap-x-6 gap-y-12 px-4 pt-2 pb-4 max-sm:gap-x-3 max-sm:px-0 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 max-lg:[@media(hover:hover)]:pt-6 [@media(hover:none)]:gap-y-6 [@media(hover:none)]:pt-0";
+  "grid grid-cols-2 justify-items-center gap-x-6 gap-y-12 px-4 pt-2 pb-4 max-sm:grid-cols-[repeat(auto-fill,minmax(min(100%,max(8rem,50%-0.4rem)),1fr))] max-sm:gap-x-3 max-sm:px-0 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 max-lg:[@media(hover:hover)]:pt-6 [@media(hover:none)]:gap-y-6 [@media(hover:none)]:pt-0";

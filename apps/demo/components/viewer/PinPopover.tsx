@@ -316,7 +316,7 @@ export function PinPopover({
       data-thread-scope
       className={`${present ? "pointer-events-auto" : "pointer-events-none"} z-40 flex flex-col gap-2 rounded-card bg-panel p-4 pt-2 shadow-pop ring-1 ring-line focus:outline-none ${
         docked
-          ? "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] max-h-[50dvh] overflow-y-auto"
+          ? "fixed inset-x-safe-3 bottom-safe-3 max-h-[50dvh] overflow-y-auto overscroll-contain"
           : "absolute max-h-[min(36rem,calc(100dvh-6rem),var(--popover-room,100dvh))] w-76"
       }`}
     >
@@ -381,7 +381,12 @@ export function PinPopover({
         ref={boxRef}
         data-menu-bounds
         style={docked ? { minHeight: Math.min(contentHeight, DOCKED_SCROLL_MIN) } : undefined}
-        className={`-mx-4 -my-1 min-h-0 ${overflowing ? "overflow-y-auto" : "overflow-visible"}`}
+        className={`-mx-4 -my-1 min-h-0 ${
+          overflowing
+            ? // Docked, the popover itself may scroll too: this gives way to it, and it to nothing.
+              `overflow-y-auto ${docked ? "" : "overscroll-contain"}`
+            : "overflow-visible"
+        }`}
       >
         <div ref={contentRef} className="flex flex-col gap-2 px-4 py-1">
           <p id={bodyId} className="text-body break-words whitespace-pre-wrap text-ink-2">

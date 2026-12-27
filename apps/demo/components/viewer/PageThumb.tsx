@@ -42,7 +42,7 @@ export function PageThumb({ page, number, open, current, onSelect }: PageThumbPr
         data-page={number}
         // A grow, not a lift: the strip scrolls sideways, so a lift would clip at its top edge.
         {...(reduce ? {} : press)}
-        className="group relative flex flex-col items-center gap-1 rounded-tile p-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+        className="group relative flex flex-col items-center gap-1 rounded-tile p-1 pointer-coarse:active:bg-press focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
         {/* Smaller on phones, so the strip leaves the page itself more of the screen. */}
         <span className="relative block h-10 w-14 overflow-hidden rounded-row bg-card shadow-seg sm:h-14 sm:w-20">

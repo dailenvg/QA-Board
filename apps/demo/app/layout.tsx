@@ -31,6 +31,8 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   themeColor: THEME_COLOR.light,
+  // Drawn under a phone's status bar and home indicator: screens keep clear with `--safe-*`.
+  viewportFit: "cover",
 };
 
 /** `NEXT_PUBLIC_PINPOINT_ENABLED=1` forces the widget on outside Vercel previews (local dev). */
@@ -46,7 +48,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
       <body className="min-h-dvh">
         <a
           href="#main"
-          className="sr-only rounded-pill bg-brand px-5 py-3 font-semibold text-on-brand focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50"
+          className="sr-only rounded-pill bg-brand px-5 py-3 font-semibold text-on-brand focus:not-sr-only active:bg-brand-hover focus:fixed focus:top-safe-4 focus:left-safe-4 focus:z-50"
         >
           Skip to content
         </a>

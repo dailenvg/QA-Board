@@ -29,7 +29,7 @@ export function ShareUnavailable({ paused = false }: ShareUnavailableProps) {
   const variants = useRevealVariants();
   const copy = paused ? COPY.paused : COPY.gone;
   return (
-    <main id="main" className="grid min-h-dvh place-items-center p-4">
+    <main id="main" className="grid min-h-dvh place-items-center p-safe-4">
       <motion.section
         variants={variants}
         initial="hidden"
