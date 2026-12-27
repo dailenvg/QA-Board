@@ -4,10 +4,13 @@ import { OVERVIEW_HREF } from "@/lib/routes";
 import { SquintMark } from "../brand/SquintMark";
 import { Icon } from "../ui/Icon";
 import { Skeleton } from "../ui/Skeleton";
+import { SUMMARY_ITEM, SUMMARY_LIST } from "../ui/summary-text";
 import type { AppPage } from "./app-page";
 
 interface AppHeaderProps {
   page: AppPage;
+  /** The counts under Folders' name; null while they load, undefined on pages with none. */
+  summary?: { label: string; items: readonly string[] } | null;
   /** The workspace search; null while it isn't ready, undefined where there's none (account). */
   search?: ReactNode;
 }
@@ -20,7 +23,7 @@ interface AppHeaderProps {
  * this name. Its height is `--app-header-space` (globals.css), and `data-app-header` is what
  * menus on the page measure to open below it (`menu-fit.ts`).
  */
-export function AppHeader({ page: { title, back }, search }: AppHeaderProps) {
+export function AppHeader({ page: { title, back }, summary, search }: AppHeaderProps) {
   return (
     // z-30: the open search results lie over the page and the bar.
     <header
@@ -57,9 +60,25 @@ export function AppHeader({ page: { title, back }, search }: AppHeaderProps) {
           {title === null ? (
             <Skeleton className="h-6 w-32" />
           ) : (
-            <p title={title} data-testid="app-title" className="truncate text-title font-bold">
-              {title}
-            </p>
+            <div className="min-w-0">
+              <p title={title} data-testid="app-title" className="truncate text-title font-bold">
+                {title}
+              </p>
+              {summary === null ? <Skeleton className="h-4.5 w-32" /> : null}
+              {summary && summary.items.length > 0 ? (
+                // One line: the row's height is fixed (`--app-header-space`).
+                <ul
+                  aria-label={summary.label}
+                  className={`${SUMMARY_LIST} h-[1lh] overflow-hidden`}
+                >
+                  {summary.items.map((item) => (
+                    <li key={item} className={SUMMARY_ITEM}>
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
           )}
         </div>
         {search === null ? (

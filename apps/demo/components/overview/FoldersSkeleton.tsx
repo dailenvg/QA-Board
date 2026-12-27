@@ -16,23 +16,20 @@ export function FoldersSkeleton() {
       <span className="sr-only">Loading your folders…</span>
       {/*
         FoldersView's header: the title's line (text-title, 25 to 30px), then the summary. In the
-        app layout, the summary beside New folder.
+        app layout, whose header has both, only New folder.
       */}
-      <div className="flex flex-col gap-1 pt-2 app:flex-row app:items-center app:justify-between">
+      <div className="flex flex-col gap-1 pt-2">
         <Skeleton className="h-7 w-32 app:hidden" />
-        <Skeleton className="h-4.5 w-36" />
-        <Skeleton className="h-11 w-34 rounded-pill desktop:hidden" />
+        <Skeleton className="h-4.5 w-36 app:hidden" />
+        <Skeleton className="ml-auto h-11 w-34 rounded-pill desktop:hidden" />
       </div>
       {/*
-        Matches OverviewFolders' controls: the status filter, then sort's menu and order
-        (icon-only on phones) at the right, dropping below the filter on narrow screens.
+        Matches OverviewFolders' controls: the status filter, then sort at the
+        right, dropping below the filter on narrow screens.
       */}
       <div className="-mb-4 flex flex-wrap items-center gap-x-3 gap-y-2 [@media(hover:none)]:pb-10">
         <Skeleton className="h-13 w-84 max-w-full rounded-pill app:h-11" />
-        <div className="ml-auto flex gap-2">
-          <Skeleton className="h-11 w-44 rounded-pill" />
-          <Skeleton className="h-11 w-11 rounded-pill sm:w-36" />
-        </div>
+        <Skeleton className="ml-auto h-11 w-44 rounded-pill sm:w-64" />
       </div>
       <div className={FOLDER_GRID}>
         {Array.from({ length: FOLDERS }, (_, index) => (

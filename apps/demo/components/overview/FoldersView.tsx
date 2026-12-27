@@ -7,15 +7,12 @@ import { NewFolderButton } from "../dashboard/NewFolderButton";
 import { useWorkspace } from "../dashboard/workspace-context";
 import { SUMMARY_ITEM, SUMMARY_LIST } from "../ui/summary-text";
 import { FolderGrid } from "./FolderGrid";
+import { FOLDERS_SUMMARY_LABEL, foldersSummary } from "./folders-summary";
 import { FoldersSkeleton } from "./FoldersSkeleton";
 import { OverviewEmpty } from "./OverviewEmpty";
 import { OverviewFolders } from "./OverviewFolders";
 
 const stagger = staggerGroup(0.07, 0.05);
-
-function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
-}
 
 /**
  * `/folders`: every top-level folder as a glass folder (its count includes its
@@ -32,7 +29,7 @@ export function FoldersView() {
   // Only archived projects: the grid stays, so its Archived filter can show them.
   const empty = allData.projects.length === 0;
   const topLevel = childFolders(folders, null);
-  const chips = [plural(topLevel.length, "folder"), plural(data.projects.length, "project")];
+  const summary = foldersSummary(folders, data, allData);
   return (
     <>
       <motion.header
@@ -40,7 +37,7 @@ export function FoldersView() {
         initial="hidden"
         animate="visible"
         data-testid="folders-header"
-        className="flex flex-col gap-1 pt-2 app:flex-row app:flex-wrap app:items-center app:justify-between app:gap-3"
+        className="flex flex-col gap-1 pt-2"
       >
         <motion.h1
           id="folders-heading"
@@ -49,15 +46,16 @@ export function FoldersView() {
         >
           Folders
         </motion.h1>
+        {/* The app layout's header has it, under the page's name. */}
         {empty ? null : (
           <motion.ul
             variants={reveal}
-            className={`${SUMMARY_LIST} app:min-w-0 app:flex-1 app:basis-24`}
-            aria-label="Folders summary"
+            className={`${SUMMARY_LIST} app:hidden`}
+            aria-label={FOLDERS_SUMMARY_LABEL}
           >
-            {chips.map((chip) => (
-              <li key={chip} className={SUMMARY_ITEM}>
-                {chip}
+            {summary.map((item) => (
+              <li key={item} className={SUMMARY_ITEM}>
+                {item}
               </li>
             ))}
           </motion.ul>
