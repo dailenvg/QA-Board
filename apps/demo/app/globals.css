@@ -20,6 +20,11 @@
   }
 }
 @custom-variant desktop (@media (width >= 64rem) and (not ((width <= 90rem) and (pointer: coarse) and (hover: none))));
+/*
+ * Tailwind's `active` (and `group-active`), but never on a control that's unavailable: it doesn't
+ * look pressed. `:where` keeps the weight of a plain `:active`.
+ */
+@custom-variant active (&:active:not(:where(:disabled, [aria-disabled="true"])));
 
 /*
  * Squint: soft zinc neutrals, floating panels with large radii, one cobalt
@@ -42,6 +47,9 @@
   --hover: #ebebee;
   --seg: #e4e4e7;
   --seg-on: #ffffff;
+  /* A control held down: `seg` under a mouse, `--press-touch` under a finger (below). */
+  --press: var(--seg);
+  --press-touch: rgb(24 24 27 / 0.1);
   --ink: #18181b;
   --ink-2: #3f3f46;
   /* #71717a fails AA on --bg; this reads 4.9:1 on --bg and 5.2:1 on --tile. */
@@ -166,6 +174,8 @@
   --hover: #2d2d33;
   --seg: #2a2a30;
   --seg-on: #45454d;
+  --press: var(--seg);
+  --press-touch: rgb(255 255 255 / 0.1);
   --ink: #f4f4f5;
   --ink-2: #d4d4d8;
   --muted: #a8a8b0;
@@ -313,6 +323,52 @@
   }
 }
 
+/* The same for what's typed on any touch screen: iPads and sideways phones zoom in too. */
+@media (max-width: 39.999rem), (pointer: coarse) {
+  :root {
+    --text-field: 1rem;
+  }
+}
+
+/*
+ * Under a finger nothing has hovered first, and `seg` is close to several surfaces, so a press
+ * lays a wash over whatever the control sits on: at least 16 of 255 on every surface, both themes
+ * (status-tokens.test.ts). After both themes' own `--press`, which weigh the same.
+ */
+@media (pointer: coarse) {
+  :root,
+  [data-theme] {
+    --press: var(--press-touch);
+  }
+}
+
+/*
+ * What the screen's edges take: the status bar or notch, the home indicator, rounded corners.
+ * The page is drawn under them (`viewportFit`, app/layout.tsx), so everything along an edge keeps
+ * at least this clear of it, with the `*-safe-*` utilities below; 0 on screens without them.
+ * Read these, never `env()`, so tests can stand in for a notch by setting them.
+ */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  /* The tallest a dialog or sheet gets, and a panel docked 12px in from the bottom of a phone. */
+  --sheet-max: calc(100dvh - max(1.5rem, var(--safe-top) + 0.75rem));
+  --dock-max: calc(100dvh - max(0.75rem, var(--safe-top)) - max(0.75rem, var(--safe-bottom)));
+}
+
+/*
+ * No pull to refresh in the viewer: a reload could lose a comment being written. On the root,
+ * since that's what the browser pulls, and only while a viewer is on the page. Up and down only,
+ * and not where there's no touch at all.
+ */
+@media (any-pointer: coarse) {
+  :root:has([data-viewer]) {
+    overscroll-behavior-y: none;
+  }
+}
+
 /*
  * Room for the app layout's header and bar (AppHeader, AppBar), on the pages that have them:
  * none elsewhere (the viewer, sign-in, review links, the admin panel) and none on desktop.
@@ -322,14 +378,15 @@
 :root {
   --app-header-space: 0rem;
   --app-bar-space: 0rem;
-  --toast-bottom: max(1.5rem, env(safe-area-inset-bottom));
+  --toast-bottom: max(1.5rem, var(--safe-bottom));
 }
 :root:has([data-app-bar]) {
   @variant app {
-    --app-header-space: 3.5rem;
-    --app-bar-space: calc(4rem + max(0.75rem, env(safe-area-inset-bottom)));
+    --app-header-space: calc(3.5rem + var(--safe-top));
+    --app-bar-space: calc(4rem + max(0.75rem, var(--safe-bottom)));
     --toast-bottom: calc(var(--app-bar-space) + 0.75rem);
-    --pinpoint-bottom-inset: var(--app-bar-space);
+    /* The widget adds `max(16px, the bottom inset)` of its own, and the bar's space has the inset. */
+    --pinpoint-bottom-inset: calc(var(--app-bar-space) + 16px - max(16px, var(--safe-bottom)));
     scroll-padding-block: calc(var(--app-header-space) + 0.5rem) calc(var(--app-bar-space) + 0.5rem);
   }
 }
@@ -345,6 +402,7 @@
   --color-hover: var(--hover);
   --color-seg: var(--seg);
   --color-seg-on: var(--seg-on);
+  --color-press: var(--press);
   --color-ink: var(--ink);
   --color-ink-2: var(--ink-2);
   --color-muted: var(--muted);
@@ -421,6 +479,9 @@
   --text-heading--line-height: 1.375;
   --text-nav: 0.9375rem;
   --text-nav--line-height: 1.35;
+  /* What's typed, and the fields it's typed in: `--text-nav`, but 16px on touch (above). */
+  --text-field: 0.9375rem;
+  --text-field--line-height: 1.35;
   --text-body: 0.875rem;
   --text-body--line-height: 1.45;
   --text-meta: 0.8125rem;
@@ -474,7 +535,68 @@
   }
 }
 
+/*
+ * The touch press for a control with a fill of its own (a card, a field): the same wash, over the
+ * fill instead of in its place, so nothing behind the control shows through. None with a mouse.
+ */
+@utility press-tint {
+  @media (pointer: coarse) {
+    background-image: linear-gradient(var(--press-touch), var(--press-touch));
+  }
+}
+
+/*
+ * Tailwind's spacing utilities, but never less than the screen edge's inset (`--safe-*`): the same
+ * as `p-4` and the rest where there is none.
+ */
+@utility p-safe-* {
+  padding-top: max(--spacing(--value(number)), var(--safe-top));
+  padding-right: max(--spacing(--value(number)), var(--safe-right));
+  padding-bottom: max(--spacing(--value(number)), var(--safe-bottom));
+  padding-left: max(--spacing(--value(number)), var(--safe-left));
+}
+@utility px-safe-* {
+  padding-right: max(--spacing(--value(number)), var(--safe-right));
+  padding-left: max(--spacing(--value(number)), var(--safe-left));
+}
+@utility py-safe-* {
+  padding-top: max(--spacing(--value(number)), var(--safe-top));
+  padding-bottom: max(--spacing(--value(number)), var(--safe-bottom));
+}
+@utility pt-safe-* {
+  padding-top: max(--spacing(--value(number)), var(--safe-top));
+}
+@utility pb-safe-* {
+  padding-bottom: max(--spacing(--value(number)), var(--safe-bottom));
+}
+/* Out to the screen's edges again, from inside `px-safe-*`. */
+@utility -mx-safe-* {
+  margin-right: calc(-1 * max(--spacing(--value(number)), var(--safe-right)));
+  margin-left: calc(-1 * max(--spacing(--value(number)), var(--safe-left)));
+}
+@utility inset-x-safe-* {
+  right: max(--spacing(--value(number)), var(--safe-right));
+  left: max(--spacing(--value(number)), var(--safe-left));
+}
+@utility top-safe-* {
+  top: max(--spacing(--value(number)), var(--safe-top));
+}
+@utility right-safe-* {
+  right: max(--spacing(--value(number)), var(--safe-right));
+}
+@utility bottom-safe-* {
+  bottom: max(--spacing(--value(number)), var(--safe-bottom));
+}
+@utility left-safe-* {
+  left: max(--spacing(--value(number)), var(--safe-left));
+}
+
 @layer base {
+  /* No grey flash on a tap: every control has a pressed look of its own. */
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+
   body {
     background: var(--color-bg);
     color: var(--color-ink);
@@ -495,6 +617,35 @@
   button:not(:disabled),
   [role="button"]:not([aria-disabled="true"]) {
     cursor: pointer;
+  }
+
+  /*
+   * Under a finger, a control is pressed, not read: a long press on it neither selects its words
+   * nor opens the browser's own menu, and a double tap doesn't zoom (pinching still does). Links
+   * keep that menu ("Open in new tab"), except in the app's bar and in menus, and a comment's
+   * card keeps its author's name selectable. `touch-none` (drag handles) and Squiggy win over it.
+   */
+  @media (pointer: coarse) {
+    a,
+    button,
+    summary,
+    [role="button"],
+    [role="option"],
+    label:has(input:is([type="radio"], [type="checkbox"], [type="file"])) {
+      touch-action: manipulation;
+    }
+
+    button:not([data-card-select]),
+    summary,
+    [role="button"]:not(a),
+    [role="option"]:not(a),
+    label:has(input:is([type="radio"], [type="checkbox"], [type="file"])),
+    [data-app-bar] a,
+    a[role^="menuitem"] {
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
   }
 
   /* Motion's JS animations collapse via useReducedMotion; this covers CSS color/shadow transitions and smooth scrolling. */
@@ -662,7 +813,8 @@
   margin-inline: auto;
   width: 100%;
   max-width: 72rem;
-  padding-inline: clamp(1rem, 0.5rem + 2.5vw, 2.5rem);
+  padding-right: max(clamp(1rem, 0.5rem + 2.5vw, 2.5rem), var(--safe-right));
+  padding-left: max(clamp(1rem, 0.5rem + 2.5vw, 2.5rem), var(--safe-left));
 }
 
 @utility label-caps {

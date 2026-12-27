@@ -577,14 +577,13 @@ export function ViewerView({
     />
   );
 
-  // Room for the docked comments sheet's header, plus the home-indicator inset. Repeated at
-  // `sm:` because `sm:p-4` would otherwise reset the bottom padding on tablets.
+  // Room for the docked comments sheet's header, plus the home-indicator inset.
   const sheetNote = docked ? panelNote : undefined;
   const sheetSpace = !docked
-    ? ""
+    ? "pb-safe-3 sm:pb-safe-4"
     : sheetNote
-      ? "pb-[calc(7rem+env(safe-area-inset-bottom))] sm:pb-[calc(7rem+env(safe-area-inset-bottom))]"
-      : "pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:pb-[calc(5.5rem+env(safe-area-inset-bottom))]";
+      ? "pb-[calc(7rem+var(--safe-bottom))]"
+      : "pb-[calc(5.5rem+var(--safe-bottom))]";
 
   const { showAll, onEmptyAction, spokenListed, narrowed, filteredOut } = useListNarrowing({
     tab,
@@ -655,7 +654,11 @@ export function ViewerView({
   );
 
   return (
-    <div className={`flex h-dvh flex-col gap-3 p-3 sm:gap-4 sm:p-4 ${sheetSpace}`}>
+    // `data-viewer`: no pull to refresh while it's open (globals.css).
+    <div
+      data-viewer=""
+      className={`flex h-dvh flex-col gap-3 px-safe-3 pt-safe-3 sm:gap-4 sm:px-safe-4 sm:pt-safe-4 ${sheetSpace}`}
+    >
       <ViewerHeader
         topBarRef={topBarRef}
         data={data}

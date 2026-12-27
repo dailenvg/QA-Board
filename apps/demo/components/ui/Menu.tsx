@@ -94,9 +94,12 @@ interface MenuProps {
   placement?: MenuPlacement;
 }
 
-/** The default (ghost) trigger, for a caller that adds to it. */
+/**
+ * The default (ghost) trigger, for a caller that adds to it: pressed by touch, it's tinted over
+ * its fill, so one given a fill of its own (the folder page's) shows it too.
+ */
 export const MENU_TRIGGER_CLASS =
-  "grid size-11 place-items-center rounded-pill text-muted transition-colors hover:bg-hover hover:text-ink active:bg-seg aria-expanded:bg-hover aria-expanded:text-ink";
+  "grid size-11 place-items-center rounded-pill text-muted transition-colors hover:bg-hover hover:text-ink active:bg-seg active:press-tint aria-expanded:bg-hover aria-expanded:text-ink";
 
 /**
  * Overflow menu: arrow keys move, Escape closes and returns focus to the trigger. A popup by its

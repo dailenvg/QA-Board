@@ -107,10 +107,11 @@ function ReviewGuideBody({
       {/*
        * Pinned to the dialog's bottom edge (over its padding), so on phones and short screens
        * Pause (WCAG 2.2.2) and the way out stay in reach instead of after three stacked stories.
+       * A sheet's padding there also clears the home indicator: this covers all of it (`Dialog`).
        */}
       <motion.div
         variants={reveal}
-        className="sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-col-reverse gap-2 border-t border-line bg-panel px-5 pt-4 pb-5 sm:-mx-6 sm:-mb-6 sm:flex-row sm:items-center sm:justify-end sm:px-6 sm:pb-6"
+        className="sticky bottom-0 z-10 -mx-5 -mb-5 flex flex-col-reverse gap-2 border-t border-line bg-panel px-5 pt-4 pb-5 sm:-mx-6 sm:-mb-6 sm:flex-row sm:items-center sm:justify-end sm:px-6 sm:pb-6 app:-bottom-[max(1.5rem,var(--safe-bottom))] app:-mb-[max(1.5rem,var(--safe-bottom))] app:pb-safe-6"
       >
         {playback.reduced ? null : (
           <div className="sm:mr-auto">

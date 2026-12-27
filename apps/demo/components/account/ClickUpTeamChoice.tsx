@@ -43,7 +43,7 @@ export function ClickUpTeamChoice({
             <label
               key={team.id}
               data-testid={`clickup-team-${team.id}`}
-              className={`relative flex min-h-11 cursor-pointer items-center gap-3 rounded-tile px-4 py-3 pr-12 transition-colors has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus ${
+              className={`relative flex min-h-11 cursor-pointer items-center gap-3 rounded-tile px-4 py-3 pr-12 transition-colors active:press-tint has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus ${
                 selected
                   ? "bg-brand-soft"
                   : "bg-card ring-1 ring-line ring-inset hover:ring-brand-text"

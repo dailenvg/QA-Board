@@ -19,7 +19,7 @@ export default async function ReviewLinkPage() {
   const url = token ? buildReviewUrl(await deploymentOrigin(), token) : null;
 
   return (
-    <main id="main" className="grid min-h-dvh place-items-center p-4">
+    <main id="main" className="grid min-h-dvh place-items-center p-safe-4">
       <div className="w-full max-w-2xl rounded-panel bg-panel p-6 sm:p-10">
         <Logo caption="Visual review" />
         <p className="label-caps mt-10 text-brand-text">Preview only</p>

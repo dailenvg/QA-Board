@@ -240,6 +240,15 @@ test.describe("on a phone", () => {
     await navLink(page, "Folders").click();
     await expect(page).toHaveURL(/\/folders$/);
     await expectPlace("Folders", "page", "Folders", "Folders");
+    // The counts sit right under the page's name, in the header.
+    const summary = header(page).getByRole("list", { name: "Folders summary" });
+    await expect(summary.getByRole("listitem")).toHaveText(["3 folders", "6 projects"]);
+    const title = await box(page.getByTestId("app-title"));
+    const counts = await box(summary);
+    expect(counts.x).toBe(title.x);
+    expect(counts.y).toBeGreaterThanOrEqual(title.y + title.height - 1);
+    const top = await box(header(page));
+    expect(counts.y + counts.height).toBeLessThanOrEqual(top.y + top.height);
 
     // Down through the cards, then back up a folder at a time.
     await folderCard(page, "Client work").getByTestId("folder-link").click();
@@ -470,7 +479,7 @@ test.describe("on a phone", () => {
 
     // Tabbing down the page never leaves focus under the header or the bar.
     await page.evaluate(() => scrollTo(0, 0));
-    await page.getByTestId("sort-direction").focus();
+    await page.getByTestId("sort-menu").focus();
     for (let step = 0; step < 8; step += 1) {
       await page.keyboard.press("Tab");
       const focused = page.locator("main :focus");

@@ -48,7 +48,7 @@ export function NavRow({
   const reduce = useReducedMotion();
   const marked = active || inSection;
   const tone = `${marked ? "font-semibold text-brand-text" : "font-medium"} ${
-    tinted ? "" : "hover:bg-hover active:bg-seg"
+    tinted ? "" : "hover:bg-hover active:bg-press"
   }`;
   return (
     <Link

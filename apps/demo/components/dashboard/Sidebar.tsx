@@ -42,7 +42,7 @@ export function Sidebar({
   return (
     <aside
       aria-label="Workspace"
-      className="sticky top-4 flex h-[calc(100dvh-2rem)] w-sidebar min-w-0 shrink-0 flex-col rounded-panel bg-panel p-4 app:hidden"
+      className="sticky top-safe-4 flex h-[calc(100dvh-max(1rem,var(--safe-top))-max(1rem,var(--safe-bottom)))] w-sidebar min-w-0 shrink-0 flex-col rounded-panel bg-panel p-4 app:hidden"
     >
       <div
         data-testid="sidebar-brand"

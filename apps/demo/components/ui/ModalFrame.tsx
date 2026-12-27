@@ -79,7 +79,7 @@ function ModalLayer({
     <div
       ref={containerRef}
       // One cell of the screen's own size: what's inside never stretches it past the edges.
-      className="fixed inset-0 z-50 grid grid-cols-1 grid-rows-1 justify-items-center app:items-end app:pt-3 desktop:items-center desktop:p-6"
+      className="fixed inset-0 z-50 grid grid-cols-1 grid-rows-1 justify-items-center app:items-end app:pt-safe-3 app:pr-(--safe-right) app:pl-(--safe-left) desktop:items-center desktop:p-6"
       {...(popup
         ? {
             "data-popup-open": "",
@@ -119,7 +119,7 @@ function ModalLayer({
           initial="hidden"
           animate="visible"
           exit="exit"
-          className={`relative flex max-h-[calc(100dvh-1.5rem)] w-full flex-col rounded-panel bg-panel p-5 shadow-pop focus:outline-none sm:p-6 app:rounded-b-none ${panelClass}`}
+          className={`relative flex max-h-(--sheet-max) w-full flex-col rounded-panel bg-panel p-5 shadow-pop focus:outline-none sm:p-6 app:rounded-b-none ${panelClass}`}
         >
           {children}
         </motion.div>

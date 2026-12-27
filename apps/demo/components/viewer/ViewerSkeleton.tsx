@@ -3,7 +3,12 @@ import { Skeleton } from "../ui/Skeleton";
 /** Placeholder viewer layout shown until the workspace has loaded. */
 export function ViewerSkeleton() {
   return (
-    <div role="status" aria-busy="true" className="flex h-dvh flex-col gap-3 p-3 sm:gap-4 sm:p-4">
+    <div
+      role="status"
+      aria-busy="true"
+      data-viewer=""
+      className="flex h-dvh flex-col gap-3 p-safe-3 sm:gap-4 sm:p-safe-4"
+    >
       <span className="sr-only">Loading project…</span>
       <div className="flex items-center gap-3 rounded-panel bg-panel p-2">
         <Skeleton className="h-11 w-28 rounded-pill" />

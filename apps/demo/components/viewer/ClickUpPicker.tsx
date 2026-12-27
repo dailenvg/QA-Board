@@ -122,7 +122,7 @@ export function ClickUpPicker({
       key={option.id || "none"}
       data-testid={`${testId}-option`}
       data-selected={selected || undefined}
-      className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-tile px-3 py-2 hover:bg-hover active:bg-seg has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-focus"
+      className="relative flex min-h-11 cursor-pointer items-center gap-3 rounded-tile px-3 py-2 hover:bg-hover active:bg-press has-[input:focus-visible]:outline-2 has-[input:focus-visible]:-outline-offset-2 has-[input:focus-visible]:outline-focus"
     >
       {selected ? (
         <motion.span

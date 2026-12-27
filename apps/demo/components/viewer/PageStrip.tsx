@@ -7,7 +7,6 @@ import type { CommentCounts } from "@/lib/store/status";
 import type { Page } from "@/lib/store/types";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
-import { Kbd } from "../ui/Kbd";
 import { PageThumb } from "./PageThumb";
 
 interface PageStripProps {
@@ -88,10 +87,6 @@ export function PageStrip({ pages, number, counts, onSelect, onStep }: PageStrip
         >
           <Icon name="chevronRight" className="size-5" />
         </Button>
-        <span className="hidden items-center gap-1 text-label text-muted xl:flex">
-          <Kbd>[</Kbd>
-          <Kbd>]</Kbd>
-        </span>
       </div>
       <motion.ol
         ref={listRef}
@@ -100,7 +95,7 @@ export function PageStrip({ pages, number, counts, onSelect, onStep }: PageStrip
         animate="visible"
         aria-label="All pages"
         // p-2: room for the thumbnails' focus rings and count badges inside the scroll box.
-        className="flex min-w-0 flex-1 basis-64 gap-1 overflow-x-auto p-2"
+        className="flex min-w-0 flex-1 basis-64 gap-1 overflow-x-auto overscroll-x-contain p-2"
       >
         {pages.map((page, index) => (
           <PageThumb

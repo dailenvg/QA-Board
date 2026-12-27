@@ -97,7 +97,7 @@ function EdgeFadeScroller({ children }: { children: ReactNode }) {
       }}
       style={{ maskImage: mask, WebkitMaskImage: mask }}
       // p-1/-m-1 keeps focus rings inside the scroll box without shifting the layout.
-      className="-m-1 max-w-[calc(100%+0.5rem)] snap-x snap-proximity scroll-px-1 overflow-x-auto p-1 [&_[role=radio]]:snap-start"
+      className="-m-1 max-w-[calc(100%+0.5rem)] snap-x snap-proximity scroll-px-1 overflow-x-auto overscroll-x-contain p-1 [&_[role=radio]]:snap-start"
     >
       {children}
     </div>

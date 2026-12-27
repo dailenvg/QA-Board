@@ -54,7 +54,10 @@ export function SectionNav({ sections, label, indicatorId, testId }: SectionNavP
         On a panel, as in the sidebar, so the active tint reads the same in both. p-2 keeps the
         rows' focus rings inside the scroll box, which would clip them.
       */}
-      <ul ref={list} className="flex gap-2 overflow-x-auto rounded-panel bg-panel p-2 lg:flex-col">
+      <ul
+        ref={list}
+        className="flex gap-2 overflow-x-auto overscroll-x-contain rounded-panel bg-panel p-2 lg:flex-col"
+      >
         {sections.map((section) => (
           <li key={section.href} className="shrink-0">
             <NavRow

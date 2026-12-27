@@ -67,11 +67,11 @@ interface ComposerProps {
 const NAME_MISSING = "Add your name so others know who commented.";
 
 /**
- * The docked composer's cap (`max-h-[calc(100dvh-1.5rem)]`, its 12px inset above and below),
+ * The docked composer's cap (12px in from the top and bottom, or clear of the screen's edges),
  * which the keyboard can only lower. With a name field and Priority it can outgrow a short phone
  * screen once the keyboard is up; it then scrolls, so Priority and Post stay reachable.
  */
-const DOCKED_MAX = "calc(100dvh - 1.5rem)";
+const DOCKED_MAX = "var(--dock-max)";
 
 /**
  * A send still busy after this long says it's taking longer than usual: about when waiting
@@ -332,9 +332,9 @@ export function Composer({
       }
       className={`z-40 rounded-card bg-panel ${present ? "pointer-events-auto" : "pointer-events-none"} p-4 shadow-pop ring-1 ring-line ${
         docked
-          ? "fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-1.5rem)] overflow-y-auto overscroll-contain"
+          ? "fixed inset-x-safe-3 bottom-safe-3 max-h-(--dock-max) overflow-y-auto overscroll-contain"
           : floating
-            ? "fixed right-[max(1rem,env(safe-area-inset-right))] bottom-[max(1rem,env(safe-area-inset-bottom))] max-h-[calc(100dvh-2rem)] w-76 overflow-y-auto overscroll-contain"
+            ? "fixed right-safe-4 bottom-safe-4 max-h-[calc(100dvh-max(1rem,var(--safe-top))-max(1rem,var(--safe-bottom)))] w-76 overflow-y-auto overscroll-contain"
             : `absolute w-76 ${capped ? "overflow-y-auto overscroll-contain" : ""}`
       }`}
     >

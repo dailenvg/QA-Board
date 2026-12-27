@@ -209,6 +209,28 @@ describe.each([
   });
 });
 
+describe.each([
+  { theme: "light", tokens: LIGHT },
+  { theme: "dark", tokens: DARK },
+])("the $theme theme's touch press", ({ tokens }) => {
+  const channels = (hex: string) =>
+    [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+
+  it("changes every surface by 16 of 255 or more, and keeps ink readable on it", () => {
+    for (const name of [...ALL_SURFACES, "seg"]) {
+      const surface = color(tokens, name);
+      const pressed = color(tokens, "press-touch", surface);
+      const before = channels(surface);
+      const change = Math.max(
+        ...channels(pressed).map((value, at) => Math.abs(value - (before[at] ?? 0))),
+      );
+      expect(change, name).toBeGreaterThanOrEqual(16);
+      expect(contrast(color(tokens, "ink"), pressed), name).toBeGreaterThanOrEqual(TEXT);
+      expect(contrast(color(tokens, "ink-2"), pressed), name).toBeGreaterThanOrEqual(TEXT);
+    }
+  });
+});
+
 describe("the brand's status colors", () => {
   it("fills open comments with Coral Red in both themes", () => {
     expect(LIGHT.get("comments")).toBe(CORAL_RED.toLowerCase());

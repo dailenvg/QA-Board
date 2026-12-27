@@ -60,7 +60,7 @@ export function BrandColorField({
           focus ring sit outside the span: the input covers the inside, and overflow-hidden would
           clip the input's own outline.
         */}
-        <span className="relative size-11 shrink-0 overflow-hidden rounded-field shadow-seg ring-1 ring-field-line transition-shadow hover:ring-ink-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
+        <span className="relative size-11 shrink-0 overflow-hidden rounded-field shadow-seg ring-1 ring-field-line transition-shadow hover:ring-ink-2 active:ring-ink-2 has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2 has-[input:focus-visible]:outline-focus">
           <input
             type="color"
             aria-label="Pick a brand color"

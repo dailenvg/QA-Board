@@ -148,8 +148,8 @@ export function ReactionPicker({
               // so "already yours" never flips to the plain hover fill under the pointer.
               className={`grid size-11 shrink-0 place-items-center rounded-row transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                 mine
-                  ? "bg-brand-soft ring-1 ring-brand-text ring-inset hover:ring-2 focus-visible:ring-2"
-                  : "hover:bg-hover focus-visible:bg-hover active:bg-seg"
+                  ? "bg-brand-soft ring-1 ring-brand-text ring-inset hover:ring-2 focus-visible:ring-2 active:ring-2"
+                  : "hover:bg-hover focus-visible:bg-hover active:bg-press"
               }`}
             >
               <span aria-hidden="true" className="relative grid size-8 place-items-center">

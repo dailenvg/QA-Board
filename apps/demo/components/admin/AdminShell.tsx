@@ -10,7 +10,7 @@ import { ThemeToggle } from "../ui/ThemeToggle";
  */
 export function AdminShell({ children }: { children: ReactNode }) {
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col gap-6 p-4">
+    <div className="mx-auto flex min-h-dvh w-full max-w-6xl flex-col gap-6 p-safe-4">
       <header
         data-testid="admin-shell"
         className="flex min-h-11 items-center justify-between gap-3 rounded-panel bg-panel p-4"

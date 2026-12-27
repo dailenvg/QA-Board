@@ -22,7 +22,7 @@ interface ZoomControlProps {
 }
 
 const LEVEL_TRIGGER =
-  "flex h-11 min-w-16 items-center justify-center rounded-pill px-2 text-body font-semibold text-ink tabular-nums transition-colors hover:bg-hover active:bg-seg aria-expanded:bg-hover";
+  "flex h-11 min-w-16 items-center justify-center rounded-pill px-2 text-body font-semibold text-ink tabular-nums transition-colors hover:bg-hover active:bg-press aria-expanded:bg-hover";
 
 /** What the level button and its menu are called: "Zoom, fit width" or "Zoom, 200%". */
 function levelName(zoom: Zoom): string {

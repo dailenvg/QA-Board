@@ -73,7 +73,7 @@ export function SharedFolder({ token, initial }: SharedFolderProps) {
       style={view ? accentStyle(view.brand.color) : undefined}
       data-testid="shared-folder"
     >
-      <div className="p-3 sm:p-4">
+      <div className="px-safe-3 pt-safe-3 pb-3 sm:px-safe-4 sm:pt-safe-4 sm:pb-4">
         {view ? (
           <FolderTopBar token={token} brand={view.brand} />
         ) : (
@@ -82,7 +82,7 @@ export function SharedFolder({ token, initial }: SharedFolderProps) {
       </div>
       <main
         id="main"
-        className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-4 pt-6 pb-[calc(env(safe-area-inset-bottom)+32px)] sm:px-6 lg:px-8"
+        className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-safe-4 pt-6 pb-safe-8 sm:px-safe-6 lg:px-safe-8"
       >
         {view ? (
           <FolderHeader view={view} />

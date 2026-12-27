@@ -118,7 +118,7 @@ export function Pin({
         x: offset.x,
         y: offset.y,
       }}
-      className={`absolute flex size-11 items-end justify-start focus-visible:outline-none ${
+      className={`absolute flex size-11 items-end justify-start focus-visible:outline-none pointer-coarse:active:brightness-90 ${
         lifted ? "z-30" : selected ? "z-20" : "z-10"
       } ${reachable ? "pointer-events-auto" : "pointer-events-none"} ${
         // One or the other, so the dragged pin's cursor never depends on the CSS's order.
@@ -129,7 +129,9 @@ export function Pin({
       exit={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.4 }}
       // Dimming is a quick fade (U12), at once under reduced motion.
       transition={{ ...spring.snappy, opacity: reduce ? instant : { duration: duration.micro } }}
-      whileHover={reduce || !reachable || lifted ? undefined : { scale: selected ? 1.18 : 1.08 }}
+      // A selected pin is large already, and a mouse often rests right on a new one's tip: growing
+      // there would move its edge off the mouse and back, over and over.
+      whileHover={reduce || !reachable || lifted || selected ? undefined : { scale: 1.08 }}
       whileTap={reduce || !reachable || drag ? undefined : press.whileTap}
     >
       <span

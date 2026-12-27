@@ -96,7 +96,7 @@ export function PickedImageRow({
           onPointerDown={(event) => controls.start(event)}
           onKeyDown={onHandleKey}
           data-testid="reorder-handle"
-          className="grid size-11 shrink-0 cursor-grab touch-none place-items-center rounded-pill text-muted transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-focus active:cursor-grabbing active:bg-hover"
+          className="grid size-11 shrink-0 cursor-grab touch-none place-items-center rounded-pill text-muted transition-colors hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-focus active:cursor-grabbing active:bg-hover pointer-coarse:active:bg-press"
         >
           <Icon name="grip" className="size-5" />
         </button>

@@ -26,7 +26,7 @@ interface LiveRouteMenuProps {
 }
 
 const TRIGGER =
-  "flex min-h-11 w-full min-w-20 min-[360px]:min-w-24 items-center gap-2 rounded-pill bg-card px-4 text-left text-body text-ink ring-1 ring-line ring-inset transition-colors hover:bg-hover active:bg-seg aria-expanded:bg-hover";
+  "flex min-h-11 w-full min-w-20 min-[360px]:min-w-24 items-center gap-2 rounded-pill bg-card px-4 text-left text-body text-ink ring-1 ring-line ring-inset transition-colors hover:bg-hover active:bg-seg active:press-tint aria-expanded:bg-hover";
 
 /** W38's empty line: a note, never an item, so it reads at full strength. */
 export const NO_PAGES = "No comments on any page yet.";

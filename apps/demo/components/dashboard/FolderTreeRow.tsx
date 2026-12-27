@@ -34,7 +34,7 @@ const INDENT = 0.75;
  * punch a hole in the brand tint, so there they deepen the tint instead.
  */
 const CONTROL_STATES = {
-  rest: "hover:bg-hover hover:text-ink active:bg-seg",
+  rest: "hover:bg-hover hover:text-ink active:bg-press",
   active: "hover:bg-brand-soft hover:text-brand-text active:bg-brand-soft",
 } as const;
 
@@ -166,7 +166,7 @@ export function FolderTreeRow({
         className={`relative -ml-3 flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-row pl-3 pr-2 text-nav transition-colors ${
           active
             ? "font-semibold text-brand-text"
-            : `font-medium hover:bg-hover active:bg-seg ${onPath ? "text-ink" : "text-ink-2"}`
+            : `font-medium hover:bg-hover active:bg-press ${onPath ? "text-ink" : "text-ink-2"}`
         }`}
       >
         <Icon name="folder" className={`size-5 shrink-0 ${onPath ? "text-brand-text" : ""}`} />

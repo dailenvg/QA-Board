@@ -2,17 +2,12 @@
 
 import { LayoutGroup } from "motion/react";
 import { Icon } from "../ui/Icon";
-import { Kbd } from "../ui/Kbd";
 import { StateArt } from "../ui/line-art/StateArt";
 import { SearchOption } from "./SearchOption";
 import type { SearchEntry, SearchEntryGroups } from "./search-entries";
 
 /** Shown before typing, and the field's description for assistive tech. */
 export const SEARCH_HINT = "Type part of a project or folder name. Search covers every folder.";
-
-/** The new-tab modifier as this platform's keyboards label it. */
-const MOD_KEY =
-  typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent) ? "⌘" : "Ctrl";
 
 interface SearchPanelProps {
   query: string;
@@ -79,25 +74,6 @@ export function SearchPanel({ query, groups, more, listboxId, ...listProps }: Se
           {more}. Keep typing to narrow the results.
         </p>
       ) : null}
-      <p
-        aria-hidden="true"
-        className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line px-3 pt-2 text-label text-muted max-sm:hidden"
-      >
-        <span className="inline-flex items-center gap-1">
-          <Kbd>↑</Kbd>
-          <Kbd>↓</Kbd> to move
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Kbd>Enter</Kbd> to open
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Kbd>Esc</Kbd> to clear
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <Kbd>{MOD_KEY}</Kbd>
-          <Kbd>Enter</Kbd> for a new tab
-        </span>
-      </p>
     </>
   );
 }

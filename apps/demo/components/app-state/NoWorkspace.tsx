@@ -27,7 +27,7 @@ interface NoWorkspaceProps {
 export function NoWorkspace({ email, name, admin }: NoWorkspaceProps) {
   const variants = useRevealVariants();
   return (
-    <main id="main" className="grid min-h-dvh place-items-center p-4">
+    <main id="main" className="grid min-h-dvh place-items-center p-safe-4">
       <motion.section
         variants={GROUP}
         initial="hidden"

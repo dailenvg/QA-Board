@@ -27,7 +27,7 @@ export function AdminLayout({ children, aside }: AdminLayoutProps) {
     >
       <motion.div
         variants={variants}
-        className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-4 lg:w-64 lg:shrink-0"
+        className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-safe-4 lg:w-64 lg:shrink-0"
       >
         <div className="flex flex-col gap-1 px-2">
           <h1 className="text-display font-bold">{ADMIN_COPY.title}</h1>

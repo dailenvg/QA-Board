@@ -77,7 +77,7 @@ export function CopyLinkField({
           readOnly
           value={url}
           onFocus={(event) => event.currentTarget.select()}
-          className="min-h-12 flex-1 rounded-field bg-card px-4 font-mono text-body ring-1 ring-field-line ring-inset focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
+          className="min-h-12 flex-1 rounded-field bg-card px-4 font-mono text-body ring-1 pointer-coarse:text-field ring-field-line ring-inset focus-visible:ring-2 focus-visible:ring-focus focus-visible:outline-none"
         />
         <motion.button
           type="button"
@@ -115,7 +115,7 @@ export function CopyLinkField({
       {openLabel ? (
         <a
           href={url}
-          className="mt-4 inline-flex min-h-11 items-center gap-2 text-body font-semibold text-brand-text hover:underline"
+          className="mt-4 inline-flex min-h-11 items-center gap-2 text-body font-semibold text-brand-text hover:underline active:opacity-70"
         >
           {openLabel}
           <Icon name="external" className="size-4" />

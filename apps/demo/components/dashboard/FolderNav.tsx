@@ -27,7 +27,7 @@ interface FolderNavProps {
 
 /** Grey icon button beside the Folders tab, the same 44px target as the tree's row controls. */
 const SIDE_BUTTON =
-  "grid size-11 shrink-0 place-items-center rounded-pill text-muted transition-colors hover:bg-hover hover:text-ink active:bg-seg";
+  "grid size-11 shrink-0 place-items-center rounded-pill text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press";
 
 /**
  * Overview and Folders tabs, then the folder tree, which opens under Folders: by itself in

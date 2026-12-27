@@ -41,7 +41,7 @@ export function WhoReacted({ expanded, listId, onToggle, item }: WhoReactedProps
       {...(reduce ? {} : { whileTap: press.whileTap, transition: press.transition })}
       className="group grid min-h-11 min-w-11 place-items-center focus-visible:outline-none"
     >
-      <span className="inline-flex h-8 items-center gap-1 rounded-pill px-3 text-label font-semibold text-ink-2 transition-colors group-hover:bg-hover group-hover:text-ink group-active:bg-seg group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-aria-expanded:text-ink">
+      <span className="inline-flex h-8 items-center gap-1 rounded-pill px-3 text-label font-semibold text-ink-2 transition-colors group-hover:bg-hover group-hover:text-ink group-active:bg-press group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-focus group-aria-expanded:text-ink">
         {WHO_REACTED}
         <motion.span
           aria-hidden="true"

@@ -40,6 +40,7 @@ import { SearchQueryProvider } from "../search/SearchQueryProvider";
 import { WorkspaceSearch } from "../search/WorkspaceSearch";
 import { useToast } from "../ui/ToastProvider";
 import { AppBar } from "./AppBar";
+import { FOLDERS_SUMMARY_LABEL, foldersSummary } from "../overview/folders-summary";
 import { AppHeader } from "./AppHeader";
 import { appPage } from "./app-page";
 import { FolderDialogs } from "./FolderDialogs";
@@ -288,15 +289,20 @@ function WorkspaceShell({ data, account, children }: WorkspaceShellProps) {
    * there, so the / and ⌘K shortcuts don't listen either.
    */
   const search = workspace && !onAccount ? <WorkspaceSearch data={workspace.data} /> : null;
+  const foldersHeaderSummary =
+    data && active
+      ? { label: FOLDERS_SUMMARY_LABEL, items: foldersSummary(folders, active, data) }
+      : null;
   const foldersCurrent = inFolders ? (routeFolderId === undefined ? "page" : "true") : undefined;
   const shareTarget = folders.find((folder) => folder.id === folderShare.payload?.folderId);
 
   return (
     <WorkspaceContext.Provider value={workspace}>
       {/* overflow-x-clip: an open folder's fan may reach into the gutters, never past the screen. */}
-      <div className="flex min-h-dvh flex-col gap-4 overflow-x-clip p-4 app:pt-0 app:pb-[calc(var(--app-bar-space)+1rem)] desktop:flex-row desktop:items-start">
+      <div className="flex min-h-dvh flex-col gap-4 overflow-x-clip p-safe-4 app:pt-0 app:pb-[calc(var(--app-bar-space)+1rem)] desktop:flex-row desktop:items-start">
         <AppHeader
           page={appPage(pathname, routeFolderId ?? null, data ? folders : null)}
+          summary={pathname === FOLDERS_HREF ? foldersHeaderSummary : undefined}
           search={onAccount ? undefined : desktop ? null : search}
         />
         <AppBar

@@ -162,7 +162,7 @@ function ReadyLink({
       <label htmlFor={fieldId} className="mb-2 block text-body font-semibold">
         {COPY.label}
       </label>
-      {/* Phones keep the field's 16px (FIELD_CLASS): under it, iOS zooms into the focused field. */}
+      {/* Touch screens keep the field's 16px (FIELD_CLASS): under it, iOS zooms into the focused field. */}
       <input
         ref={field}
         id={fieldId}
@@ -171,7 +171,7 @@ function ReadyLink({
         value={link}
         aria-describedby={describedBy}
         onFocus={(event) => event.currentTarget.select()}
-        className={`${FIELD_CLASS} mb-5 font-mono sm:text-meta`}
+        className={`${FIELD_CLASS} mb-5 font-mono sm:not-pointer-coarse:text-meta`}
         data-testid="reset-link-field"
       />
       <FormAlert

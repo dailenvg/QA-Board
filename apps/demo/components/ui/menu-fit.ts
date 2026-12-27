@@ -1,3 +1,4 @@
+import { safeInsets } from "@/lib/safe-area";
 import { cappedHeight, chooseSide, scrollToShow, slideInto, type MenuPlacement } from "./menu-side";
 
 /**
@@ -83,11 +84,19 @@ function menuBounds(anchor: HTMLElement): Bounds | DOMRect | null {
 }
 
 /**
- * Where the screen starts for a menu on the page: under the app layout's header, which stays put
- * over the page (0 where there's none). The bar at the bottom takes no room: menus lie over it.
+ * The screen, for a menu on the page: clear of its edges (a notch, the home indicator) and under
+ * the app layout's header, which stays put over the page. The bar at the bottom takes no room:
+ * menus lie over it.
  */
-function screenTop(): number {
-  return document.querySelector("[data-app-header]")?.getBoundingClientRect().bottom ?? 0;
+function screenBounds(): Bounds {
+  const safe = safeInsets();
+  const header = document.querySelector("[data-app-header]")?.getBoundingClientRect().bottom ?? 0;
+  return {
+    top: Math.max(safe.top, header),
+    bottom: window.innerHeight - safe.bottom,
+    left: safe.left,
+    right: window.innerWidth - safe.right,
+  };
 }
 
 /** The side the menu opens on, and the height it's capped to there (null: uncapped). */
@@ -112,7 +121,7 @@ export function fittingSide(
   const box = anchor.getBoundingClientRect();
   // Not laid out (hidden): nothing to measure against.
   if (!box.height) return uncapped;
-  const bounds = menuBounds(anchor) ?? { top: screenTop(), bottom: window.innerHeight };
+  const bounds = menuBounds(anchor) ?? screenBounds();
   // scrollHeight ignores the pop-in's scale and a cap left from the last opening, so this is
   // the menu's full height.
   const needed = menu.scrollHeight + GAP + EDGE;
@@ -130,7 +139,7 @@ export function fittingAlign(anchor: HTMLElement | null, menu: HTMLElement | nul
   if (!anchor || !menu) return "end";
   const box = anchor.getBoundingClientRect();
   if (!box.width) return "end";
-  const bounds = menuBounds(anchor) ?? { left: 0, right: window.innerWidth };
+  const bounds = menuBounds(anchor) ?? screenBounds();
   // offsetWidth ignores the pop-in's scale, so this is the menu's full width.
   const width = menu.offsetWidth;
   const fitsEnd = box.right - width >= bounds.left + EDGE;
@@ -151,7 +160,7 @@ export function fittingShift(
   if (!anchor || !menu) return 0;
   const box = anchor.getBoundingClientRect();
   if (!box.width) return 0;
-  const bounds = menuBounds(anchor) ?? { left: 0, right: window.innerWidth };
+  const bounds = menuBounds(anchor) ?? screenBounds();
   const width = menu.offsetWidth;
   return slideInto(align === "end" ? box.right - width : box.left, width, bounds, EDGE);
 }

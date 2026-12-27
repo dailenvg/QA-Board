@@ -4,6 +4,7 @@ import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/
 import { useLayoutEffect, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { instant, spring, usePopVariants } from "@/lib/motion";
+import { safeInsets } from "@/lib/safe-area";
 import { useIsClient } from "@/lib/use-is-client";
 import { HighlightedText } from "../search/HighlightedText";
 import { fittingSide } from "../ui/menu-fit";
@@ -50,7 +51,7 @@ function dockedFit(dock: HTMLElement, anchor: HTMLElement | null): Fit {
   const box = dock.getBoundingClientRect();
   const field = anchor?.getBoundingClientRect() ?? box;
   const viewport = window.visualViewport;
-  const top = (viewport?.offsetTop ?? 0) + EDGE;
+  const top = Math.max(viewport?.offsetTop ?? 0, safeInsets().top) + EDGE;
   const bottom = (viewport ? viewport.offsetTop + viewport.height : window.innerHeight) - EDGE;
   const place = {
     position: "fixed",
@@ -225,7 +226,7 @@ function MentionList({ ref, picker, fit, variants, reduce }: MentionListProps) {
           onMouseDown={(event) => event.preventDefault()}
           onMouseMove={index === active ? undefined : () => onHover(index)}
           onClick={() => onChoose(index)}
-          className="relative flex min-h-11 shrink-0 cursor-pointer items-center gap-3 rounded-row px-3"
+          className="relative flex min-h-11 shrink-0 cursor-pointer items-center gap-3 rounded-row px-3 transition-colors pointer-coarse:active:bg-brand-soft"
         >
           {index === active ? (
             <motion.span

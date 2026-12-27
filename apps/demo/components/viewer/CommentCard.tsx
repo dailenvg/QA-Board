@@ -300,8 +300,9 @@ export function CommentCard({
       data-comment-id={comment.id}
       // One color for the card and its avatar's badge ring (`--avatar-surface`): the card at
       // rest; on hover, the 60% hover tint over the panel, made opaque so the ring can match it;
-      // the hover color when pressed. The list always sits on the panel.
-      className={`relative rounded-tile bg-(--avatar-surface) transition-colors [--avatar-surface:var(--color-card)] has-[[data-card-select]:hover]:[--avatar-surface:color-mix(in_srgb,var(--color-hover)_60%,var(--color-panel))] has-[[data-card-select]:active]:[--avatar-surface:var(--color-hover)] has-[[data-card-select]:focus-visible]:ring-2 has-[[data-card-select]:focus-visible]:ring-focus ${bottomInset}`}
+      // the hover color when pressed, or by touch the card under `--press-touch`'s wash, made
+      // opaque too. The list always sits on the panel.
+      className={`relative rounded-tile bg-(--avatar-surface) transition-colors [--avatar-surface:var(--color-card)] has-[[data-card-select]:hover]:[--avatar-surface:color-mix(in_srgb,var(--color-hover)_60%,var(--color-panel))] has-[[data-card-select]:active]:[--avatar-surface:var(--color-hover)] pointer-coarse:has-[[data-card-select]:active]:[--avatar-surface:color-mix(in_srgb,var(--color-ink)_10%,var(--color-card))] has-[[data-card-select]:focus-visible]:ring-2 has-[[data-card-select]:focus-visible]:ring-focus ${bottomInset}`}
     >
       {selected ? (
         <motion.span

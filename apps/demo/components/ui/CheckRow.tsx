@@ -59,7 +59,9 @@ export function CheckRow({
       data-checked={checked || undefined}
       // py-3: a one-line row is 44px with its name centred (py-2 put it 8px from the top and
       // 16px from the bottom), and longer rows keep the same 12px above and below.
-      className="flex min-h-11 cursor-pointer items-start gap-3 rounded-row bg-tile px-3 py-3 transition-colors hover:bg-seg has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-panel has-[[aria-disabled=true]]:cursor-not-allowed has-[[aria-disabled=true]]:opacity-50 forced-colors:border forced-colors:border-[CanvasText] forced-colors:has-[:focus-visible]:outline-2 forced-colors:has-[:focus-visible]:outline-offset-2 forced-colors:has-[:focus-visible]:outline-[Highlight]"
+      className={`flex min-h-11 cursor-pointer items-start gap-3 rounded-row bg-tile px-3 py-3 transition-colors hover:bg-seg has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-focus has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-panel has-[[aria-disabled=true]]:cursor-not-allowed has-[[aria-disabled=true]]:opacity-50 forced-colors:border forced-colors:border-[CanvasText] forced-colors:has-[:focus-visible]:outline-2 forced-colors:has-[:focus-visible]:outline-offset-2 forced-colors:has-[:focus-visible]:outline-[Highlight] ${
+        inactive ? "" : "active:press-tint"
+      }`}
     >
       <span className="relative mt-0.5 grid size-5 shrink-0 place-items-center">
         <input

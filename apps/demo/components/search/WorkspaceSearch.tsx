@@ -14,7 +14,6 @@ import { useShortcut } from "@/lib/use-shortcut";
 import { Button } from "../ui/Button";
 import { FIELD_CLASS } from "../ui/field-styles";
 import { Icon } from "../ui/Icon";
-import { Kbd } from "../ui/Kbd";
 import { FieldButton } from "./FieldButton";
 import { SEARCH_HINT, SearchPanel } from "./SearchPanel";
 import { useSearchQuery } from "./SearchQueryProvider";
@@ -227,7 +226,7 @@ export function WorkspaceSearch({ data }: WorkspaceSearchProps) {
                 aria-autocomplete="list"
                 aria-activedescendant={activeId}
                 aria-describedby={query.trim() ? undefined : hintId}
-                // The "/" hint is decorative (aria-hidden); this tells assistive tech instead.
+                // Not shown on screen; assistive tech says it.
                 aria-keyshortcuts="/ Control+K Meta+K"
                 autoComplete="off"
                 spellCheck={false}
@@ -261,12 +260,7 @@ export function WorkspaceSearch({ data }: WorkspaceSearchProps) {
               ) : compact ? (
                 // Phones have no Escape key: a way back out that doesn't depend on tapping away.
                 <FieldButton label="Close search" testId="search-close" onPress={leave} />
-              ) : (
-                // Not on touch tablets, which rarely have a keyboard; the shortcut still works.
-                <Kbd className="pointer-events-none absolute top-1/2 right-4 -translate-y-1/2 max-md:hidden app:[@media(hover:none)]:hidden">
-                  /
-                </Kbd>
-              )}
+              ) : null}
               <AnimatePresence>
                 {open ? (
                   <motion.div

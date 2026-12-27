@@ -84,7 +84,7 @@ const COUNT = {
 
 /** Unselected options: the hover wash sits inset like the thumb, while the whole 44px stays clickable. */
 const IDLE =
-  "font-medium text-muted before:absolute before:inset-1 before:rounded-pill before:transition-colors before:duration-150 hover:text-ink hover:before:bg-hover/60 active:before:bg-hover";
+  "font-medium text-muted before:absolute before:inset-1 before:rounded-pill before:transition-colors before:duration-150 hover:text-ink hover:before:bg-hover/60 active:text-ink active:before:bg-hover pointer-coarse:active:before:bg-press";
 
 /**
  * Pill segmented control with radio-group semantics: one Tab stop, arrow keys

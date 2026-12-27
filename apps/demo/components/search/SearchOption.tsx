@@ -45,7 +45,7 @@ export function SearchOption({ id, entry, active, onHover, onChoose }: SearchOpt
       onClick={(event) => {
         if (!opensElsewhere(event)) onChoose();
       }}
-      className="relative flex min-h-11 items-center gap-3 rounded-row px-3 py-2"
+      className="relative flex min-h-11 items-center gap-3 rounded-row px-3 py-2 transition-colors pointer-coarse:active:bg-brand-soft"
     >
       {active ? (
         <motion.span

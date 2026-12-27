@@ -54,7 +54,7 @@ export function LargeProjectRow({ project }: { project: LargeProject }) {
       data-testid="large-project"
       data-status={project.status}
       {...motionProps}
-      className={`${ROW} transition-colors hover:bg-hover focus-visible:-outline-offset-2 active:bg-seg`}
+      className={`${ROW} transition-colors hover:bg-hover focus-visible:-outline-offset-2 active:bg-press`}
     >
       {body}
       <motion.span variants={reduce ? undefined : arrowNudge} className="shrink-0 text-muted">

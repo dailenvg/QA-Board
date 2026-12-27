@@ -70,15 +70,18 @@ export function DashboardHeader({
   return (
     // No horizontal padding: title, filter and project grid share main's content box.
     <header className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3 pt-2">
-      <div className="min-w-0 app:w-full">
+      <div className="min-w-0 app:@container app:w-full">
         {breadcrumb}
         {/*
           In the app layout one row, as on Folders: the summary, then the actions. The actions drop
-          below only when large text leaves the summary no room.
+          below only when large text leaves the summary no room. Then the folder's name shows here
+          too, whole, above them: the header has room for only its start.
         */}
         <div className="app:flex app:flex-wrap app:items-center app:gap-x-3 app:gap-y-2">
-          <div className="flex items-center gap-1 app:order-1 app:ml-auto app:shrink-0 app:gap-2">
-            <h1 className="truncate text-title font-bold app:sr-only">{folder.name}</h1>
+          <div className="flex items-center gap-1 app:order-1 app:ml-auto app:shrink-0 app:gap-2 app:@max-[16rem]:order-none app:@max-[16rem]:w-full app:@max-[16rem]:shrink app:@max-[16rem]:flex-wrap">
+            <h1 className="truncate text-title font-bold app:sr-only app:@max-[16rem]:not-sr-only app:@max-[16rem]:w-full app:@max-[16rem]:wrap-anywhere">
+              {folder.name}
+            </h1>
             {/* The menu is here twice, one shown: before Share on desktop, last in the app layout,
                 so Tab follows what's seen in both. */}
             <Menu

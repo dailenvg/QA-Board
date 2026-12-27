@@ -45,16 +45,25 @@ async function middle(target: Locator): Promise<{ x: number; y: number }> {
   return { x: x + width / 2, y: y + height / 2 };
 }
 
+/**
+ * Where `target` ends once it has stopped: NaN while it moves between frames. A spring's last
+ * pixel takes several frames, so being close to its place isn't being in it.
+ */
+const bottomAtRest = (target: Locator): Promise<number> =>
+  target.evaluate(async (node) => {
+    const { bottom } = node.getBoundingClientRect();
+    for (let frame = 0; frame < 3; frame += 1) {
+      await new Promise(requestAnimationFrame);
+      if (node.getBoundingClientRect().bottom !== bottom) return NaN;
+    }
+    return bottom;
+  });
+
 /** The sheet is flat against the bottom of the screen, centred, once it has come to rest. */
 async function expectAtBottom(page: Page, sheet: Locator): Promise<void> {
   await settled(sheet);
   const screen = page.viewportSize()!;
-  await expect
-    .poll(async () => {
-      const { y, height } = await box(sheet);
-      return Math.abs(y + height - screen.height);
-    })
-    .toBeLessThan(1);
+  await expect.poll(() => bottomAtRest(sheet)).toBeCloseTo(screen.height, 1);
   const { x, width } = await box(sheet);
   expect(x + width / 2).toBeCloseTo(screen.width / 2, 0);
   if (screen.width < 640) expect(width).toBe(screen.width);

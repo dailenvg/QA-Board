@@ -20,7 +20,7 @@ const SHOWN_ANCESTORS = 2;
  * without the ellipsis, so a cut-off name wouldn't read as cut off.
  */
 const CRUMB =
-  "inline-flex min-h-11 max-w-40 items-center rounded-pill px-2 text-body font-medium text-muted transition-colors hover:bg-hover hover:text-ink active:bg-seg sm:max-w-56";
+  "inline-flex min-h-11 max-w-40 items-center rounded-pill px-2 text-body font-medium text-muted transition-colors hover:bg-hover hover:text-ink active:bg-press active:text-ink sm:max-w-56";
 
 function Separator() {
   return <Icon name="chevronRight" className="size-4 shrink-0 text-muted" />;
