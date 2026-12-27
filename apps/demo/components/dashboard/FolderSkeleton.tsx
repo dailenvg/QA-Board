@@ -8,10 +8,10 @@ export function FolderSkeleton() {
     <div role="status" aria-busy="true" className="flex flex-col gap-4">
       <span className="sr-only">Loading projects…</span>
       <div className="flex flex-wrap items-end justify-between gap-3 pt-2">
-        {/* In the app layout, whose header has the name: the chips beside the folder's actions. */}
+        {/* In the app layout, whose header has the name: the summary beside the folder's actions. */}
         <div className="flex flex-col gap-2 app:w-full app:flex-row app:items-center app:justify-between">
           <Skeleton className="h-8 w-48 app:hidden" />
-          <Skeleton className="h-6 w-32 rounded-pill" />
+          <Skeleton className="h-4.5 w-32" />
           <Skeleton className="h-11 w-37 rounded-pill sm:w-72 desktop:hidden" />
         </div>
         {/* Status filter, then sort (dropping below it, on the right, on narrow screens). */}

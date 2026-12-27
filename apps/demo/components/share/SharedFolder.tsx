@@ -174,7 +174,7 @@ function FolderHeader({ view }: { view: FolderClientView }) {
       <motion.p
         variants={reveal}
         data-testid="shared-folder-count"
-        className="mt-2 inline-flex rounded-pill bg-panel px-3 py-1 text-label font-medium text-ink-2"
+        className="mt-1 text-meta text-ink-2"
       >
         {projectCount(view.entries.length)}
       </motion.p>
