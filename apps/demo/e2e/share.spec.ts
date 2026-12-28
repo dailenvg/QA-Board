@@ -1,5 +1,6 @@
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
 import type { ClientView } from "../lib/share/types";
+import type { WorkspaceSnapshot } from "../lib/workspace/types";
 import { expect, test } from "./test";
 import { SIGNED_OUT } from "./auth-fixtures";
 import {
@@ -996,13 +997,20 @@ async function guestOnComment(browser: Browser, link: string) {
   return { client, context, reacted };
 }
 
+/** The reactions on a comment that the server has in the workspace, whatever the page shows. */
+async function savedReactions(page: Page, commentId: string): Promise<string[]> {
+  const response = await page.request.get(`/api/w/${await e2eWorkspaceId()}/snapshot`);
+  const { comments } = (await response.json()) as WorkspaceSnapshot;
+  return Object.keys(comments.find((comment) => comment.id === commentId)?.reactions ?? {});
+}
+
 const reactionBar = (within: Locator) => within.getByRole("toolbar", { name: "Reactions" });
 
 test("a guest reacts on the link, and the team sees their chip once it's pulled", async ({
   page,
   browser,
 }) => {
-  const { link } = await sharedWithComment(page, "react-review.png");
+  const { link, commentId } = await sharedWithComment(page, "react-review.png");
   const { client, context, reacted } = await guestOnComment(browser, link);
 
   await reactionBar(reacted).getByRole("button", { name: "Add reaction" }).click();
@@ -1024,7 +1032,10 @@ test("a guest reacts on the link, and the team sees their chip once it's pulled"
   });
   await pullUntil(page, teamChip);
   await expect(teamChip).toHaveAttribute("aria-pressed", "false");
-  // The pull's cursor PATCH ran the server's mirror: a reload reads it from the workspace.
+  // The chip shows as soon as the pull merges it. The workspace only has it once the cursor PATCH
+  // that follows ran the server's mirror, which is after it stores the cursor: a reload in between
+  // reads neither the reaction nor, past that cursor, the link's.
+  await expect.poll(() => savedReactions(page, commentId)).toContain("love");
   await page.reload();
   await showComments(page);
   await expect(teamChip).toBeVisible();
