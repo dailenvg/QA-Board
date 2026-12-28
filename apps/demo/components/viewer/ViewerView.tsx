@@ -1,7 +1,15 @@
 "use client";
 
 import { useReducedMotion } from "motion/react";
-import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { RESOLVED_HOP } from "../brand/mascot/moods";
 import { BREAKPOINT_LABEL } from "@/lib/store/breakpoints";
 import { projectComments } from "@/lib/store/actions";
@@ -657,6 +665,8 @@ export function ViewerView({
     // `data-viewer`: no pull to refresh while it's open (globals.css).
     <div
       data-viewer=""
+      // Where a panel docked to the side of the screen starts (`usePanelDock`).
+      style={{ "--top-bar-bottom": `${topBarBottom}px` } as CSSProperties}
       className={`flex h-dvh flex-col gap-3 px-safe-3 pt-safe-3 sm:gap-4 sm:px-safe-4 sm:pt-safe-4 ${sheetSpace}`}
     >
       <ViewerHeader

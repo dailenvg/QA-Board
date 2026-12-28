@@ -67,7 +67,8 @@ export function SortControls<Key extends string>({
         sheetTitle="Sort"
         testId="sort-menu"
         className="max-w-full"
-        triggerClassName={`${buttonClass("secondary", "sm")} max-w-full aria-expanded:bg-hover`}
+        // py-2: room around two lines, where large text wraps it; one line stays 44px tall.
+        triggerClassName={`${buttonClass("secondary", "sm")} max-w-full py-2 aria-expanded:bg-hover`}
         triggerContent={
           <SortFace label={spec.label} order={order} descending={sort.direction === "desc"} />
         }

@@ -20,9 +20,11 @@ interface StageZoomProps {
  * shows over the stage.
  *
  * It also sets `--stage-width`, the stage's visible width (less its scrollbar), so the snapshot
- * bar keeps to it on a snapshot zoomed wider. Not a CSS container on the stage: a container
- * applies layout containment, which would make the stage the containing block of the phone's
- * docked composer and pin popover (`fixed`) and a stacking context under this zoom control.
+ * bar keeps to it on a snapshot zoomed wider, and `--stage-height`, its visible height, which a
+ * sideways phone's scroll padding depends on (`ViewerStageArea`). Not a CSS container on the
+ * stage: a container applies layout containment, which would make the stage the containing block
+ * of the phone's docked composer and pin popover (`fixed`) and a stacking context under this zoom
+ * control.
  */
 export function StageZoom({ scroller, zoomable, children }: StageZoomProps) {
   const stage = useStageZoom(scroller);
@@ -39,9 +41,10 @@ export function StageZoom({ scroller, zoomable, children }: StageZoomProps) {
     const area = scroller.current;
     const node = root.current;
     if (!area || !node) return;
-    const observer = new ResizeObserver(() =>
-      node.style.setProperty("--stage-width", `${area.clientWidth}px`),
-    );
+    const observer = new ResizeObserver(() => {
+      node.style.setProperty("--stage-width", `${area.clientWidth}px`);
+      node.style.setProperty("--stage-height", `${area.clientHeight}px`);
+    });
     observer.observe(area);
     return () => observer.disconnect();
   }, [scroller]);
@@ -57,6 +60,7 @@ export function StageZoom({ scroller, zoomable, children }: StageZoomProps) {
         {children}
         <ZoomControl
           shown={shown}
+          covered={stage.covered}
           zoom={stage.zoom}
           effective={stage.effective}
           announced={stage.announced}

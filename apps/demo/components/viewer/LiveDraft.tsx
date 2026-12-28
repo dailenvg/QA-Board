@@ -2,7 +2,9 @@
 
 import type { PinReport } from "@pinpoint/live-overlay/protocol";
 import { AnimatePresence } from "motion/react";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { SIDEWAYS_PHONE_QUERY } from "@/lib/app-layout";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { DraftComposer, type DraftComposerProps } from "./DraftComposer";
 import { useLiveFit } from "./live-fit";
 import { clampToStage, draftPoint, liveKey } from "./live-pins";
@@ -25,7 +27,8 @@ interface LiveDraftProps extends DraftComposerProps {
  * (W54), after a refused live send or a restore with no live site or no readable place to go back
  * to, keeps its pin here while the site is up and reports it, but its composer is drawn off the
  * stage (`useDraftComposer`'s `kept`). On a phone, the composer docks over the
- * bottom of the frame: the site scrolls the draft's element into the part above it.
+ * bottom of the frame: the site scrolls the draft's element into the part above it. Held
+ * sideways, the composer docks beside it, and the site scrolls it into the shorter frame.
  */
 export function LiveDraft({ route, reports, reveal, draft, ...composer }: LiveDraftProps) {
   const { viewport, scale } = useLiveFit();
@@ -43,6 +46,12 @@ export function LiveDraft({ route, reports, reveal, draft, ...composer }: LiveDr
     },
     [draftId, reveal, scale],
   );
+  const sideways = useMediaQuery(SIDEWAYS_PHONE_QUERY);
+  const frameHeight = viewport.height;
+  // Turning the phone leaves a frame a fraction as tall, which the pin may be below.
+  useEffect(() => {
+    if (sideways && draftId && frameHeight > 0) reveal(draftId);
+  }, [sideways, draftId, frameHeight, reveal]);
   return (
     <div ref={layerRef} className="pointer-events-none absolute inset-0">
       <AnimatePresence>

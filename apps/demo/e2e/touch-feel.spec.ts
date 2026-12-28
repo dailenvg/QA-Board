@@ -116,8 +116,14 @@ for (const [name, device] of [
       await createImageProject(page, "fields.png");
       await postComment(page, "Logo is blurry.", { x: 60, y: 60 }, "Ana");
       await page.getByRole("button", { name: "Comment 1 by Ana", exact: true }).click();
-      await expect(page.getByTestId("pin-popover")).toBeVisible();
+      const popover = page.getByTestId("pin-popover");
+      await expect(popover).toBeVisible();
       await expectLarge();
+      // The keys are a real keyboard's: no hint for them here, seen or read.
+      await expect(popover.getByText(/^Enter to send/)).toBeHidden();
+      await expect(popover.getByRole("textbox", { name: "Reply" })).not.toHaveAccessibleDescription(
+        /Enter to send/,
+      );
     });
 
     test("pulling down reloads a normal page, but not the viewer", async ({ page }) => {
@@ -362,6 +368,139 @@ test.describe("on a phone with text at 200%", () => {
     await expect.poll(() => sidewaysOverflow(page)).toBe(0);
   });
 });
+
+test.describe("on a tablet, text enlarged while the page is open", () => {
+  test.use(TABLET);
+  onceOnly();
+
+  test("folder names move below the glass, clear of its menu button", async ({ page }) => {
+    await seedWorkspace(page, WORKSPACE_SEED, "/folders");
+    const card = folderCard(page, "Client work");
+    await expect(card.getByTestId("glass-folder")).toBeVisible();
+    await expect(card.getByTestId("folder-label-below")).toHaveCount(0);
+    // The folder is at its widest either way, so only the text's size changes.
+    await page.addStyleTag({ content: "html { font-size: 32px; }" });
+    await expect(card.getByTestId("folder-label-below")).toContainText("Client work");
+  });
+});
+
+/** Text at twice its size, as the browser's own setting (which rem media queries follow), or not. */
+const ENLARGED = {
+  "the browser's text size": async (page: Page) => {
+    const browser = await page.context().newCDPSession(page);
+    await browser.send("Page.setFontSizes", { fontSizes: { standard: 32 } });
+  },
+  "the page's text size": async (page: Page) => {
+    await page.addInitScript(() => {
+      document.addEventListener("DOMContentLoaded", () => {
+        const style = document.createElement("style");
+        style.textContent = "html { font-size: 32px; }";
+        document.head.append(style);
+      });
+    });
+  },
+} as const;
+
+/**
+ * The words in `scope` that don't show whole: cut by anything around them that clips and
+ * doesn't scroll. What's a pixel wide is for screen readers.
+ */
+function cutWords(scope: Locator): Promise<string[]> {
+  return scope.evaluate((root) => {
+    const cut: string[] = [];
+    const texts = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      const text = texts.currentNode;
+      const range = document.createRange();
+      range.selectNodeContents(text);
+      const words = range.getBoundingClientRect();
+      if (!text.textContent?.trim() || words.width === 0) continue;
+      const around: Element[] = [];
+      for (let node = text.parentElement; node && root.contains(node); node = node.parentElement)
+        around.push(node);
+      const hidden = around.some((node) => node.getBoundingClientRect().width <= 1);
+      if (hidden) continue;
+      const clipped = around.some((node) => {
+        const { overflowX } = getComputedStyle(node);
+        const box = node.getBoundingClientRect();
+        return (
+          (overflowX === "hidden" || overflowX === "clip") &&
+          (words.left < box.left - 1 ||
+            words.right > box.right + 1 ||
+            words.top < box.top - 1 ||
+            words.bottom > box.bottom + 1)
+        );
+      });
+      if (clipped) cut.push(text.textContent);
+    }
+    return cut;
+  });
+}
+
+for (const [name, device] of [
+  ["a phone", PHONE],
+  ["a sideways phone", { ...PHONE, viewport: { width: 844, height: 390 } }],
+  ["a tablet", TABLET],
+  ["a sideways tablet", SIDEWAYS_TABLET],
+] as const) {
+  test.describe(`on ${name} with text at 200%`, () => {
+    test.use(device);
+    onceOnly();
+
+    for (const [by, enlarge] of Object.entries(ENLARGED)) {
+      test(`titles, counts and the Overview's cards show whole, by ${by}`, async ({ page }) => {
+        const days = 24 * 60 * 60 * 1000;
+        const comment = {
+          id: "waiting",
+          projectId: "nested",
+          pageId: "nested-1",
+          x: 10,
+          y: 10,
+          // A long one is only previewed there, whatever the text's size.
+          body: "Typo",
+          author: "Ada",
+          status: "active" as const,
+          createdAt: Date.now() - 6 * days,
+          updatedAt: Date.now() - 6 * days,
+        };
+        const empty = { id: "empty", name: "Autumn campaign", parentId: null, createdAt: 9 };
+        await enlarge(page);
+        await seedWorkspace(page, {
+          ...WORKSPACE_SEED,
+          folders: [...WORKSPACE_SEED.folders, empty],
+          comments: [comment],
+        });
+        const main = page.locator("main");
+        const title = page.getByTestId("app-title");
+        const expectWhole = async () => {
+          expect(
+            await page.evaluate(() => getComputedStyle(document.documentElement).fontSize),
+          ).toBe("32px");
+          await expect.poll(() => cutWords(main)).toEqual([]);
+          await expect.poll(() => sidewaysOverflow(page)).toBe(0);
+        };
+
+        await expect(page.getByTestId("recent-row").first()).toBeVisible();
+        await expect(title).toHaveText("Overview");
+        await expect.poll(() => cutWords(title)).toEqual([]);
+        await expectWhole();
+
+        await page.goto("/folders");
+        await expect(title).toHaveText("Folders");
+        await expect.poll(() => cutWords(title)).toEqual([]);
+        const counts = page.getByRole("list", { name: "Folders summary" });
+        await expect(counts).toHaveCount(1);
+        await expect(counts.getByRole("listitem")).toHaveText(["4 folders", "6 projects"]);
+        await expect.poll(() => cutWords(counts)).toEqual([]);
+
+        await page.goto("/f/empty");
+        await expect(page.getByRole("heading", { level: 1, name: empty.name })).toBeVisible();
+        await expect(main.getByText("Nothing to review yet")).toBeVisible();
+        await expectWhole();
+      });
+    }
+  });
+}
 
 test.describe("everywhere", () => {
   test("the page is drawn under the screen's edges, and pinching still zooms", async ({ page }) => {

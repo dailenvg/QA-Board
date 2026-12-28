@@ -504,8 +504,11 @@
 .gf-label {
   position: absolute;
   left: 26px;
-  /* Clear of the actions chip: its 26 unit inset, then its 30px and an 8px gap on screen. */
-  right: calc(26px + 38px / var(--gf-k));
+  /*
+   * Clear of the actions chip: its 26 unit inset, then its 30px and an 8px gap on screen. The chip
+   * is its 2.75rem target less 7px a side, so it grows with the page's text size.
+   */
+  right: calc(26px + (2.75rem - 6px) / var(--gf-k));
   bottom: 28px;
   z-index: 11;
   display: flex;
@@ -529,7 +532,7 @@
 /* Two folders side by side on a phone: the type keeps its size, so the name may wrap once. */
 .gf-root[data-compact] .gf-label {
   left: 22px;
-  right: calc(22px + 34px / var(--gf-k));
+  right: calc(22px + (2.75rem - 10px) / var(--gf-k));
   bottom: 24px;
 }
 .gf-root[data-compact] .gf-title {
@@ -617,6 +620,13 @@
 }
 .gf-actions [aria-haspopup="menu"]:active::before {
   transform: scale(0.94);
+}
+/* Pressed, on touch: nothing hovered first, so it changes color too, at once. */
+@media (hover: none) {
+  .gf-actions [aria-haspopup="menu"]:active::before {
+    background-color: var(--brand-hover);
+    transition-duration: 0.25s, 0s;
+  }
 }
 .gf-actions [aria-haspopup="menu"][aria-expanded="true"]::before {
   background-color: var(--brand-hover);

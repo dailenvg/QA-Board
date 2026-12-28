@@ -28,7 +28,7 @@ interface HeroTileProps {
  * The bento's lead tile: Squiggy, whose mood follows the workspace
  * (`useSquiggyMood`), the page's headline, and Squiggy's line about the
  * workspace (comments waiting, all resolved, or what just happened), else a
- * line saying what it holds. From md, a project page in line art beside them
+ * line saying what it holds. Large text stacks them, as on a phone. From md, a project page in line art beside them
  * (`HeroScene`) carries the workspace's pins (open and resolved), drawing in as
  * the tile arrives and again on hover or focus.
  *
@@ -59,7 +59,7 @@ export function HeroTile({ summary, open, resolved }: HeroTileProps) {
       onPointerEnter={replay}
       onFocus={replay}
       // Where the bento fits one screen, a smaller Squiggy leaves the rows below their room.
-      className={`${TILE_SURFACE} relative isolate justify-center overflow-hidden [--hero-mascot:var(--hero-mascot-size)] sm:flex-row sm:items-center sm:gap-8 bento-fit:[--hero-mascot:6rem]`}
+      className={`${TILE_SURFACE} relative isolate justify-center overflow-hidden [--hero-mascot:var(--hero-mascot-size)] sm:flex-row sm:items-center sm:gap-8 app:large-text:flex-col app:large-text:gap-4 bento-fit:[--hero-mascot:6rem]`}
       style={{ "--hero-mascot-size": HERO_MASCOT_SIZE } as CSSProperties}
     >
       <StoryGlow
@@ -84,7 +84,7 @@ export function HeroTile({ summary, open, resolved }: HeroTileProps) {
           still
         />
       </motion.div>
-      <div className="flex min-w-0 flex-col items-center gap-3 text-center sm:items-start sm:text-left">
+      <div className="flex min-w-0 flex-col items-center gap-3 text-center sm:items-start sm:text-left app:large-text:items-center app:large-text:text-center">
         <motion.p variants={reveal} className="label-caps text-brand-text app:hidden">
           Overview
         </motion.p>
@@ -99,7 +99,7 @@ export function HeroTile({ summary, open, resolved }: HeroTileProps) {
       <SceneBox
         sceneRef={sceneRef}
         scene={scene}
-        className="ml-auto hidden aspect-[4/3] w-40 shrink-0 md:block"
+        className="ml-auto hidden aspect-[4/3] w-40 shrink-0 md:block app:large-text:hidden"
       >
         <HeroScene open={open} resolved={resolved} />
       </SceneBox>

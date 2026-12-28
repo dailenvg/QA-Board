@@ -5,8 +5,6 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import { usePopVariants } from "@/lib/motion";
 import { absoluteTime, relativeTime } from "@/lib/relative-time";
 import type { Comment, CommentPriority, Reply } from "@/lib/store/types";
-import { useDockAboveKeyboard } from "@/lib/use-fit-above-keyboard";
-import { useMediaQuery } from "@/lib/use-media-query";
 import { HighlightedText } from "../search/HighlightedText";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
@@ -33,6 +31,7 @@ import { ReplySlot } from "./ReplySlot";
 import { TeamOnlyMark } from "./TeamOnlyMark";
 import { assignItemsOf, useAssignee } from "./use-assignee";
 import { useOverflowing } from "./use-overflowing";
+import { usePanelDock } from "./use-panel-dock";
 import { missingNote } from "./live-pin-copy";
 import { PLACE_AGAIN_COPY } from "./place-again-copy";
 import type { Placement } from "./surface";
@@ -83,7 +82,7 @@ interface PinPopoverProps {
 
 const NO_REPLIES: readonly Reply[] = [];
 
-/** The docked popover's cap (`max-h-[50dvh]`), which the keyboard can only lower. */
+/** The cap of the popover docked to the bottom (`max-h-[50dvh]`), which the keyboard can only lower. */
 const DOCKED_MAX = "50dvh";
 
 /**
@@ -148,8 +147,10 @@ function measure(node: HTMLElement, { x, y }: PinPoint): PopoverSide | null {
  * the reply box (U1). A non-modal
  * dialog beside the pin, flipped (and if need be slid, or capped to the room there) to stay
  * inside the stage, its header always in view; docked to the
- * bottom on phones, like the composer. Between its header and the reply box
- * it scrolls, so a long thread never pushes either away. Escape, the close
+ * bottom on phones, or to the side away from the pin on one held sideways, like the composer
+ * (`usePanelDock`). Between its header and the reply box
+ * it scrolls, so a long thread never pushes either away; docked to a side, it all scrolls under
+ * its header. Escape, the close
  * button, a click outside or another pin close it.
  */
 export function PinPopover({
@@ -172,10 +173,13 @@ export function PinPopover({
   onCopyLink,
   onClose,
 }: PinPopoverProps) {
-  const docked = !useMediaQuery("(min-width: 640px)");
   const variants = usePopVariants();
   const present = useIsPresent();
   const ref = useRef<HTMLDivElement>(null);
+  const { dock, dockClass, dockOrigin } = usePanelDock(ref, at, DOCKED_MAX);
+  const docked = dock !== null;
+  /** Docked to a side: the popover scrolls as one, too short for a scroller of its own inside. */
+  const sideDocked = docked && dock !== "bottom";
   const [side, setSide] = useState<PopoverSide>(() => guess(at));
   const titleId = useId();
   const bodyId = useId();
@@ -189,8 +193,6 @@ export function PinPopover({
   const replies = threads?.repliesOf(comment.id) ?? NO_REPLIES;
   const match = useCommentMatch(comment.id);
   const { boxRef, contentRef, overflowing, contentHeight } = useOverflowing();
-  // Docked, the reply box sits at the bottom of the screen, where a phone's keyboard opens.
-  useDockAboveKeyboard(ref, docked, DOCKED_MAX);
   const { x: atX, y: atY } = at;
   const onCloseRef = useRef(onClose);
   useEffect(() => {
@@ -306,7 +308,7 @@ export function PinPopover({
       onClick={(event) => event.stopPropagation()}
       style={
         docked
-          ? undefined
+          ? { transformOrigin: dockOrigin }
           : ({
               left: `${atX}%`,
               top: `${atY}%`,
@@ -316,13 +318,22 @@ export function PinPopover({
             } as CSSProperties)
       }
       data-thread-scope
+      data-menu-bounds={sideDocked ? "" : undefined}
       className={`${present ? "pointer-events-auto" : "pointer-events-none"} z-40 flex flex-col gap-2 rounded-card bg-panel p-4 pt-2 shadow-pop ring-1 ring-line focus:outline-none ${
         docked
-          ? "fixed inset-x-safe-3 bottom-safe-3 max-h-[50dvh] overflow-y-auto overscroll-contain"
+          ? // scroll-pt: what takes focus scrolls clear of the header that stays on top.
+            `${dockClass} ${sideDocked ? "scroll-pt-16" : "max-h-[50dvh]"}`
           : "absolute max-h-[min(36rem,calc(100dvh-6rem),var(--popover-room,100dvh))] w-76"
       }`}
     >
-      <div className="-mr-2 flex shrink-0 items-center gap-2">
+      <div
+        className={`flex shrink-0 items-center gap-2 ${
+          sideDocked
+            ? // Over the panel's padding too, so what scrolls under it doesn't show around it.
+              "sticky -top-2 z-10 -mx-4 -mt-2 bg-panel pt-2 pr-2 pl-4"
+            : "-mr-2"
+        }`}
+      >
         <span aria-hidden="true" className="flex">
           <CommentBadge comment={comment} number={number} />
         </span>
@@ -381,9 +392,13 @@ export function PinPopover({
        */}
       <div
         ref={boxRef}
-        data-menu-bounds
-        style={docked ? { minHeight: Math.min(contentHeight, DOCKED_SCROLL_MIN) } : undefined}
-        className={`-mx-4 -my-1 min-h-0 ${
+        data-menu-bounds={sideDocked ? undefined : ""}
+        style={
+          docked && !sideDocked
+            ? { minHeight: Math.min(contentHeight, DOCKED_SCROLL_MIN) }
+            : undefined
+        }
+        className={`-mx-4 -my-1 ${sideDocked ? "shrink-0 grow" : "min-h-0"} ${
           overflowing
             ? // Docked, the popover itself may scroll too: this gives way to it, and it to nothing.
               `overflow-y-auto ${docked ? "" : "overscroll-contain"}`

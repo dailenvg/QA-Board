@@ -40,13 +40,13 @@ interface Point {
 /**
  * Fingers on the screen, as raw touches: `set` puts them at `points` (in the order they landed),
  * pressing new ones and lifting the last to land when there are fewer; `glide` moves them there
- * over a few frames.
+ * over a few frames; `cancel` is the system taking them all away (a call, a gesture of its own).
  */
 export async function fingers(page: Page) {
   const session = await page.context().newCDPSession(page);
   let now: readonly Point[] = [];
   const send = (
-    type: "touchStart" | "touchMove" | "touchEnd",
+    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
     touchPoints: Array<Point & { id: number }>,
   ) => session.send("Input.dispatchTouchEvent", { type, touchPoints });
   const set = async (points: readonly Point[]) => {
@@ -76,7 +76,11 @@ export async function fingers(page: Page) {
       await page.waitForTimeout(SWIPE.everyMs);
     }
   };
-  return { set, glide };
+  const cancel = async () => {
+    now = [];
+    await send("touchCancel", []);
+  };
+  return { set, glide, cancel };
 }
 
 /** Two fingers side by side, `apart` px from each other, around `middle`. */

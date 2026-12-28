@@ -102,13 +102,19 @@ export function DashboardEmpty({ kind, onAction }: DashboardEmptyProps) {
       data-testid="dashboard-empty"
       className="grid flex-1 place-items-center rounded-panel bg-tile px-6 py-14 text-center"
     >
-      <div className="flex max-w-sm flex-col items-center gap-4">
-        <StateArt scene={SCENE[kind]} surface="tile" />
+      {/* min-w-0: with large text the scene is wider than a phone, and shrinks to it. */}
+      <div className="flex w-full max-w-sm min-w-0 flex-col items-center gap-4">
+        <StateArt scene={SCENE[kind]} surface="tile" className="max-w-full" />
         <div>
           <h2 className="text-title font-bold">{copy.title}</h2>
           <p className="mt-2 text-body text-muted">{copy.body}</p>
         </div>
-        <Button onClick={onAction} variant={kind === "folder" ? "primary" : "secondary"}>
+        {/* py-2: room around two lines, where large text wraps it; one line stays 44px tall. */}
+        <Button
+          onClick={onAction}
+          variant={kind === "folder" ? "primary" : "secondary"}
+          className="py-2"
+        >
           {kind === "folder" ? <Icon name="plus" className="size-5" /> : null}
           {copy.action}
         </Button>

@@ -12,10 +12,12 @@ function control(
   effective: number | null,
   shown = true,
   announced: number | null = null,
+  covered = false,
 ): string {
   return renderToStaticMarkup(
     createElement(ZoomControl, {
       shown,
+      covered,
       zoom,
       effective,
       announced,
@@ -84,6 +86,12 @@ describe("the zoom control", () => {
     const html = control("fit", null);
     expect(disabled(html, "zoom-in")).toBe(true);
     expect(disabled(html, "zoom-out")).toBe(true);
+  });
+
+  it("steps aside for a panel that needs its room, still saying the level", () => {
+    const html = control(2, 2, true, 2, true);
+    expect(tag(html, "zoom-control")).toBe("missing");
+    expect(html).toMatch(/data-testid="zoom-status"[^>]*>Zoom 200%</);
   });
 
   it("isn't there on a stage it can't zoom", () => {

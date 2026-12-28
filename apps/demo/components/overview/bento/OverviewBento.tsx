@@ -93,7 +93,7 @@ export function OverviewBento({ workspace, workspaceId }: OverviewBentoProps) {
 
   return (
     <div data-testid="overview-bento" className={BENTO_GRID}>
-      <BentoTile order={0} className="md:col-span-2">
+      <BentoTile order={0} className="@container md:col-span-2">
         <HeroTile summary={summary} {...totals} />
       </BentoTile>
       <BentoTile order={1}>

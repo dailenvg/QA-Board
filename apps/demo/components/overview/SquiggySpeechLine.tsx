@@ -19,10 +19,11 @@ const LINE = "max-w-xl text-nav text-balance";
 /**
  * Squiggy's line sits in a small speech bubble, so it reads as Squiggy talking
  * rather than as product copy. From `sm` up Squiggy sits to the left and a tail
- * points at it; stacked on phones it sits above, so there's no tail.
+ * points at it; stacked on phones, or by large text in the hero tile, it sits above, so there's
+ * no tail.
  * The tail is the bubble's own colour (`bg-inherit`), hover included.
  */
-const BUBBLE = `relative block rounded-card bg-card px-4 shadow-seg sm:before:absolute sm:before:top-1/2 sm:before:-left-1 sm:before:size-4 sm:before:-translate-y-1/2 sm:before:rotate-45 sm:before:rounded-kbd sm:before:bg-inherit ${LINE}`;
+const BUBBLE = `relative block rounded-card bg-card px-4 shadow-seg sm:before:absolute sm:before:top-1/2 sm:before:-left-1 sm:before:size-4 sm:before:-translate-y-1/2 sm:before:rotate-45 sm:before:rounded-kbd sm:before:bg-inherit app:large-text:before:hidden ${LINE}`;
 
 /**
  * A bubble that's a link: underlined in brand text, with hover and press states. The touch press

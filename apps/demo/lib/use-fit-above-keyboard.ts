@@ -67,6 +67,17 @@ export function heightAboveKeyboard(visible: number): string {
   return `max(${MIN_HEIGHT}px, calc(${visible - GAP}px - max(${GAP}px, var(--safe-top, 0px))))`;
 }
 
+/**
+ * Brings the field being typed in back into sight in `panel`, which an opening keyboard cut
+ * shorter around it.
+ */
+function showTypedField(panel: HTMLElement): void {
+  const field = document.activeElement;
+  if (field instanceof HTMLElement && panel.contains(field) && field.matches(TYPED)) {
+    field.scrollIntoView({ block: "nearest" });
+  }
+}
+
 /** Lifts a docked panel `covered` px (0: back to its CSS), capped to `cssMax` or what's visible. */
 function dockAbove(node: HTMLElement, covered: number, visible: number, cssMax: string): void {
   node.style.bottom = covered ? `${covered + GAP}px` : "";
@@ -77,7 +88,8 @@ function dockAbove(node: HTMLElement, covered: number, visible: number, cssMax: 
  * While `active`, keeps a `position: fixed` panel docked to the bottom of the screen (`dock`,
  * such as the pin's popover on a phone) above an on-screen keyboard: its bottom edge lifted past
  * the part of the layout viewport the keyboard covers, and its height capped to `cssMax` or to
- * what's left visible, whichever is less. Without a keyboard it keeps its CSS.
+ * what's left visible, whichever is less, with the field being typed in kept in sight. Without a
+ * keyboard it keeps its CSS.
  */
 export function useDockAboveKeyboard(
   dock: RefObject<HTMLElement | null>,
@@ -88,18 +100,24 @@ export function useDockAboveKeyboard(
     const viewport = window.visualViewport;
     const node = dock.current;
     if (!active || !viewport || !node) return;
-    const fit = () =>
-      dockAbove(
-        node,
-        keyboardOverlap(window.innerHeight, viewport.offsetTop, viewport.height),
-        viewport.height,
-        cssMax,
-      );
+    let frame = 0;
+    const fit = (): number => {
+      const covered = keyboardOverlap(window.innerHeight, viewport.offsetTop, viewport.height);
+      dockAbove(node, covered, viewport.height, cssMax);
+      return covered;
+    };
+    // On resize only (the keyboard opening or changing height), never on the user's own scroll.
+    const refit = () => {
+      if (!fit()) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => showTypedField(node));
+    };
     fit();
-    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("resize", refit);
     viewport.addEventListener("scroll", fit);
     return () => {
-      viewport.removeEventListener("resize", fit);
+      cancelAnimationFrame(frame);
+      viewport.removeEventListener("resize", refit);
       viewport.removeEventListener("scroll", fit);
       dockAbove(node, 0, viewport.height, cssMax);
     };
@@ -135,12 +153,7 @@ export function useLiftAboveKeyboard<C extends HTMLElement, P extends HTMLElemen
     const refit = () => {
       if (!fit()) return;
       cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const field = document.activeElement;
-        if (field instanceof HTMLElement && sheet.contains(field) && field.matches(TYPED)) {
-          field.scrollIntoView({ block: "nearest" });
-        }
-      });
+      frame = requestAnimationFrame(() => showTypedField(sheet));
     };
     fit();
     viewport.addEventListener("resize", refit);

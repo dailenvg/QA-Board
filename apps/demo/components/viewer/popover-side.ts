@@ -80,6 +80,14 @@ export function popoverSide(
 }
 
 /**
+ * The side of the screen away from a pin whose point is at `pinX`, in window px: its marker is in
+ * one half of the screen, and what docks to the other is less than half as wide.
+ */
+export function dockSide(pinX: number, screenWidth: number): PopoverSide["horizontal"] {
+  return pinX + PIN_WIDTH / 2 < screenWidth / 2 ? "right" : "left";
+}
+
+/**
  * Every box that clips the pins' layer, nearest first: those marked `data-pin-bounds` (the
  * stage's scroller, below the page strip; a website's frame, which can be narrower).
  */

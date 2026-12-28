@@ -11,6 +11,8 @@ import { zoomMenuItems } from "./zoom-menu";
 interface ZoomControlProps {
   /** Off on a live website's frame, and while the stage has no surface to zoom. */
   shown: boolean;
+  /** A panel over the stage has its room (a sideways phone's popover or composer). */
+  covered?: boolean;
   zoom: Zoom;
   /** The level shown now (`StageZoom.effective`); null until it's measured. */
   effective: number | null;
@@ -43,10 +45,11 @@ function statusLine(zoom: Zoom, announced: number | null): string {
  * Zoom out, the level (a menu of Fit width and set levels) and Zoom in, floating at the bottom
  * right of the stage. At 25% and 400% the button that would pass the limit is unavailable, but
  * keeps focus. Screen readers hear each level a zoom lands on, not a Fit that moves with the
- * window or the page.
+ * window or the page, and still hear them while a panel has the control's room.
  */
 export function ZoomControl({
   shown,
+  covered = false,
   zoom,
   effective,
   announced,
@@ -59,63 +62,67 @@ export function ZoomControl({
   const canZoomOut = effective !== null && zoomStepDown(effective) !== null;
 
   return (
-    <AnimatePresence>
+    <>
       {shown ? (
-        <motion.div
-          key="zoom-control"
-          role="group"
-          aria-label="Zoom"
-          data-testid="zoom-control"
-          // A button here focused by a click doesn't take Space: Space-drag does (`useSpacePan`).
-          data-zoom-control=""
-          variants={variants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          style={{ transformOrigin: "bottom right" }}
-          // In from the stage's edges by its gutter (the content's padding, the snapshot bar's
-          // margin), which also keeps it off a classic scrollbar. Stages leave room under it.
-          className="absolute right-3 bottom-3 z-30 flex items-center gap-1 rounded-pill bg-panel/95 p-1 shadow-float ring-1 ring-line backdrop-blur sm:right-5 sm:bottom-5"
-        >
-          {/* aria-disabled, not disabled: at a limit the button keeps keyboard focus. */}
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Zoom out"
-            title="Zoom out (-)"
-            aria-disabled={!canZoomOut || undefined}
-            data-testid="zoom-out"
-            onClick={canZoomOut ? onZoomOut : undefined}
-          >
-            <Icon name="zoomOut" />
-          </Button>
-          <Menu
-            label={levelName(zoom)}
-            sheetTitle="Zoom"
-            items={zoomMenuItems(zoom, onZoomTo)}
-            icon={null}
-            text={zoomLabel(zoom)}
-            textClassName=""
-            triggerClassName={LEVEL_TRIGGER}
-            placement="above"
-            testId="zoom-level"
-          />
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Zoom in"
-            title="Zoom in (+)"
-            aria-disabled={!canZoomIn || undefined}
-            data-testid="zoom-in"
-            onClick={canZoomIn ? onZoomIn : undefined}
-          >
-            <Icon name="zoomIn" />
-          </Button>
-          <p aria-live="polite" className="sr-only" data-testid="zoom-status">
-            {statusLine(zoom, announced)}
-          </p>
-        </motion.div>
+        <p aria-live="polite" className="sr-only" data-testid="zoom-status">
+          {statusLine(zoom, announced)}
+        </p>
       ) : null}
-    </AnimatePresence>
+      <AnimatePresence>
+        {shown && !covered ? (
+          <motion.div
+            key="zoom-control"
+            role="group"
+            aria-label="Zoom"
+            data-testid="zoom-control"
+            // A button here focused by a click doesn't take Space: Space-drag does (`useSpacePan`).
+            data-zoom-control=""
+            variants={variants}
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            style={{ transformOrigin: "bottom right" }}
+            // In from the stage's edges by its gutter (the content's padding, the snapshot bar's
+            // margin), which also keeps it off a classic scrollbar. Stages leave room under it.
+            className="absolute right-3 bottom-3 z-30 flex items-center gap-1 rounded-pill bg-panel/95 p-1 shadow-float ring-1 ring-line backdrop-blur sm:right-5 sm:bottom-5"
+          >
+            {/* aria-disabled, not disabled: at a limit the button keeps keyboard focus. */}
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Zoom out"
+              title="Zoom out (-)"
+              aria-disabled={!canZoomOut || undefined}
+              data-testid="zoom-out"
+              onClick={canZoomOut ? onZoomOut : undefined}
+            >
+              <Icon name="zoomOut" />
+            </Button>
+            <Menu
+              label={levelName(zoom)}
+              sheetTitle="Zoom"
+              items={zoomMenuItems(zoom, onZoomTo)}
+              icon={null}
+              text={zoomLabel(zoom)}
+              textClassName=""
+              triggerClassName={LEVEL_TRIGGER}
+              placement="above"
+              testId="zoom-level"
+            />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label="Zoom in"
+              title="Zoom in (+)"
+              aria-disabled={!canZoomIn || undefined}
+              data-testid="zoom-in"
+              onClick={canZoomIn ? onZoomIn : undefined}
+            >
+              <Icon name="zoomIn" />
+            </Button>
+          </motion.div>
+        ) : null}
+      </AnimatePresence>
+    </>
   );
 }

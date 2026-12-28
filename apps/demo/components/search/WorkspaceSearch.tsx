@@ -174,7 +174,8 @@ export function WorkspaceSearch({ data }: WorkspaceSearchProps) {
           title="Search (/)"
           data-testid="search-toggle"
           onClick={focusSearch}
-          className="bg-card shadow-seg sm:w-72 sm:justify-start sm:rounded-field sm:px-4"
+          // Pressed by touch, it's tinted over its own fill, which the ghost's press would replace.
+          className="bg-card shadow-seg active:press-tint pointer-coarse:active:bg-card! sm:w-(--app-search-width) sm:justify-start sm:rounded-field sm:px-4"
         >
           <Icon name="search" />
         </Button>
@@ -197,7 +198,7 @@ export function WorkspaceSearch({ data }: WorkspaceSearchProps) {
             className={
               compact
                 ? "absolute inset-0 z-30 flex items-center"
-                : "relative z-30 w-72 desktop:w-full"
+                : "relative z-30 w-(--app-search-width) desktop:w-full"
             }
           >
             <div

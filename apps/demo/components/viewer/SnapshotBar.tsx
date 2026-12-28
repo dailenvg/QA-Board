@@ -33,10 +33,14 @@ interface SnapshotBarProps {
 const FLOATING = {
   // The stage's visible width (`--stage-width`, from `StageZoom`; the snapshot's until it's
   // measured) less its margins, stuck to its left edge too: on a snapshot zoomed wider than
-  // the stage, the bar stays in view as it scrolls sideways.
+  // the stage, the bar stays in view as it scrolls sideways. On a phone held sideways it scrolls
+  // away with the top of the page: stuck, it would cover most of the stage, and the pins there.
   shell:
-    "sticky top-3 left-3 z-30 mx-3 mt-3 flex w-[calc(var(--stage-width,100%)_-_1.5rem)] flex-col gap-2 sm:left-5 sm:mx-5 sm:mt-5 sm:w-[calc(var(--stage-width,100%)_-_2.5rem)]",
-  row: "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card bg-panel/95 py-1 pr-1 pl-4 shadow-float ring-1 ring-line backdrop-blur",
+    "sticky top-3 left-3 z-30 mx-3 mt-3 flex w-[calc(var(--stage-width,100%)_-_1.5rem)] flex-col gap-2 sm:left-5 sm:mx-5 sm:mt-5 sm:w-[calc(var(--stage-width,100%)_-_2.5rem)] sideways-phone:top-auto",
+  // On a phone held sideways the zoom control can float over the row's end: the row leaves it its
+  // 10.5rem and a gap, and wraps rather than squeezing its text.
+  row: "flex flex-wrap items-center gap-x-3 gap-y-1 rounded-card bg-panel/95 py-1 pr-1 pl-4 shadow-float ring-1 ring-line backdrop-blur sideways-phone:pr-44",
+  text: "sideways-phone:flex-auto",
   // Opaque panel: this floats over the snapshot, so a tint alone can't guarantee contrast.
   note: "rounded-field bg-panel px-3 py-2 shadow-float ring-1 ring-line",
 } as const;
@@ -45,6 +49,7 @@ const EMBEDDED = {
   shell: "flex min-w-0 flex-1 flex-col gap-2",
   // As tall as the switch beside it, so the two stay level.
   row: "flex min-h-11 min-w-0 flex-wrap items-center gap-x-3 gap-y-1 pl-1",
+  text: "",
   // In the bar's flow, not floating: a card like the route button, with no drop shadow.
   note: "rounded-field bg-card px-3 py-2 ring-1 ring-line",
 } as const;
@@ -85,7 +90,7 @@ export function SnapshotBar({
     >
       <div className={look.row}>
         <Icon name={isLatest ? "camera" : "history"} className="size-4 shrink-0 text-muted" />
-        <p className="min-w-0 flex-1 text-meta text-muted">
+        <p className={`min-w-0 flex-1 text-meta text-muted ${look.text}`}>
           <span className="font-semibold text-ink">
             {isLatest ? "Snapshot" : "Earlier snapshot"}
           </span>

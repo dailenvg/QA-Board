@@ -78,8 +78,8 @@ export function DashboardHeader({
           too, whole, above them: the header has room for only its start.
         */}
         <div className="app:flex app:flex-wrap app:items-center app:gap-x-3 app:gap-y-2">
-          <div className="flex items-center gap-1 app:order-1 app:ml-auto app:shrink-0 app:gap-2 app:@max-[16rem]:order-none app:@max-[16rem]:w-full app:@max-[16rem]:shrink app:@max-[16rem]:flex-wrap">
-            <h1 className="truncate text-title font-bold app:sr-only app:@max-[16rem]:not-sr-only app:@max-[16rem]:w-full app:@max-[16rem]:wrap-anywhere">
+          <div className="flex items-center gap-1 app:order-1 app:ml-auto app:shrink-0 app:gap-2 app:large-text:order-none app:large-text:w-full app:large-text:shrink app:large-text:flex-wrap">
+            <h1 className="truncate text-title font-bold app:sr-only app:large-text:not-sr-only app:large-text:w-full app:large-text:wrap-anywhere">
               {folder.name}
             </h1>
             {/* The menu is here twice, one shown: before Share on desktop, last in the app layout,

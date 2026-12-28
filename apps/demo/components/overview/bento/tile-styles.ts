@@ -17,5 +17,16 @@ export const TILE_SURFACE =
 export const TILE_LIST_BOX =
   "-mx-3 flex flex-col bento-fit:-my-1 bento-fit:min-h-0 bento-fit:flex-1 bento-fit:overflow-hidden bento-fit:py-1";
 
+/**
+ * A row's line of text: cut short to one line, but wrapping whole where large text leaves the
+ * tile (its `@container`) no room for one (under 14.5rem, which a phone at the normal size never
+ * is). There the rows stack (`TileRow`).
+ */
+export const TILE_TEXT =
+  "min-w-0 truncate app:@max-[14.5rem]:wrap-anywhere app:@max-[14.5rem]:whitespace-normal";
+
+/** A row's first line, its name and its mark or chip: the mark drops below a name that wraps. */
+export const TILE_NAME_LINE = "flex min-w-0 items-center gap-2 app:@max-[14.5rem]:flex-wrap";
+
 /** The list of `TileRow`s. */
 export const TILE_LIST = "flex flex-col gap-1";

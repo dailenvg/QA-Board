@@ -9,7 +9,7 @@ import { GrowBar } from "./GrowBar";
 import { MoreLink } from "./MoreLink";
 import { TileEmpty } from "./TileEmpty";
 import { TileHeading } from "./TileHeading";
-import { TILE_LIST, TILE_LIST_BOX, TILE_SURFACE } from "./tile-styles";
+import { TILE_LIST, TILE_LIST_BOX, TILE_SURFACE, TILE_TEXT } from "./tile-styles";
 import { TileRow } from "./TileRow";
 import { TileTag } from "./TileTag";
 import { useFitRows } from "./use-fit-rows";
@@ -90,8 +90,8 @@ export function LeavingTile({ projects, total, now, thumb }: LeavingTileProps) {
                 thumb={thumb(project.id)}
                 testId="leaving-row"
               >
-                <span className="min-w-0 truncate text-body font-semibold">{project.name}</span>
-                <span className="truncate text-meta text-ink-2">
+                <span className={`${TILE_TEXT} text-body font-semibold`}>{project.name}</span>
+                <span className={`${TILE_TEXT} text-meta text-ink-2`}>
                   {now ? (
                     <>
                       Deletes for good on{" "}

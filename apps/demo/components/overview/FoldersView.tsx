@@ -51,7 +51,7 @@ export function FoldersView() {
         {empty ? null : (
           <motion.ul
             variants={reveal}
-            className={`${SUMMARY_LIST} app:hidden app:@max-[16rem]:flex`}
+            className={`${SUMMARY_LIST} app:hidden app:large-text:flex`}
             aria-label={FOLDERS_SUMMARY_LABEL}
           >
             {summary.map((item) => (

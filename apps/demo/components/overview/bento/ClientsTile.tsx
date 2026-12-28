@@ -12,7 +12,7 @@ import { SceneBox } from "./scenes/SceneBox";
 import { useScene } from "./scenes/use-scene";
 import { TileEmpty } from "./TileEmpty";
 import { TileHeading } from "./TileHeading";
-import { TILE_LIST, TILE_LIST_BOX, TILE_SURFACE } from "./tile-styles";
+import { TILE_LIST, TILE_LIST_BOX, TILE_NAME_LINE, TILE_SURFACE, TILE_TEXT } from "./tile-styles";
 import { TileRow } from "./TileRow";
 import { TileTag } from "./TileTag";
 import { TimeAgo } from "./TimeAgo";
@@ -94,7 +94,7 @@ export function ClientsTile({ news, now, thumb }: ClientsTileProps) {
             {news.waiting > 0 ? (
               <p
                 data-testid="clients-waiting"
-                className="line-clamp-2 shrink-0 text-meta text-muted"
+                className="line-clamp-2 shrink-0 text-meta text-muted app:@max-[14.5rem]:line-clamp-none"
               >
                 {waitingLine(news.waiting)}
               </p>
@@ -108,8 +108,8 @@ export function ClientsTile({ news, now, thumb }: ClientsTileProps) {
                     thumb={thumb(row.projectId)}
                     testId="client-row"
                   >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <span className="min-w-0 truncate text-body font-semibold">
+                    <span className={TILE_NAME_LINE}>
+                      <span className={`${TILE_TEXT} text-body font-semibold`}>
                         {row.projectName}
                       </span>
                       <span className={`${HIGHLIGHT_TAG} tabular-nums`}>{row.count} new</span>
