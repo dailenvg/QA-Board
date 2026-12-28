@@ -134,7 +134,9 @@ export function LiveStage({
       </a>
       {src ? (
         <div
-          className={`absolute top-0 overflow-hidden ${narrower ? "rounded-panel shadow-float ring-1 ring-line" : ""}`}
+          // overflow-clip: the frame's layout box is taller than this when it's scaled down, and
+          // the site's own scroll to a pin would scroll an overflow-hidden box too, for good.
+          className={`absolute top-0 overflow-clip ${narrower ? "rounded-panel shadow-float ring-1 ring-line" : ""}`}
           style={{ left, width: shownWidth, height: fit.height }}
         >
           <iframe

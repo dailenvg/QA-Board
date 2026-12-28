@@ -8,7 +8,7 @@
 // viewer's frame, /links has a link to a new tab and nothing else, and /down drops every
 // connection, as a site that's down does. /pins is a tall page for live pins, whose button
 // `window.stubPins` can hide, cover, remove and restore; /pins/two is the page its link leads
-// to. /vercel, /basic and /header are behind a login (site access, M5 PR 5): each answers 401
+// to, and /pins/end has its line far down near the page's end. /vercel, /basic and /header are behind a login (site access, M5 PR 5): each answers 401
 // with a login page unless the request carries Vercel's bypass header, a username and
 // password, or a custom header with the values `e2e/site-access.spec.ts` saves.
 import { createServer } from "node:http";
@@ -128,6 +128,13 @@ const pins = () =>
       `<script>${PINS_SCRIPT}</script>`,
   );
 
+/** A page whose line far down is near its end, so the page can't scroll it to the middle. */
+const pinsEnd = () =>
+  page(
+    "Pins end",
+    '<p id="far" style="margin-top:2400px">Far below</p><div style="height:300px"></div>',
+  );
+
 /**
  * A path behind a login: the page when `allowed(request)`, else 401 and a page that reads as
  * a login wall (Vercel's heading), as a protected preview does.
@@ -213,6 +220,7 @@ const routes = {
   "/pins": (_request, response) => html(response, 200, pins()),
   "/pins/two": (_request, response) =>
     html(response, 200, page("Pins two", '<h2 id="second">Second page</h2>')),
+  "/pins/end": (_request, response) => html(response, 200, pinsEnd()),
   "/down": (request) => request.socket.destroy(),
   "/api/items": (_request, response) => {
     response.writeHead(200, { "content-type": "application/json" });
