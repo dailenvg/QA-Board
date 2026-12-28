@@ -24,6 +24,15 @@ import type { useViewerSurface } from "./use-viewer-surface";
 import { ViewerSiteAccess } from "./ViewerSiteAccess";
 import { ViewerStage } from "./ViewerStage";
 
+/**
+ * A phone held sideways can have a stage barely taller than a pin. Scroll padding that leaves less
+ * than the pin's 44px makes the browser line up its far edge, out of view, so there the bottom's
+ * gives way: it's what the stage has over a pin and the 8px above it (a selected pin grows up into
+ * them), up to the zoom control's 72px.
+ */
+const SHORT_STAGE =
+  "sideways-phone:scroll-pt-2 sideways-phone:scroll-pb-[clamp(0px,calc(var(--stage-height,100dvh)-3.25rem),4.5rem)]";
+
 interface ViewerStageAreaProps {
   project: Project;
   /** The project's comments, for the live site's route menu. */
@@ -103,6 +112,7 @@ export function ViewerStageArea({
   // The snapshot bar is sticky at the top of the canvas; keep focused and scrolled-to pins
   // below it rather than under it (WCAG 2.4.11). A failure or partial-page notice under the
   // bar sticks with it, up to three lines on a phone, so the inset grows while one shows.
+  // On a phone held sideways the bar isn't stuck, so there's only a small gap (`SHORT_STAGE`).
   const lastCapture = view.capture.state;
   const barNotice =
     lastCapture.status === "failed" || (lastCapture.status === "idle" && lastCapture.partial);
@@ -198,7 +208,7 @@ export function ViewerStageArea({
             // The live site scrolls inside its own frame, so the stage doesn't.
             className={`relative min-h-0 min-w-0 flex-1 scroll-pb-16 rounded-panel bg-tile sm:scroll-pb-18 ${
               surface.kind === "live" ? "overflow-hidden" : "overflow-auto"
-            } ${scrollInset}`}
+            } ${scrollInset} ${SHORT_STAGE}`}
           >
             <ViewerStage
               project={project}

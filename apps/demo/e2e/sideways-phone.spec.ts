@@ -4,6 +4,7 @@ import { asApp } from "./as-app";
 import { SIGNED_OUT } from "./auth-fixtures";
 import { LIVE_STUB_URL } from "./e2e-env";
 import {
+  frameOnScreen,
   marker,
   mintApart,
   onScreen,
@@ -23,6 +24,7 @@ import {
   settled,
   shareImageProject,
   shareWorkspaceProject,
+  showComments,
   skipReviewGuide,
 } from "./squint-fixtures";
 import { expect, test } from "./test";
@@ -37,6 +39,12 @@ import { e2eWorkspaceId, setLiveWebsites } from "./workspace-db";
 
 const TOUCH = { hasTouch: true, isMobile: true };
 const PHONE = { ...TOUCH, viewport: { width: 812, height: 375 } };
+const SMALL_PHONE = { width: 740, height: 360 };
+/**
+ * A website's top bar has room to spare here, so the live site's strip fits a pin whatever the
+ * system's text: 812px across, slightly wider text wraps the bar and leaves the site about 27px.
+ */
+const LARGE_PHONE = { width: 932, height: 360 };
 /** Where on the screen pins go, either side of its middle. */
 const LEFT = 130;
 const RIGHT = 560;
@@ -72,12 +80,17 @@ async function tapDesign(page: Page, x: number): Promise<Locator> {
   return composerOf(page);
 }
 
-/** Posts `body` as Ana from the open composer. */
-async function postAsAna(composer: Locator, body: string) {
-  await composer.getByLabel("Your name").fill("Ana");
+/** Posts `body` from the open composer, which has the person's name already. */
+async function post(composer: Locator, body: string) {
   await composer.getByLabel("Comment", { exact: true }).fill(body);
   await composer.getByRole("button", { name: "Post" }).click();
   await expect(composer).toHaveCount(0);
+}
+
+/** Posts `body` as Ana from the open composer: the first comment, which asks for a name. */
+async function postAsAna(composer: Locator, body: string) {
+  await composer.getByLabel("Your name").fill("Ana");
+  await post(composer, body);
 }
 
 /** Where it is, to the px. */
@@ -358,14 +371,65 @@ test.describe("on a phone held sideways", () => {
     await guest.context().close();
   });
 
-  test("on a website's snapshot too", async ({ page, baseURL }) => {
-    await mockFrameCheck(page, { verdict: "unknown", reason: "private-host" });
-    await mockCapture(page);
-    await openFolder(page);
-    await createUrlProject(page, `${baseURL}/sandbox`, "Sideways site");
-    const composer = await tapDesign(page, LEFT);
-    await expectDocked(page, composer, "right");
-    await expectPinInSight(page, draftPin(page));
+  // On the smaller phone the top bar's controls always take two rows; on the other, the width of
+  // the system's text decides. The stage is about 75px tall, or up to 143px.
+  for (const viewport of [PHONE.viewport, SMALL_PHONE]) {
+    test(`on a website's snapshot too, ${viewport.width}px wide`, async ({ page, baseURL }) => {
+      await page.setViewportSize(viewport);
+      await mockFrameCheck(page, { verdict: "unknown", reason: "private-host" });
+      await mockCapture(page);
+      await openFolder(page);
+      await createUrlProject(page, `${baseURL}/sandbox`, "Sideways site");
+      await page.getByTestId("mode-comment").click();
+      await expect(page.getByTestId("comment-overlay")).toBeVisible();
+      // The snapshot starts below its bar, which scrolls away to leave it the whole stage.
+      const { x, y, width, height } = await box(stage(page));
+      await swipe(page, { x: x + width / 2, y: y + height / 2 }, -120);
+      await expect(page.getByTestId("snapshot-bar")).not.toBeInViewport();
+      const composer = await tapDesign(page, LEFT);
+      await expectDocked(page, composer, "right");
+      await expectPinInSight(page, draftPin(page));
+    });
+  }
+
+  for (const [from, name] of [
+    ["bottom", "Comment 1 by Ana"],
+    ["top", "Comment 2 by Ana"],
+  ] as const) {
+    test(`from the ${from} of the page, a comment chosen in the list shows its pin`, async ({
+      page,
+      browser,
+    }) => {
+      const guest = await openSnapshotAsGuest(page, browser);
+      await scrollStage(guest, from);
+      const pin = guest.getByRole("button", { name, exact: true });
+      await expect(pin).not.toBeInViewport();
+      await showComments(guest);
+      const card = guest.getByTestId("comment-card").filter({ hasText: `From the ${from}.` });
+      await card.locator("[data-card-select]").click();
+      await hideComments(guest);
+      await expect(pin).toBeInViewport({ ratio: 0.9 });
+      await expectPinInSight(guest, pin);
+      await guest.context().close();
+    });
+  }
+
+  test("Tab to Refresh snapshot shows it whole, clear of the zoom control", async ({
+    page,
+    browser,
+  }) => {
+    const guest = await openSnapshotAsGuest(page, browser);
+    const refresh = guest.getByRole("button", { name: "Refresh snapshot" });
+    for (const from of ["bottom", "top"] as const) {
+      await scrollStage(guest, from);
+      await guest.getByRole("link", { name: /original site/ }).focus();
+      await guest.keyboard.press("Tab");
+      await expect(refresh).toBeFocused();
+      await expect(refresh).toBeInViewport({ ratio: 0.9 });
+      const [button, zoom] = [await box(refresh), await box(zoomControl(guest))];
+      expect(button.x + button.width).toBeLessThanOrEqual(zoom.x);
+    }
+    await guest.context().close();
   });
 
   test("the live site's composer docks as the phone is turned", async ({ page }) => {
@@ -383,8 +447,10 @@ test.describe("on a phone held sideways", () => {
     // At the top of the page, the link is below the strip the turned phone has.
     await settled(composer);
     await scrollFrameTo(page, 0);
-    await page.setViewportSize(PHONE.viewport);
+    const linkFromTop = (await onScreen(page, "#two")).y - (await frameOnScreen(page)).y;
+    await page.setViewportSize(LARGE_PHONE);
     await expectDocked(page, composer, "right");
+    expect((await box(page.getByTestId("live-frame"))).height).toBeLessThan(linkFromTop);
     await expectPinInSight(page, draftPin(page));
     await postAsAna(composer, "This link is wrong.");
   });
@@ -427,6 +493,54 @@ async function shareLiveSite(page: Page) {
   const { projectId } = await shareWorkspaceProject(page, "Sideways live", undefined, url);
   return { workspaceId: await e2eWorkspaceId(), projectId };
 }
+
+/**
+ * A website's snapshot on a small sideways phone, where the bars leave a guest the least of it
+ * (about 52px): their comments are near its top ("From the bottom.") and its end ("From the top.").
+ */
+async function openSnapshotAsGuest(page: Page, browser: Browser): Promise<Page> {
+  await mockCapture(page);
+  await mockFrameCheck(page, { verdict: "unknown", reason: "private-host" });
+  const { token } = await shareWorkspaceProject(page, "Sideways snapshot");
+  const context = await browser.newContext({
+    ...PHONE,
+    storageState: SIGNED_OUT,
+    // Guests' snapshots are limited per address: one of its own, as `shareWorkspaceProject`'s.
+    extraHTTPHeaders: {
+      "x-forwarded-for": `198.51.100.${Math.floor(Math.random() * 250) + 1}`,
+    },
+  });
+  const guest = await context.newPage();
+  await skipReviewGuide(guest);
+  await mockCapture(guest);
+  await mockFrameCheck(guest, { verdict: "unknown", reason: "private-host" });
+  await guest.goto(`/s/${token}`);
+  // Placed upright, where there's room to.
+  await guest.setViewportSize({ width: 375, height: 812 });
+  await guest.getByTestId("mode-comment").click();
+  const overlay = guest.getByTestId("comment-overlay");
+  await expect(overlay).toBeVisible();
+  const place = async (y: number) => {
+    const { width, height } = await box(overlay);
+    await overlay.click({ position: { x: width * 0.3, y: height * y } });
+    return composerOf(guest);
+  };
+  await postAsAna(await place(0.1), "From the bottom.");
+  await post(await place(0.92), "From the top.");
+  await guest.setViewportSize(SMALL_PHONE);
+  // Back later, so the comment just posted isn't selected: choosing it would only deselect it.
+  await guest.reload();
+  await guest.getByTestId("mode-comment").click();
+  await expect(overlay).toBeVisible();
+  await expect(zoomControl(guest)).toBeVisible();
+  return guest;
+}
+
+/** Scrolls the stage to one end of the design. */
+const scrollStage = (page: Page, to: "top" | "bottom") =>
+  stage(page).evaluate((area, end) => {
+    area.scrollTop = end === "top" ? 0 : area.scrollHeight;
+  }, to);
 
 /** A signed-out phone held sideways, on the link and past the review guide. */
 async function openAsGuest(browser: Browser, link: string): Promise<Page> {

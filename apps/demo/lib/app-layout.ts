@@ -13,7 +13,8 @@ export const TOUCH_ONLY_QUERY = "(pointer: coarse) and (hover: none)";
 /**
  * A phone held sideways: a touch screen with no height to spare. In px, so a tablet with large
  * text isn't one, and never as narrow as a phone held upright, whose keyboard can leave its page
- * wider than it's tall. A short window with a mouse never matches.
+ * wider than it's tall. A short window with a mouse never matches. Keep in step with the
+ * `sideways-phone` variant (globals.css).
  */
 export const SIDEWAYS_PHONE_QUERY =
   "(min-width: 560px) and (max-width: 960px) and (max-height: 500px) and (pointer: coarse) and (hover: none)";
