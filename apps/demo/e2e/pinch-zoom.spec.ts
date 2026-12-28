@@ -14,6 +14,7 @@ import {
   samplePngFiles,
   settled,
   shareImageProject,
+  showComments,
   skipReviewGuide,
 } from "./squint-fixtures";
 import { expect, test } from "./test";
@@ -22,7 +23,7 @@ import { fingers, sideBySide, swipe } from "./touch";
 /*
  * Two fingers on the design zoom it, on a phone: an image, a PDF page and a website's snapshot,
  * for a member and a guest; and what's open beside a pin keeps to it on a tablet. What's read over
- * it (a pin's popover) and the rest of the page still zoom with the browser.
+ * it (a pin's popover, the composer) and the rest of the page still zoom with the browser.
  */
 
 const PHONE = { viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true };
@@ -89,6 +90,16 @@ async function openTallImage(page: Page): Promise<number> {
     page,
     await samplePngFiles(page, ["Tall"], { Tall: IMAGE.height }),
   );
+  await dialog.getByTestId("create-project").click();
+  return ready(page);
+}
+
+/** Two such images as the pages of one project, opened on the first; their width at Fit. */
+async function openTwoPages(page: Page): Promise<number> {
+  await openFolder(page);
+  const heights = { One: IMAGE.height, Two: IMAGE.height };
+  const dialog = await pickImages(page, await samplePngFiles(page, ["One", "Two"], heights));
+  await dialog.getByTestId("grouping-combine").click();
   await dialog.getByTestId("create-project").click();
   return ready(page);
 }
@@ -345,6 +356,114 @@ test.describe("on a phone", () => {
     expect(await pageScale(page)).toBeCloseTo(1, 1);
     await pinch(page, 60, 150, { x: 187, y: 28 });
     await expect.poll(() => pageScale(page)).toBeGreaterThan(1.3);
+  });
+
+  test("over the composer a pinch zooms the page, and the comment stays as written", async ({
+    page,
+  }) => {
+    await openTallImage(page);
+    const composer = await dropPin(page, { x: 60, y: 60 });
+    await settled(composer);
+    const words = composer.getByLabel("Comment", { exact: true });
+    await words.fill("Half a thought");
+    const { x, y, width, height } = await box(composer);
+    await pinch(page, 60, 150, { x: x + width / 2, y: y + height / 2 });
+    await expect.poll(() => pageScale(page)).toBeGreaterThan(1.3);
+    await expect(level(page)).toHaveText("Fit");
+    await expect(composer).toBeVisible();
+    await expect(words).toHaveValue("Half a thought");
+  });
+
+  test("over the comments list a pinch zooms the page", async ({ page }) => {
+    await openTallImage(page);
+    await postComment(page, "Too small to read. ".repeat(12), { x: 60, y: 60 }, "Ana");
+    await showComments(page);
+    const card = page.getByTestId("comment-card");
+    await settled(card);
+    const { x, y, width, height } = await box(card);
+    await pinch(page, 60, 150, { x: x + width / 2, y: y + height / 2 });
+    await expect.poll(() => pageScale(page)).toBeGreaterThan(1.3);
+    await expect(level(page)).toHaveText("Fit");
+    await expect(card).toBeVisible();
+  });
+
+  test("a third finger changes nothing, down, moving or up", async ({ page }) => {
+    const fitWidth = await openTallImage(page);
+    await page.getByTestId("mode-comment").click();
+    const spot = await spotAt(page, MIDDLE, fitWidth);
+    const hand = await fingers(page);
+    const third = { x: 300, y: 560 };
+    await hand.set(sideBySide(MIDDLE, 60));
+    await hand.glide(sideBySide(MIDDLE, spread(60, 2)));
+    const two = sideBySide(MIDDLE, spread(60, 2));
+    await hand.set([...two, third]);
+    await hand.glide([...two, { x: 250, y: 480 }]);
+    await expect.poll(() => widthOf(canvas(page))).toBeCloseTo(fitWidth * 2, 0);
+    await expectUnder(page, spot, MIDDLE, fitWidth);
+    // The first two still zoom, with it down and once it's off.
+    await hand.glide([...sideBySide(MIDDLE, spread(60, 2.5)), { x: 250, y: 480 }]);
+    await expect.poll(() => widthOf(canvas(page))).toBeCloseTo(fitWidth * 2.5, 0);
+    await hand.set(sideBySide(MIDDLE, spread(60, 2.5)));
+    await hand.glide(sideBySide(MIDDLE, spread(60, 3)));
+    await expect.poll(() => widthOf(canvas(page))).toBeCloseTo(fitWidth * 3, 0);
+    await expectUnder(page, spot, MIDDLE, fitWidth);
+    await hand.set([]);
+    // Time for a late click.
+    await page.waitForTimeout(400);
+    await expect(page.getByTestId("draft-pin")).toHaveCount(0);
+    expect(await pageScale(page)).toBe(1);
+  });
+
+  test("a pinch the system takes away ends where it was, and the next touches work", async ({
+    page,
+  }) => {
+    const fitWidth = await openTallImage(page);
+    await page.getByTestId("mode-comment").click();
+    const hand = await fingers(page);
+    await hand.set(sideBySide(MIDDLE, 60));
+    await hand.glide(sideBySide(MIDDLE, spread(60, 2)));
+    await hand.cancel();
+    await expect.poll(() => widthOf(canvas(page))).toBeCloseTo(fitWidth * 2, 0);
+    // Said, as at the end of any pinch.
+    const percent = Math.round(((fitWidth * 2) / IMAGE.width) * 100);
+    await expect(status(page)).toHaveText(`Zoom ${percent}%`);
+    await pinch(page, 60, spread(60, 1.5));
+    await expect.poll(() => widthOf(canvas(page))).toBeCloseTo(fitWidth * 3, 0);
+    await expect(page.getByTestId("draft-pin")).toHaveCount(0);
+    await page.touchscreen.tap(MIDDLE.x, MIDDLE.y);
+    await expect(page.getByTestId("draft-pin")).toHaveCount(1);
+  });
+
+  test("another page keeps the zoom, one that comes mid-pinch too, and takes pinches", async ({
+    page,
+  }) => {
+    const fitWidth = await openTwoPages(page);
+    const next = page.getByRole("button", { name: "Next page" });
+    await pinch(page, 60, spread(60, 2));
+    await expect.poll(() => widthOf(canvas(page))).toBeCloseTo(fitWidth * 2, 0);
+    await next.click();
+    await expect(page.getByRole("img", { name: /page 2 of 2/ })).toBeVisible();
+    await expect.poll(() => widthOf(canvas(page))).toBeCloseTo(fitWidth * 2, 0);
+
+    // The page under the fingers goes: what they do next is over, and lifting them is no tap.
+    await page.getByTestId("mode-comment").click();
+    const hand = await fingers(page);
+    await hand.set(sideBySide(MIDDLE, 60));
+    await hand.glide(sideBySide(MIDDLE, spread(60, 1.5)));
+    await expect.poll(() => widthOf(canvas(page))).toBeCloseTo(fitWidth * 3, 0);
+    await page
+      .getByRole("button", { name: "Previous page" })
+      .evaluate((button: HTMLElement) => button.click());
+    await expect(page.getByRole("img", { name: /page 1 of 2/ })).toBeVisible();
+    await hand.glide(sideBySide(MIDDLE, spread(60, 2)));
+    await hand.set([]);
+    await page.waitForTimeout(400);
+    await expect(page.getByTestId("draft-pin")).toHaveCount(0);
+    await expect.poll(() => widthOf(canvas(page))).toBeCloseTo(fitWidth * 3, 0);
+    await pinch(page, 200, 120);
+    await expect.poll(() => widthOf(canvas(page))).toBeLessThan(fitWidth * 2.5);
+    await page.touchscreen.tap(MIDDLE.x, MIDDLE.y);
+    await expect(page.getByTestId("draft-pin")).toHaveCount(1);
   });
 
   test("a guest's shared link zooms the same way", async ({ page, browser }) => {
