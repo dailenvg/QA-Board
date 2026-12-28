@@ -13,7 +13,7 @@ import { useScene } from "./scenes/use-scene";
 import { WaitingLines } from "./scenes/WaitingLines";
 import { TileEmpty } from "./TileEmpty";
 import { TileHeading } from "./TileHeading";
-import { TILE_LIST, TILE_LIST_BOX, TILE_SURFACE } from "./tile-styles";
+import { TILE_LIST, TILE_LIST_BOX, TILE_NAME_LINE, TILE_SURFACE, TILE_TEXT } from "./tile-styles";
 import { TileRow } from "./TileRow";
 import { TileTag } from "./TileTag";
 import { TimeAgo } from "./TimeAgo";
@@ -62,7 +62,7 @@ export function WaitingTile({ open, resolved, onLinks, oldest, now, thumb }: Wai
       data-count={open}
       onPointerEnter={scene.replay}
       onFocus={scene.replay}
-      className={TILE_SURFACE}
+      className={`${TILE_SURFACE} @container`}
     >
       {/* With comments waiting, the title sits on the queue's line art, one header. */}
       <div className={open === 0 ? "contents" : "relative h-31 shrink-0 bento-fit:h-26"}>
@@ -110,13 +110,15 @@ export function WaitingTile({ open, resolved, onLinks, oldest, now, thumb }: Wai
                     testId="waiting-row"
                   >
                     {/* As tall as the Client pin, so every row matches the first, which useFitRows measures. */}
-                    <span className="flex min-h-6 min-w-0 items-center gap-2">
-                      <span className="min-w-0 truncate text-body font-semibold">
+                    <span className={`${TILE_NAME_LINE} min-h-6`}>
+                      <span className={`${TILE_TEXT} text-body font-semibold`}>
                         {comment.projectName}
                       </span>
                       {comment.fromClient ? <ClientChip /> : null}
                     </span>
-                    <span className="truncate text-meta text-ink-2">{comment.body}</span>
+                    <span className="truncate text-meta text-ink-2 app:@max-[14.5rem]:line-clamp-3 app:@max-[14.5rem]:whitespace-normal">
+                      {comment.body}
+                    </span>
                     <span className="flex items-center gap-2">
                       <GrowBar
                         share={now ? ageShare(comment.createdAt, longestAt, now) : 0}

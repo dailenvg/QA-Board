@@ -19,6 +19,21 @@
     @slot;
   }
 }
+/*
+ * Text so large (200%) that a row as wide as the page (its `@container`) holds little of it: a
+ * phone's under 16rem, or a tablet's or a sideways phone's under 37rem, which at the normal size
+ * is only ever a narrower screen. In px and rem on purpose: their ratio is what tells.
+ */
+@custom-variant large-text {
+  @container (width < 16rem) {
+    @slot;
+  }
+  @media (width >= 640px) {
+    @container (width < 37rem) {
+      @slot;
+    }
+  }
+}
 @custom-variant desktop (@media (width >= 64rem) and (not ((width <= 90rem) and (pointer: coarse) and (hover: none))));
 /*
  * Tailwind's `active` (and `group-active`), but never on a control that's unavailable: it doesn't
@@ -356,6 +371,8 @@
   /* The tallest a dialog or sheet gets, and a panel docked 12px in from the bottom of a phone. */
   --sheet-max: calc(100dvh - max(1.5rem, var(--safe-top) + 0.75rem));
   --dock-max: calc(100dvh - max(0.75rem, var(--safe-top)) - max(0.75rem, var(--safe-bottom)));
+  /* The widest a panel docked to a side of the screen gets: short of the middle, where its pin may be. */
+  --side-dock-width: calc(50vw - max(0.75rem, var(--safe-right), var(--safe-left)) - 24px);
 }
 
 /*
@@ -378,6 +395,8 @@
 :root {
   --app-header-space: 0rem;
   --app-bar-space: 0rem;
+  /* The header's search field, from 640px up: less than half the row, so large text leaves room for the page's name. */
+  --app-search-width: min(18rem, 45vw);
   --toast-bottom: max(1.5rem, var(--safe-bottom));
 }
 :root:has([data-app-bar]) {

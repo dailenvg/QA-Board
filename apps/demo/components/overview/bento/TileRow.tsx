@@ -24,7 +24,8 @@ interface TileRowProps {
  * nudges forward as the row tints on hover or keyboard focus; it gives on
  * press. The tint and pressed fill stay with reduced motion, which drops the
  * nudge and the give. The focus ring sits inside the row, so a tile's edge
- * never clips it.
+ * never clips it. With large text in a narrow tile, the text goes under the
+ * thumbnail and arrow, as wide as the tile.
  */
 export function TileRow({ href, thumb, children, testId, data }: TileRowProps) {
   const reduce = useReducedMotion() ?? false;
@@ -45,10 +46,12 @@ export function TileRow({ href, thumb, children, testId, data }: TileRowProps) {
         data-testid={testId}
         {...data}
         {...motionProps}
-        className="flex min-h-11 items-center gap-3 rounded-row px-3 py-2 transition-colors hover:bg-hover focus-visible:-outline-offset-2 active:bg-press"
+        className="flex min-h-11 items-center gap-3 rounded-row px-3 py-2 app:@max-[14.5rem]:flex-wrap app:@max-[14.5rem]:justify-between transition-colors hover:bg-hover focus-visible:-outline-offset-2 active:bg-press"
       >
         {thumb}
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5">{children}</span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 app:@max-[14.5rem]:order-last app:@max-[14.5rem]:basis-full">
+          {children}
+        </span>
         <motion.span variants={reduce ? undefined : arrowNudge} className="shrink-0 text-muted">
           <Icon name="chevronRight" className="size-4" />
         </motion.span>

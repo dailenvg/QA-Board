@@ -64,13 +64,13 @@ export function AppHeader({ page: { title, back }, summary, search }: AppHeaderP
               <p title={title} data-testid="app-title" className="truncate text-title font-bold">
                 {title}
               </p>
-              {summary === null ? <Skeleton className="h-4.5 w-32 @max-[16rem]:hidden" /> : null}
+              {summary === null ? <Skeleton className="h-4.5 w-32 large-text:hidden" /> : null}
               {summary && summary.items.length > 0 ? (
-                // One line: the row's height is fixed (`--app-header-space`). With large text on a
-                // phone it wouldn't fit, so the page shows it instead (FoldersView).
+                // One line: the row's height is fixed (`--app-header-space`). Large text leaves it no
+                // room, so the page shows it instead (FoldersView).
                 <ul
                   aria-label={summary.label}
-                  className={`${SUMMARY_LIST} h-[1lh] overflow-hidden @max-[16rem]:hidden`}
+                  className={`${SUMMARY_LIST} h-[1lh] overflow-hidden large-text:hidden`}
                 >
                   {summary.items.map((item) => (
                     <li key={item} className={SUMMARY_ITEM}>
@@ -83,7 +83,7 @@ export function AppHeader({ page: { title, back }, summary, search }: AppHeaderP
           )}
         </div>
         {search === null ? (
-          <Skeleton className="size-11 shrink-0 rounded-pill sm:w-72 sm:rounded-field" />
+          <Skeleton className="size-11 shrink-0 rounded-pill sm:w-(--app-search-width) sm:rounded-field" />
         ) : (
           search
         )}

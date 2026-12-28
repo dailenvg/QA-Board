@@ -9,7 +9,7 @@ import { MoreLink } from "./MoreLink";
 import { NewMark } from "./NewMark";
 import { TileEmpty } from "./TileEmpty";
 import { TileHeading } from "./TileHeading";
-import { TILE_LIST, TILE_LIST_BOX, TILE_SURFACE } from "./tile-styles";
+import { TILE_LIST, TILE_LIST_BOX, TILE_NAME_LINE, TILE_SURFACE, TILE_TEXT } from "./tile-styles";
 import { TileRow } from "./TileRow";
 import { TileTag } from "./TileTag";
 import { TimeAgo } from "./TimeAgo";
@@ -70,11 +70,11 @@ export function RecentTile({ projects, total, week, now, thumb }: RecentTileProp
                 testId="recent-row"
                 data={{ "data-new": project.isNew ? "true" : undefined }}
               >
-                <span className="flex min-w-0 items-center gap-2">
-                  <span className="min-w-0 truncate text-body font-semibold">{project.name}</span>
+                <span className={TILE_NAME_LINE}>
+                  <span className={`${TILE_TEXT} text-body font-semibold`}>{project.name}</span>
                   <AnimatePresence>{project.isNew ? <NewMark key="new" /> : null}</AnimatePresence>
                 </span>
-                <span className="truncate text-meta text-muted">
+                <span className={`${TILE_TEXT} text-meta text-muted`}>
                   {project.folderName ? `${project.folderName} · ` : ""}
                   <TimeAgo at={project.updatedAt} now={now} />
                 </span>

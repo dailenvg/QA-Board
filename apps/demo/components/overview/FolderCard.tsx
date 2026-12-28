@@ -4,7 +4,7 @@ import { motion, useReducedMotion } from "motion/react";
 import type { CSSProperties } from "react";
 import type { PaletteEntry } from "@/lib/brand-palette";
 import { useRevealVariants } from "@/lib/motion";
-import { rootFontSize } from "@/lib/root-font-size";
+import { useRootFontSize } from "@/lib/root-font-size";
 import { folderHref } from "@/lib/routes";
 import type { Folder } from "@/lib/store/types";
 import type { Theme } from "@/lib/theme";
@@ -32,7 +32,7 @@ const TOUCH_LIFT = {
   "--folder-lift": `calc(min(100%, ${FOLDER_MAX_WIDTH}px) * ${-HEADROOM / W})`,
 } as CSSProperties;
 /**
- * Narrower than this many of the page's own rem (text at 200% on a phone), the glass can't hold
+ * Narrower than this many of the page's own rem (text at 200% on a phone or tablet), the glass can't hold
  * the folder's name: it goes under the folder, whole, instead.
  */
 const LABEL_BELOW_REM = 8.25;
@@ -60,7 +60,9 @@ interface FolderCardProps {
  */
 export function FolderCard({ folder, files, meta, index, swatch, tone, actions }: FolderCardProps) {
   const [measure, width] = useElementWidth<HTMLDivElement>();
-  const labelBelow = width > 0 && width < LABEL_BELOW_REM * rootFontSize();
+  // Followed, not read once: at its widest, larger text leaves the card's width as it was.
+  const rem = useRootFontSize();
+  const labelBelow = width > 0 && width < LABEL_BELOW_REM * rem;
   const reduce = useReducedMotion();
   const variants = useRevealVariants();
   const { recipe, seed } = folderArt(folder.id, swatch);
