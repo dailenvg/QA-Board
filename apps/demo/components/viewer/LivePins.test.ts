@@ -84,6 +84,7 @@ function tracking(y: number | undefined): LiveTracking {
     focusPin,
     pointOf: () => null,
     shows: () => false,
+    isOutOfView: () => false,
     frameViewport: () => VIEWPORT,
   };
 }
