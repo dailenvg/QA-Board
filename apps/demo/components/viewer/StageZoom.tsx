@@ -57,6 +57,7 @@ export function StageZoom({ scroller, zoomable, children }: StageZoomProps) {
         {children}
         <ZoomControl
           shown={shown}
+          covered={stage.covered}
           zoom={stage.zoom}
           effective={stage.effective}
           announced={stage.announced}

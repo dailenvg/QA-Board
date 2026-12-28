@@ -37,6 +37,8 @@ export interface StageZoomSurface {
   attach: (node: HTMLElement, width: number) => () => void;
   /** Says the stage can't show its surface (it failed to load); returns its release. */
   markMissing: () => () => void;
+  /** Takes the zoom control off the stage, for a panel that needs its room; returns its release. */
+  coverControl: () => () => void;
 }
 
 /** Outside a zoomable stage, a surface is drawn at Fit. */
@@ -44,6 +46,7 @@ export const StageZoomContext = createContext<StageZoomSurface>({
   zoom: "fit",
   attach: () => () => {},
   markMissing: () => () => {},
+  coverControl: () => () => {},
 });
 
 export function useStageZoomSurface(): StageZoomSurface {
@@ -71,6 +74,8 @@ export interface StageZoom {
   attached: boolean;
   /** The stage shows that its surface can't be loaded (`useMissingSurface`). */
   missing: boolean;
+  /** A panel over the stage has the zoom control's room (`coverControl`). */
+  covered: boolean;
   /** Two fingers on the surface zoom it (`usePinchZoom`), so the browser mustn't. */
   pinchable: boolean;
   pan: PanState;
@@ -104,6 +109,7 @@ export function useStageZoom(scroller: RefObject<HTMLElement | null>): StageZoom
   const [announced, setAnnounced] = useState<number | null>(null);
   const attached = surfaceWidth !== null;
   const [missingCount, setMissingCount] = useState(0);
+  const [coverCount, setCoverCount] = useState(0);
 
   const measureFit = useCallback(() => {
     const surface = node.current;
@@ -138,6 +144,11 @@ export function useStageZoom(scroller: RefObject<HTMLElement | null>): StageZoom
   const markMissing = useCallback(() => {
     setMissingCount((count) => count + 1);
     return () => setMissingCount((count) => count - 1);
+  }, []);
+
+  const coverControl = useCallback(() => {
+    setCoverCount((count) => count + 1);
+    return () => setCoverCount((count) => count - 1);
   }, []);
 
   const request = useCallback((next: Zoom, point: Point | null) => {
@@ -237,7 +248,10 @@ export function useStageZoom(scroller: RefObject<HTMLElement | null>): StageZoom
   });
 
   const pan = useSpacePan(scroller, node, attached);
-  const surface = useMemo(() => ({ zoom, attach, markMissing }), [zoom, attach, markMissing]);
+  const surface = useMemo(
+    () => ({ zoom, attach, markMissing, coverControl }),
+    [zoom, attach, markMissing, coverControl],
+  );
 
   return {
     zoom,
@@ -245,6 +259,7 @@ export function useStageZoom(scroller: RefObject<HTMLElement | null>): StageZoom
     announced,
     attached,
     missing: missingCount > 0,
+    covered: coverCount > 0,
     pinchable,
     pan,
     surface,

@@ -12,11 +12,11 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from "react";
+import { TOUCH_ONLY_QUERY } from "@/lib/app-layout";
 import { fadeOnly, usePopVariants } from "@/lib/motion";
-import { useDockAboveKeyboard } from "@/lib/use-fit-above-keyboard";
-import { useMediaQuery } from "@/lib/use-media-query";
 import { SHARE_LIMITS } from "@/lib/share/limits";
 import type { CommentPriority } from "@/lib/store/types";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { Button } from "../ui/Button";
 import { FieldError } from "../ui/FieldError";
 import { Icon } from "../ui/Icon";
@@ -32,6 +32,7 @@ import { composerKey } from "./send-key";
 import type { Draft, PinPoint } from "./types";
 import { useMentionPeople } from "./use-mention-people";
 import { useMentionQuery } from "./use-mention-query";
+import { usePanelDock } from "./use-panel-dock";
 
 interface ComposerProps {
   draft: Draft;
@@ -67,8 +68,8 @@ interface ComposerProps {
 const NAME_MISSING = "Add your name so others know who commented.";
 
 /**
- * The docked composer's cap (12px in from the top and bottom, or clear of the screen's edges),
- * which the keyboard can only lower. With a name field and Priority it can outgrow a short phone
+ * The cap of the composer docked to the bottom (12px in from the top and bottom, or clear of the
+ * screen's edges), which the keyboard can only lower. With a name field and Priority it can outgrow a short phone
  * screen once the keyboard is up; it then scrolls, so Priority and Post stay reachable.
  */
 const DOCKED_MAX = "var(--dock-max)";
@@ -170,7 +171,8 @@ function useComposerOffset(
 
 /**
  * New-comment popover anchored to the draft pin (docked to the bottom on small
- * screens). Enter posts, Shift+Enter adds a line, Escape cancels. In the team's
+ * screens, or to the side away from the pin on a phone held sideways: `usePanelDock`).
+ * Enter posts, Shift+Enter adds a line, Escape cancels. In the team's
  * viewer, "@" suggests people to mention (`MentionPicker`); while it's open,
  * Enter and Escape are the picker's.
  */
@@ -189,22 +191,21 @@ export function Composer({
   onCancel,
   onDock,
 }: ComposerProps) {
-  const docked = !useMediaQuery("(min-width: 640px)");
   const variants = usePopVariants();
   const present = useIsPresent();
   const dockRef = useRef<HTMLDivElement>(null);
+  const { dock, dockClass, dockOrigin } = usePanelDock(dockRef, floating ? null : at, DOCKED_MAX);
+  const docked = dock !== null;
   const formRef = useRef<HTMLFormElement>(null);
   const copyRef = useRef<HTMLButtonElement>(null);
-  // Docked, the composer sits at the bottom of the screen, where a phone's keyboard opens.
-  useDockAboveKeyboard(dockRef, docked, DOCKED_MAX);
   useEffect(() => {
-    if (!docked || !onDock) return;
+    if (dock !== "bottom" || !onDock) return;
     // After its first frame, once it's laid out where it docks.
     const frame = requestAnimationFrame(() => {
       if (dockRef.current) onDock(dockRef.current.getBoundingClientRect());
     });
     return () => cancelAnimationFrame(frame);
-  }, [docked, onDock]);
+  }, [dock, onDock]);
   // Beside its pin, it's kept on the stage: the live site's stage never scrolls to reveal it.
   const offset = useComposerOffset(dockRef, formRef, !docked && !floating, at);
   const capped = offset?.capped === true;
@@ -247,13 +248,19 @@ export function Composer({
   });
   const nameError = error?.field === "name" ? error.message : null;
   const bodyError = error?.field === "body" ? error.message : null;
+  /**
+   * A kept draft can't be posted (W54): Enter moves to Copy text, so no hint. Nor for an on-screen
+   * keyboard, on phones and tablets.
+   */
+  const touchOnly = useMediaQuery(TOUCH_ONLY_QUERY);
+  const showsKeys = !draft.liveOff && !docked && !touchOnly;
   // The field's description: a kept draft's note (W54), as focus lands here; else the keys
-  // line, wherever it's shown (not docked).
+  // line, wherever it's shown.
   const describedBy = draft.liveOff
     ? `${errorId} ${sendErrorId}`
-    : docked
-      ? errorId
-      : `${errorId} ${keysId}`;
+    : showsKeys
+      ? `${errorId} ${keysId}`
+      : errorId;
 
   // A long send (a slow or stalled network can take minutes before Retry) says it's still going.
   const [slow, setSlow] = useState(false);
@@ -322,7 +329,7 @@ export function Composer({
       onClick={(event) => event.stopPropagation()}
       style={
         docked || floating
-          ? undefined
+          ? { transformOrigin: dockOrigin }
           : {
               left: `${at.x}%`,
               top: `${at.y}%`,
@@ -334,7 +341,7 @@ export function Composer({
       }
       className={`z-40 rounded-card bg-panel ${present ? "pointer-events-auto" : "pointer-events-none"} p-4 shadow-pop ring-1 ring-line ${
         docked
-          ? "fixed inset-x-safe-3 bottom-safe-3 max-h-(--dock-max) overflow-y-auto overscroll-contain"
+          ? `${dockClass} max-h-(--dock-max)`
           : floating
             ? "fixed right-safe-4 bottom-safe-4 max-h-[calc(100dvh-max(1rem,var(--safe-top))-max(1rem,var(--safe-bottom)))] w-76 overflow-y-auto overscroll-contain"
             : `absolute w-76 ${capped ? "overflow-y-auto overscroll-contain" : ""}`
@@ -428,12 +435,11 @@ export function Composer({
             ) : null}
           </div>
           <FieldError id={errorId} message={bodyError} />
-          {/* A kept draft can't be posted (W54): Enter moves to Copy text, so no hint. */}
-          {draft.liveOff ? null : (
-            <p id={keysId} className="mt-2 hidden text-label text-muted sm:block">
+          {showsKeys ? (
+            <p id={keysId} className="mt-2 text-label text-muted">
               Enter to post · Shift+Enter for a new line
             </p>
-          )}
+          ) : null}
         </div>
         <PriorityField
           value={draft.priority}

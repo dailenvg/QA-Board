@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { TOUCH_ONLY_QUERY } from "@/lib/app-layout";
 import { SHARE_LIMITS } from "@/lib/share/limits";
 import { newId } from "@/lib/store/id";
 import type { Result } from "@/lib/store/store";
@@ -100,8 +101,11 @@ export function ReplyComposer({
     onPicksChange,
     readOnly: sending,
   });
-  // The hint shows from `sm:` up (phones have no Shift on their Enter), and is read only there too.
-  const showsHint = useMediaQuery("(min-width: 640px)");
+  // The hint is for real keyboards: from `sm:` up, never on a phone or tablet. Read only there too.
+  const roomy = useMediaQuery("(min-width: 640px)");
+  const touchOnly = useMediaQuery(TOUCH_ONLY_QUERY);
+  const showsHint = roomy && !touchOnly;
+  const hintShown = touchOnly ? "hidden" : "hidden sm:block";
   const bodyId = useId();
   const nameId = useId();
   const bodyErrorId = useId();
@@ -248,10 +252,9 @@ export function ReplyComposer({
         </p>
       ) : null}
       <FormAlert message={sendError} testId="reply-send-error" className="-mt-2 has-[p]:mt-0" />
-      {/* Phones have no Shift on their Enter, so the hint is for keyboards (as the Composer's). */}
       {choose ? (
-        // The switch takes the hint's place in the row, so the hint goes above it (from `sm:` up).
-        <p id={hintId} className="-mt-1 hidden text-label text-muted sm:block">
+        // The switch takes the hint's place in the row, so the hint goes above it.
+        <p id={hintId} className={`-mt-1 text-label text-muted ${hintShown}`}>
           {HINT}
         </p>
       ) : null}
@@ -271,14 +274,14 @@ export function ReplyComposer({
             <label
               id={teamOnlyLabelId}
               htmlFor={teamOnlyId}
-              className="flex min-h-11 cursor-pointer items-center gap-1 pr-1 text-meta font-semibold"
+              className="flex min-h-11 cursor-pointer items-center gap-1 pr-1 text-meta font-semibold pointer-coarse:pl-2"
             >
               <Icon name="lock" className="size-3.5 shrink-0" />
               Team only
             </label>
           </div>
         ) : (
-          <p id={hintId} className="hidden text-label text-muted sm:block">
+          <p id={hintId} className={`text-label text-muted ${hintShown}`}>
             {HINT}
           </p>
         )}

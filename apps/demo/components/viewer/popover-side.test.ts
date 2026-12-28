@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { composerOffset, popoverSide, visibleBounds, type Edges } from "./popover-side";
+import { composerOffset, dockSide, popoverSide, visibleBounds, type Edges } from "./popover-side";
 
 const VIEWPORT = { width: 1280, height: 720 };
 /** The stage's scroller on a two-page project: below the page strip, beside the comments. */
@@ -131,5 +131,12 @@ describe("composerOffset", () => {
     const offset = composerOffset(short, { x: 100, y: 350 }, COMPOSER);
     expect(350 + offset.y).toBe(200);
     expect(offset).toMatchObject({ room: 300, capped: true });
+  });
+});
+
+describe("dockSide", () => {
+  it("docks away from the pin, by where its middle is on the screen", () => {
+    expect(dockSide(60, 812)).toBe("right");
+    expect(dockSide(700, 812)).toBe("left");
   });
 });
