@@ -19,7 +19,9 @@ import {
   postFromComposer,
   posted,
   scrollFrameTo,
+  shotPixels,
   siteShown,
+  spotOn,
   swipeUp,
 } from "./live-fixtures";
 import { settleWrites } from "./settle-writes";
@@ -35,7 +37,8 @@ import { ageShareLink, e2eWorkspaceId, setLiveWebsites } from "./workspace-db";
  * again (W47b); a `?comment=` link to a comment on another page (S12); and guests on a review
  * link doing the same (M5 PR 6), their pins carried to the team and back. The stub's /pins page
  * (`e2e/live-site-stub.mjs`) is taller than the frame, links to /pins/two, and its button can
- * be removed (`window.stubPins`).
+ * be removed (`window.stubPins`). Its /shots pages are for what a screenshot shows, read back
+ * from the saved picture's own pixels.
  */
 
 const PROJECT = "Live comment";
@@ -424,6 +427,162 @@ async function missingPinOpen(page: Page, tap = false) {
   await expect(page.getByTestId("missing-note")).toBeVisible();
   return page.getByRole("button", { name: "Place again" });
 }
+
+test.describe("what a live comment's screenshot shows", () => {
+  test.skip(
+    ({ isMobile }) => isMobile,
+    "Read off the desktop frame, whose size the pages are for.",
+  );
+
+  const RED = "#c62828";
+  const GREEN = "#2e7d32";
+  const BLUE = "#1565c0";
+  const ORANGE = "#ef6c00";
+  const PURPLE = "#6a1b9a";
+  /** The pin drawn on the screenshot (`lib/crop/render-crop.ts`). */
+  const PIN = "#0c54cc";
+  const WHITE = "#ffffff";
+  /** JPEG moves a flat color a little. */
+  const TOLERANCE = 12;
+
+  /** Longer than any of these takes, and shorter than a send that gives up on its screenshot. */
+  const WITHIN_MS = 10_000;
+
+  /** Places a pin on `target` and posts it. */
+  async function commentOn(page: Page, path: string, target = "#target") {
+    await openLive(page, path);
+    await page.getByTestId("mode-comment").click();
+    await placeOn(page, target);
+    await postFromComposer(page, "Look here.", AUTHOR, WITHIN_MS);
+    await showComments(page);
+  }
+
+  /** The screenshot has each selector's color, at that element's place in the live view. */
+  async function expectShot(page: Page, colors: Record<string, string>) {
+    const spots = await Promise.all(Object.keys(colors).map((selector) => spotOn(page, selector)));
+    await expectColors(page, spots, Object.values(colors));
+  }
+
+  async function expectColors(
+    page: Page,
+    spots: readonly { x: number; y: number }[],
+    colors: readonly string[],
+  ) {
+    const pixels = await shotPixels(page, "Look here.", spots);
+    const close = pixels.map((pixel, index) => {
+      const wanted = colors[index] ?? "";
+      const near = pixel.every(
+        (value, channel) =>
+          Math.abs(value - parseInt(wanted.slice(1 + channel * 2, 3 + channel * 2), 16)) <=
+          TOLERANCE,
+      );
+      return near ? wanted : `rgb(${pixel.join(", ")})`;
+    });
+    expect(close).toEqual(colors);
+  }
+
+  test("no code from a noscript, and the pin on its own element", async ({ page }) => {
+    await commentOn(page, "/shots/noscript");
+    await expectShot(page, { "#target": ORANGE });
+    // The pin's tip is where it was placed, the target's middle, and its body up and to the right.
+    const tip = await spotOn(page, "#target", 0.5, 0.5);
+    const { x, y } = await spotOn(page, "#target", 0.52, 0.46);
+    // Right of the short title, where the code's lines ran.
+    await expectColors(
+      page,
+      [
+        { x, y },
+        { x: 0.9, y: 0.01 },
+      ],
+      [PIN, WHITE],
+    );
+    // Up to its very edge: a button's own border would show there.
+    await expectColors(page, [await spotOn(page, "#target", 0.002, 0.5)], [ORANGE]);
+    expect(x).toBeGreaterThan(tip.x);
+  });
+
+  test("a scrolled page, with its fixed and stuck bars and its scrolled rows, as it was", async ({
+    page,
+  }) => {
+    await commentOn(page, "/shots/scrolled", "#row-1");
+    await expectShot(page, {
+      "#bar": PURPLE,
+      "#stuck": ORANGE,
+      "#above": "#eeeeee",
+      "#row-1": GREEN,
+      "#rtl-1": GREEN,
+      "#second": BLUE,
+    });
+  });
+
+  test("each picture its own, with a slow, a blocked and a very large one @webkit", async ({
+    page,
+  }) => {
+    await commentOn(page, "/shots/images", "h1");
+    await expectShot(page, {
+      "#red": RED,
+      "#green": GREEN,
+      "#wide": PURPLE,
+      "#huge": BLUE,
+      "#blocked": WHITE,
+      "#slow": WHITE,
+    });
+  });
+
+  test("backgrounds: slow ones cost only themselves, and a very large one is there @webkit", async ({
+    page,
+  }) => {
+    await commentOn(page, "/shots/backgrounds", "h1");
+    await expectShot(page, { "#quick": GREEN, "#huge": BLUE });
+  });
+
+  test("drawings made of definitions that aren't on screen themselves @webkit", async ({
+    page,
+  }) => {
+    await commentOn(page, "/shots/drawings", "h1");
+    await expectShot(page, {
+      "#sprite": RED,
+      "#xlink": GREEN,
+      "#gradient": BLUE,
+      "#masked": PURPLE,
+      "#clipped": ORANGE,
+      "#host": RED,
+    });
+    const right = [await spotOn(page, "#masked", 0.8), await spotOn(page, "#clipped", 0.8)];
+    await expectColors(page, right, [WHITE, WHITE]);
+  });
+
+  test("a page of thousands of elements has its screenshot within seconds @webkit", async ({
+    page,
+  }) => {
+    await commentOn(page, "/shots/heavy");
+    await expectShot(page, { "#target": ORANGE });
+  });
+
+  test("a copy that never finishes: the comment posts by itself, and the console says why", async ({
+    page,
+  }) => {
+    test.slow();
+    const logged: string[] = [];
+    page.on("console", (message) => logged.push(message.text()));
+    await openLive(page, "/shots/stuck");
+    await page.getByTestId("mode-comment").click();
+    await placeOn(page, "#target");
+    const composer = page.getByTestId("composer");
+    await composer.getByLabel("Your name").fill(AUTHOR);
+    await composer.getByLabel("Comment", { exact: true }).fill("Look here.");
+    const answer = posted(page);
+    const started = Date.now();
+    await composer.getByLabel("Comment", { exact: true }).press("Enter");
+    expect((await answer).status()).toBe(201);
+    expect(Date.now() - started).toBeLessThan(13_500);
+    await expect(toast(page, "Comment posted without its screenshot.")).toBeVisible();
+    const reasons = logged.filter((line) => line.startsWith("squint live: no screenshot"));
+    expect(reasons).toEqual([
+      expect.stringMatching(/^squint live: no screenshot \(timeout\) after \d+ ms$/),
+    ]);
+  });
+});
 
 test.describe("placing a pin again (W47b)", () => {
   test.skip(({ isMobile }) => isMobile, "The phone taps: its own test below.");

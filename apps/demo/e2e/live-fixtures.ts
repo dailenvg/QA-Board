@@ -134,8 +134,16 @@ export function posted(page: Page): Promise<Response> {
   );
 }
 
-/** Posts `body` from the open composer, as `author` when it asks for a name; the comment. */
-export async function postFromComposer(page: Page, body: string, author = "Olga Owner") {
+/**
+ * Posts `body` from the open composer, as `author` when it asks for a name; the comment. The
+ * composer has `within` ms to close, its screenshot taken first.
+ */
+export async function postFromComposer(
+  page: Page,
+  body: string,
+  author = "Olga Owner",
+  within = 5_000,
+) {
   const composer = page.getByTestId("composer");
   await expect(composer).toBeVisible();
   const answer = posted(page);
@@ -144,7 +152,7 @@ export async function postFromComposer(page: Page, body: string, author = "Olga 
   if ((await name.count()) > 0) await name.fill(author);
   await composer.getByLabel("Comment", { exact: true }).fill(body);
   await composer.getByLabel("Comment", { exact: true }).press("Enter");
-  await expect(composer).toHaveCount(0);
+  await expect(composer).toHaveCount(0, { timeout: within });
   const response = await answer;
   expect(response.status()).toBe(201);
   return (await response.json()) as { id: string; live: CommentLive };
@@ -152,6 +160,49 @@ export async function postFromComposer(page: Page, body: string, author = "Olga 
 
 export function card(page: Page, body: string) {
   return page.getByTestId("comment-card").filter({ hasText: body });
+}
+
+/** A color in a comment's screenshot, as red, green and blue. */
+export type Pixel = readonly [number, number, number];
+
+/**
+ * The colors in a comment's screenshot, once its card shows it, at `points` (0 to 1 across and
+ * down the frame's viewport, which the screenshot is all of).
+ */
+export async function shotPixels(
+  page: Page,
+  body: string,
+  points: readonly { x: number; y: number }[],
+): Promise<Pixel[]> {
+  const image = card(page, body).getByTestId("comment-crop").locator("img");
+  await expect(image).toBeVisible();
+  return image.evaluate(async (element, at) => {
+    const response = await fetch((element as HTMLImageElement).currentSrc);
+    const bitmap = await createImageBitmap(await response.blob());
+    const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+    const context = canvas.getContext("2d") as OffscreenCanvasRenderingContext2D;
+    context.drawImage(bitmap, 0, 0);
+    return at.map(({ x, y }) => {
+      const { data } = context.getImageData(x * bitmap.width, y * bitmap.height, 1, 1);
+      return [data[0], data[1], data[2]] as [number, number, number];
+    });
+  }, points);
+}
+
+/** The spot `across` and `down` `selector`'s box (0 to 1), as `shotPixels` takes points. */
+export function spotOn(page: Page, selector: string, across = 0.1, down = 0.9) {
+  return liveFrame(page)
+    .locator(selector)
+    .evaluate(
+      (element, at) => {
+        const rect = element.getBoundingClientRect();
+        return {
+          x: (rect.left + rect.width * at.across) / window.innerWidth,
+          y: (rect.top + rect.height * at.down) / window.innerHeight,
+        };
+      },
+      { across, down },
+    );
 }
 
 /** Whether a marker's tip, its bottom-left corner, is on `selector`'s box, in the frame. */
