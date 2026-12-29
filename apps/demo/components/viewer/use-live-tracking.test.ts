@@ -261,6 +261,61 @@ describe("useLiveTracking", () => {
     expect(inFrame()).not.toBe(first);
   });
 
+  describe("once a draft is posted, its comment under the same id", () => {
+    const saved = comment("a");
+    const draft = { id: "a", anchor: saved.live!.anchor };
+    const sentIds = () => {
+      const last = posted.findLast((message) => message.type === "pins");
+      return last?.type === "pins" ? last.pins.map((pin) => pin.id) : [];
+    };
+
+    /** The draft tracked on a ready page; the id the frame knows it by. */
+    function trackDraft() {
+      render();
+      overlay({ type: "ready" });
+      act(() => tracking.fit(0.5, VIEWPORT));
+      act(() => tracking.track([], draft));
+      return sentIds()[0]!;
+    }
+
+    it("reveals the comment by its own id, not the draft's gone one", () => {
+      trackDraft();
+      act(() => tracking.track([saved], draft));
+      act(() => tracking.track([saved]));
+      expect(sentIds()).toEqual(["a"]);
+      act(() => tracking.reveal("a"));
+      expect(posted.at(-1)).toEqual({ type: "reveal", id: "a" });
+    });
+
+    it("reveals it at once while the draft is still tracked beside it", () => {
+      const inFrame = trackDraft();
+      act(() => tracking.track([saved], draft));
+      expect(sentIds()).toEqual(["a", inFrame]);
+      act(() => tracking.reveal("a"));
+      const last = posted.at(-1);
+      expect(last?.type === "reveal" && sentIds().includes(last.id)).toBe(true);
+    });
+
+    it("keeps the comment's place through a late report that has only the draft's", () => {
+      const inFrame = trackDraft();
+      act(() => tracking.track([saved]));
+      overlay({ type: "pins", pins: [{ id: inFrame, x: 720, y: 450, state: "attached" }] });
+      expect([...tracking.reports.keys()]).toEqual(["a"]);
+      expect(tracking.pointOf("a")).toEqual({ x: 50, y: 50 });
+    });
+
+    it("tracks a draft that comes back under a new id, and reveals it by that one", () => {
+      const first = trackDraft();
+      act(() => tracking.track([saved]));
+      act(() => tracking.track([], draft));
+      const [second] = sentIds();
+      expect(second).toMatch(/^draft-/);
+      expect(second).not.toBe(first);
+      act(() => tracking.reveal("a"));
+      expect(posted.at(-1)).toEqual({ type: "reveal", id: second });
+    });
+  });
+
   it("says where a drawn pin is now, in % of the frame, and nothing for one that isn't", () => {
     render();
     act(() => tracking.fit(0.5, VIEWPORT));
@@ -277,7 +332,7 @@ describe("useLiveTracking", () => {
     expect(tracking.frameViewport()).toEqual(VIEWPORT);
   });
 
-  it("says a pin shows only while it's drawn on its element and in view (S12)", () => {
+  it("says a pin shows, or is out of view, only while it's drawn on its element (S12)", () => {
     render();
     act(() => tracking.fit(0.5, VIEWPORT));
     overlay({
@@ -292,5 +347,7 @@ describe("useLiveTracking", () => {
     expect(tracking.shows("b")).toBe(false);
     expect(tracking.shows("c")).toBe(false);
     expect(tracking.shows("d")).toBe(false);
+    // Out of view is only for a drawn one: a missing or untracked pin has nowhere to scroll to.
+    expect(["a", "b", "c", "d"].filter((id) => tracking.isOutOfView(id))).toEqual(["c"]);
   });
 });

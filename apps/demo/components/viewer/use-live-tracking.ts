@@ -33,9 +33,10 @@ interface LiveTrackingOptions {
  * it's tracked. `onPick` hears a marker picked in the page, only ever one of the comments'
  * pins sent. A draft placed on the live site is tracked too (U32), with no marker: the
  * viewer draws it, and `pointOf` says where it is now, for its crop. The page never learns the
- * draft's id, the comment's to be: the frame tracks it under an id of its own, new for each
- * placement, and its reports come back under the draft's. `frame` is the session they're
- * tracked in, for what else talks to its overlay.
+ * draft's id, the comment's to be: the frame tracks it under an id of its own, new each time
+ * it's tracked afresh, and its reports come back under the draft's. Once it's posted and no
+ * longer tracked, the comment goes by its own id. `frame` is the session they're tracked in, for
+ * what else talks to its overlay.
  */
 export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
   const [reports, setReports] = useState(NO_REPORTS);
@@ -58,10 +59,14 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
   const ready = useRef(false);
   const revealing = useRef<{ id: string; at: number; bottomInset: number } | null>(null);
   const picks = useRef(new Set<(id: string) => void>());
-  /** The draft tracked now, and the id the frame knows it by. */
-  const drafted = useRef<{ id: string; inFrame: string } | null>(null);
+  /**
+   * The draft last tracked, and the id the frame knows it by. Once it isn't `tracked`, the frame
+   * is sent that id no more: it only says whose a late report is.
+   */
+  const drafted = useRef<{ id: string; inFrame: string; tracked: boolean } | null>(null);
   const { post, listenPins, frameOf } = frame;
-  const toFrame = (id: string) => (drafted.current?.id === id ? drafted.current.inFrame : id);
+  const toFrame = (id: string) =>
+    drafted.current?.tracked && drafted.current.id === id ? drafted.current.inFrame : id;
   const fromFrame = (id: string) => (drafted.current?.inFrame === id ? drafted.current.id : id);
 
   const send = useCallback(
@@ -133,8 +138,10 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
   const track = useCallback(
     (pins: readonly Comment[], draft: PinRequest | null = null) => {
       const comments = pinRequests(pins);
-      if (draft && drafted.current?.id !== draft.id) {
-        drafted.current = { id: draft.id, inFrame: `draft-${newId()}` };
+      if (!draft) {
+        if (drafted.current) drafted.current.tracked = false;
+      } else if (!drafted.current?.tracked || drafted.current.id !== draft.id) {
+        drafted.current = { id: draft.id, inFrame: `draft-${newId()}`, tracked: true };
       }
       const next = draft ? [...comments, { ...draft, id: toFrame(draft.id) }] : comments;
       const key = JSON.stringify(next);
@@ -220,6 +227,15 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
     [pointOf],
   );
 
+  /** Whether a tracked pin is drawn on its element, but scrolled out of view now. */
+  const isOutOfView = useCallback(
+    (id: string) => {
+      const at = pointOf(id);
+      return at !== null && !inView({ at });
+    },
+    [pointOf],
+  );
+
   /** The frame's viewport as last shown, in CSS px. */
   const frameViewport = useCallback(() => viewport.current, []);
 
@@ -250,6 +266,7 @@ export function useLiveTracking({ frame, width }: LiveTrackingOptions) {
     focusPin,
     pointOf,
     shows,
+    isOutOfView,
     frameViewport,
   };
 }

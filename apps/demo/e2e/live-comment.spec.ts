@@ -258,6 +258,109 @@ test.describe("on a desktop", () => {
   });
 });
 
+/** The site scrolls until `selector` is in the frame's view, top to bottom. */
+async function expectInFrameView(page: Page, selector: string) {
+  await expect
+    .poll(() =>
+      liveFrame(page)
+        .locator(selector)
+        .evaluate((element) => {
+          const { top, bottom } = element.getBoundingClientRect();
+          return top >= 0 && bottom <= window.innerHeight;
+        }),
+    )
+    .toBe(true);
+}
+
+/** The site back at its top, and the viewer told that its pin is below. */
+async function scrollAway(page: Page) {
+  await scrollFrameTo(page, 0);
+  await expect(page.getByTestId("live-edge-below")).toBeVisible();
+}
+
+test.describe("jumping to a live pin", () => {
+  test.skip(({ isMobile }) => isMobile, "Desktop's list and stage side by side.");
+
+  test("a comment just posted is scrolled to from its card and the edge arrow, with no reload", async ({
+    page,
+  }) => {
+    await openLive(page);
+    await showComments(page);
+    await page.getByTestId("mode-comment").click();
+    await liveFrame(page)
+      .locator("#far")
+      .evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    await placeOn(page, "#far");
+    const comment = await postFromComposer(page, "Say more down here.");
+    await expectMarkerOn(page, comment.id, "#far");
+    const posted = card(page, "Say more").locator("[data-card-select]");
+    await expect(posted).toHaveAttribute("aria-pressed", "true");
+
+    // Posting selected it: the first press scrolls to its pin rather than deselecting it.
+    await scrollAway(page);
+    await posted.click();
+    await expectInFrameView(page, "#far");
+    await expect(posted).toHaveAttribute("aria-pressed", "true");
+
+    await scrollAway(page);
+    await page.getByTestId("live-edge-below").click();
+    await expectInFrameView(page, "#far");
+
+    await scrollAway(page);
+    await posted.click();
+    await expectInFrameView(page, "#far");
+    await expect(page.getByTestId("live-edge-below")).toHaveCount(0);
+
+    // Its pin in view, the press deselects it.
+    await posted.click();
+    await expect(posted).toHaveAttribute("aria-pressed", "false");
+  });
+
+  for (const breakpoint of ["desktop", "tablet", "mobile"] as const) {
+    test(`jumps to a pin near the page's end leave the stage in place, at ${breakpoint}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width: 1440, height: 813 });
+      await openLive(page, "/pins/end", [
+        { id: "c-far", body: "Near the end.", selector: "#far", route: "/pins/end", breakpoint },
+      ]);
+      await showComments(page);
+      if (breakpoint !== "desktop") await page.getByTestId(`breakpoint-${breakpoint}`).click();
+      const jumps = [
+        card(page, "Near the end").locator("[data-card-select]"),
+        page.getByTestId("live-edge-below"),
+      ];
+      for (const jump of [...jumps, ...jumps]) {
+        await scrollAway(page);
+        await jump.click();
+        await expectInFrameView(page, "#far");
+        await expect(page.getByTestId("live-edge-below")).toHaveCount(0);
+        expect(await stagePlace(page)).toEqual({ wrapper: 0, stage: 0, main: 0, aligned: true });
+      }
+    });
+  }
+});
+
+/**
+ * How far the frame's wrapper, the stage and the page's main have scrolled, which only the site
+ * should, and whether the frame's box fills its wrapper's.
+ */
+function stagePlace(page: Page) {
+  return page.getByTestId("live-frame").evaluate((frame) => {
+    const wrapper = frame.parentElement as HTMLElement;
+    const outer = wrapper.getBoundingClientRect();
+    const inner = frame.getBoundingClientRect();
+    return {
+      wrapper: wrapper.scrollTop,
+      stage: document.querySelector('[data-testid="live-stage"]')?.scrollTop,
+      main: document.getElementById("main")?.scrollTop,
+      aligned: (["top", "right", "bottom", "left"] as const).every(
+        (edge) => Math.abs(outer[edge] - inner[edge]) < 1,
+      ),
+    };
+  });
+}
+
 /** One of the stub's toggles for its button (`window.stubPins`), run in the frame. */
 async function stubPins(page: Page, action: "remove" | "restore") {
   await liveFrame(page)

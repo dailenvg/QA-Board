@@ -41,6 +41,8 @@ interface ViewerSelectionOptions {
    * there (D14).
    */
   focusLivePin: (id: string) => boolean;
+  /** Whether a live comment's pin is drawn in the site, but scrolled out of view now. */
+  livePinOutOfView: (id: string) => boolean;
 }
 
 /**
@@ -65,6 +67,7 @@ export function useViewerSelection({
   returnFocusToCanvas,
   revealLive,
   focusLivePin,
+  livePinOutOfView,
 }: ViewerSelectionOptions) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   /** The pin whose comment popover is open. */
@@ -120,9 +123,12 @@ export function useViewerSelection({
     const comment = comments.find((entry) => entry.id === id);
     if (!comment) return;
     // A second click on a card deselects it, unless its pin is on another surface: then it shows
-    // it; or its popover is open: then the thread moves from the popover to the card, which closes it.
+    // it; or its popover is open: then the thread moves from the popover to the card, which closes it;
+    // or its pin on the live site is scrolled out of view: then the site scrolls to it.
     const shown = commentSurfaceKey(comment) === stageKey;
-    const next = selectedId === id && from === "card" && shown && openId !== id ? null : id;
+    const away = comment.live !== undefined && livePinOutOfView(id);
+    const deselects = selectedId === id && from === "card" && shown && openId !== id && !away;
+    const next = deselects ? null : id;
     setSelectedId(next);
     // A pin toggles its popover. On phones and tablets it's the pin's detail view, so the
     // comments sheet stays as it is rather than opening over it.

@@ -337,6 +337,7 @@ export function ViewerView({
     returnFocusToCanvas,
     revealLive: tracking.reveal,
     focusLivePin: tracking.focusPin,
+    livePinOutOfView: tracking.isOutOfView,
   });
   const { openedOnSnapshot, setMode, chooseMode, setBreakpoint } = useViewerModes({
     view,
