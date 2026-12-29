@@ -4,7 +4,6 @@ import { toPagePx } from "@/lib/crop/geometry";
 import { planCommentCrop } from "@/lib/crop/plan-comment-crop";
 import { onSurface } from "@/lib/crop/prepare-crop";
 import { renderCrop } from "@/lib/crop/render-crop";
-import { renderViewportCrop, viewportCropRect } from "@/lib/crop/viewport-crop";
 import type { CommentLive } from "@/lib/live/comment-live";
 import type { Breakpoint } from "@/lib/store/breakpoints";
 import { newId } from "@/lib/store/id";
@@ -14,6 +13,7 @@ import type { ToastInput } from "../ui/ToastProvider";
 import { matchComment } from "./comment-search";
 import type { DraftComposerProps } from "./DraftComposer";
 import { LIVE_COMMENT_COPY } from "./live-comment-copy";
+import { liveCropTries } from "./live-crop-tries";
 import { isLiveKey, liveKey } from "./live-pins";
 import { mentionsToSend, type MentionPick } from "./mention-picks";
 import type { PeopleFilter } from "./people-view";
@@ -159,15 +159,14 @@ export function useDraftComposer({
   });
 
   /**
-   * The live frame's viewport, captured now (D17, S18), with the draft's pin where it is now
-   * (it follows its element), else where it was placed. Null with no frame to capture.
+   * The live frame's viewport, with the draft's pin where it is now (it follows its element),
+   * else where it was placed. Null with no frame to capture.
    */
-  const liveCropFor = (target: Draft): PendingCrop | null => {
+  const readLiveFrame = (target: Draft) => {
     const viewport = live?.tracking.frameViewport();
     if (!live || !viewport || viewport.width <= 0 || viewport.height <= 0) return null;
     const pin = live.tracking.pointOf(target.commentId) ?? { x: target.x, y: target.y };
-    const blob = capture().then((bytes) => (bytes ? renderViewportCrop(bytes, pin) : null));
-    return { blob, rect: viewportCropRect(viewport) };
+    return { viewport, pin };
   };
 
   /** Reads what's on screen now; null when the stage's image isn't there to read. */
@@ -204,11 +203,12 @@ export function useDraftComposer({
         current?.commentId === commentId ? { ...current, ...change } : current,
       );
     setDraft({ ...draft, body, sending: "posting", error: null });
+    const liveTries = onLive ? liveCropTries({ capture, read: () => readLiveFrame(draft) }) : null;
     const takeCrop =
       surface.kind === "frame"
         ? null
         : onSurface(
-            () => (onLive ? liveCropFor(draft) : cropFor({ x, y })),
+            () => (liveTries ? liveTries.take() : cropFor({ x, y })),
             () => stageKeyRef.current === draftSurface,
           );
     // The browser as it is when Post is pressed; read while the screenshot is prepared.
@@ -216,8 +216,10 @@ export function useDraftComposer({
     const { result, crop } = await sendDraft({
       crop: draft.crop,
       takeCrop,
+      ...(liveTries ? { cropLimits: liveTries.limits } : {}),
       onCropRetry: () => update({ sending: "screenshot" }),
       post: async (ready) => {
+        if (!ready) liveTries?.logFailure();
         update({ sending: "posting" });
         const clientInfo = await browser;
         return backend.addComment(

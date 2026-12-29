@@ -80,6 +80,38 @@ describe("prepareCrop", () => {
   });
 });
 
+describe("prepareCrop under limits (a live site's copy)", () => {
+  const LIMIT_MS = 12_000;
+
+  it("lets one render take the whole limit, says it's slow meanwhile, and never tries again", async () => {
+    const take = takes("hangs", "ok");
+    const onRetry = vi.fn();
+    const done = vi.fn();
+    const limits = { limitMs: LIMIT_MS, mayRetry: () => true };
+    void prepareCrop(take, { onRetry, limits }).then(done);
+    await vi.advanceTimersByTimeAsync(CROP_RENDER_TIMEOUT_MS);
+    expect(onRetry).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(LIMIT_MS - CROP_RENDER_TIMEOUT_MS - 1);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(done).toHaveBeenCalledWith(null);
+    expect(take).toHaveBeenCalledTimes(1);
+  });
+
+  it("tries again after a quick failure, unless another try wouldn't help", async () => {
+    const again = takes("null", "ok");
+    const ready = prepareCrop(again, { limits: { limitMs: LIMIT_MS, mayRetry: () => true } });
+    await vi.runAllTimersAsync();
+    await expect(ready).resolves.toEqual({ blob: picture, rect });
+
+    const once = takes("null", "ok");
+    const none = prepareCrop(once, { limits: { limitMs: LIMIT_MS, mayRetry: () => false } });
+    await vi.runAllTimersAsync();
+    await expect(none).resolves.toBeNull();
+    expect(once).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("onSurface", () => {
   it("takes while the comment's surface is on stage, and nothing once it isn't", () => {
     let shown = true;

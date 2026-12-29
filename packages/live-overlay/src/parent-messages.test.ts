@@ -63,6 +63,7 @@ describe("parseParentMessage", () => {
     { type: "navigate", route: "/pricing" },
     { type: "navigate", step: "back" },
     { type: "capture" },
+    { type: "capture", id: 3 },
     markers({}),
     markers({ line: "#004132", dot: "#bd001d", lock: true }, { selected: "c1", expanded: "c1" }),
   ])("takes $type", (message) => {

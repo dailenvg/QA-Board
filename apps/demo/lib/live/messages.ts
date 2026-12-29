@@ -44,8 +44,12 @@ export const PROXY_ERROR_REASONS = [
   "retry",
 ] as const;
 
+/** Why the overlay has no picture (`ScreenshotFailure`): only ever one of these, never words. */
+export const SCREENSHOT_FAILURES = ["timeout", "blocked", "too-large", "other"] as const;
+
 const coordinate = z.number().finite().min(-MAX_COORDINATE).max(MAX_COORDINATE);
 const size = z.number().finite().min(0).max(MAX_COORDINATE);
+const captureId = z.number().finite().optional();
 const pinId = z.string().min(1).max(MAX_PIN_ID_LENGTH);
 const rawLabel = z.string().max(MAX_RAW_LABEL_LENGTH);
 const anchor = liveAnchorSchema.extend({
@@ -101,11 +105,16 @@ export const overlayMessageSchema = z.union([
   message("pointerdown", {}),
   message("open", { url: z.string().max(MAX_OPEN_URL_LENGTH).refine(isWebUrl) }),
   message("capture-result", {
+    id: captureId,
     bytes: z
       .instanceof(Uint8Array)
       .refine((bytes) => bytes.byteLength > 0 && bytes.byteLength <= MAX_SCREENSHOT_BYTES),
   }),
-  message("capture-result", { failed: z.literal(true) }),
+  message("capture-result", {
+    id: captureId,
+    failed: z.literal(true),
+    reason: z.enum(SCREENSHOT_FAILURES).optional(),
+  }),
 ]) satisfies z.ZodType<OverlayMessage>;
 
 /** What an interstitial page sends instead of the overlay (U14). */
@@ -144,7 +153,7 @@ export const parentMessageSchema = z.union([
   message("focus-pin", { id: pinId }),
   message("navigate", { route: liveRouteSchema }),
   message("navigate", { step: z.enum(["back", "forward", "reload"]) }),
-  message("capture", {}),
+  message("capture", { id: captureId }),
 ]) satisfies z.ZodType<ParentMessage>;
 
 /**

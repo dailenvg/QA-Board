@@ -10,9 +10,15 @@
 // `window.stubPins` can hide, cover, remove and restore; /pins/two is the page its link leads
 // to, and /pins/end has its line far down near the page's end. /vercel, /basic and /header are behind a login (site access, M5 PR 5): each answers 401
 // with a login page unless the request carries Vercel's bypass header, a username and
-// password, or a custom header with the values `e2e/site-access.spec.ts` saves.
+// password, or a custom header with the values `e2e/site-access.spec.ts` saves. The /shots pages
+// are for comments' screenshots (`e2e/live-comment.spec.ts`), in flat colors a spec can read back:
+// /shots/noscript has code in a noscript at its top, /shots/scrolled a scrolled page with scrolled
+// rows, /shots/images pictures that are slow, blocked or very large, /shots/backgrounds slow and
+// very large backgrounds, /shots/drawings SVGs drawn from definitions elsewhere on the page,
+// /shots/heavy thousands of elements below the fold, and /shots/stuck a copy that never finishes.
+// /picture.png answers with one flat color, in any size.
 import { createServer } from "node:http";
-import { gzipSync } from "node:zlib";
+import { crc32, deflateSync, gzipSync } from "node:zlib";
 
 const PORT = 3102;
 const ORIGIN = `http://127.0.0.1:${PORT}`;
@@ -135,6 +141,183 @@ const pinsEnd = () =>
     '<p id="far" style="margin-top:2400px">Far below</p><div style="height:300px"></div>',
   );
 
+function pngChunk(type, data) {
+  const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+  const length = Buffer.alloc(4);
+  length.writeUInt32BE(data.length);
+  const check = Buffer.alloc(4);
+  check.writeUInt32BE(crc32(body));
+  return Buffer.concat([length, body, check]);
+}
+
+/** A PNG of one flat `color` (`rrggbb`), with `padding` bytes of ballast to make it heavy. */
+function flatPng(width, height, color, padding = 0) {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 3, 0, 0, 0], 8); // 8 bits a pixel, by palette.
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk("IHDR", header),
+    pngChunk("PLTE", Buffer.from(color, "hex")),
+    ...(padding > 0 ? [pngChunk("tEXt", Buffer.alloc(padding, "x"))] : []),
+    pngChunk("IDAT", deflateSync(Buffer.alloc((width + 1) * height))),
+    pngChunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+/** One flat color, `?color=`; `w` and `h` its size, `kb` its weight. `?slow` never answers. */
+function picture(request, response) {
+  const { searchParams } = new URL(request.url, ORIGIN);
+  if (searchParams.has("slow")) return;
+  const size = (name) => Number(searchParams.get(name) ?? 8);
+  const color = searchParams.get("color") ?? "000000";
+  const padding = Number(searchParams.get("kb") ?? 0) * 1024;
+  response.writeHead(200, { "content-type": "image/png" });
+  response.end(flatPng(size("w"), size("h"), color, padding));
+}
+
+const box = (id, style, body = "") => `<div id="${id}" style="${style}">${body}</div>`;
+const shotsPage = (title, body, top = "") =>
+  `<!doctype html><html><head><title>${title}</title>` +
+  "<style>body{margin:0}h1{margin:0;height:60px}img{display:block}</style></head>" +
+  `<body>${top}<h1>${title}</h1>${body}</body></html>`;
+
+/**
+ * Trackers' code in a noscript first thing in the body, as WordPress and Shopify themes have,
+ * and a button with no border, on a page where nothing else has one.
+ */
+const shotsNoscript = () =>
+  shotsPage(
+    "Shots noscript",
+    '<button id="target" style="display:block;width:400px;height:200px;border:0;background:#ef6c00"></button>',
+    `<noscript>${"<iframe src='https://example.com/ns.html' height='0'></iframe>".repeat(40)}</noscript>`,
+  );
+
+/**
+ * Scrolled 700 px down, with a fixed bar, a bar stuck under it, two rows scrolled to their second
+ * slide, one of them right to left, and two buttons that only just fit side by side.
+ */
+const shotsScrolled = () => {
+  const slides = (row) =>
+    ["c62828", "2e7d32", "f9a825"]
+      .map((color, n) => box(`${row}-${n}`, `flex:0 0 400px;background:#${color}`))
+      .join("");
+  const row = "display:flex;overflow:hidden;width:400px;height:150px";
+  return shotsPage(
+    "Shots scrolled",
+    box("bar", "position:fixed;top:0;left:0;right:0;height:50px;background:#6a1b9a") +
+      box("stuck", "position:sticky;top:50px;height:30px;background:#ef6c00") +
+      box("above", "height:800px;background:#eeeeee") +
+      box("row", row, slides("row")) +
+      `<div dir="rtl" id="rtl" style="${row};margin-top:20px">${slides("rtl")}</div>` +
+      box(
+        "buttons",
+        "display:inline-flex;flex-wrap:wrap;gap:10px;height:40px;margin-top:20px",
+        box("first", "width:125.96875px;background:#1565c0") +
+          box("second", "width:126.890625px;height:40px;background:#1565c0"),
+      ) +
+      box("below", "height:2000px") +
+      '<script>document.getElementById("row").scrollLeft = 400;' +
+      'document.getElementById("rtl").scrollLeft = -400; scrollTo(0, 700);</script>',
+  );
+};
+
+/**
+ * Pictures that never come, that the browser won't let the page read, and that are huge; and one
+ * whose `<source>` is for narrow screens only, as themes give phones a crop of their own.
+ */
+const shotsImages = () => {
+  const image = (id, src) => `<img id="${id}" width="200" height="100" src="${src}">`;
+  // The same server under its other name: another origin, which sends no CORS headers.
+  const elsewhere = `http://localhost:${PORT}`;
+  return shotsPage(
+    "Shots images",
+    image("red", "/picture.png?color=c62828") +
+      image("green", "/picture.png?color=2e7d32") +
+      `<picture><source media="(max-width: 300px)" srcset="/picture.png?color=000000">${image("wide", "/picture.png?color=6a1b9a")}</picture>` +
+      image("huge", "/picture.png?color=1565c0&w=6000&h=4000&kb=12000") +
+      image("blocked", `${elsewhere}/picture.png?color=f9a825`) +
+      image("slow", "/picture.png?slow"),
+  );
+};
+
+/**
+ * A quick picture inside boxes whose own backgrounds never come, one in the next, and a very
+ * large background.
+ */
+const shotsBackgrounds = () => {
+  const slow = (inside) =>
+    `<div style="width:200px;background:url(/picture.png?slow&n=${inside.length})">${inside}</div>`;
+  const quick =
+    '<img id="quick" width="200" height="100" style="display:block" src="/picture.png?color=2e7d32">';
+  return shotsPage(
+    "Shots backgrounds",
+    slow(slow(slow(slow(quick)))) +
+      box(
+        "huge",
+        "width:600px;height:300px;background:url(/picture.png?color=1565c0&w=6000&h=4000&kb=12000) 0 0/cover",
+      ),
+  );
+};
+
+/**
+ * SVGs drawn from definitions elsewhere on the page, as icon sprites are: in a hidden box, off
+ * the screen, in a shadow root, and in another file. `#clipped` and `#masked` show their left half.
+ */
+const shotsDrawings = () => {
+  const symbol = (id, color) =>
+    `<svg><symbol id="${id}" viewBox="0 0 10 10" preserveAspectRatio="none"><rect width="10" height="10" fill="#${color}"/></symbol></svg>`;
+  const drawing = (id, inside) =>
+    `<svg id="${id}" width="200" height="80" style="display:block">${inside}</svg>`;
+  const icon = (href) => `<use ${href} width="200" height="80"/>`;
+  const all = '<rect width="200" height="80"';
+  return shotsPage(
+    "Shots drawings",
+    `<div style="display:none">${symbol("plain", "c62828")}${symbol("older", "2e7d32")}</div>` +
+      drawing("sprite", icon('href="#plain"')) +
+      drawing("xlink", icon('xlink:href="#older"')) +
+      drawing("elsewhere", icon('xlink:href="/sprite.svg#icon"')) +
+      drawing("gradient", `${all} fill="url(#fade)"/>`) +
+      drawing("masked", `${all} fill="#6a1b9a" mask="url(#veil)"/>`) +
+      box("clipped", "width:200px;height:80px;background:#ef6c00;clip-path:url(#cut)") +
+      box("host", "width:200px;height:80px") +
+      '<div style="position:absolute;top:-900px"><div><svg width="9" height="9">' +
+      '<linearGradient id="tones"><stop stop-color="#1565c0"/></linearGradient>' +
+      '<linearGradient id="fade" href="#tones"/>' +
+      '<mask id="veil"><rect width="100" height="80" fill="#fff"/></mask>' +
+      '<clipPath id="cut"><rect width="100" height="80"/></clipPath></svg></div></div>' +
+      '<script>document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = ' +
+      `\`<div style="display:none">${symbol("inner", "c62828")}</div>${drawing("shadow", icon('href="#inner"'))}\`;</script>`,
+  );
+};
+
+/** A page that breaks the browser's own image decoding, so its copy never finishes. */
+const shotsStuck = () =>
+  shotsPage(
+    "Shots stuck",
+    box("target", "width:400px;height:200px;background:#ef6c00") +
+      "<script>HTMLImageElement.prototype.decode = () => new Promise(() => {});</script>",
+  );
+
+/**
+ * A long store page: thousands of elements, most far below what's on screen, and a theme's
+ * hundreds of custom properties, which slow Safari's copying of each element that is.
+ */
+const shotsHeavy = () => {
+  const item =
+    '<li style="display:flex"><a href="/about"><span>Name</span><b>Price</b></a><p><i>Text</i></p></li>';
+  const theme = Array.from({ length: 300 }, (_, n) => `--theme-${n}:${n}px`).join(";");
+  const swatch = '<i style="width:8px;height:8px;background:#eeeeee"></i>';
+  return shotsPage(
+    "Shots heavy",
+    `<style>:root{${theme}}</style>` +
+      box("target", "width:400px;height:200px;background:#ef6c00") +
+      box("swatches", "display:flex;flex-wrap:wrap;width:600px", swatch.repeat(800)) +
+      `<div style="height:2000px"></div><ul>${item.repeat(4000)}</ul>`,
+  );
+};
+
 /**
  * A path behind a login: the page when `allowed(request)`, else 401 and a page that reads as
  * a login wall (Vercel's heading), as a protected preview does.
@@ -221,6 +404,14 @@ const routes = {
   "/pins/two": (_request, response) =>
     html(response, 200, page("Pins two", '<h2 id="second">Second page</h2>')),
   "/pins/end": (_request, response) => html(response, 200, pinsEnd()),
+  "/shots/noscript": (_request, response) => html(response, 200, shotsNoscript()),
+  "/shots/scrolled": (_request, response) => html(response, 200, shotsScrolled()),
+  "/shots/images": (_request, response) => html(response, 200, shotsImages()),
+  "/shots/backgrounds": (_request, response) => html(response, 200, shotsBackgrounds()),
+  "/shots/drawings": (_request, response) => html(response, 200, shotsDrawings()),
+  "/shots/heavy": (_request, response) => html(response, 200, shotsHeavy()),
+  "/shots/stuck": (_request, response) => html(response, 200, shotsStuck()),
+  "/picture.png": picture,
   "/down": (request) => request.socket.destroy(),
   "/api/items": (_request, response) => {
     response.writeHead(200, { "content-type": "application/json" });

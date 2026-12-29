@@ -1,4 +1,4 @@
-import { prepareCrop, type TakeCrop } from "@/lib/crop/prepare-crop";
+import { prepareCrop, type CropLimits, type TakeCrop } from "@/lib/crop/prepare-crop";
 import type { Result } from "@/lib/store/store";
 import type { Comment } from "@/lib/store/types";
 import { NOT_SENT, type ReadyCrop } from "@/lib/viewer-backend/backend";
@@ -8,7 +8,9 @@ interface SendDraftOptions {
   crop: ReadyCrop | null;
   /** Reads the screen for a screenshot; null where there's none to take (a live frame). */
   takeCrop: TakeCrop | null;
-  /** A screenshot try failed and another is coming. */
+  /** Limits on the tries as a whole (a live site's); without them, each has its own. */
+  cropLimits?: CropLimits;
+  /** The screenshot is taking longer than usual (`prepareCrop`'s `onRetry`). */
   onCropRetry: () => void;
   post: (crop: ReadyCrop | null) => Promise<Result<Comment>>;
 }
@@ -29,12 +31,15 @@ export interface SentDraft {
 export async function sendDraft({
   crop,
   takeCrop,
+  cropLimits,
   onCropRetry,
   post,
 }: SendDraftOptions): Promise<SentDraft> {
   let ready = crop;
   try {
-    if (!ready && takeCrop) ready = await prepareCrop(takeCrop, { onRetry: onCropRetry });
+    if (!ready && takeCrop) {
+      ready = await prepareCrop(takeCrop, { onRetry: onCropRetry, limits: cropLimits });
+    }
     return { result: await post(ready), crop: ready };
   } catch {
     return { result: { ok: false, error: NOT_SENT }, crop: ready };

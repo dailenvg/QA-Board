@@ -120,7 +120,7 @@ export function startOverlay(
         // The outline has no host before its first use, and then nothing to leave out.
         const outlineHost = outline.host();
         const exclude = outlineHost ? [outlineHost, markers.host()] : [markers.host()];
-        void captureFrame(exclude).then(post);
+        void captureFrame(exclude, message.id).then(post);
         return;
       }
     }
