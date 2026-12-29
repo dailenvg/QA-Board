@@ -100,6 +100,7 @@ describe("overlayMessageSchema", () => {
     { type: "pointerdown" },
     { type: "open", url: "https://acme.example/pricing" },
     { type: "capture-result", failed: true },
+    { type: "capture-result", id: 3, failed: true, reason: "too-large" },
   ])("takes $type", (message) => {
     expect(overlayMessageSchema.parse(message)).toEqual(message);
   });
@@ -174,6 +175,7 @@ describe("overlayMessageSchema", () => {
       "a viewport no breakpoint has",
       { type: "pin-placed", anchor: ANCHOR, route: "/", viewport: { width: 10, height: 10 } },
     ],
+    ["a reason in words", { type: "capture-result", failed: true, reason: "<b>Call us</b>" }],
     ["bytes that aren't bytes", { type: "capture-result", bytes: "iVBOR" }],
   ])("refuses %s", (_case, message) => {
     expect(overlayMessageSchema.safeParse(message).success).toBe(false);
@@ -210,6 +212,7 @@ describe("parentMessageSchema", () => {
     { type: "navigate", route: "/pricing" },
     { type: "navigate", step: "reload" },
     { type: "capture" },
+    { type: "capture", id: 3 },
     { ...MARKERS },
     {
       ...MARKERS,

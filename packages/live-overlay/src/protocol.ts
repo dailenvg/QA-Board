@@ -1,4 +1,4 @@
-import type { PinAnchor } from "@pinpoint/widget/core";
+import type { ScreenshotFailure, PinAnchor } from "@pinpoint/widget/core";
 
 /**
  * The messages between the overlay (inside the live frame) and the app's
@@ -81,9 +81,9 @@ export type OverlayMessage =
   | { type: "pointerdown" }
   /** A new tab the page asked for, already on the site's real origin (M10). */
   | { type: "open"; url: string }
-  /** A PNG of the frame's viewport. */
-  | { type: "capture-result"; bytes: Uint8Array }
-  | { type: "capture-result"; failed: true };
+  /** A PNG of the frame's viewport, or why there's none; `id` is the `capture` it answers. */
+  | { type: "capture-result"; id?: number; bytes: Uint8Array }
+  | { type: "capture-result"; id?: number; failed: true; reason?: ScreenshotFailure };
 
 export type Mode = "browse" | "comment";
 export type ScrollUnit = "page" | "home" | "end";
@@ -126,7 +126,7 @@ export type ParentMessage =
   | { type: "reveal"; id: string; bottomInset?: number }
   | { type: "navigate"; route: string }
   | { type: "navigate"; step: HistoryStep }
-  | { type: "capture" };
+  | { type: "capture"; id?: number };
 
 /** Caps both sides hold messages to. */
 export const LIMITS = {

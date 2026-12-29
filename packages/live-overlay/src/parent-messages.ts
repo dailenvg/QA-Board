@@ -152,7 +152,7 @@ const PARSERS: Record<string, (data: Fields) => ParentMessage | null> = {
   },
   "focus-pin": ({ id }) => (isText(id, LIMITS.idLength) ? { type: "focus-pin", id } : null),
   navigate,
-  capture: () => ({ type: "capture" }),
+  capture: ({ id }) => ({ type: "capture", ...(isNumber(id) ? { id } : {}) }),
 };
 
 /** The message, or null when it isn't one the overlay takes. */

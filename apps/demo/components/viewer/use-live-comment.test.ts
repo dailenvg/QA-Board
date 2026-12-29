@@ -165,20 +165,24 @@ describe("useLiveComment: placing a pin again (W47b, D18)", () => {
 });
 
 describe("useLiveComment: capture (D17, S18)", () => {
+  /** The number the latest capture asked under. */
+  const asked = () => (posted.at(-1) as { type: "capture"; id: number }).id;
+
   it("asks for the viewport and resolves with its bytes", async () => {
     render(true);
     const bytes = new Uint8Array([137, 80, 78, 71]);
     const pending = live.capture();
-    expect(posted.at(-1)).toEqual({ type: "capture" });
-    act(() => placingListener?.({ type: "capture-result", bytes }));
-    await expect(pending).resolves.toBe(bytes);
+    expect(posted.at(-1)).toEqual({ type: "capture", id: asked() });
+    act(() => placingListener?.({ type: "capture-result", id: asked(), bytes }));
+    await expect(pending).resolves.toEqual({ bytes });
   });
 
-  it("resolves null when the capture failed", async () => {
+  it("resolves with the reason when the capture failed", async () => {
     render(true);
     const pending = live.capture();
-    act(() => placingListener?.({ type: "capture-result", failed: true }));
-    await expect(pending).resolves.toBeNull();
+    const failed = { type: "capture-result", id: asked(), failed: true } as const;
+    act(() => placingListener?.({ ...failed, reason: "blocked" }));
+    await expect(pending).resolves.toEqual({ failed: "blocked" });
   });
 
   it("gives up on a capture that never comes", async () => {
@@ -188,12 +192,29 @@ describe("useLiveComment: capture (D17, S18)", () => {
     act(() => {
       vi.advanceTimersByTime(CAPTURE_WAIT_MS);
     });
-    await expect(pending).resolves.toBeNull();
+    await expect(pending).resolves.toEqual({ failed: "timeout" });
   });
 
-  it("resolves null at once with no frame to ask", async () => {
+  it("never takes an earlier capture's late answer for the next one's", async () => {
+    vi.useFakeTimers();
+    render(true);
+    const first = live.capture();
+    const firstId = asked();
+    act(() => {
+      vi.advanceTimersByTime(CAPTURE_WAIT_MS);
+    });
+    await first;
+    const second = live.capture();
+    const late = new Uint8Array([1]);
+    const own = new Uint8Array([2]);
+    act(() => placingListener?.({ type: "capture-result", id: firstId, bytes: late }));
+    act(() => placingListener?.({ type: "capture-result", id: asked(), bytes: own }));
+    await expect(second).resolves.toEqual({ bytes: own });
+  });
+
+  it("fails at once with no frame to ask", async () => {
     render(true);
     accepts = false;
-    await expect(live.capture()).resolves.toBeNull();
+    await expect(live.capture()).resolves.toEqual({ failed: "other" });
   });
 });

@@ -1,10 +1,16 @@
 import { useCallback, useEffect, useRef } from "react";
 import { sameRoute, type CommentLive } from "@/lib/live/comment-live";
+import type { SCREENSHOT_FAILURES } from "@/lib/live/messages";
 import type { Breakpoint } from "@/lib/store/breakpoints";
 import type { LiveFrame, LivePlacing } from "./use-live-frame";
 
 /** A capture still unanswered after this is given up: the overlay's own limit is 10 s. */
 export const CAPTURE_WAIT_MS = 12_000;
+
+export type ScreenshotFailure = (typeof SCREENSHOT_FAILURES)[number];
+
+/** The overlay's answer to a capture: the PNG's bytes, or why there are none. */
+export type CaptureAnswer = { bytes: Uint8Array } | { failed: ScreenshotFailure };
 
 interface LiveCommentOptions {
   /** The live session; null with live websites off. */
@@ -31,8 +37,8 @@ interface LiveCommentOptions {
  * page places a pin only in Comment mode. A `pin-placed` starts a draft only
  * then, too (§4.10), and only on the page on the stage now: the page shares the
  * overlay's origin and can post one any time, for any route. `capture` asks the overlay for its viewport when a comment is sent
- * (D17, S18), and resolves with the PNG's bytes, or null when it failed or
- * never came. While a pin is placed again (`placingAgain`), the page takes clicks in either
+ * (D17, S18), and resolves with the PNG's bytes, or why there are none (it failed, or never
+ * came). Each has a number its answer carries, so a late one is never taken for the next's. While a pin is placed again (`placingAgain`), the page takes clicks in either
  * mode, and the pin placed goes there instead of starting a draft.
  */
 export function useLiveComment({
@@ -48,7 +54,8 @@ export function useLiveComment({
   useEffect(() => {
     latest.current = { placing, breakpoint, current, onPlaced, placingAgain };
   });
-  const waiting = useRef(new Set<(bytes: Uint8Array | null) => void>());
+  const waiting = useRef(new Map<number, (answer: CaptureAnswer) => void>());
+  const captures = useRef(0);
   const post = frame?.post;
   const listenPins = frame?.listenPins;
   const listenPlacing = frame?.listenPlacing;
@@ -70,8 +77,9 @@ export function useLiveComment({
     () =>
       listenPlacing?.((message: LivePlacing) => {
         if (message.type === "capture-result") {
-          const bytes = "bytes" in message ? message.bytes : null;
-          waiting.current.forEach((settle) => settle(bytes));
+          const settle = waiting.current.get(message.id ?? 0);
+          if ("bytes" in message) settle?.({ bytes: message.bytes });
+          else settle?.({ failed: message.reason ?? "other" });
           return;
         }
         if (message.type !== "pin-placed" || !latest.current.placing) return;
@@ -87,18 +95,19 @@ export function useLiveComment({
 
   const capture = useCallback(
     () =>
-      new Promise<Uint8Array | null>((resolve) => {
-        if (!post?.({ type: "capture" })) {
-          resolve(null);
+      new Promise<CaptureAnswer>((resolve) => {
+        const id = (captures.current += 1);
+        if (!post?.({ type: "capture", id })) {
+          resolve({ failed: "other" });
           return;
         }
-        const settle = (bytes: Uint8Array | null) => {
+        const settle = (answer: CaptureAnswer) => {
           clearTimeout(timer);
-          waiting.current.delete(settle);
-          resolve(bytes);
+          waiting.current.delete(id);
+          resolve(answer);
         };
-        const timer = setTimeout(() => settle(null), CAPTURE_WAIT_MS);
-        waiting.current.add(settle);
+        const timer = setTimeout(() => settle({ failed: "timeout" }), CAPTURE_WAIT_MS);
+        waiting.current.set(id, settle);
       }),
     [post],
   );
