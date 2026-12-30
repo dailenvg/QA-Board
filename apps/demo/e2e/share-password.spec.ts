@@ -3,6 +3,7 @@ import { expect, test } from "./test";
 import { SIGNED_OUT } from "./auth-fixtures";
 import { E2E_COMPANY } from "./e2e-env";
 import {
+  clickInComposer,
   DEFAULT_FOLDER,
   dropPin,
   mockFrameCheck,
@@ -317,7 +318,7 @@ test("the owner adds, changes and removes the password in the Share dialog; an o
   await lock.submit.click();
   await expect(composer.getByLabel("Comment", { exact: true })).toHaveValue("Half-written thought");
   await expect(composer.getByTestId("composer-send-error")).toContainText("wasn't sent yet");
-  await composer.getByRole("button", { name: "Retry" }).click();
+  await clickInComposer(composer.getByRole("button", { name: "Retry" }));
   await expect(composer).toHaveCount(0);
 
   // Remove: asked first, here in the dialog, with Cancel focused.

@@ -2,8 +2,10 @@ import type { Page } from "@playwright/test";
 import { LIVE_STUB_URL } from "./e2e-env";
 import {
   card,
+  clickAfterResize,
   clickInFrame,
   expectMarkerOn,
+  LANDED_MS,
   liveFrame,
   marker,
   mintApart,
@@ -58,8 +60,12 @@ async function toPricing(page: Page) {
   await html.evaluate(() => {
     (window as unknown as { loadedOnce: boolean }).loadedOnce = true;
   });
-  await clickInFrame(page, PRICING);
-  await expect(routeText(page)).toHaveText("/app/pricing");
+  // The site has only just been shown, scaled: a click can miss it as after a resize. One more
+  // once the route has changed lands on the same link: the same page, still with no load.
+  await clickAfterResize(
+    () => clickInFrame(page, PRICING),
+    () => expect(routeText(page)).toHaveText("/app/pricing", { timeout: LANDED_MS }),
+  );
   await expect(liveFrame(page).getByRole("heading", { name: "App /app/pricing" })).toBeVisible();
   expect(
     await html.evaluate(() => (window as unknown as { loadedOnce?: boolean }).loadedOnce),

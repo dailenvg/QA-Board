@@ -4,6 +4,7 @@ import type { WorkspaceSnapshot } from "../lib/workspace/types";
 import { expect, test } from "./test";
 import { SIGNED_OUT } from "./auth-fixtures";
 import {
+  clickInComposer,
   createImageProject,
   createUrlProject,
   dropPin,
@@ -280,7 +281,7 @@ test("a client comment that fails to send keeps its text until Retry gets it thr
   const composer = client.getByTestId("composer");
   await composer.getByLabel("Your name").fill("Cleo");
   await composer.getByLabel("Comment", { exact: true }).fill("Keep this text");
-  await composer.getByRole("button", { name: "Post" }).click();
+  await clickInComposer(composer.getByRole("button", { name: "Post" }));
 
   // While it's posting, Cancel waits, so a cancelled comment can't still arrive.
   const cancel = composer.getByRole("button", { name: "Cancel" });
@@ -298,7 +299,7 @@ test("a client comment that fails to send keeps its text until Retry gets it thr
   await expect(client.getByTestId("comment-card")).toHaveCount(0);
 
   await client.unroute("**/api/s/*/comments");
-  await composer.getByRole("button", { name: "Retry" }).click();
+  await clickInComposer(composer.getByRole("button", { name: "Retry" }));
   await expect(composer).toHaveCount(0);
   await showComments(client);
   await expect(card(client, "Keep this text")).toBeVisible();
@@ -313,7 +314,7 @@ test("a client comment that fails to send keeps its text until Retry gets it thr
   );
   await client.getByTestId("comment-overlay").click({ position: { x: 220, y: 120 } });
   await composer.getByLabel("Comment", { exact: true }).fill("Never mind");
-  await composer.getByRole("button", { name: "Post" }).click();
+  await clickInComposer(composer.getByRole("button", { name: "Post" }));
   await expect(composer.getByTestId("composer-send-error")).toBeVisible(retried);
   await composer.getByRole("button", { name: "Cancel" }).click();
   await expect(composer).toHaveCount(0);
@@ -359,7 +360,7 @@ test("an unsent client comment survives a reload, with a warning before leaving"
   await expect(composer.getByLabel("Comment", { exact: true })).toHaveValue("Half-written thought");
   await expect(composer.getByTestId("composer-send-error")).toContainText("wasn't sent");
   await expect(client.getByTestId("draft-pin")).toHaveAttribute("data-status", "unsent");
-  await composer.getByRole("button", { name: "Retry" }).click();
+  await clickInComposer(composer.getByRole("button", { name: "Retry" }));
   await expect(composer).toHaveCount(0);
   await showComments(client);
   await expect(card(client, "Half-written thought")).toHaveCount(1);

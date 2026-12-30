@@ -1,5 +1,7 @@
+import type { Locator, Page } from "@playwright/test";
 import { expect, test } from "./test";
 import {
+  clickInComposer,
   createImageProject,
   createUrlProject,
   dropPin,
@@ -134,7 +136,12 @@ test("an image project accepts a keyboard-placed pin and shows Comments in on th
     mimeType: "image/png",
     buffer: png,
   });
-  await expect(dialog.getByText("checkout-mockup.png")).toBeVisible();
+  // The name shows as soon as the file is chosen; Create waits until it's prepared.
+  await expect(
+    dialog
+      .locator('[data-testid="picked-image"][data-status="ready"]')
+      .filter({ hasText: "checkout-mockup.png" }),
+  ).toBeVisible();
   await expect(dialog.getByLabel("Project name")).toHaveValue("");
   await expect(dialog.getByLabel("Project name")).toHaveAttribute("placeholder", "checkout-mockup");
   await dialog.getByTestId("create-project").click();
@@ -151,7 +158,7 @@ test("an image project accepts a keyboard-placed pin and shows Comments in on th
   const composer = page.getByTestId("composer");
   await composer.getByLabel("Your name").fill("Leo");
   await composer.getByLabel("Comment", { exact: true }).fill("Bigger checkout button.");
-  await composer.getByRole("button", { name: "Post" }).click();
+  await clickInComposer(composer.getByRole("button", { name: "Post" }));
   await expect(page.getByRole("button", { name: "Comment 1 by Leo", exact: true })).toBeVisible();
 
   await page.getByRole("link", { name: "Back to My projects" }).click();
@@ -202,7 +209,7 @@ test("the crosshair shows after a keyboard post but not after a mouse post", asy
   const composer = await dropPin(page);
   await composer.getByLabel("Your name").fill("Leo");
   await composer.getByLabel("Comment", { exact: true }).fill("Mouse post.");
-  await composer.getByRole("button", { name: "Post" }).click();
+  await clickInComposer(composer.getByRole("button", { name: "Post" }));
   await expect(composer).toHaveCount(0);
   await expect(page.getByTestId("comment-overlay")).toBeFocused();
   await expect(crosshair).toHaveCount(0);
@@ -332,43 +339,59 @@ test("deleting a comment or a project can be undone", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Comment 2 by Ana", exact: true })).toBeVisible();
 });
 
-test("Get info shows the browser a comment was posted from, kept through Undo and reload", async ({
+/** Opens a new image project with a comment by Ana, and its comments; the Details dialog. */
+async function openCommented(page: Page, fileName: string): Promise<Locator> {
+  await openFolder(page);
+  await createImageProject(page, fileName);
+  await postComment(page, "The footer wraps.", { x: 100, y: 80 }, "Ana");
+  await showComments(page);
+  return page.getByRole("dialog", { name: "Details", exact: true });
+}
+
+/** The Details dialog names the comment and the browser it was posted from. */
+async function expectDetails(dialog: Locator): Promise<void> {
+  await expect(dialog).toContainText("Comment 1 by Ana");
+  const details = dialog.getByTestId("browser-details");
+  await expect(details.locator("dt")).toHaveText([
+    "Browser",
+    "Operating system",
+    "Window size",
+    "Pixel ratio",
+    "Posted from",
+  ]);
+  // Playwright's Desktop Chrome: Chrome on Windows NT 10.0, a 1280 by 720 window at 1x.
+  await expect(details.locator("dd")).toHaveText([
+    /^Chrome \d+$/,
+    /^Windows/,
+    "1280 × 720",
+    "1×",
+    "Squint",
+  ]);
+}
+
+/** Get info from the pin's popover, which stays open. */
+async function getInfoFromPin(page: Page): Promise<Locator> {
+  await page.getByRole("button", { name: "Comment 1 by Ana", exact: true }).click();
+  const popover = page.getByTestId("pin-popover");
+  await popover.getByRole("button", { name: "Actions for comment 1" }).click();
+  await popover.getByRole("menuitem", { name: "Get info" }).click();
+  return popover;
+}
+
+// Three tests (the card, Undo and a reload, the pin's popover): most of their clicks wait for
+// something to finish sliding in, and all in one they ran past a test's 30 s on a slow machine.
+test("Get info shows the browser a comment was posted from, and copies it", async ({
   page,
   context,
   baseURL,
 }, testInfo) => {
   test.skip(testInfo.project.name !== "chromium", "One desktop browser is enough for this.");
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseURL });
-  await openFolder(page);
-  await createImageProject(page, "browser-info.png");
-  await postComment(page, "The footer wraps.", { x: 100, y: 80 }, "Ana");
-  await showComments(page);
-  const card = onlyCommentCard(page);
-  const dialog = page.getByRole("dialog", { name: "Details", exact: true });
+  const dialog = await openCommented(page, "browser-info.png");
 
-  const expectDetails = async () => {
-    await expect(dialog).toContainText("Comment 1 by Ana");
-    const details = dialog.getByTestId("browser-details");
-    await expect(details.locator("dt")).toHaveText([
-      "Browser",
-      "Operating system",
-      "Window size",
-      "Pixel ratio",
-      "Posted from",
-    ]);
-    // Playwright's Desktop Chrome: Chrome on Windows NT 10.0, a 1280 by 720 window at 1x.
-    await expect(details.locator("dd")).toHaveText([
-      /^Chrome \d+$/,
-      /^Windows/,
-      "1280 × 720",
-      "1×",
-      "Squint",
-    ]);
-  };
-
-  await card.getByRole("button", { name: "Actions for comment 1" }).click();
+  await onlyCommentCard(page).getByRole("button", { name: "Actions for comment 1" }).click();
   await page.getByRole("menuitem", { name: "Get info" }).click();
-  await expectDetails();
+  await expectDetails(dialog);
   await dialog.getByRole("button", { name: "Copy details" }).click();
   await expect(page.getByTestId("toast").filter({ hasText: "Details copied." })).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(
@@ -376,6 +399,14 @@ test("Get info shows the browser a comment was posted from, kept through Undo an
   );
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toHaveCount(0);
+});
+
+test("Get info keeps the browser a comment was posted from through Undo and reload", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "One desktop browser is enough for this.");
+  const dialog = await openCommented(page, "browser-info-kept.png");
+  const card = onlyCommentCard(page);
 
   // Undo puts back the details it was posted with; the server has them after a reload.
   await card.getByRole("button", { name: "Delete comment 1" }).click();
@@ -393,12 +424,19 @@ test("Get info shows the browser a comment was posted from, kept through Undo an
   await page.reload();
   await showComments(page);
 
-  // From the pin's popover too; Escape closes the dialog and leaves the popover open.
-  await page.getByRole("button", { name: "Comment 1 by Ana", exact: true }).click();
-  const popover = page.getByTestId("pin-popover");
-  await popover.getByRole("button", { name: "Actions for comment 1" }).click();
-  await popover.getByRole("menuitem", { name: "Get info" }).click();
-  await expectDetails();
+  await getInfoFromPin(page);
+  await expectDetails(dialog);
+});
+
+test("Get info opens from the pin's popover too, and Escape closes one thing at a time", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "chromium", "One desktop browser is enough for this.");
+  const dialog = await openCommented(page, "browser-info-pin.png");
+
+  // Escape closes the dialog and leaves the popover open.
+  const popover = await getInfoFromPin(page);
+  await expectDetails(dialog);
   await page.keyboard.press("Escape");
   await expect(dialog).toHaveCount(0);
   await expect(popover).toBeVisible();
