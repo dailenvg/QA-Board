@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type Ref } from "react";
+import { useImperativeHandle, useRef, useState, type Ref } from "react";
 import { useBlobSource, type BlobSource } from "@/lib/blob-store/blob-source";
 import { exportProject, type ExportFormat } from "@/lib/export/export-project";
 import type { ExportAudience, ExportMarker } from "@/lib/export/types";
@@ -13,6 +13,7 @@ import { Menu, type MenuHandle } from "../ui/Menu";
 import type { MenuItem } from "../ui/menu-item";
 import { useToast, type ToastInput } from "../ui/ToastProvider";
 import { useCommentPeople } from "./comment-people";
+import { useTopBarItem, useTopBarItems } from "./top-bar-items";
 
 interface ExportMenuProps {
   data: SquintData;
@@ -109,7 +110,10 @@ function exportItems(
   ];
 }
 
-/** Top-bar Export menu: a ZIP with screenshots, or bare Markdown or JSON; the team's has a client's too. */
+/**
+ * Top-bar Export menu: a ZIP with screenshots, or bare Markdown or JSON; the team's has a client's
+ * too. On a phone held sideways, the bar's "..." menu opens it.
+ */
 export function ExportMenu({ data, project, commentCount, team = false, handle }: ExportMenuProps) {
   const toast = useToast();
   const blobs = useBlobSource();
@@ -139,6 +143,22 @@ export function ExportMenu({ data, project, commentCount, team = false, handle }
       setBusy,
     });
 
+  const bar = useTopBarItems();
+  const menu = useRef<MenuHandle>(null);
+  useImperativeHandle(handle, () => ({
+    open: (from) => menu.current?.open(from),
+    close: () => menu.current?.close(),
+  }));
+  const empty = commentCount === 0;
+  useTopBarItem("export", {
+    label: busy ? "Exporting…" : empty ? "Export (no comments yet)" : "Export",
+    icon: "download",
+    disabled: empty,
+    busy,
+    onSelect: () => menu.current?.open(bar?.trigger()),
+    testId: "top-bar-export",
+  });
+
   return (
     <>
       <Menu
@@ -147,11 +167,11 @@ export function ExportMenu({ data, project, commentCount, team = false, handle }
         icon="download"
         text={busy ? "Exporting…" : "Export"}
         testId="export-menu"
-        handle={handle}
-        disabledReason={commentCount === 0 ? NO_COMMENTS : busy ? BUSY : null}
+        handle={menu}
+        disabledReason={empty ? NO_COMMENTS : busy ? BUSY : null}
         // Phones: why it's unavailable anchors to the top bar's right edge, not the trigger, so it
         // can't run off the left side of a 375px screen (the menu itself is a sheet).
-        className="max-sm:static"
+        className="max-sm:static sideways-phone:hidden"
         triggerClassName={`${buttonClass("secondary", "sm")} max-sm:size-11 max-sm:px-0`}
         items={exportItems(run, team, forClient)}
       />

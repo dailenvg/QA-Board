@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence } from "motion/react";
-import type { ReactNode, Ref, RefObject } from "react";
+import { useRef, type ReactNode, type Ref, type RefObject } from "react";
 import type { PinNumber } from "@/lib/store/pin-numbers";
 import type { Comment, CommentPriority } from "@/lib/store/types";
 import { CommentOverlay } from "./CommentOverlay";
@@ -12,6 +12,7 @@ import { PinGhost } from "./PinGhost";
 import { pinLabel } from "./pin-label";
 import { PinMoveOverlay } from "./PinMoveOverlay";
 import type { Draft, PinPoint, ViewerMode } from "./types";
+import { useDraftInView } from "./use-draft-in-view";
 import type { PinDragHandlers } from "./use-pin-drag";
 import type { PinLift } from "./use-pin-move";
 
@@ -89,8 +90,10 @@ export function CanvasLayer({
 }: CanvasLayerProps) {
   const moving = lift?.kind === "move" ? lift : null;
   const lifted = lift ? comments.find((comment) => comment.id === lift.id) : undefined;
+  const layerRef = useRef<HTMLDivElement>(null);
+  useDraftInView(layerRef, composerRef, draft?.commentId ?? null);
   return (
-    <div className="pointer-events-none absolute inset-0 rounded-[inherit]">
+    <div ref={layerRef} className="pointer-events-none absolute inset-0 rounded-[inherit]">
       {moving && lifted ? (
         <PinMoveOverlay
           key={moving.started}

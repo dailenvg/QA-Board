@@ -13,6 +13,7 @@ import {
   type Ref,
 } from "react";
 import { DESKTOP_LAYOUT_QUERY } from "@/lib/app-layout";
+import { focusHeadingNow } from "@/lib/focus-heading";
 import { usePopVariants } from "@/lib/motion";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { Icon, type IconName } from "./Icon";
@@ -78,6 +79,11 @@ interface MenuProps {
    */
   note?: string;
   /**
+   * What stands above the items and isn't one of them, such as a status: skipped by arrow keys,
+   * and part of the open menu's description, like `note`.
+   */
+  lead?: ReactNode;
+  /**
    * -1 keeps the trigger out of the Tab order, for menus inside a widget with
    * its own keyboard model (a tree row); its actions must be reachable elsewhere.
    */
@@ -119,6 +125,7 @@ export function Menu({
   triggerContent,
   disabledReason = null,
   note,
+  lead,
   triggerTabIndex,
   handle,
   returnFocus,
@@ -207,7 +214,13 @@ export function Menu({
 
   const focusBack = () => {
     const from = openedFrom.current?.isConnected ? openedFrom.current : null;
-    (from ?? returnFocus?.() ?? trigger.current)?.focus();
+    const target = from ?? returnFocus?.() ?? trigger.current;
+    target?.focus();
+    if (!asSheet || document.activeElement === target) return;
+    // Hidden by then (the phone was turned under the sheet): this menu's own trigger, else the
+    // page's heading, rather than nothing.
+    trigger.current?.focus();
+    if (document.activeElement !== trigger.current) focusHeadingNow();
   };
 
   const close = () => {
@@ -262,6 +275,8 @@ export function Menu({
   };
 
   const noteId = note ? `${menuId}-note` : undefined;
+  const leadId = lead ? `${menuId}-lead` : undefined;
+  const describedBy = [leadId, noteId].filter(Boolean).join(" ") || undefined;
   const entries = <MenuItems items={items} menuId={menuId} onChoose={choose} />;
 
   return (
@@ -351,8 +366,13 @@ export function Menu({
             side={side}
             align={align}
             maxHeight={maxHeight}
-            describedBy={noteId}
+            describedBy={describedBy}
           >
+            {lead ? (
+              <div id={leadId} className="px-3 py-2">
+                {lead}
+              </div>
+            ) : null}
             {entries}
             {note ? (
               <p id={noteId} className="px-3 py-2 text-meta text-muted">
@@ -372,6 +392,9 @@ export function Menu({
           onKeyDown={onKeyDown}
           note={note}
           noteId={noteId}
+          lead={lead}
+          leadId={leadId}
+          describedBy={describedBy}
         >
           {entries}
         </MenuSheet>

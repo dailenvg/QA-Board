@@ -1,7 +1,7 @@
 "use client";
 
 import { AnimatePresence } from "motion/react";
-import { useRef, type ReactNode, type Ref } from "react";
+import { useRef, useState, type ReactNode, type Ref } from "react";
 import type { Breakpoint } from "@/lib/store/breakpoints";
 import { deriveStatus, type CommentCounts } from "@/lib/store/status";
 import type { Comment, Project, SquintData } from "@/lib/store/types";
@@ -10,6 +10,7 @@ import { DELETION_EXPLANATION, deletionWhen } from "../ui/deletion-when";
 import type { MenuHandle } from "../ui/Menu";
 import { BreakpointSwitch } from "./BreakpointSwitch";
 import { ExportMenu } from "./ExportMenu";
+import { createTopBarItems, TopBarItemsContext } from "./top-bar-items";
 import type { ViewerMode } from "./types";
 import type { usePinMove } from "./use-pin-move";
 import type { useViewerSurface } from "./use-viewer-surface";
@@ -77,6 +78,7 @@ export function ViewerHeader({
   expiresAt,
 }: ViewerHeaderProps) {
   const exportMenuRef = useRef<MenuHandle>(null);
+  const [bar] = useState(createTopBarItems);
   const { mode, breakpoint } = view;
   const { source } = project;
   const website = source.kind === "url";
@@ -86,10 +88,11 @@ export function ViewerHeader({
   const canExport = owner && comments.length > 0;
 
   return (
-    <>
+    <TopBarItemsContext value={bar}>
       {/* Measured, so the docked comments sheet stops below it. */}
       <div ref={topBarRef}>
         <ViewerTopBar
+          bar={bar}
           project={project}
           leading={leading}
           status={deriveStatus(counts)}
@@ -160,6 +163,6 @@ export function ViewerHeader({
           />
         ) : null}
       </AnimatePresence>
-    </>
+    </TopBarItemsContext>
   );
 }

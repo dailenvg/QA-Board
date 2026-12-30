@@ -4,10 +4,13 @@
  * page (ArchivedBanner's way). The heading becomes focusable for this.
  */
 export function focusHeading(): void {
-  requestAnimationFrame(() => {
-    const heading = document.querySelector<HTMLElement>("h1");
-    if (!heading) return;
-    if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
-    heading.focus({ preventScroll: true });
-  });
+  requestAnimationFrame(focusHeadingNow);
+}
+
+/** The same at once, for what may open a dialog next: a frame later would take focus from it. */
+export function focusHeadingNow(): void {
+  const heading = document.querySelector<HTMLElement>("h1");
+  if (!heading) return;
+  if (!heading.hasAttribute("tabindex")) heading.setAttribute("tabindex", "-1");
+  heading.focus({ preventScroll: true });
 }

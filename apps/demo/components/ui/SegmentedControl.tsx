@@ -47,8 +47,9 @@ interface SegmentedControlProps<T extends string> {
   /**
    * `wide`: labels show from the `2xl` breakpoint up; below it the options are icon-only.
    * `sm`: labels show from the `sm` breakpoint up, so phones get icon-only options.
+   * `upright`: labels show everywhere but on a phone held sideways, which gets icon-only options.
    */
-  labels?: "always" | "wide" | "sm";
+  labels?: "always" | "wide" | "sm" | "upright";
   /** `sm`: count chips show from the `sm` breakpoint up; below it they're only read out. */
   counts?: "always" | "sm";
   /** `sm`: icons show from the `sm` breakpoint up, so several labels fit on a phone. */
@@ -124,7 +125,9 @@ export function SegmentedControl<T extends string>({
       ? "relative max-2xl:sr-only"
       : labels === "sm"
         ? "relative max-sm:sr-only"
-        : "relative";
+        : labels === "upright"
+          ? "relative sideways-phone:sr-only"
+          : "relative";
   const countClass = counts === "sm" ? "max-sm:sr-only" : "";
 
   return (
@@ -167,7 +170,9 @@ export function SegmentedControl<T extends string>({
                       ? "px-3 2xl:px-5"
                       : labels === "sm" || option.shortLabel || stretch
                         ? "px-3 sm:px-5"
-                        : "px-5"
+                        : labels === "upright"
+                          ? "px-5 sideways-phone:px-3"
+                          : "px-5"
                   }`
             } ${stretch ? "flex-1" : ""} ${
               disabled

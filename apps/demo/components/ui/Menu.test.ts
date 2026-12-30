@@ -165,6 +165,28 @@ describe("a menu with a title for its sheet", () => {
   });
 });
 
+describe("a menu's sheet whose trigger is hidden as it closes", () => {
+  it("gives focus to the page's heading", () => {
+    layout(false);
+    act(() =>
+      root.render(
+        createElement(
+          "div",
+          null,
+          createElement("h1", null, "Homepage"),
+          createElement(Menu, { label: "More options", items, testId: "trigger" }),
+        ),
+      ),
+    );
+    click(trigger());
+    // What a browser does for an element that isn't shown.
+    trigger().focus = () => {};
+    press("Escape");
+    expect(sheetGone()).toBe(true);
+    expect(document.activeElement).toBe(find("h1"));
+  });
+});
+
 describe("a menu on desktop", () => {
   it("is a popup by its trigger", () => {
     layout(true);

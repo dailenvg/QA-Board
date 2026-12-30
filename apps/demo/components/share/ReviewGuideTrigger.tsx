@@ -1,10 +1,12 @@
 "use client";
 
 import { useLayoutEffect, useRef, useState } from "react";
+import { firstShown } from "@/lib/first-shown";
 import type { ClientBrand } from "@/lib/share/types";
 import type { ReviewerReviewState } from "../overview/welcome/reviewer-stories";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
+import { useTopBarItem, useTopBarItems } from "../viewer/top-bar-items";
 import { ReviewGuide } from "./ReviewGuide";
 
 /** Set once the guide has opened by itself in this browser, for every shared link. */
@@ -49,7 +51,8 @@ interface ReviewGuideTriggerProps {
  * The shared review's "How it works" button and guide. The guide opens by
  * itself on a client's first visit in this browser (unless the review window
  * has closed or comments are paused, which doesn't count as that visit), and
- * from the button any time. Render it on the client only: it reads localStorage on mount.
+ * from the button any time (on a phone held sideways, from the bar's "..."
+ * menu). Render it on the client only: it reads localStorage on mount.
  */
 export function ReviewGuideTrigger({
   reviewClosed,
@@ -72,6 +75,14 @@ export function ReviewGuideTrigger({
     button.current?.focus({ preventScroll: true });
   }, [firstVisit]);
 
+  const bar = useTopBarItems();
+  useTopBarItem("guide", {
+    label: "How it works",
+    icon: "help",
+    onSelect: () => setOpen(true),
+    testId: "top-bar-guide",
+  });
+
   return (
     <>
       <Button
@@ -79,7 +90,7 @@ export function ReviewGuideTrigger({
         size="sm"
         ref={button}
         onClick={() => setOpen(true)}
-        className="max-sm:size-11 max-sm:px-0"
+        className="max-sm:size-11 max-sm:px-0 sideways-phone:hidden"
         data-testid="review-guide-button"
       >
         <Icon name="help" className="size-5" />
@@ -89,6 +100,8 @@ export function ReviewGuideTrigger({
       <ReviewGuide
         open={open}
         onClose={() => setOpen(false)}
+        // To the way back in, whichever way the phone is held by then.
+        returnFocus={() => firstShown(button.current, bar?.trigger())}
         token={token}
         brand={brand}
         project={project}

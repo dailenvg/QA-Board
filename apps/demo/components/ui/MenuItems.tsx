@@ -106,6 +106,7 @@ function MenuEntry({ item, onChoose }: { item: MenuItem; onChoose: () => void })
     return (
       <Link
         href={item.href}
+        {...(item.external ? { target: "_blank", rel: "noreferrer" } : {})}
         role="menuitem"
         aria-label={item.name}
         aria-current={item.current ? "page" : undefined}

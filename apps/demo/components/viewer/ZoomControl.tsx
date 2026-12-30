@@ -13,6 +13,11 @@ interface ZoomControlProps {
   shown: boolean;
   /** A panel over the stage has its room (a sideways phone's popover or composer). */
   covered?: boolean;
+  /**
+   * The stage is too short for it (`StageZoom`): the level's menu alone, in the room left beside
+   * the stage, so it's never over a pin.
+   */
+  beside?: boolean;
   zoom: Zoom;
   /** The level shown now (`StageZoom.effective`); null until it's measured. */
   effective: number | null;
@@ -50,6 +55,7 @@ function statusLine(zoom: Zoom, announced: number | null): string {
 export function ZoomControl({
   shown,
   covered = false,
+  beside = false,
   zoom,
   effective,
   announced,
@@ -81,23 +87,27 @@ export function ZoomControl({
             initial="hidden"
             animate="visible"
             exit="exit"
-            style={{ transformOrigin: "bottom right" }}
+            style={{ transformOrigin: beside ? "right" : "bottom right" }}
             // In from the stage's edges by its gutter (the content's padding, the snapshot bar's
             // margin), which also keeps it off a classic scrollbar. Stages leave room under it.
-            className="absolute right-3 bottom-3 z-30 flex items-center gap-1 rounded-pill bg-panel/95 p-1 shadow-float ring-1 ring-line backdrop-blur sm:right-5 sm:bottom-5"
+            className={`absolute z-30 flex items-center gap-1 rounded-pill bg-panel/95 p-1 shadow-float ring-1 ring-line backdrop-blur ${
+              beside ? "inset-y-0 right-0 my-auto h-fit" : "right-3 bottom-3 sm:right-5 sm:bottom-5"
+            }`}
           >
             {/* aria-disabled, not disabled: at a limit the button keeps keyboard focus. */}
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Zoom out"
-              title="Zoom out (-)"
-              aria-disabled={!canZoomOut || undefined}
-              data-testid="zoom-out"
-              onClick={canZoomOut ? onZoomOut : undefined}
-            >
-              <Icon name="zoomOut" />
-            </Button>
+            {beside ? null : (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Zoom out"
+                title="Zoom out (-)"
+                aria-disabled={!canZoomOut || undefined}
+                data-testid="zoom-out"
+                onClick={canZoomOut ? onZoomOut : undefined}
+              >
+                <Icon name="zoomOut" />
+              </Button>
+            )}
             <Menu
               label={levelName(zoom)}
               sheetTitle="Zoom"
@@ -109,17 +119,19 @@ export function ZoomControl({
               placement="above"
               testId="zoom-level"
             />
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Zoom in"
-              title="Zoom in (+)"
-              aria-disabled={!canZoomIn || undefined}
-              data-testid="zoom-in"
-              onClick={canZoomIn ? onZoomIn : undefined}
-            >
-              <Icon name="zoomIn" />
-            </Button>
+            {beside ? null : (
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label="Zoom in"
+                title="Zoom in (+)"
+                aria-disabled={!canZoomIn || undefined}
+                data-testid="zoom-in"
+                onClick={canZoomIn ? onZoomIn : undefined}
+              >
+                <Icon name="zoomIn" />
+              </Button>
+            )}
           </motion.div>
         ) : null}
       </AnimatePresence>

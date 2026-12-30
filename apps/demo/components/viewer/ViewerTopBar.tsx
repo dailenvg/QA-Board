@@ -8,9 +8,13 @@ import { ButtonLink } from "../ui/ButtonLink";
 import { Icon } from "../ui/Icon";
 import { SegmentedControl } from "../ui/SegmentedControl";
 import { StatusChip } from "../ui/StatusChip";
+import { TopBarMenu } from "./TopBarMenu";
+import { useTopBarItem, useTopBarNote, type TopBarItems } from "./top-bar-items";
 import type { ViewerMode } from "./types";
 
 interface ViewerTopBarProps {
+  /** What the "..." menu holds, on a phone held sideways (`TopBarMenu`). */
+  bar: TopBarItems;
   project: Project;
   /** A way back (owner) or the logo (shared link). */
   leading: ReactNode;
@@ -42,9 +46,13 @@ interface ViewerTopBarProps {
 
 /**
  * Leading slot, project name, status and the team's stage, Browse/Comment toggle, the
- * breakpoint switcher (websites), actions, and the original site link.
+ * breakpoint switcher (websites), actions, and the original site link. A phone held sideways has
+ * no height to spare, so there it's one row: Browse and Comment as icons, the main action (Share,
+ * or a guest's Finish review), and the rest in a "..." menu. By CSS, so the server's page has it
+ * too. It still wraps, for very large text.
  */
 export function ViewerTopBar({
+  bar,
   project,
   leading,
   status,
@@ -59,6 +67,20 @@ export function ViewerTopBar({
   titleFirst = false,
 }: ViewerTopBarProps) {
   const wide = useMediaQuery("(min-width: 640px)");
+  useTopBarNote("status", <StatusChip status={status} />);
+  useTopBarItem(
+    "original",
+    originalUrl
+      ? {
+          label: "Original site",
+          name: "Original site, opens in a new tab",
+          icon: "external",
+          href: originalUrl,
+          external: true,
+          testId: "top-bar-original",
+        }
+      : null,
+  );
   // The title row's least width. Beside the status, the stage (up to about 136px) needs room
   // too: without it the chips overflow onto the controls and the title shrinks to nothing, so
   // from 640px up the row keeps 384px (about 8 characters of title) and the controls wrap
@@ -79,11 +101,13 @@ export function ViewerTopBar({
        * With `titleFirst` the title outranks the controls: from tablets up it keeps about 20
        * characters beside its status, and when that doesn't fit, the controls wrap below it.
        */}
-      <div className={`flex min-w-40 flex-1 items-center gap-2 ${titleRoom}`}>
+      <div
+        className={`flex min-w-40 flex-1 items-center gap-2 ${titleRoom} sideways-phone:min-w-24`}
+      >
         <h1 title={project.name} className="truncate text-heading font-bold">
           {project.name}
         </h1>
-        <StatusChip status={status} />
+        <StatusChip status={status} className="sideways-phone:hidden" />
         {wide ? stage : null}
       </div>
       {/*
@@ -91,14 +115,15 @@ export function ViewerTopBar({
        * fit beside it (Export, Share, sync retry, original site) they wrap to their own row
        * instead of pushing the bar off-screen.
        */}
-      <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full">
+      <div className="flex flex-wrap items-center justify-end gap-2 max-sm:w-full sideways-phone:w-auto">
         <SegmentedControl
           label="Mode"
           layoutId="viewer-mode-thumb"
           tone="brand"
           value={mode}
           onChange={onMode}
-          className="max-sm:flex-1 max-sm:[&>button]:flex-1"
+          labels="upright"
+          className="max-sm:flex-1 max-sm:[&>button]:flex-1 sideways-phone:flex-none sideways-phone:[&>button]:flex-none"
           options={[
             {
               value: "browse",
@@ -130,11 +155,13 @@ export function ViewerTopBar({
               external
               variant="secondary"
               size="icon"
+              className="sideways-phone:hidden"
               ariaLabel="Open the original site in a new tab"
             >
               <Icon name="external" className="size-5" />
             </ButtonLink>
           ) : null}
+          <TopBarMenu bar={bar} />
         </div>
       </div>
     </header>

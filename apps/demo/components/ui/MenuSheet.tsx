@@ -18,6 +18,11 @@ interface MenuSheetProps {
   /** A line after the items that isn't one of them (`MenuProps.note`). */
   note?: string;
   noteId?: string;
+  /** What stands above the items and isn't one of them (`MenuProps.lead`). */
+  lead?: ReactNode;
+  leadId?: string;
+  /** The ids of what describes the menu: its lead and its note. */
+  describedBy?: string;
   children: ReactNode;
 }
 
@@ -34,6 +39,9 @@ export function MenuSheet({
   onKeyDown,
   note,
   noteId,
+  lead,
+  leadId,
+  describedBy,
   children,
 }: MenuSheetProps) {
   const titleId = useId();
@@ -62,12 +70,17 @@ export function MenuSheet({
       </div>
       {/* Reaches past the panel's padding, so the items' words line up with the title. */}
       <div className="-mx-5 min-h-0 scroll-py-2 overflow-y-auto overscroll-contain px-2 py-1 sm:-mx-6 sm:px-3">
+        {lead ? (
+          <div id={leadId} className="px-3 pb-2">
+            {lead}
+          </div>
+        ) : null}
         <div
           ref={ref}
           id={id}
           role="menu"
           aria-labelledby={titleId}
-          aria-describedby={noteId}
+          aria-describedby={describedBy}
           className="flex flex-col"
         >
           {children}

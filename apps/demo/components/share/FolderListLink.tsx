@@ -13,7 +13,8 @@ interface FolderListLinkProps {
 
 /**
  * The way back to a folder link's list from a project opened on it (U36, W17), in the team's
- * back link's shape: "All projects" from 640px, the chevron alone below, always named in full.
+ * back link's shape: "All projects" from 640px, the chevron alone below
+ * and on a phone held sideways, always named in full.
  */
 export function FolderListLink({ token, folder }: FolderListLinkProps) {
   return (
@@ -26,7 +27,7 @@ export function FolderListLink({ token, folder }: FolderListLinkProps) {
       testId="folder-list-link"
     >
       <Icon name="chevronLeft" className="size-5" />
-      <span className="hidden sm:inline">{FOLDER_COPY.allProjects}</span>
+      <span className="hidden sm:inline sideways-phone:hidden">{FOLDER_COPY.allProjects}</span>
     </ButtonLink>
   );
 }

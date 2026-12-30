@@ -55,6 +55,8 @@ export interface MenuLinkItem extends MenuItemBase {
   href: string;
   /** That page is open: marked current, and still a link. */
   current?: boolean;
+  /** Another site, opened in a new tab; say so in `name`. */
+  external?: boolean;
   onSelect?: never;
   checked?: never;
   kind?: never;

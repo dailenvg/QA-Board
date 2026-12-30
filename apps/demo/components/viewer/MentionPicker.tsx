@@ -150,12 +150,13 @@ export function MentionPicker({ picker, anchorRef, dockRef }: MentionPickerProps
     viewport?.addEventListener("resize", refit);
     viewport?.addEventListener("scroll", refit);
     window.addEventListener("resize", refit);
-    dock.addEventListener("scroll", refit);
+    // Captured: docked to a side, it's the composer's fields that scroll, inside it.
+    dock.addEventListener("scroll", refit, true);
     return () => {
       viewport?.removeEventListener("resize", refit);
       viewport?.removeEventListener("scroll", refit);
       window.removeEventListener("resize", refit);
-      dock.removeEventListener("scroll", refit);
+      dock.removeEventListener("scroll", refit, true);
     };
   }, [open, options.length, empty, anchorRef, dockRef]);
 
