@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
 import { liveDomain } from "./lib/live/live-config";
@@ -19,6 +21,17 @@ const LIVE_DOMAIN = liveDomain();
 const NEXT_HTML_LIMITED_BOTS =
   "[\\w-]+-Google|Google-[\\w-]+|Chrome-Lighthouse|Slurp|DuckDuckBot|baiduspider|yandex|sogou|bitlybot|tumblr|vkShare|quora link preview|redditbot|ia_archiver|Bingbot|BingPreview|applebot|facebookexternalhit|facebookcatalog|Twitterbot|LinkedInBot|Slackbot|Discordbot|WhatsApp|SkypeUriPreview|Yeti|googleweblight";
 const UNFURLERS = "ClickUp|Iframely|Embedly|bot\\b|preview|unfurl";
+
+/** The Next patch `pnpm-workspace.yaml` applies. Remove it with `nextPatchHash` and its use below. */
+const NEXT_PATCH = path.join(process.cwd(), "../../patches/next@15.5.28.patch");
+
+/**
+ * The patch keeps Next's version, so webpack's saved cache (Vercel restores it between builds)
+ * would go on serving the unpatched files: the cache's version carries the patch's hash.
+ */
+function nextPatchHash(): string {
+  return createHash("sha256").update(readFileSync(NEXT_PATCH)).digest("hex");
+}
 
 const config: NextConfig = {
   htmlLimitedBots: new RegExp(`${NEXT_HTML_LIMITED_BOTS}|${UNFURLERS}`, "i"),
@@ -72,8 +85,12 @@ const config: NextConfig = {
     return appHeaderRules().map((rule) => ({ ...rule, ...appHostOnly(LIVE_DOMAIN) }));
   },
   // Migrations under migrations/ are imported as text.
-  webpack(webpackConfig: { module: { rules: unknown[] } }) {
+  webpack(webpackConfig: { module: { rules: unknown[] }; cache?: boolean | { version?: string } }) {
     webpackConfig.module.rules.push({ test: /\.sql$/, type: "asset/source" });
+    const { cache } = webpackConfig;
+    if (cache && typeof cache === "object") {
+      cache.version = `${cache.version ?? ""}|${nextPatchHash()}`;
+    }
     return webpackConfig;
   },
 };
