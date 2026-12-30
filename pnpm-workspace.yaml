@@ -4,3 +4,9 @@ packages:
 
 allowBuilds:
   esbuild: true
+
+# Next 15 bundles a React that can lose the signal that a page's data has arrived, so a
+# navigation never finishes. The patch adds React's own later fix. Drop it at Next 16.3 or later,
+# with `nextPatchHash` in apps/demo/next.config.ts; any earlier version needs the patch made again.
+patchedDependencies:
+  next@15.5.28: patches/next@15.5.28.patch
