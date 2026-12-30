@@ -8,7 +8,9 @@ import {
   marker,
   mintApart,
   onScreen,
+  liveFrame,
   openShadowRoots,
+  posted,
   scrollFrameTo,
   siteShown,
 } from "./live-fixtures";
@@ -34,16 +36,15 @@ import { e2eWorkspaceId, setLiveWebsites } from "./workspace-db";
 /*
  * Reviewing on a phone held sideways, where the design is a strip between the top bar and the
  * comments: a pin's popover and the composer open at the side of the screen away from their pin,
- * and the zoom control steps aside until they close. Every other screen keeps what it had.
+ * and the zoom control steps aside until they close. The top bar is one row, with what it has no
+ * room for in its "..." menu. Every other screen keeps what it had.
  */
 
 const TOUCH = { hasTouch: true, isMobile: true };
 const PHONE = { ...TOUCH, viewport: { width: 812, height: 375 } };
 const SMALL_PHONE = { width: 740, height: 360 };
-/**
- * A website's top bar has room to spare here, so the live site's strip fits a pin whatever the
- * system's text: 812px across, slightly wider text wraps the bar and leaves the site about 27px.
- */
+/** The same iPhone in Safari, whose own bar takes some of the height. */
+const SAFARI_PHONE = { width: 812, height: 331 };
 const LARGE_PHONE = { width: 932, height: 360 };
 /** Where on the screen pins go, either side of its middle. */
 const LEFT = 130;
@@ -56,6 +57,8 @@ type Side = "left" | "right";
 
 const stage = (page: Page) => page.getByTestId("canvas-area");
 const composerOf = (page: Page) => page.getByTestId("composer");
+/** What scrolls in the composer docked to a side, above Cancel and Post. */
+const fieldsOf = (composer: Locator) => composer.getByTestId("composer-fields");
 const popoverOf = (page: Page) => page.getByTestId("pin-popover");
 const zoomControl = (page: Page) => page.getByTestId("zoom-control");
 const draftPin = (page: Page) => page.getByTestId("draft-pin");
@@ -157,12 +160,67 @@ async function openPopover(page: Page, x: number, body = "The logo is blurry.") 
   await settled(popoverOf(page));
 }
 
+const moreButton = (page: Page) => page.getByTestId("top-bar-menu");
+
+/** The top bar's controls are 44px targets, level with each other: one row, none cut off. */
+async function expectOneRow(page: Page) {
+  const bar = page.getByRole("banner");
+  await expect(moreButton(page)).toBeVisible();
+  await expect
+    .poll(() =>
+      bar.evaluate((header) => {
+        const edge = header.getBoundingClientRect();
+        const controls = Array.from(header.querySelectorAll("a, button"))
+          .map((control) => control.getBoundingClientRect())
+          .filter(({ width }) => width > 0);
+        const middles = controls.map(({ top, height }) => top + height / 2);
+        return {
+          rows: Math.max(...middles) - Math.min(...middles) < 10 ? 1 : 2,
+          // Give or take the phone's sub-pixel rounding.
+          targets: controls.every(({ width, height }) => width >= 43.9 && height >= 43.9),
+          inside: controls.every(({ left, right }) => left >= edge.left && right <= edge.right),
+          titleShows: header.querySelector("h1")!.getBoundingClientRect().width > 0,
+        };
+      }),
+    )
+    .toEqual({ rows: 1, targets: true, inside: true, titleShows: true });
+}
+
+/** The open menu's items, by their accessible names. */
+async function expectItems(page: Page, names: readonly (string | RegExp)[]) {
+  const items = page.getByRole("menu").getByRole("menuitem");
+  await expect(items).toHaveCount(names.length);
+  for (const [index, name] of names.entries())
+    await expect(items.nth(index)).toHaveAccessibleName(name);
+}
+
 /** Emulated phones have no keyboard: the visual viewport says one leaves `height` px. */
 async function openKeyboard(page: Page, height: number) {
   await page.evaluate((visible) => {
     Object.defineProperty(window.visualViewport, "height", { value: visible, configurable: true });
     window.visualViewport?.dispatchEvent(new Event("resize"));
   }, height);
+}
+
+/** The strongest magenta from Cancel and Post's row to the panel's edge, from 0 to 1. */
+async function magentaUnderActions(page: Page, composer: Locator): Promise<number> {
+  const [panel, row] = [await box(composer), await box(composer.getByTestId("composer-actions"))];
+  // From inside the row, below the line along its top.
+  const top = Math.ceil(row.y) + 4;
+  const shot = await page.screenshot({
+    clip: { x: panel.x, y: top, width: panel.width, height: panel.y + panel.height - top },
+  });
+  return page.evaluate(async (png) => {
+    const bytes = Uint8Array.from(atob(png), (letter) => letter.charCodeAt(0));
+    const bitmap = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const context = new OffscreenCanvas(bitmap.width, bitmap.height).getContext("2d")!;
+    context.drawImage(bitmap, 0, 0);
+    const { data } = context.getImageData(0, 0, bitmap.width, bitmap.height);
+    let strongest = 0;
+    for (let at = 0; at < data.length; at += 4)
+      strongest = Math.max(strongest, Math.min(data[at]!, data[at + 2]!) - data[at + 1]!);
+    return strongest / 255;
+  }, shot.toString("base64"));
 }
 
 /** These set the device themselves, so one project is enough. */
@@ -329,6 +387,188 @@ test.describe("on a phone held sideways", () => {
     await expect(composer).toHaveCount(0);
   });
 
+  test("Cancel and Post stay in sight, and so does what stopped a post", async ({ page }) => {
+    await page.setViewportSize(SMALL_PHONE);
+    await openTallImage(page);
+    const composer = await tapDesign(page, LEFT);
+    await expectDocked(page, composer, "right");
+    const expectActions = async () => {
+      for (const name of ["Cancel", "Post"])
+        await expect(composer.getByRole("button", { name })).toBeInViewport({ ratio: 1 });
+    };
+    const scrolled = () => fieldsOf(composer).evaluate((fields) => fields.scrollTop);
+    const { x, y, width, height } = await box(composer);
+    // It opens at its top, with more under the actions than fits.
+    await expect
+      .poll(() =>
+        fieldsOf(composer).evaluate((fields) => fields.scrollHeight - fields.clientHeight),
+      )
+      .toBeGreaterThan(0);
+    await fieldsOf(composer).evaluate((fields) => fields.scrollTo(0, 0));
+    await expectActions();
+    await swipe(page, { x: x + width / 2, y: y + height / 2 }, -130);
+    await expect.poll(scrolled).toBeGreaterThan(0);
+    await expectActions();
+
+    await composer.getByRole("button", { name: "Post" }).click();
+    const problem = composer.getByRole("alert");
+    await expect(problem).toHaveText("Add your name so others know who commented.");
+    await expect(problem).toBeInViewport({ ratio: 1 });
+    // Above the actions, not under them.
+    const cancel = composer.getByRole("button", { name: "Cancel" });
+    await expect
+      .poll(async () => {
+        const [line, action] = [await box(problem), await box(cancel)];
+        return line.y + line.height <= action.y;
+      })
+      .toBe(true);
+  });
+
+  test("nothing shows under Cancel and Post, down to the panel's edge", async ({ page }) => {
+    await openTallImage(page);
+    const composer = await tapDesign(page, LEFT);
+    await expectDocked(page, composer, "right");
+    // Everything that scrolls under them, in a color nothing else has.
+    await page.addStyleTag({
+      content:
+        "[data-testid='composer-fields'], [data-testid='composer-fields'] > * { background: rgb(255 0 255); }",
+    });
+    for (const height of [375, 360, 331]) {
+      await page.setViewportSize({ width: PHONE.viewport.width, height });
+      await expectDocked(page, composer, "right");
+      for (const scrolled of [0, 0.25, 0.5, 0.75, 1]) {
+        await fieldsOf(composer).evaluate((fields, part) => {
+          fields.scrollTo(0, (fields.scrollHeight - fields.clientHeight) * part);
+        }, scrolled);
+        expect
+          .soft(await magentaUnderActions(page, composer), `${height}px tall, at ${scrolled}`)
+          .toBeLessThan(0.05);
+      }
+    }
+  });
+
+  test("with very large text and the keyboard open, the field gets the room", async ({ page }) => {
+    await openTallImage(page);
+    const composer = await tapDesign(page, LEFT);
+    await composer.getByLabel("Your name").fill("Ana");
+    await page.addStyleTag({ content: "html { font-size: 32px; }" });
+    const field = composer.getByLabel("Comment", { exact: true });
+    await field.fill("The logo is blurry.");
+    await openKeyboard(page, 190);
+    const actions = composer.getByTestId("composer-actions");
+    // Cancel and Post are a scroll away: kept in sight, they'd leave less than a line of it.
+    const roomForField = async () => {
+      const [panel, input, row] = [await box(composer), await box(field), await box(actions)];
+      const bottom = Math.min(panel.y + panel.height, input.y + input.height, row.y);
+      return (bottom - Math.max(panel.y, input.y)) / panel.height;
+    };
+    await expect.poll(roomForField).toBeGreaterThan(0.7);
+    const { x, y, width, height } = await box(composer);
+    const post = composer.getByRole("button", { name: "Post" });
+    for (let pull = 0; pull < 8; pull += 1)
+      await swipe(page, { x: x + width / 2, y: y + height - 30 }, -110);
+    for (const name of ["Cancel", "Post"])
+      await expect
+        .poll(async () => {
+          const [panel, button] = [
+            await box(composer),
+            await box(composer.getByRole("button", { name })),
+          ];
+          return button.y >= panel.y && button.y + button.height <= panel.y + panel.height + 1;
+        })
+        .toBe(true);
+    await post.click();
+    await expect(composer).toHaveCount(0);
+  });
+
+  test("a draft's pin comes back into sight as the phone is turned", async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    await openTallImage(page);
+    // Far enough down that the strip a turned phone has doesn't reach it.
+    await stage(page).evaluate((area) => area.scrollTo(0, area.scrollHeight));
+    const composer = await tapDesign(page, LEFT);
+    await composer.getByLabel("Comment", { exact: true }).fill("The logo is blurry.");
+    await page.setViewportSize(PHONE.viewport);
+    await expectDocked(page, composer, "right");
+    await expect(draftPin(page)).toBeInViewport({ ratio: 0.9 });
+    await expectPinInSight(page, draftPin(page));
+    await expect(composer.getByLabel("Comment", { exact: true })).toHaveValue(
+      "The logo is blurry.",
+    );
+  });
+
+  test("a pin at the far right shows whole and opens, however short the stage", async ({
+    page,
+  }) => {
+    await openTallImage(page);
+    await page.getByTestId("mode-comment").click();
+    await expect(page.getByTestId("comment-overlay")).toBeVisible();
+    const design = await box(page.getByTestId("canvas"));
+    const area = await box(stage(page));
+    // High enough to miss the zoom control, which a stage this tall has room for.
+    await page.touchscreen.tap(design.x + design.width * 0.95, area.y + area.height * 0.35);
+    await expect(composerOf(page)).toBeVisible();
+    await postAsAna(composerOf(page), "Off the edge.");
+    // Back later, so the pin isn't selected, and so grown, as it's scrolled to.
+    await page.reload();
+    await expect(zoomControl(page)).toBeVisible();
+    const pin = anaPin(page);
+    const stageHeight = async () => Math.round((await box(stage(page))).height);
+    const around = PHONE.viewport.height - (await stageHeight());
+
+    for (const height of [52, 75, 91, 130]) {
+      await page.setViewportSize({ width: PHONE.viewport.width, height: around + height });
+      await expect.poll(stageHeight).toBe(height);
+      // Beside a stage too short for it, which gets narrower for that: until it has, the pin moves.
+      await expect
+        .poll(async () => {
+          const [area, zoom] = [await box(stage(page)), await box(zoomControl(page))];
+          return zoom.x >= area.x + area.width;
+        })
+        .toBe(height < 124);
+      // As choosing its comment scrolls it, and again while the stage settles.
+      await expect
+        .poll(() =>
+          pin.evaluate((button) => {
+            button.scrollIntoView({ block: "nearest", inline: "nearest" });
+            const mark = button.querySelector(".pin-marker")!.getBoundingClientRect();
+            const steps = [0.15, 0.5, 0.85];
+            return steps.every((across) =>
+              steps.every((down) => {
+                const [x, y] = [mark.left + mark.width * across, mark.top + mark.height * down];
+                return button.contains(document.elementFromPoint(x, y));
+              }),
+            );
+          }),
+        )
+        .toBe(true);
+      const { x, y, width, height: tall } = await box(pin.locator(".pin-marker"));
+      await page.touchscreen.tap(x + width / 2, y + tall / 2);
+      await expect(popoverOf(page)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(popoverOf(page)).toHaveCount(0);
+    }
+  });
+
+  test("beside a short stage, the zoom's menu still zooms", async ({ page }) => {
+    await openTallImage(page);
+    const { height } = await box(stage(page));
+    await page.setViewportSize({
+      width: PHONE.viewport.width,
+      height: Math.round(PHONE.viewport.height - height + 75),
+    });
+    await expect(page.getByTestId("zoom-in")).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const [area, zoom] = [await box(stage(page)), await box(zoomControl(page))];
+        return zoom.x >= area.x + area.width;
+      })
+      .toBe(true);
+    await page.getByTestId("zoom-level").click();
+    await page.getByTestId("zoom-200").click();
+    await expect(page.getByTestId("zoom-level")).toHaveText("200%");
+  });
+
   test("focus in the zoom control isn't lost as it steps aside", async ({ page }) => {
     // Upright, where both show; then the phone is turned.
     await page.setViewportSize({ width: 375, height: 812 });
@@ -371,8 +611,6 @@ test.describe("on a phone held sideways", () => {
     await guest.context().close();
   });
 
-  // On the smaller phone the top bar's controls always take two rows; on the other, the width of
-  // the system's text decides. The stage is about 75px tall, or up to 143px.
   for (const viewport of [PHONE.viewport, SMALL_PHONE]) {
     test(`on a website's snapshot too, ${viewport.width}px wide`, async ({ page, baseURL }) => {
       await page.setViewportSize(viewport);
@@ -422,7 +660,8 @@ test.describe("on a phone held sideways", () => {
     const refresh = guest.getByRole("button", { name: "Refresh snapshot" });
     for (const from of ["bottom", "top"] as const) {
       await scrollStage(guest, from);
-      await guest.getByRole("link", { name: /original site/ }).focus();
+      // The top bar's last control.
+      await moreButton(guest).focus();
       await guest.keyboard.press("Tab");
       await expect(refresh).toBeFocused();
       await expect(refresh).toBeInViewport({ ratio: 0.9 });
@@ -434,25 +673,49 @@ test.describe("on a phone held sideways", () => {
 
   test("the live site's composer docks as the phone is turned", async ({ page }) => {
     const { projectId } = await shareLiveSite(page);
-    // Placed upright: held sideways, the site's strip is shorter than the 200px a live comment
-    // is stored with (`commentLiveSchema`), so a tap there places nothing.
     await page.setViewportSize({ width: 375, height: 812 });
     await page.goto(`/p/${projectId}`);
     await siteShown(page);
     await page.getByTestId("mode-comment").click();
+    const button = await onScreen(page, "#target");
+    await page.touchscreen.tap(button.x, button.y);
+    const composer = composerOf(page);
+    await expect(composer).toBeVisible();
+    // At the top of the page, the button is below the strip the turned phone has.
+    await settled(composer);
+    await scrollFrameTo(page, 0);
+    const fromTop = (await onScreen(page, "#target")).y - (await frameOnScreen(page)).y;
+    await page.setViewportSize(LARGE_PHONE);
+    await expectDocked(page, composer, "right");
+    expect((await box(page.getByTestId("live-frame"))).height).toBeLessThan(fromTop);
+    await expectPinInSight(page, draftPin(page));
+    await postAsAna(composer, "This button is wrong.");
+  });
+
+  test("a comment on the live site posts from the short strip Safari leaves it", async ({
+    page,
+  }) => {
+    const { projectId } = await shareLiveSite(page);
+    await page.setViewportSize(SAFARI_PHONE);
+    await page.goto(`/p/${projectId}`);
+    await siteShown(page);
+    await page.getByTestId("mode-comment").click();
+    await liveFrame(page)
+      .locator("#two")
+      .evaluate((link) => link.scrollIntoView({ block: "center" }));
     const link = await onScreen(page, "#two");
     await page.touchscreen.tap(link.x, link.y);
     const composer = composerOf(page);
-    await expect(composer).toBeVisible();
-    // At the top of the page, the link is below the strip the turned phone has.
-    await settled(composer);
-    await scrollFrameTo(page, 0);
-    const linkFromTop = (await onScreen(page, "#two")).y - (await frameOnScreen(page)).y;
-    await page.setViewportSize(LARGE_PHONE);
     await expectDocked(page, composer, "right");
-    expect((await box(page.getByTestId("live-frame"))).height).toBeLessThan(linkFromTop);
     await expectPinInSight(page, draftPin(page));
+    const answer = posted(page);
     await postAsAna(composer, "This link is wrong.");
+    const response = await answer;
+    expect(response.status()).toBe(201);
+    const { live } = (await response.json()) as { live: CommentLive };
+    expect(live.viewport.height).toBeGreaterThanOrEqual(40);
+    // Too short for a comment before.
+    expect(live.viewport.height).toBeLessThan(200);
   });
 
   test("a pin on the live site opens its popover on the other side", async ({ page }) => {
@@ -468,7 +731,6 @@ test.describe("on a phone held sideways", () => {
       data: { id: "c-two", x: 5, y: 10, body: "This link is wrong.", author: "Ana", live },
     });
     expect(seeded.status()).toBe(201);
-    // A large phone: on a smaller one the bars leave the site a strip too short for the pin.
     await page.setViewportSize({ width: 932, height: 430 });
     await page.goto(`/p/${projectId}`);
     await siteShown(page);
@@ -480,6 +742,191 @@ test.describe("on a phone held sideways", () => {
     await page.keyboard.press("Escape");
     await expect(popoverOf(page)).toHaveCount(0);
     await expect(marker(page, "c-two")).toBeFocused();
+  });
+});
+
+test.describe("the top bar on a phone held sideways", () => {
+  test.use(PHONE);
+  onlyIn("mobile");
+
+  /** A website's project as a member, whose bar has the most to hold. */
+  async function openWebsite(page: Page, baseURL: string | undefined) {
+    await mockFrameCheck(page, { verdict: "unknown", reason: "private-host" });
+    await mockCapture(page);
+    await openFolder(page);
+    await createUrlProject(page, `${baseURL}/sandbox`, "A website with a rather long name");
+  }
+
+  /** An iPhone's notch, which leaves an 812px screen 718px. */
+  const addNotch = (page: Page) =>
+    page.addStyleTag({ content: ":root { --safe-right: 47px; --safe-left: 47px; }" });
+  /** Text wider than this machine's, as other systems' fonts are. */
+  const widenText = (page: Page) =>
+    page.addStyleTag({ content: "body, button { letter-spacing: 0.08em; }" });
+
+  const SIZES = [
+    ["an iPhone", PHONE.viewport],
+    ["an iPhone in Safari", SAFARI_PHONE],
+    ["a small iPhone", { width: 667, height: 375 }],
+    ["an Android phone", SMALL_PHONE],
+    ["a large Android phone", { width: 915, height: 412 }],
+  ] as const;
+
+  test("a member's is one row, on every phone", async ({ page, baseURL }) => {
+    await openWebsite(page, baseURL);
+    const expectEverySize = async () => {
+      for (const [name, viewport] of SIZES)
+        await test.step(name, async () => {
+          await page.setViewportSize(viewport);
+          await expectOneRow(page);
+        });
+    };
+    await expectEverySize();
+    await addNotch(page);
+    await expectEverySize();
+    await widenText(page);
+    await expectEverySize();
+    await expect(page.getByRole("radio", { name: "Browse", exact: true })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "Comment", exact: true })).toBeVisible();
+    await expect(page.getByTestId("share-button")).toBeVisible();
+  });
+
+  test("a guest's is one row, on every phone", async ({ page, browser }) => {
+    const { token } = await shareWorkspaceProject(page, "A website with a rather long name");
+    const guest = await openAsGuest(browser, `/s/${token}`);
+    await addNotch(guest);
+    await widenText(guest);
+    for (const [name, viewport] of SIZES)
+      await test.step(name, async () => {
+        await guest.setViewportSize(viewport);
+        await expectOneRow(guest);
+      });
+    await expect(guest.getByRole("button", { name: "Finish review" })).toBeVisible();
+    await guest.context().close();
+  });
+
+  test("with text at 200% it may wrap, but nothing is cut off", async ({ page, baseURL }) => {
+    await openWebsite(page, baseURL);
+    await page.addStyleTag({ content: "html { font-size: 32px; }" });
+    const screen = page.viewportSize()!;
+    await expect
+      .poll(() =>
+        page.getByRole("banner").evaluate((header, width) => {
+          const edge = header.getBoundingClientRect();
+          return Array.from(header.querySelectorAll("a, button"))
+            .map((control) => control.getBoundingClientRect())
+            .filter((control) => control.width > 0)
+            .every(
+              ({ left, right, top, bottom }) =>
+                left >= 0 && right <= width && top >= edge.top && bottom <= edge.bottom,
+            );
+        }, screen.width),
+      )
+      .toBe(true);
+    await moreButton(page).click();
+    await expect(page.getByTestId("top-bar-screen-size")).toBeVisible();
+  });
+
+  test("a member's menu holds the rest, and gives focus back", async ({ page, baseURL }) => {
+    await openWebsite(page, baseURL);
+    const more = moreButton(page);
+    await more.click();
+    const menu = page.getByRole("menu", { name: "More options" });
+    await expect(menu).toHaveAccessibleDescription("Ready to review");
+    await expectItems(page, [
+      "Set stage",
+      "Screen size: Desktop",
+      "Export (no comments yet)",
+      "Send to ClickUp",
+      "Original site, opens in a new tab",
+    ]);
+    await expect(page.getByTestId("top-bar-original")).toHaveAttribute(
+      "href",
+      `${baseURL}/sandbox`,
+    );
+    await expect(page.getByTestId("top-bar-original")).toHaveAttribute("target", "_blank");
+
+    await page.getByTestId("top-bar-stage").click();
+    await expect(menu).toHaveCount(0);
+    await page.getByRole("menuitemradio", { name: "Approved" }).click();
+    await expect(more).toBeFocused();
+    await more.click();
+    await expect(page.getByTestId("top-bar-stage")).toHaveText("Stage: Approved");
+
+    await page.getByTestId("top-bar-screen-size").click();
+    await page.getByTestId("screen-size-mobile").click();
+    await expect(more).toBeFocused();
+    await more.click();
+    await expect(page.getByTestId("top-bar-screen-size")).toHaveText("Screen size: Mobile");
+
+    await page.getByTestId("top-bar-clickup").click();
+    await expect(page.getByTestId("clickup-dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("clickup-dialog")).toHaveCount(0);
+    await expect(more).toBeFocused();
+  });
+
+  for (const [name, item, back] of [
+    ["the menu", null, "h1"],
+    ["the Stage sheet", "top-bar-stage", '[data-testid="stage-menu"]'],
+  ] as const) {
+    test(`turned upright with ${name} open, focus isn't lost`, async ({ page }) => {
+      await openTallImage(page);
+      await moreButton(page).click();
+      if (item) await page.getByTestId(item).click();
+      const sheet = page.getByRole("menu", { name: item ? "Stage" : "More options" });
+      await expect
+        .poll(() => sheet.evaluate((menu) => menu.contains(document.activeElement)))
+        .toBe(true);
+      await page.setViewportSize({ width: 375, height: 812 });
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await expect(page.locator(back)).toBeFocused();
+    });
+  }
+
+  test("its Export is the same one, once there's a comment", async ({ page }) => {
+    await openTallImage(page);
+    await postAsAna(await tapDesign(page, LEFT), "The logo is blurry.");
+    await hideComments(page);
+    await moreButton(page).click();
+    await expect(page.getByRole("menu")).toHaveAccessibleDescription("Comments in");
+    // An image has no screen size or original site.
+    await expectItems(page, ["Set stage", "Export", "Send to ClickUp"]);
+    await page.getByTestId("top-bar-export").click();
+    const download = page.waitForEvent("download");
+    const forTeam = page.getByRole("group", { name: "For your team" });
+    await forTeam.getByRole("menuitem", { name: "JSON", exact: true }).click();
+    expect((await download).suggestedFilename()).toMatch(/\.json$/);
+    await expect(moreButton(page)).toBeFocused();
+  });
+
+  test("a guest's menu holds the rest, with the time left", async ({ page, browser }) => {
+    const guest = await openAsGuest(browser, await shareImageProject(page, "sideways.png"));
+    const more = moreButton(guest);
+    await more.click();
+    await expect(guest.getByRole("menu")).toHaveAccessibleDescription(
+      /^Ready to review.* left to comment$/,
+    );
+    await expectItems(guest, ["Export (no comments yet)", "How it works"]);
+    await guest.getByTestId("top-bar-guide").click();
+    await guest.getByTestId("review-guide-start").click();
+    await expect(guest.getByTestId("review-guide")).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await guest.context().close();
+  });
+
+  test("the guide a first visit opens gives focus to the menu it's in", async ({
+    page,
+    browser,
+  }) => {
+    const link = await shareImageProject(page, "sideways.png");
+    const context = await browser.newContext({ ...PHONE, storageState: SIGNED_OUT });
+    const guest = await context.newPage();
+    await guest.goto(link);
+    await guest.getByTestId("review-guide-start").click();
+    await expect(moreButton(guest)).toBeFocused();
+    await context.close();
   });
 });
 
@@ -495,8 +942,8 @@ async function shareLiveSite(page: Page) {
 }
 
 /**
- * A website's snapshot on a small sideways phone, where the bars leave a guest the least of it
- * (about 52px): their comments are near its top ("From the bottom.") and its end ("From the top.").
+ * A website's snapshot on a small sideways phone, where the bars leave a guest the least of it:
+ * their comments are near its top ("From the bottom.") and its end ("From the top.").
  */
 async function openSnapshotAsGuest(page: Page, browser: Browser): Promise<Page> {
   await mockCapture(page);
@@ -562,6 +1009,13 @@ test.describe("on an upright phone", () => {
     const { x, y, width, height } = await box(composer);
     expect([x, width, Math.round(y + height)]).toEqual([GAP, 375 - 2 * GAP, 812 - GAP]);
     await expect(zoomControl(page)).toHaveCount(1);
+  });
+
+  test("the top bar keeps every control, and no menu for the rest", async ({ page }) => {
+    await openTallImage(page);
+    for (const id of ["status-chip", "stage-menu", "export-menu", "clickup-button", "share-button"])
+      await expect(page.getByRole("banner").getByTestId(id)).toBeVisible();
+    await expect(moreButton(page)).toBeHidden();
   });
 });
 
