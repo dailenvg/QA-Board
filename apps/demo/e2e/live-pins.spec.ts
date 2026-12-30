@@ -3,13 +3,19 @@ import type { Breakpoint } from "../lib/store/breakpoints";
 import { asApp } from "./as-app";
 import { LIVE_STUB_URL } from "./e2e-env";
 import {
+  clickInFrame,
+  expectMarkerOn,
   frameOnScreen,
   liveFrame,
   marker,
   mintApart,
   openShadowRoots,
+  placeOn,
+  postFromComposer,
   scrollFrameTo,
+  siteShown,
 } from "./live-fixtures";
+import { settleWrites } from "./settle-writes";
 import { mockCapture, shareWorkspaceProject, showComments } from "./squint-fixtures";
 import { expect, test } from "./test";
 import { e2eWorkspaceId, setLiveWebsites } from "./workspace-db";
@@ -18,7 +24,8 @@ import { e2eWorkspaceId, setLiveWebsites } from "./workspace-db";
  * Members seeing live-site comments as pins on the live site (M5 PR 4b-1). The overlay draws
  * the pins' markers in the page (D14's fallback); the viewer keeps the popover, the edge
  * markers, the chips and the list. The stub's /pins page (`e2e/live-site-stub.mjs`) is taller
- * than the frame, and `window.stubPins` hides, covers, removes and restores its button.
+ * than the frame, and `window.stubPins` hides, covers, removes and restores its button;
+ * /pins/fade, /pins/slide, /pins/products and /pins/menu have what can't be seen but isn't always hidden.
  * Comments are seeded through the API. Desktop Chromium.
  */
 
@@ -382,6 +389,139 @@ test.describe("live pins", () => {
     await expect(card(page, "Tablet only line.")).toBeVisible();
     await expect(card(page, "Make the trial button bigger.")).toHaveCount(0);
     await expectTipAt(page, "c-tablet", "#tablet-only");
+  });
+});
+
+/** Notes from now on, across reloads, whether any card ever says "Element hidden". */
+async function watchForHidden(page: Page) {
+  await page.addInitScript(() => {
+    const note = () => {
+      if (!document.querySelector('[data-placement="hidden"]')) return;
+      (window as unknown as { saidHidden: boolean }).saidHidden = true;
+    };
+    new MutationObserver(note).observe(document, {
+      subtree: true,
+      childList: true,
+      attributes: true,
+    });
+  });
+}
+
+function saidHidden(page: Page) {
+  return page.evaluate(() => Boolean((window as unknown as { saidHidden?: boolean }).saidHidden));
+}
+
+test.describe("live pins on what can't be seen", () => {
+  test.skip(({ isMobile }) => isMobile, "Desktop's list and stage side by side.");
+
+  for (const jump of ["card", "edge arrow"] as const) {
+    test(`at Mobile, text that fades in on scroll counts as below, and its ${jump} lands on its pin`, async ({
+      page,
+    }) => {
+      await watchForHidden(page);
+      await openWithPins(
+        page,
+        [
+          {
+            id: "c-fade",
+            body: "Shorten this line.",
+            selector: "#fade",
+            route: "/pins/fade",
+            breakpoint: "mobile",
+          },
+        ],
+        "/pins/fade",
+      );
+      await page.getByTestId("breakpoint-mobile").click();
+      const comment = card(page, "Shorten this line.");
+      const below = page.getByTestId("live-edge-below");
+      await expect(below).toHaveAttribute("data-count", "1");
+      await expect(liveFrame(page).locator("#fade")).toHaveCSS("opacity", "0");
+      await expect(comment.getByTestId("placement-chip")).toHaveCount(0);
+
+      if (jump === "card") await comment.locator("[data-card-select]").click();
+      else await below.click();
+      await expect(marker(page, "c-fade")).toBeInViewport();
+      await expect(liveFrame(page).locator("#fade")).toHaveCSS("opacity", "1");
+      await expectTipAt(page, "c-fade", "#fade");
+      await expect(marker(page, "c-fade")).toHaveAttribute("data-look", "");
+      await expect(below).toHaveCount(0);
+      expect(await saidHidden(page)).toBe(false);
+    });
+  }
+
+  test("at Mobile, text that also slides in from the side counts as below, and ends on its pin", async ({
+    page,
+  }) => {
+    await watchForHidden(page);
+    await openWithPins(
+      page,
+      [
+        {
+          id: "c-slide",
+          body: "Shorten this line.",
+          selector: "#fade",
+          route: "/pins/slide",
+          breakpoint: "mobile",
+        },
+      ],
+      "/pins/slide",
+    );
+    await page.getByTestId("breakpoint-mobile").click();
+    const below = page.getByTestId("live-edge-below");
+    await expect(below).toHaveAttribute("data-count", "1");
+    // Its spot starts off to the side, as well as below.
+    expect((await spot(page, "#fade")).x).toBeLessThan(0);
+    expect(await saidHidden(page)).toBe(false);
+
+    await below.click();
+    await expect(liveFrame(page).locator("#fade")).toHaveCSS("opacity", "1");
+    await expect(marker(page, "c-slide")).toBeInViewport();
+    await expectTipAt(page, "c-slide", "#fade");
+    await expect(marker(page, "c-slide")).toHaveAttribute("data-look", "");
+    await expect(card(page, "Shorten this line.").getByTestId("placement-chip")).toHaveCount(0);
+  });
+
+  test("a pin on a photo under a transparent link shows once posted, and after a reload", async ({
+    page,
+  }) => {
+    await watchForHidden(page);
+    await openWithPins(page, [], "/pins/products");
+    await siteShown(page);
+    await page.getByTestId("mode-comment").click();
+    await placeOn(page, "#light");
+    const comment = await postFromComposer(page, "Brighter photo, please.");
+    expect(comment.live.anchor.selector).toContain("light-link");
+    await expectMarkerOn(page, comment.id, "#light");
+    await expect(marker(page, comment.id)).toHaveAttribute("data-look", "");
+
+    await settleWrites(page);
+    await page.reload();
+    await siteShown(page);
+    await expectMarkerOn(page, comment.id, "#light");
+    await expect(card(page, "Brighter photo").getByTestId("placement-chip")).toHaveCount(0);
+    expect(await saidHidden(page)).toBe(false);
+  });
+
+  test("a pin in a closed menu says its element is hidden, and shows once the menu opens", async ({
+    page,
+  }) => {
+    const seeds = ["clear", "none", "panel"].map((menu) => ({
+      id: `c-${menu}`,
+      body: `Rename the ${menu} link.`,
+      selector: `#${menu}-item`,
+      route: "/pins/menu",
+    }));
+    await openWithPins(page, seeds, "/pins/menu");
+    for (const { id, body } of seeds) {
+      await expect(card(page, body).getByTestId("placement-chip")).toHaveText("Element hidden");
+      await expect(marker(page, id)).toBeHidden();
+    }
+    await clickInFrame(page, "#toggle");
+    for (const { id, body, selector } of seeds) {
+      await expectMarkerOn(page, id, selector);
+      await expect(card(page, body).getByTestId("placement-chip")).toHaveCount(0);
+    }
   });
 });
 

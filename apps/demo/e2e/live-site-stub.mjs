@@ -8,7 +8,9 @@
 // viewer's frame, /links has a link to a new tab and nothing else, and /down drops every
 // connection, as a site that's down does. /pins is a tall page for live pins, whose button
 // `window.stubPins` can hide, cover, remove and restore; /pins/two is the page its link leads
-// to, and /pins/end has its line far down near the page's end. /vercel, /basic and /header are behind a login (site access, M5 PR 5): each answers 401
+// to, and /pins/end has its line far down near the page's end. /pins/fade has a line far down that
+// fades in on scroll, and /pins/slide one that slides in from the side too; /pins/products has
+// photos under transparent links, as a store's are, and /pins/menu three closed menus. /vercel, /basic and /header are behind a login (site access, M5 PR 5): each answers 401
 // with a login page unless the request carries Vercel's bypass header, a username and
 // password, or a custom header with the values `e2e/site-access.spec.ts` saves. The /shots pages
 // are for comments' screenshots (`e2e/live-comment.spec.ts`), in flat colors a spec can read back:
@@ -139,6 +141,49 @@ const pinsEnd = () =>
   page(
     "Pins end",
     '<p id="far" style="margin-top:2400px">Far below</p><div style="height:300px"></div>',
+  );
+
+/**
+ * A line far down that fades in, moving `from` its offset, once a third of it is on screen, as
+ * many sites' do.
+ */
+const pinsFade = (from) =>
+  page(
+    "Pins fade",
+    `<style>#fade{margin-top:2400px;height:60px;opacity:0;transform:${from};` +
+      "transition:opacity .4s,transform .4s}#fade.in{opacity:1;transform:none}</style>" +
+      '<p id="fade">Fades in on scroll</p><div style="height:1200px"></div>' +
+      "<script>new IntersectionObserver((seen) => {" +
+      'for (const { isIntersecting, target } of seen) if (isIntersecting) target.classList.add("in");' +
+      '}, { threshold: 0.3 }).observe(document.getElementById("fade"));</script>',
+  );
+
+/** Two product photos, each under a transparent link with the product's name, as Shopify themes do. */
+const pinsProducts = () => {
+  const product = (id, name, color) =>
+    '<div style="position:relative;width:300px;height:200px;margin-top:20px">' +
+    `<img id="${id}" width="300" height="200" src="/picture.png?color=${color}">` +
+    `<a id="${id}-link" href="/about" style="position:absolute;inset:0;opacity:0">${name}</a></div>`;
+  return page(
+    "Pins products",
+    product("dark", "Dark roast", "6d4c41") + product("light", "Light roast", "d7ccc8"),
+  );
+};
+
+/**
+ * Three closed menus: one transparent that lets clicks through, one not displayed, and a
+ * transparent panel off to the side. Menu opens them all.
+ */
+const pinsMenu = () =>
+  page(
+    "Pins menu",
+    "<style>nav{height:60px;margin-top:20px}#clear{opacity:0;pointer-events:none}" +
+      "#none{display:none}#panel{position:fixed;top:400px;left:0;width:240px;opacity:0;transform:translateX(-100%)}" +
+      ".open nav{opacity:1!important;pointer-events:auto!important;display:block!important;transform:none!important}" +
+      '</style><button id="toggle" onclick="document.body.classList.toggle(\'open\')">Menu</button>' +
+      '<nav id="clear"><a id="clear-item" href="/about">Shop</a></nav>' +
+      '<nav id="none"><a id="none-item" href="/about">Learn</a></nav>' +
+      '<nav id="panel"><a id="panel-item" href="/about">Visit</a></nav>',
   );
 
 function pngChunk(type, data) {
@@ -404,6 +449,10 @@ const routes = {
   "/pins/two": (_request, response) =>
     html(response, 200, page("Pins two", '<h2 id="second">Second page</h2>')),
   "/pins/end": (_request, response) => html(response, 200, pinsEnd()),
+  "/pins/fade": (_request, response) => html(response, 200, pinsFade("translateY(40px)")),
+  "/pins/slide": (_request, response) => html(response, 200, pinsFade("translateX(-30%)")),
+  "/pins/products": (_request, response) => html(response, 200, pinsProducts()),
+  "/pins/menu": (_request, response) => html(response, 200, pinsMenu()),
   "/shots/noscript": (_request, response) => html(response, 200, shotsNoscript()),
   "/shots/scrolled": (_request, response) => html(response, 200, shotsScrolled()),
   "/shots/images": (_request, response) => html(response, 200, shotsImages()),
