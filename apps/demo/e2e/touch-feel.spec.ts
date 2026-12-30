@@ -520,7 +520,7 @@ test.describe("on a desktop", () => {
   test("fields, folders and scrolling are as they were", async ({ page }) => {
     await seedWorkspace(page, WORKSPACE_SEED, "/folders");
     // The search field: the size of navigation text.
-    expect(await fieldSizes(page)).toEqual([15]);
+    await expect.poll(() => fieldSizes(page)).toEqual([15]);
     const card = folderCard(page, "Client work");
     await expect(card).toHaveCSS("margin-top", "0px");
     await expect(page.getByRole("complementary", { name: "Workspace" })).toHaveCSS("top", "16px");

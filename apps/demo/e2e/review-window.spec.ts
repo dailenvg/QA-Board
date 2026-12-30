@@ -2,6 +2,7 @@ import type { Browser, Page } from "@playwright/test";
 import { expect, test } from "./test";
 import { SIGNED_OUT } from "./auth-fixtures";
 import {
+  clickInComposer,
   createUrlProject,
   dropPin,
   mockCapture,
@@ -243,7 +244,7 @@ test("pausing refuses the guest with the paused words, and resuming takes their 
   const sent = guest.waitForResponse(
     (response) => response.url().endsWith("/comments") && response.request().method() === "POST",
   );
-  await composer.getByRole("button", { name: "Retry" }).click();
+  await clickInComposer(composer.getByRole("button", { name: "Retry" }));
   expect((await sent).status()).toBe(201);
   await expect(composer).toHaveCount(0);
   await context.close();

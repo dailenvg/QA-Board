@@ -2,6 +2,7 @@ import type { Browser, Locator, Page, Response } from "@playwright/test";
 import { expect, test } from "./test";
 import { SIGNED_OUT } from "./auth-fixtures";
 import {
+  clickInComposer,
   dropPin,
   hideComments,
   openFolder,
@@ -99,7 +100,7 @@ test("a guest's first comment after reopening the link keeps its screenshot", as
     "Written before closing",
   );
   const posted = nextPost(guest);
-  await composer.getByRole("button", { name: "Retry" }).click();
+  await clickInComposer(composer.getByRole("button", { name: "Retry" }));
   const answer = await posted;
   expect(answer.status()).toBe(201);
   expect(((await answer.json()) as { crop?: unknown }).crop).toBeTruthy();
@@ -205,7 +206,7 @@ test("a send that can't reach the server ends with Retry, never stuck, and Retry
 
   await guest.unroute(COMMENTS);
   const posted = nextPost(guest);
-  await retry.click();
+  await clickInComposer(retry);
   expect((await posted).status()).toBe(201);
   await expect(composer).toHaveCount(0);
   await expect(withoutScreenshotToast(guest)).toHaveCount(0);
@@ -252,7 +253,7 @@ test("a send that's taking long says so, keeps its fields read-only, and frees t
   await words.fill("On a slow network, edited");
 
   await guest.unroute(COMMENTS);
-  await retry.click();
+  await clickInComposer(retry);
   await expect(composer).toHaveCount(0);
   await expect(withoutScreenshotToast(guest)).toHaveCount(0);
   await expectScreenshot(guest, "On a slow network, edited");

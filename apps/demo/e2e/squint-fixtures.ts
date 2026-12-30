@@ -449,6 +449,23 @@ export async function dropPin(page: Page, position = { x: 120, y: 90 }): Promise
   return composer;
 }
 
+/**
+ * Clicks a composer's button (Post, Retry) once a click no longer scrolls the stage. Test-only:
+ * Playwright scrolls to a button and presses it at once, and the composer slides back beside its
+ * pin a frame after the stage scrolls, so a press in between can miss the button; a person's
+ * press doesn't scroll the stage. A taller composer slides back under the edge more than once.
+ */
+export async function clickInComposer(button: Locator): Promise<void> {
+  const stage = button.page().getByTestId("canvas-area");
+  const scrolled = () => stage.evaluate((element) => element.scrollTop);
+  await expect(async () => {
+    const before = await scrolled();
+    await button.click({ trial: true });
+    expect(await scrolled()).toBe(before);
+  }).toPass({ timeout: 5_000 });
+  await button.click();
+}
+
 /** A folder's card on the Overview, by the folder's name. */
 export function folderCard(page: Page, name: string): Locator {
   return page.getByTestId("folder-card").filter({ hasText: name });
