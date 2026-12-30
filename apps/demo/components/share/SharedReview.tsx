@@ -221,7 +221,7 @@ export function SharedReview({
                   {state.view.folder ? (
                     <FolderListLink token={token} folder={state.view.folder.name} />
                   ) : null}
-                  <BrandLockup token={token} brand={brand} />
+                  <BrandLockup token={token} brand={brand} compact />
                 </>
               }
               accentRule={brand.color !== null}

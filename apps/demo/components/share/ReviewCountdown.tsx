@@ -5,6 +5,8 @@ import { useState } from "react";
 import { fadeOnly } from "@/lib/motion";
 import { shortTimeLeft, spokenTimeLeft, type TimeLeft } from "@/lib/share/review-window";
 import { Icon } from "../ui/Icon";
+import { BADGE_SHELL } from "../ui/StatusChip";
+import { useTopBarNote } from "../viewer/top-bar-items";
 import { finishedAnnouncement, type FinishedBy } from "./finished-copy";
 
 interface ReviewCountdownProps {
@@ -39,6 +41,33 @@ const ANNOUNCEMENT = {
 
 const CHIP = { paused: "Comments paused", finished: "Review finished", closed: "Review closed" };
 
+type CountdownState = keyof typeof CHIP | "open";
+
+const ICON = { open: "clock", closed: "clock", paused: "pause", finished: "finish" } as const;
+
+interface ChipContentProps {
+  shown: CountdownState;
+  left: TimeLeft | null;
+  iconClassName: string;
+}
+
+/** What the chip says, in the bar and in its "..." menu. */
+function ChipContent({ shown, left, iconClassName }: ChipContentProps) {
+  return (
+    <>
+      <Icon name={ICON[shown]} className={iconClassName} />
+      {shown !== "open" ? (
+        CHIP[shown]
+      ) : left ? (
+        <>
+          <span aria-hidden="true">{shortTimeLeft(left)} left</span>
+          <span className="sr-only">{spokenTimeLeft(left)} left to comment</span>
+        </>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * How long the shared link still takes comments, as a chip in the top bar,
  * refreshed every minute; while comments are paused, a "Comments paused"
@@ -46,6 +75,8 @@ const CHIP = { paused: "Comments paused", finished: "Review finished", closed: "
  * Screen readers get the full wording on the chip, and only changes are
  * announced (closing, pausing, resuming, finishing, reopening), not every
  * tick. A link without a deadline shows a chip only while paused or finished.
+ * On a phone held sideways the chip is in the bar's "..." menu; changes are
+ * announced all the same.
  */
 export function ReviewCountdown({ left, closed, paused, finished }: ReviewCountdownProps) {
   // Resuming and reopening are said once, when they happen: never on arrival.
@@ -74,6 +105,18 @@ export function ReviewCountdown({ left, closed, paused, finished }: ReviewCountd
         : back
           ? ANNOUNCEMENT[back]
           : "";
+  useTopBarNote(
+    "countdown",
+    shown ? (
+      // A badge beside the status's, so it doesn't pass for one of the menu's buttons.
+      <span
+        className={`${BADGE_SHELL} shrink-0 font-semibold tabular-nums ${tone}`}
+        data-testid="top-bar-countdown"
+      >
+        <ChipContent shown={shown} left={left} iconClassName="size-4 shrink-0" />
+      </span>
+    ) : null,
+  );
   return (
     <>
       <AnimatePresence initial={false} mode="popLayout">
@@ -86,20 +129,9 @@ export function ReviewCountdown({ left, closed, paused, finished }: ReviewCountd
             exit="exit"
             data-testid="review-countdown"
             data-state={shown}
-            className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-pill px-4 text-body font-semibold whitespace-nowrap tabular-nums transition-colors duration-150 ${tone}`}
+            className={`inline-flex min-h-11 shrink-0 items-center gap-2 rounded-pill px-4 text-body font-semibold whitespace-nowrap tabular-nums transition-colors duration-150 sideways-phone:hidden ${tone}`}
           >
-            <Icon
-              name={shown === "finished" ? "finish" : shown === "paused" ? "pause" : "clock"}
-              className="size-5"
-            />
-            {shown === "open" && left ? (
-              <>
-                <span aria-hidden="true">{shortTimeLeft(left)} left</span>
-                <span className="sr-only">{spokenTimeLeft(left)} left to comment</span>
-              </>
-            ) : shown === "open" ? null : (
-              CHIP[shown]
-            )}
+            <ChipContent shown={shown} left={left} iconClassName="size-5" />
           </motion.span>
         ) : null}
       </AnimatePresence>

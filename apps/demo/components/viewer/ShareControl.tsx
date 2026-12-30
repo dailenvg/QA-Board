@@ -339,13 +339,13 @@ export function ShareControl({ data, project }: ShareControlProps) {
           variant="danger-ghost"
           size="sm"
           onClick={() => syncNow(project.id)}
-          className="max-sm:size-11 max-sm:px-0"
+          className="max-sm:size-11 max-sm:px-0 sideways-phone:size-11 sideways-phone:px-0"
           // Named by its text (sr-only on phones), so the spoken name matches the visible one.
           title="The share link isn't in sync yet"
           data-testid="sync-retry"
         >
           <Icon name="alert" className="size-4" />
-          <span className="max-sm:sr-only">Not synced · Retry</span>
+          <span className="max-sm:sr-only sideways-phone:sr-only">Not synced · Retry</span>
         </Button>
       ) : null}
       <Button

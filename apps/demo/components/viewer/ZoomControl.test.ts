@@ -13,11 +13,13 @@ function control(
   shown = true,
   announced: number | null = null,
   covered = false,
+  beside = false,
 ): string {
   return renderToStaticMarkup(
     createElement(ZoomControl, {
       shown,
       covered,
+      beside,
       zoom,
       effective,
       announced,
@@ -44,6 +46,13 @@ describe("the zoom control", () => {
     expect(tag(html, "zoom-level")).toContain('aria-label="Zoom, fit width"');
     expect(tag(html, "zoom-level")).toContain('aria-haspopup="menu"');
     expect(html).toMatch(/data-testid="zoom-level"[^>]*>(?:<[^>]*>)*Fit</);
+  });
+
+  it("is the level's menu alone beside a stage too short for it", () => {
+    const html = control("fit", 0.5, true, null, false, true);
+    expect(tag(html, "zoom-level")).toContain('aria-label="Zoom, fit width"');
+    expect(tag(html, "zoom-out")).toBe("missing");
+    expect(tag(html, "zoom-in")).toBe("missing");
   });
 
   it("names a numeric level by its percentage", () => {

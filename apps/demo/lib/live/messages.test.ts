@@ -113,6 +113,17 @@ describe("overlayMessageSchema", () => {
     });
   });
 
+  it("takes a pin placed in a strip 40px tall, and none shorter", () => {
+    const placed = (height: number) => ({
+      type: "pin-placed",
+      anchor: ANCHOR,
+      route: "/",
+      viewport: { width: 1440, height },
+    });
+    expect(overlayMessageSchema.safeParse(placed(40)).success).toBe(true);
+    expect(overlayMessageSchema.safeParse(placed(39)).success).toBe(false);
+  });
+
   it("cleans labels from the page (M6)", () => {
     const placed = overlayMessageSchema.parse({
       type: "pin-placed",

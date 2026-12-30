@@ -115,6 +115,12 @@ describe("commentLiveSchema", () => {
     expect(commentLiveSchema.parse(LIVE)).toEqual(LIVE);
   });
 
+  it("takes the short strip a sideways phone leaves the site, down to 40px", () => {
+    const tall = (height: number) => ({ ...LIVE, viewport: { width: 1440, height } });
+    expect(commentLiveSchema.safeParse(tall(40)).success).toBe(true);
+    expect(commentLiveSchema.safeParse(tall(39)).success).toBe(false);
+  });
+
   it("cleans the label, and drops it when nothing readable is left", () => {
     const labelled = (label: string) => ({ ...LIVE, anchor: { ...LIVE.anchor, label } });
     expect(commentLiveSchema.parse(labelled(" Buy\u202e now ")).anchor.label).toBe("Buy now");

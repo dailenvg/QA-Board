@@ -75,6 +75,21 @@ const NAME_MISSING = "Add your name so others know who commented.";
 const DOCKED_MAX = "var(--dock-max)";
 
 /**
+ * Docked to a side, the fields scroll above Cancel and Post, which stay at the panel's bottom.
+ * Beside them, not under them: where the panel's rounded edge crosses a pixel, a line of what
+ * passes under would show. The fields keep room for the comment's; in a panel without it (very
+ * large text with the keyboard open), the panel scrolls too, to Cancel and Post.
+ */
+const SIDE_LAYOUT = {
+  form: "h-full",
+  fields: "-mx-4 -mt-4 flex min-h-23 flex-1 flex-col gap-3 overflow-y-auto px-4 pt-4 pb-3",
+  actions: "-mx-4 -mb-4 shrink-0 border-t border-line px-4 py-2",
+} as const;
+
+/** Everywhere else, it's one column that scrolls as a whole, if at all. */
+const LAYOUT = { form: "gap-3", fields: "contents", actions: "" } as const;
+
+/**
  * A send still busy after this long says it's taking longer than usual: about when waiting
  * stops holding attention. A UI threshold only; the send's own retries and timeouts are `sendDraft`'s.
  */
@@ -196,6 +211,9 @@ export function Composer({
   const dockRef = useRef<HTMLDivElement>(null);
   const { dock, dockClass, dockOrigin } = usePanelDock(dockRef, floating ? null : at, DOCKED_MAX);
   const docked = dock !== null;
+  /** Docked to a side, it's too short to show whole: Cancel and Post stay at its bottom. */
+  const sideDocked = docked && dock !== "bottom";
+  const layout = sideDocked ? SIDE_LAYOUT : LAYOUT;
   const formRef = useRef<HTMLFormElement>(null);
   const copyRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -248,6 +266,18 @@ export function Composer({
   });
   const nameError = error?.field === "name" ? error.message : null;
   const bodyError = error?.field === "body" ? error.message : null;
+  // With Post always in reach, what stopped it can be scrolled out of sight: bring that back.
+  useEffect(() => {
+    if (!sideDocked) return;
+    const problem = error
+      ? error.field === "name"
+        ? nameErrorId
+        : errorId
+      : draft.error || draft.liveOff
+        ? sendErrorId
+        : null;
+    if (problem) document.getElementById(problem)?.scrollIntoView({ block: "nearest" });
+  }, [sideDocked, error, draft.error, draft.liveOff, nameErrorId, errorId, sendErrorId]);
   /**
    * A kept draft can't be posted (W54): Enter moves to Copy text, so no hint. Nor for an on-screen
    * keyboard, on phones and tablets.
@@ -351,162 +381,167 @@ export function Composer({
         ref={formRef}
         onSubmit={submit}
         noValidate
-        className="flex flex-col gap-3"
+        className={`flex flex-col ${layout.form}`}
         onKeyDown={onKeyDown}
       >
-        <h2 id={titleId} className="text-body font-bold">
-          {onTeamOnlyChange && teamOnly ? "New team-only comment" : "New comment"}
-        </h2>
-        {editingName ? (
-          <div>
-            <label htmlFor={nameId} className="mb-1 block text-meta font-semibold">
-              Your name
-            </label>
-            <input
-              id={nameId}
-              value={author}
-              maxLength={80}
-              required
-              autoComplete="name"
-              // Whenever it appears: on a first visit, after Change (whose button it
-              // replaces, so focus would drop to the page), and when a post finds no name.
-              autoFocus
-              // The post already carries the name: a change typed now would be lost.
-              readOnly={sending}
-              aria-invalid={nameError ? true : undefined}
-              aria-describedby={nameErrorId}
-              onChange={(event) => {
-                setAuthor(event.target.value);
-                onAuthorChange(event.target.value);
-                setError((current) => (current?.field === "name" ? null : current));
-              }}
-              onBlur={() => {
-                if (!author.trim()) setError({ field: "name", message: NAME_MISSING });
-              }}
-              className={FIELD_CLASS}
-            />
-            <FieldError id={nameErrorId} message={nameError} />
-          </div>
-        ) : (
-          <p className="text-meta text-muted">
-            Posting as <span className="font-semibold text-ink">{author}</span>
-            <button
-              type="button"
-              onClick={() => setEditingName(true)}
-              className="ml-1 inline-flex min-h-11 items-center rounded-kbd px-1 font-semibold text-brand-text hover:underline active:opacity-70"
-            >
-              Change
-            </button>
-          </p>
-        )}
-        <div>
-          <label htmlFor={bodyId} className="mb-1 block text-meta font-semibold">
-            Comment
-          </label>
-          <div ref={anchorRef} className="relative">
-            <textarea
-              id={bodyId}
-              ref={attachTextarea}
-              value={draft.body}
-              rows={3}
-              maxLength={SHARE_LIMITS.body}
-              required
-              autoFocus={Boolean(authorName)}
-              // The post already carries the text: words typed while it's sent would be lost.
-              readOnly={sending}
-              placeholder="What should change here?"
-              aria-invalid={bodyError ? true : undefined}
-              aria-describedby={describedBy}
-              {...mention.fieldProps}
-              onChange={(event) => {
-                onChange(event.target.value);
-                mention.noteCaret(event.currentTarget);
-                setError((current) => (current?.field === "body" ? null : current));
-              }}
-              onKeyDown={mention.onKeyDown}
-              className={`${FIELD_CLASS} resize-none py-2`}
-            />
-            {mention.enabled ? (
-              <MentionPicker
-                picker={mention.picker}
-                anchorRef={anchorRef}
-                dockRef={scrolls ? dockRef : undefined}
+        <div data-testid="composer-fields" className={layout.fields}>
+          <h2 id={titleId} className="text-body font-bold">
+            {onTeamOnlyChange && teamOnly ? "New team-only comment" : "New comment"}
+          </h2>
+          {editingName ? (
+            <div>
+              <label htmlFor={nameId} className="mb-1 block text-meta font-semibold">
+                Your name
+              </label>
+              <input
+                id={nameId}
+                value={author}
+                maxLength={80}
+                required
+                autoComplete="name"
+                // Whenever it appears: on a first visit, after Change (whose button it
+                // replaces, so focus would drop to the page), and when a post finds no name.
+                autoFocus
+                // The post already carries the name: a change typed now would be lost.
+                readOnly={sending}
+                aria-invalid={nameError ? true : undefined}
+                aria-describedby={nameErrorId}
+                onChange={(event) => {
+                  setAuthor(event.target.value);
+                  onAuthorChange(event.target.value);
+                  setError((current) => (current?.field === "name" ? null : current));
+                }}
+                onBlur={() => {
+                  if (!author.trim()) setError({ field: "name", message: NAME_MISSING });
+                }}
+                className={FIELD_CLASS}
               />
+              <FieldError id={nameErrorId} message={nameError} />
+            </div>
+          ) : (
+            <p className="text-meta text-muted">
+              Posting as <span className="font-semibold text-ink">{author}</span>
+              <button
+                type="button"
+                onClick={() => setEditingName(true)}
+                className="ml-1 inline-flex min-h-11 items-center rounded-kbd px-1 font-semibold text-brand-text hover:underline active:opacity-70"
+              >
+                Change
+              </button>
+            </p>
+          )}
+          <div>
+            <label htmlFor={bodyId} className="mb-1 block text-meta font-semibold">
+              Comment
+            </label>
+            <div ref={anchorRef} className="relative">
+              <textarea
+                id={bodyId}
+                ref={attachTextarea}
+                value={draft.body}
+                rows={3}
+                maxLength={SHARE_LIMITS.body}
+                required
+                autoFocus={Boolean(authorName)}
+                // The post already carries the text: words typed while it's sent would be lost.
+                readOnly={sending}
+                placeholder="What should change here?"
+                aria-invalid={bodyError ? true : undefined}
+                aria-describedby={describedBy}
+                {...mention.fieldProps}
+                onChange={(event) => {
+                  onChange(event.target.value);
+                  mention.noteCaret(event.currentTarget);
+                  setError((current) => (current?.field === "body" ? null : current));
+                }}
+                onKeyDown={mention.onKeyDown}
+                className={`${FIELD_CLASS} resize-none py-2`}
+              />
+              {mention.enabled ? (
+                <MentionPicker
+                  picker={mention.picker}
+                  anchorRef={anchorRef}
+                  dockRef={scrolls ? dockRef : undefined}
+                />
+              ) : null}
+            </div>
+            <FieldError id={errorId} message={bodyError} />
+            {showsKeys ? (
+              <p id={keysId} className="mt-2 text-label text-muted">
+                Enter to post · Shift+Enter for a new line
+              </p>
             ) : null}
           </div>
-          <FieldError id={errorId} message={bodyError} />
-          {showsKeys ? (
-            <p id={keysId} className="mt-2 text-label text-muted">
-              Enter to post · Shift+Enter for a new line
+          <PriorityField
+            value={draft.priority}
+            // The post already carries the priority: one picked while it's sent would be lost.
+            onChange={(priority) => {
+              if (!sending) onPriorityChange(priority);
+            }}
+          />
+          {onTeamOnlyChange ? (
+            // No negative margin: the Switch's track fills its 44px target, edge to edge.
+            <div className="flex min-h-11 items-center justify-between gap-3">
+              <label
+                id={teamOnlyLabelId}
+                htmlFor={teamOnlyId}
+                className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 text-meta font-semibold"
+              >
+                <Icon name="lock" className="size-4 shrink-0" />
+                Team only
+              </label>
+              <Switch
+                id={teamOnlyId}
+                checked={teamOnly}
+                onChange={() => onTeamOnlyChange(!teamOnly)}
+                labelledBy={teamOnlyLabelId}
+                // The post already carries the choice: one changed while it's sent would be lost.
+                inactive={sending}
+                testId="composer-team-only"
+              />
+            </div>
+          ) : null}
+          {/* Always present, so each change is announced (a region added with its words isn't). */}
+          <p role="status" className="sr-only" data-testid="composer-status">
+            {status}
+          </p>
+          {mention.enabled ? (
+            <p role="status" className="sr-only" data-testid="mention-status">
+              {mention.status}
             </p>
           ) : null}
+          {/* Hidden from screen readers: the status above has said it. */}
+          <AnimatePresence initial={false}>
+            {slow ? (
+              <motion.p
+                key="slow"
+                aria-hidden="true"
+                data-testid="composer-slow"
+                variants={fadeOnly}
+                initial="hidden"
+                animate="visible"
+                exit="exit"
+                className="flex items-start gap-2 text-meta text-muted"
+              >
+                <Icon name="clock" className="mt-0.5 size-4 shrink-0" />
+                {SLOW_SEND}
+              </motion.p>
+            ) : null}
+          </AnimatePresence>
+          <AnimatePresence initial={false} mode="wait">
+            {draft.liveOff || draft.error ? (
+              <ComposerSendNote
+                key={draft.liveOff ? "kept" : "error"}
+                draft={draft}
+                id={sendErrorId}
+              />
+            ) : null}
+          </AnimatePresence>
         </div>
-        <PriorityField
-          value={draft.priority}
-          // The post already carries the priority: one picked while it's sent would be lost.
-          onChange={(priority) => {
-            if (!sending) onPriorityChange(priority);
-          }}
-        />
-        {onTeamOnlyChange ? (
-          // No negative margin: the Switch's track fills its 44px target, edge to edge.
-          <div className="flex min-h-11 items-center justify-between gap-3">
-            <label
-              id={teamOnlyLabelId}
-              htmlFor={teamOnlyId}
-              className="flex min-h-11 flex-1 cursor-pointer items-center gap-2 text-meta font-semibold"
-            >
-              <Icon name="lock" className="size-4 shrink-0" />
-              Team only
-            </label>
-            <Switch
-              id={teamOnlyId}
-              checked={teamOnly}
-              onChange={() => onTeamOnlyChange(!teamOnly)}
-              labelledBy={teamOnlyLabelId}
-              // The post already carries the choice: one changed while it's sent would be lost.
-              inactive={sending}
-              testId="composer-team-only"
-            />
-          </div>
-        ) : null}
-        {/* Always present, so each change is announced (a region added with its words isn't). */}
-        <p role="status" className="sr-only" data-testid="composer-status">
-          {status}
-        </p>
-        {mention.enabled ? (
-          <p role="status" className="sr-only" data-testid="mention-status">
-            {mention.status}
-          </p>
-        ) : null}
-        {/* Hidden from screen readers: the status above has said it. */}
-        <AnimatePresence initial={false}>
-          {slow ? (
-            <motion.p
-              key="slow"
-              aria-hidden="true"
-              data-testid="composer-slow"
-              variants={fadeOnly}
-              initial="hidden"
-              animate="visible"
-              exit="exit"
-              className="flex items-start gap-2 text-meta text-muted"
-            >
-              <Icon name="clock" className="mt-0.5 size-4 shrink-0" />
-              {SLOW_SEND}
-            </motion.p>
-          ) : null}
-        </AnimatePresence>
-        <AnimatePresence initial={false} mode="wait">
-          {draft.liveOff || draft.error ? (
-            <ComposerSendNote
-              key={draft.liveOff ? "kept" : "error"}
-              draft={draft}
-              id={sendErrorId}
-            />
-          ) : null}
-        </AnimatePresence>
-        <div className="flex items-center justify-end gap-2">
+        <div
+          data-testid="composer-actions"
+          className={`flex items-center justify-end gap-2 ${layout.actions}`}
+        >
           {/*
            * Wraps rather than squeezing Send into a two-line pill if a busy label such as
            * "Adding screenshot…" and Cancel don't fit on one row (the 304px popover, or the docked

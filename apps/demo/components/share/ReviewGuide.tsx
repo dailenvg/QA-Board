@@ -28,6 +28,8 @@ interface ReviewGuideProps {
   reviewWindowHours: number | null;
   /** Where an Extend moved the window's end, and whether comments are paused. */
   review: ReviewerReviewState;
+  /** Where focus goes as it closes (`Dialog`). */
+  returnFocus: () => HTMLElement | null;
 }
 
 /** Who invited the reviewer, beside the company's logo; the generic line on an anonymous link. */
@@ -60,6 +62,7 @@ export function ReviewGuide({
   client,
   reviewWindowHours,
   review,
+  returnFocus,
 }: ReviewGuideProps) {
   return (
     <Dialog
@@ -69,6 +72,7 @@ export function ReviewGuide({
       description={<Invitation token={token} brand={brand} project={project} client={client} />}
       size="lg"
       testId="review-guide"
+      returnFocus={returnFocus}
     >
       <ReviewGuideBody onClose={onClose} reviewWindowHours={reviewWindowHours} review={review} />
     </Dialog>
