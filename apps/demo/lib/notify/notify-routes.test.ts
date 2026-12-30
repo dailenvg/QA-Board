@@ -273,7 +273,10 @@ describe("in production", () => {
     expect(new Uint8Array(await served.arrayBuffer())).toEqual(PNG);
     const old = cropToken(target, Date.now() - CROP_URL_TTL_MS - 1000, TEST_AUTH_SECRET);
     expect((await get(old)).status).toBe(404);
-    expect((await get(`${valid.slice(0, -2)}AA`)).status).toBe(404);
+    // The signature's first character: all six of its bits count, unlike the last one's.
+    const [payload, sig] = valid.split(".") as [string, string];
+    const forged = `${payload}.${sig.startsWith("A") ? "B" : "A"}${sig.slice(1)}`;
+    expect((await get(forged)).status).toBe(404);
     expect(
       (await get(cropToken({ ...target, commentId: "c2" }, Date.now(), TEST_AUTH_SECRET))).status,
     ).toBe(404);
