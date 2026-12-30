@@ -161,12 +161,18 @@ export const liveAnchorSchema = z.object({
     .optional(),
 });
 
+/**
+ * The shortest viewport a live comment is stored with, in the site's CSS px: a phone held sideways
+ * leaves the site a strip well under 200px. The overlay's `pin-placed` is checked by it too.
+ */
+const MIN_VIEWPORT_HEIGHT = 40;
+
 export const commentLiveSchema = z.object({
   route: liveRouteSchema,
   anchor: liveAnchorSchema,
   viewport: z.object({
     width: z.number().int().min(200).max(2560),
-    height: z.number().int().min(200).max(4000),
+    height: z.number().int().min(MIN_VIEWPORT_HEIGHT).max(4000),
   }),
   breakpoint: z.enum(BREAKPOINTS),
 }) satisfies z.ZodType<CommentLive>;
